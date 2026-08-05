@@ -1,0 +1,234 @@
+# Roadmap: IDX Research System
+
+## Overview
+
+The journey runs from a repository that cannot leak, through data that is provably correct, to a deterministic daily brief that is the real product — and only then to the LLM tier that makes it richer. Phase 1 writes down what is currently only in the owner's head and puts the CI guards around it. Phase 2 answers the single highest-risk engineering question in the project (can we reach IDX at all, from the host we will actually run on) before anything is built on top of it. Phases 3–4 build the data plane and gate its completion on a corporate-action replay test, because a corrupted adjusted series computes without error while being wrong. Phase 5 turns that data into a trigger set and a risk verdict, and calibrates it until the system is quiet more than eighty percent of the time. Phases 6–7 deliver the true MVP: a committed markdown brief every trading day, with zero LLM cost and no MCP server — if everything after this point were deleted, the core value would still be met. Phases 8–9 are additive: the MCP layer makes the state interrogable and writable, and the delta pipeline adds judgment on top of evidence that already exists.
+
+This ordering deliberately departs from the blueprint's M0–M6 list. Domain research restructured it: mechanical prediction grading moved forward, the repo-visibility check moved to the front, and the trigger engine was decoupled from the journal service — which turns the MCP work into a parallel track rather than a prerequisite.
+
+**Interface:** CLI, files, and chat. No phase has a UI component — a user interface is explicitly out of scope (PROJECT.md), and committed markdown plus a chat surface is the whole interaction model.
+
+## Phases
+
+**Phase Numbering:**
+- Integer phases (1, 2, 3): Planned milestone work
+- Decimal phases (2.1, 2.2): Urgent insertions (marked with INSERTED)
+
+Decimal phases appear between their surrounding integers in numeric order.
+
+- [ ] **Phase 1: Governance, Policy & Thesis Foundation** - The repo cannot leak, every holding has a falsifiable written thesis, and the prediction ledger is started
+- [ ] **Phase 2: IDX Access & Host Foundation** - IDX is reachable at production pace from the real host, and access failures degrade instead of crashing (Spikes 1 and 2)
+- [ ] **Phase 3: Market Data Ingestion** - Five years of IDX truth — prices, turnover, flow, flags, filings, announcements, macro — resumably loaded with provenance
+- [ ] **Phase 4: Adjusted Series, Indicators & Grading Primitives** - Numbers that are right, proven right across real rights issues, with the prediction grader as a pure function
+- [ ] **Phase 5: Trigger & Risk Engine** - Deterministic code decides what deserves attention, and is calibrated to stay quiet on >80% of trading days
+- [ ] **Phase 6: Daily Brief & Ledger Automation** - A committed markdown brief per trading day with zero LLM cost — the true MVP
+- [ ] **Phase 7: Scheduling, Delivery & Operations** - It runs itself, reaches your phone once a day, and its silence is alarmed
+- [ ] **Phase 8: MCP Services (idx-data, idx-journal)** - State becomes interrogable in chat and writable through a single doorway that cannot silently overwrite
+- [ ] **Phase 9: Analysis Pipeline** - On a triggered day, isolated analysts extract evidence and a research manager emits a thesis status (Spike 3)
+
+## Phase Details
+
+### Phase 1: Governance, Policy & Thesis Foundation
+**Goal**: The repository is a private, schema-validated home for written investment reasoning — every current holding carries a falsifiable rationale and a backdated prediction row, and the rules the system will later enforce exist in writing.
+**Depends on**: Nothing (first phase)
+**Requirements**: GOV-01, GOV-02, GOV-03, GOV-04, GOV-05, POL-01, POL-02, POL-03, POL-04, POL-05, STATE-01, STATE-02, STATE-03, STATE-04, STATE-05, STATE-06, STATE-07, STATE-08, LEDGER-01, LEDGER-02
+**Success Criteria** (what must be TRUE):
+  1. A push that would make the repo public, add a binary over 1 MB, commit a `.csv`/`.pdf`/`.png`/`.parquet`, or leak a secret fails CI before it lands, and `main` rejects force-push and history rewriting.
+  2. Every current holding has a thesis file whose invalidators name an observable event that would prove the thesis wrong, and CI rejects any position file whose frontmatter breaks the Pydantic schema.
+  3. Changing one frontmatter field produces a one-line diff, the position's event log shows history appended rather than overwritten, and each position carries `analyst_coverage` and a stable internal security id distinct from its display ticker.
+  4. `policy/IPS.md` and `policy/conviction-scale.md` state in writing what size is permitted, which current breaches are grandfathered and how they exit, what turnover ceiling triggers what pre-committed response, and what probability a conviction of 4 means — so a Brier score is computable retrospectively.
+  5. The prediction ledger holds one honestly backdated row per existing position, each carrying rating, conviction, horizon, reference price, and the thesis hash at decision time.
+**Plans**: TBD
+**UI**: none (files and CI only)
+
+**Notes:** This phase is mostly writing, not coding, and it is the highest-value-per-minute work in the project. The repo-visibility check is the very first task — POJK 6/2026 exposure is the only catastrophic downside here. The prediction ledger is unbackfillable if skipped.
+
+### Phase 2: IDX Access & Host Foundation
+**Goal**: IDX data is reachable at backfill pace from the host the system will actually run on, the hosting decision is made on evidence rather than assumption, and every access failure mode has a named degraded state instead of a crash.
+**Depends on**: Phase 1 (repo skeleton and secrets policy) — the spike work can begin in parallel as soon as the skeleton exists
+**Requirements**: ACCESS-01, ACCESS-02, ACCESS-03, ACCESS-04, ACCESS-05, ACCESS-06, OPS-08
+**Success Criteria** (what must be TRUE):
+  1. **Spike 1 resolved.** A sustained, paced session from the candidate production host completes backfill-scale request volume against IDX without the Cloudflare challenge becoming persistent — repeated across several days — and the hosting choice is recorded with that evidence. On failure, the documented fallback ladder (friendlier-ASN VM → Playwright → yfinance-only price data) is chosen explicitly rather than discovered mid-build.
+  2. **Spike 2 resolved.** The `Remarks` special-notation decode agrees with the notasi khusus page for a dozen known-flagged tickers, or the `ListingBoard == "Watchlist"` plus announcement-filtering fallback is in place instead — either way the flag story for Phase 3 is settled, not open.
+  3. A challenge page returned mid-run surfaces as a `STALE_DATA` condition naming the affected feed, never as a JSON parse error at character 0 and never as a crashed job; retries are paced with jitter and bounded.
+  4. The disclosure feed has a working manual-entry path and a wired-but-unimplemented headless-browser interface, so a hard block degrades the pipeline instead of halting it and the escape hatch needs no refactor.
+  5. No credential appears anywhere in the repository, and the running host reads every secret from outside version control.
+**Plans**: TBD
+**UI**: none (ETL and infrastructure)
+
+**Notes:** Both spikes gate the entire data plane. Phase 3 must not begin on the assumption that Spike 1 passed. The access layer is written behind an abstract fetch interface so the fallback path is a swap, not a redesign.
+
+### Phase 3: Market Data Ingestion
+**Goal**: Five years of IDX-authoritative market history for the watchlist lives in Postgres — prices, real turnover and frequency, foreign flow, ownership, corporate actions, flags, filings, announcements and macro — loaded resumably, idempotently, and stamped with source and as-of date.
+**Depends on**: Phase 2
+**Requirements**: DATA-01, DATA-02, DATA-03, DATA-04, DATA-05, DATA-08, DATA-09, DATA-10, DATA-11, DATA-12, DATA-13, DATA-14, DATA-15, DATA-16, DATA-17, DATA-18
+**Success Criteria** (what must be TRUE):
+  1. Five years of daily OHLCV plus IDX-**reported** IDR turnover and trade frequency, per-ticker foreign buy and sell, KSEI monthly ownership, and IHSG as a first-class series are queryable for every watchlist ticker.
+  2. "Was this date a trading day?" is answered by the presence of an IHSG row, never by a weekday calculation or a hardcoded calendar.
+  3. Ticker flags, special notation stored as a set of individual codes, board membership, and the auto-rejection regime in force are all stored with full daily history rather than current state only, with limit-hit bars flagged.
+  4. Rerunning any ingestion job for an already-loaded date changes no row counts and creates no duplicates; announcements ingested twice deduplicate by content hash; corporate-action ratios are stored as structured integer pairs, never free text; financial figures are magnitude-normalized at ingest.
+  5. Every stored fact reports its source and as-of date, and a nightly reconciliation against the independent price source reports divergence as a number rather than failing silently.
+**Plans**: TBD
+**UI**: none (ETL)
+
+**Notes:** yfinance is a bulk-backfill accelerator and nightly cross-check only — its HMETD handling is confirmed broken. IDX's own `GetStockSummary` is the authority for value, frequency, flow, and flags.
+
+### Phase 4: Adjusted Series, Indicators & Grading Primitives
+**Goal**: Every derived number the system will act on is computed by this project, versioned, golden-tested, and proven correct across real corporate actions — and a matured prediction can be graded by a pure function.
+**Depends on**: Phase 3
+**Requirements**: DATA-06, DATA-07, IND-01, IND-02, IND-03, IND-04, IND-05, IND-06, IND-07, LEDGER-03
+**Success Criteria** (what must be TRUE):
+  1. **Gate.** A corporate-action replay test asserts adjusted turnover equals raw turnover, ex-date return stays within tolerance, and realized volatility stays within 2× across at least three real historical IDX rights issues — and it runs on every push to `engine/`. The data plane is not complete until this passes. Splits, reverse splits, and bonus shares are covered too, with adjustment factors computed and stored here, never copied from a source.
+  2. `adtv20_idr` is a median of IDX-reported turnover carrying explicit provenance, so a derived value is visibly marked as derived rather than silently substituted for a measurement.
+  3. Every trend, momentum, volatility, volume and structure indicator has a golden file, and changing a formula without bumping the indicator version fails CI.
+  4. A 20-day rolling window over a Lebaran-shortened month counts 20 trading days from the calendar oracle, not 20 weekdays; lot and tick-size utilities have their own golden tests.
+  5. Given a matured prediction, the grader returns raw return, benchmark return, IHSG-relative alpha, and hit as a pure function a test can call with no database.
+**Plans**: TBD
+**UI**: none (compute)
+
+**Notes:** Rights-issue corruption is the highest-silence risk in the project — it computes without error while being wrong, firing false always-escalating triggers and blinding real ones. That is why criterion 1 is a gate and not a checklist item.
+
+### Phase 5: Trigger & Risk Engine
+**Goal**: For any trading date, deterministic code decides which positions deserve attention and whether the book sits inside policy — and it is tuned to say nothing on most days.
+**Depends on**: Phase 4 (indicators) and Phase 1 (position files, IPS limits)
+**Requirements**: TRIG-01, TRIG-02, TRIG-03, TRIG-04, TRIG-05, TRIG-06, TRIG-07, RISK-01, RISK-02, RISK-03, RISK-04, RISK-05, RISK-06
+**Success Criteria** (what must be TRUE):
+  1. All sixteen trigger rules plus a distinct auto-rejection trigger evaluate for a given date, each firing carries the evidence payload that produced it, and always-escalating triggers are identifiable independently of any LLM tier.
+  2. **Gate.** Replaying a year of history produces a quiet-day rate above eighty percent, recorded as a number. This must pass before the LLM tier is wired in Phase 9 — untuned thresholds make that tier both unaffordable and noisy.
+  3. A thin, illiquid name does not fire move or volume triggers on noise, because absolute floors apply alongside ratio thresholds; a trigger can be muted for a named ticker with an expiry date, never permanently.
+  4. The risk checker returns a verdict rather than an opinion: single-position, sector, and top-five concentration are checked against IPS limits, a grandfathered breach warns without blocking while an equivalent new breach blocks, any ticker flag blocks entry, correlated-cluster exposure warns, and the liquidity gate fails closed when ADTV is derived rather than reported.
+  5. The engine produces its trigger set and risk verdict reading position files from a shallow git clone with no journal service present — demonstrated by running it with that service deliberately absent.
+**Plans**: TBD
+**UI**: none (compute)
+
+**Notes:** Criterion 5 is what makes Phase 8 a parallel track rather than a prerequisite. Calibration in criterion 2 requires the auto-rejection regime segmentation from Phase 3 to be meaningful.
+
+### Phase 6: Daily Brief & Ledger Automation
+**Goal**: A single committed markdown file per trading day that a human reads in thirty seconds and acts on rarely — produced with no MCP server, no LLM, and no tokens on a quiet day.
+**Depends on**: Phase 5
+**Requirements**: BRIEF-01, BRIEF-02, BRIEF-03, BRIEF-04, BRIEF-05, BRIEF-06, BRIEF-07, BRIEF-08, BRIEF-09, LEDGER-04, LEDGER-05, LEDGER-06, LEDGER-07, OVR-01, OVR-02, OVR-03
+**Success Criteria** (what must be TRUE):
+  1. Running the engine for a trading date writes and commits a brief whose quiet-day form is the primary format — complete, self-contained, and costing zero tokens — and it renders market context: index level, currency, market-wide foreign net.
+  2. The brief separates triggered tickers needing a decision from those needing none, renders risk breaches alongside their contributing positions, and carries the upcoming corporate-action calendar as a standing section.
+  3. Data gaps render in three tiers — structural, degraded, blocking — so a permanently unavailable feed reads as structural rather than as an alarm; a blocking gap touching the triggering evidence refuses a rating change outright.
+  4. A matured prediction surfaces in the brief, is graded automatically by the daily engine, and `reports/scorecard.md` regenerates daily with raw counts and no interpretation, under an UNCALIBRATED banner until the declared graded-prediction threshold is passed. CI warns when a HELD position has no open prediction.
+  5. Any assessment, materiality judgment, or risk block can be overridden with a mandatory free-text reason — never a menu selection — and every override is logged as labelled data for later threshold retuning.
+**Plans**: TBD
+**UI**: none (committed markdown is the interface)
+
+**Notes:** This is the point at which the project's core value is met. If Phases 8 and 9 were deleted, "never lose a thesis" and "surface material change within a day" would both still hold.
+
+### Phase 7: Scheduling, Delivery & Operations
+**Goal**: The brief arrives without anyone remembering to ask for it, exactly once a day, and its absence is louder than its failure.
+**Depends on**: Phase 6
+**Requirements**: OPS-01, OPS-02, OPS-03, OPS-04, OPS-05, OPS-06, OPS-07, DELIV-01, DELIV-02, DELIV-03, DELIV-04
+**Success Criteria** (what must be TRUE):
+  1. The deterministic pipeline runs unattended after close on every trading day, and a rerun keyed to the same date produces the same result rather than a duplicate.
+  2. A day with no successful run raises an alert from an external dead-man's switch — alerting on absence, not on the presence of a failure — and a partial run surfaces as loudly as a failed one.
+  3. Exactly one push arrives per day, never one per trigger: the quiet-day push is readable without opening anything, the action-day push is short, deep-links to the full report, and requires an acknowledgement so the read rate is measurable.
+  4. Normal operation produces roughly one alert per week, and a committed status file gives a human-readable heartbeat of the last run.
+  5. Every run is logged with status, timing, tickers covered, and token usage.
+**Plans**: TBD
+**UI**: none (push notification and committed markdown)
+
+**Notes:** Together with Phase 6 this completes the MVP. Alert volume is a design constraint, not an ops detail — alert fatigue destroys the read rate the whole system depends on.
+
+### Phase 8: MCP Services (idx-data, idx-journal)
+**Goal**: The system's state becomes interrogable in conversation and writable through a single doorway that fails loudly rather than silently overwriting.
+**Depends on**: Phase 4 (indicators), Phase 5 (trigger and risk outputs), Phase 1 (position schema). **Runs in parallel with Phases 6 and 7.**
+**Requirements**: DSVC-01, DSVC-02, DSVC-03, DSVC-04, DSVC-05, JRNL-01, JRNL-02, JRNL-03, JRNL-04, JRNL-05, JRNL-06, JRNL-07, INT-01, INT-02
+**Success Criteria** (what must be TRUE):
+  1. Asking an ad-hoc question about a holding in chat is answered from the stored thesis, live indicators, and IPS limits together, with every figure carrying its as-of date and source and null values returned explicitly rather than omitted.
+  2. The read-only service exposes named, typed tools per concern — quotes, history, indicators, financials, announcements, corporate actions, flow, ownership, flags, macro, peers, triggers, risk — with no general query interface anywhere, survives a cold start statelessly, and requires authentication.
+  3. Two writers racing on the same position produce one commit and one loud failure, never a silent overwrite: compare-and-swap holds at the branch head and at the field's prior blob, and the failing writer re-reads and retries within bounds.
+  4. A rating or conviction change is possible only through the single transactional call that writes the prediction row and the git commit together or neither; a plain position update touching rating or conviction is rejected outright. Commit messages read as a narrative of thesis change.
+  5. A decision reached interactively lands in both the event log and the prediction ledger, and an unreachable journal aborts the caller rather than producing analysis that cannot be persisted.
+**Plans**: TBD
+**UI**: none (MCP tools consumed by a chat surface)
+
+**Notes:** Ship `idx-data` before `idx-journal` — it de-risks transport, auth, cold start, and output limits on a server where a bug cannot corrupt state. An early reachability probe from a scheduled context here also front-loads half of Spike 3. The journal's compare-and-swap design has no production prior art; it is being invented, so criterion 3 must be demonstrated against a scratch repo, not assumed.
+
+### Phase 9: Analysis Pipeline
+**Goal**: On a triggered day, isolated analysts extract evidence and a research manager synthesizes a thesis status — with structural guarantees that an analyst cannot rate, a researcher cannot invent a fact, and nothing reaches state except through the journal.
+**Depends on**: Phase 5 (calibration gate), Phase 7 (run logging and scheduling), Phase 8 (both MCP servers)
+**Requirements**: PIPE-01, PIPE-02, PIPE-03, PIPE-04, PIPE-05, PIPE-06, PIPE-07, PIPE-08, PIPE-09, PIPE-10, PIPE-11, PIPE-12, PIPE-13, PIPE-14, PIPE-15, PIPE-16, PIPE-17, PIPE-18
+**Success Criteria** (what must be TRUE):
+  1. **Spike 3 resolved, before any agent definition is written.** A scheduled run reaches both MCP servers and lands a signed commit with no blocking approval prompt — or the documented fallback surface (OAuth connector, or the Agent SDK over localhost on the same host) is in place, with the agent definitions, routing file, and persistence layer moved across unchanged rather than redesigned.
+  2. An empty trigger set dispatches nothing and spends nothing; a non-empty one routes trigger class to analyst by a testable rule file rather than prose, dispatches at most two analysts per ticker and escalates rather than adding a third, and aborts on a per-run or per-month token-budget breach.
+  3. An analyst artifact containing rating, recommendation, or valuation vocabulary is blocked before it commits — by schema and by a vocabulary check on free text — as is one with an empty data-gaps section; analysts run in isolated contexts and cannot read each other's output; every analyst figure carries an as-of date.
+  4. Every synthesis claim cites an analyst artifact, and every cited number is resolved and compared against its source value rather than merely checked for existence; a disconfirming-evidence section is mandatory and non-empty.
+  5. Synthesis compares evidence against the stored thesis and emits a status: an intact thesis appends an event and changes no rating, a status change with no decision tier available parks in a pending-decision state for human resolution, a position reviewed within five trading days draws no action unless an always-escalating trigger fired, and a sustained high escalation rate files a miscalibration report instead of escalating. The orchestrator writes no file directly — all persistence goes through the journal, to date-stamped paths a rerun overwrites.
+**Plans**: TBD
+**UI**: none (agents, hooks, committed markdown reports)
+
+**Notes:** Keep agent definitions, `policy/routing.yml`, and all persistence outside the orchestrator from the first line of code — that is what makes the Spike 3 fallback a two-hour port rather than a rewrite.
+
+## Dependencies and Parallel Tracks
+
+**Strict chain (each blocks the next):**
+
+```
+Phase 1 → Phase 2 → Phase 3 → Phase 4 → Phase 5
+```
+
+**After Phase 5, two independent tracks:**
+
+```
+                    ┌─ Phase 6 (Daily Brief) → Phase 7 (Ops & Delivery) ─┐
+Phase 5 ────────────┤                                                     ├─→ Phase 9
+                    └─ Phase 8 (MCP Services) ────────────────────────────┘
+```
+
+| Pair | Can run in parallel? | Why |
+|---|---|---|
+| Phase 1 ∥ Phase 2 (partial) | Yes, after the repo skeleton exists | Spike 1 and Spike 2 need only a host and network; thesis writing needs neither |
+| Phase 6/7 ∥ Phase 8 | **Yes — the largest schedule win** | The trigger engine reads position files from a shallow git clone (TRIG-05); it has no dependency on the journal service |
+| Phase 8's two servers | Sequential within the phase | `idx-data` ships first deliberately, to de-risk MCP deployment where a bug cannot corrupt state |
+| Anything ∥ Phase 9 | No | Phase 9 depends on the calibration gate, run logging, and both MCP servers |
+
+**Gates that block downstream work regardless of schedule:**
+
+| Gate | In phase | Blocks |
+|---|---|---|
+| Spike 1 — Cloudflare durability from the production host | 2 | The hosting decision and all of Phase 3 |
+| Spike 2 — `Remarks` decode | 2 | DATA-09, DATA-10, and therefore `T_FLAG` in Phase 5 |
+| IND-05 — corporate-action replay test passing | 4 | Completion of the data plane; every indicator and trigger downstream |
+| TRIG-06 — quiet-day rate above 80% | 5 | Wiring the LLM tier in Phase 9 |
+| Spike 3 — MCP inside a scheduled routine | 9 | All agent definitions in Phase 9 |
+
+## Progress
+
+**Execution Order:**
+Phases execute in numeric order, with Phase 8 permitted to run concurrently with Phases 6 and 7: 1 → 2 → 3 → 4 → 5 → {6 → 7 ∥ 8} → 9
+
+| Phase | Plans Complete | Status | Completed |
+|-------|----------------|--------|-----------|
+| 1. Governance, Policy & Thesis Foundation | 0/TBD | Not started | - |
+| 2. IDX Access & Host Foundation | 0/TBD | Not started | - |
+| 3. Market Data Ingestion | 0/TBD | Not started | - |
+| 4. Adjusted Series, Indicators & Grading Primitives | 0/TBD | Not started | - |
+| 5. Trigger & Risk Engine | 0/TBD | Not started | - |
+| 6. Daily Brief & Ledger Automation | 0/TBD | Not started | - |
+| 7. Scheduling, Delivery & Operations | 0/TBD | Not started | - |
+| 8. MCP Services (idx-data, idx-journal) | 0/TBD | Not started | - |
+| 9. Analysis Pipeline | 0/TBD | Not started | - |
+
+## Coverage
+
+| Phase | Requirements | Count |
+|---|---|---|
+| 1 | GOV-01..05, POL-01..05, STATE-01..08, LEDGER-01, LEDGER-02 | 20 |
+| 2 | ACCESS-01..06, OPS-08 | 7 |
+| 3 | DATA-01..05, DATA-08..18 | 16 |
+| 4 | DATA-06, DATA-07, IND-01..07, LEDGER-03 | 10 |
+| 5 | TRIG-01..07, RISK-01..06 | 13 |
+| 6 | BRIEF-01..09, LEDGER-04..07, OVR-01..03 | 16 |
+| 7 | OPS-01..07, DELIV-01..04 | 11 |
+| 8 | DSVC-01..05, JRNL-01..07, INT-01, INT-02 | 14 |
+| 9 | PIPE-01..18 | 18 |
+| **Total** | | **125** |
+
+All 125 v1 requirements are mapped to exactly one phase. No orphans, no duplicates.
+
+---
+*Roadmap created: 2026-08-05*

@@ -1,0 +1,78 @@
+# Project State
+
+## Project Reference
+
+See: .planning/PROJECT.md (updated 2026-08-05)
+
+**Core value:** Never lose a thesis or the reasoning behind it — every position has a written, falsifiable rationale in git, and every rated call is logged so decision quality becomes measurable rather than remembered.
+**Current focus:** Phase 1 — Governance, Policy & Thesis Foundation
+
+## Current Position
+
+Phase: 1 of 9 (Governance, Policy & Thesis Foundation)
+Plan: 0 of TBD in current phase
+Status: Ready to plan
+Last activity: 2026-08-05 — Roadmap created; 125 v1 requirements mapped across 9 phases
+
+Progress: [░░░░░░░░░░] 0%
+
+## Performance Metrics
+
+**Velocity:**
+- Total plans completed: 0
+- Average duration: —
+- Total execution time: 0.0 hours
+
+**By Phase:**
+
+| Phase | Plans | Total | Avg/Plan |
+|-------|-------|-------|----------|
+| - | - | - | - |
+
+**Recent Trend:**
+- Last 5 plans: —
+- Trend: —
+
+*Updated after each plan completion*
+
+## Accumulated Context
+
+### Decisions
+
+Decisions are logged in PROJECT.md Key Decisions table.
+Recent decisions affecting current work:
+
+- [Roadmap]: Build order restructured away from the blueprint's M0–M6 list — mechanical prediction grading pulled forward, repo-visibility CI check moved to the front, trigger engine decoupled from the journal service.
+- [Roadmap]: The deterministic daily brief (Phases 6–7) is treated as the true MVP; the MCP layer and LLM tier are additive and cannot block core value.
+- [Roadmap]: Phase 8 (MCP services) runs in parallel with Phases 6–7, because the trigger engine reads position files from a shallow git clone (TRIG-05).
+- [Research]: Plain PostgreSQL, not TimescaleDB — no permanent free tier, and the dataset does not need hypertables.
+- [Research]: Journal writes via GitHub GraphQL `createCommitOnBranch` with `expectedHeadOid`, not a local clone plus lock. No production prior art — this design is invented, not adopted.
+
+### Pending Todos
+
+[From .planning/todos/pending/ — ideas captured during sessions]
+
+None yet.
+
+### Blockers/Concerns
+
+- **Spike 1 (Phase 2) — unresolved.** Whether the `curl_cffi` recipe survives a ~1,250-request backfill from the production host. Blocks the hosting decision and all of Phase 3. Fallback ladder documented in research/SUMMARY.md Part 5.
+- **Spike 2 (Phase 2) — unresolved.** Whether the IDX `Remarks` fixed-width field decodes reliably. Blocks DATA-09/DATA-10 and `T_FLAG`. Fallback: `ListingBoard == "Watchlist"` plus announcement filtering.
+- **Spike 3 (Phase 9) — unresolved.** Whether a scheduled Claude routine reaches a project MCP server without a blocking approval prompt. Blocks all agent definitions. Fallback: Agent SDK over localhost on the same host.
+- **IND-05 is a gate, not a task.** The corporate-action replay test must pass before the data plane is considered complete — an unadjusted rights issue corrupts every indicator silently.
+- **TRIG-06 is a gate.** Quiet-day rate must exceed 80% on replayed history before the LLM tier is wired in Phase 9.
+- Nothing is provisioned — no host, no database, no accounts. Phase 2 makes the hosting decision on Spike 1 evidence.
+
+## Deferred Items
+
+Items acknowledged and carried forward from previous milestone close:
+
+| Category | Item | Status | Deferred At |
+|----------|------|--------|-------------|
+| *(none)* | | | |
+
+## Session Continuity
+
+Last session: 2026-08-05
+Stopped at: ROADMAP.md and STATE.md written; REQUIREMENTS.md traceability populated
+Resume file: None

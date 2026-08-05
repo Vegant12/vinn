@@ -271,17 +271,152 @@ Deferred. Tracked but not in this roadmap.
 
 ## Traceability
 
-Populated during roadmap creation.
+Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phase goals, success criteria, and dependencies.
+
+- **Phase 1 — Governance, Policy & Thesis Foundation** — 20 requirements
+- **Phase 2 — IDX Access & Host Foundation** — 7 requirements
+- **Phase 3 — Market Data Ingestion** — 16 requirements
+- **Phase 4 — Adjusted Series, Indicators & Grading Primitives** — 10 requirements
+- **Phase 5 — Trigger & Risk Engine** — 13 requirements
+- **Phase 6 — Daily Brief & Ledger Automation** — 16 requirements
+- **Phase 7 — Scheduling, Delivery & Operations** — 11 requirements
+- **Phase 8 — MCP Services (idx-data, idx-journal)** — 14 requirements
+- **Phase 9 — Analysis Pipeline** — 18 requirements
 
 | Requirement | Phase | Status |
 |---|---|---|
-| _pending roadmap_ | — | Pending |
+| GOV-01 | Phase 1 | Pending |
+| GOV-02 | Phase 1 | Pending |
+| GOV-03 | Phase 1 | Pending |
+| GOV-04 | Phase 1 | Pending |
+| GOV-05 | Phase 1 | Pending |
+| POL-01 | Phase 1 | Pending |
+| POL-02 | Phase 1 | Pending |
+| POL-03 | Phase 1 | Pending |
+| POL-04 | Phase 1 | Pending |
+| POL-05 | Phase 1 | Pending |
+| STATE-01 | Phase 1 | Pending |
+| STATE-02 | Phase 1 | Pending |
+| STATE-03 | Phase 1 | Pending |
+| STATE-04 | Phase 1 | Pending |
+| STATE-05 | Phase 1 | Pending |
+| STATE-06 | Phase 1 | Pending |
+| STATE-07 | Phase 1 | Pending |
+| STATE-08 | Phase 1 | Pending |
+| LEDGER-01 | Phase 1 | Pending |
+| LEDGER-02 | Phase 1 | Pending |
+| LEDGER-03 | Phase 4 | Pending |
+| LEDGER-04 | Phase 6 | Pending |
+| LEDGER-05 | Phase 6 | Pending |
+| LEDGER-06 | Phase 6 | Pending |
+| LEDGER-07 | Phase 6 | Pending |
+| ACCESS-01 | Phase 2 | Pending |
+| ACCESS-02 | Phase 2 | Pending |
+| ACCESS-03 | Phase 2 | Pending |
+| ACCESS-04 | Phase 2 | Pending |
+| ACCESS-05 | Phase 2 | Pending |
+| ACCESS-06 | Phase 2 | Pending |
+| DATA-01 | Phase 3 | Pending |
+| DATA-02 | Phase 3 | Pending |
+| DATA-03 | Phase 3 | Pending |
+| DATA-04 | Phase 3 | Pending |
+| DATA-05 | Phase 3 | Pending |
+| DATA-06 | Phase 4 | Pending |
+| DATA-07 | Phase 4 | Pending |
+| DATA-08 | Phase 3 | Pending |
+| DATA-09 | Phase 3 | Pending |
+| DATA-10 | Phase 3 | Pending |
+| DATA-11 | Phase 3 | Pending |
+| DATA-12 | Phase 3 | Pending |
+| DATA-13 | Phase 3 | Pending |
+| DATA-14 | Phase 3 | Pending |
+| DATA-15 | Phase 3 | Pending |
+| DATA-16 | Phase 3 | Pending |
+| DATA-17 | Phase 3 | Pending |
+| DATA-18 | Phase 3 | Pending |
+| IND-01 | Phase 4 | Pending |
+| IND-02 | Phase 4 | Pending |
+| IND-03 | Phase 4 | Pending |
+| IND-04 | Phase 4 | Pending |
+| IND-05 | Phase 4 | Pending |
+| IND-06 | Phase 4 | Pending |
+| IND-07 | Phase 4 | Pending |
+| TRIG-01 | Phase 5 | Pending |
+| TRIG-02 | Phase 5 | Pending |
+| TRIG-03 | Phase 5 | Pending |
+| TRIG-04 | Phase 5 | Pending |
+| TRIG-05 | Phase 5 | Pending |
+| TRIG-06 | Phase 5 | Pending |
+| TRIG-07 | Phase 5 | Pending |
+| RISK-01 | Phase 5 | Pending |
+| RISK-02 | Phase 5 | Pending |
+| RISK-03 | Phase 5 | Pending |
+| RISK-04 | Phase 5 | Pending |
+| RISK-05 | Phase 5 | Pending |
+| RISK-06 | Phase 5 | Pending |
+| BRIEF-01 | Phase 6 | Pending |
+| BRIEF-02 | Phase 6 | Pending |
+| BRIEF-03 | Phase 6 | Pending |
+| BRIEF-04 | Phase 6 | Pending |
+| BRIEF-05 | Phase 6 | Pending |
+| BRIEF-06 | Phase 6 | Pending |
+| BRIEF-07 | Phase 6 | Pending |
+| BRIEF-08 | Phase 6 | Pending |
+| BRIEF-09 | Phase 6 | Pending |
+| OPS-01 | Phase 7 | Pending |
+| OPS-02 | Phase 7 | Pending |
+| OPS-03 | Phase 7 | Pending |
+| OPS-04 | Phase 7 | Pending |
+| OPS-05 | Phase 7 | Pending |
+| OPS-06 | Phase 7 | Pending |
+| OPS-07 | Phase 7 | Pending |
+| OPS-08 | Phase 2 | Pending |
+| DELIV-01 | Phase 7 | Pending |
+| DELIV-02 | Phase 7 | Pending |
+| DELIV-03 | Phase 7 | Pending |
+| DELIV-04 | Phase 7 | Pending |
+| JRNL-01 | Phase 8 | Pending |
+| JRNL-02 | Phase 8 | Pending |
+| JRNL-03 | Phase 8 | Pending |
+| JRNL-04 | Phase 8 | Pending |
+| JRNL-05 | Phase 8 | Pending |
+| JRNL-06 | Phase 8 | Pending |
+| JRNL-07 | Phase 8 | Pending |
+| DSVC-01 | Phase 8 | Pending |
+| DSVC-02 | Phase 8 | Pending |
+| DSVC-03 | Phase 8 | Pending |
+| DSVC-04 | Phase 8 | Pending |
+| DSVC-05 | Phase 8 | Pending |
+| PIPE-01 | Phase 9 | Pending |
+| PIPE-02 | Phase 9 | Pending |
+| PIPE-03 | Phase 9 | Pending |
+| PIPE-04 | Phase 9 | Pending |
+| PIPE-05 | Phase 9 | Pending |
+| PIPE-06 | Phase 9 | Pending |
+| PIPE-07 | Phase 9 | Pending |
+| PIPE-08 | Phase 9 | Pending |
+| PIPE-09 | Phase 9 | Pending |
+| PIPE-10 | Phase 9 | Pending |
+| PIPE-11 | Phase 9 | Pending |
+| PIPE-12 | Phase 9 | Pending |
+| PIPE-13 | Phase 9 | Pending |
+| PIPE-14 | Phase 9 | Pending |
+| PIPE-15 | Phase 9 | Pending |
+| PIPE-16 | Phase 9 | Pending |
+| PIPE-17 | Phase 9 | Pending |
+| PIPE-18 | Phase 9 | Pending |
+| OVR-01 | Phase 6 | Pending |
+| OVR-02 | Phase 6 | Pending |
+| OVR-03 | Phase 6 | Pending |
+| INT-01 | Phase 8 | Pending |
+| INT-02 | Phase 8 | Pending |
 
 **Coverage:**
 - v1 requirements: 125 total
-- Mapped to phases: 0
-- Unmapped: 125 ⚠️
+- Mapped to phases: 125 ✓
+- Unmapped: 0
+- Duplicated across phases: 0
 
 ---
 *Requirements defined: 2026-08-05*
-*Last updated: 2026-08-05 after initial definition*
+*Last updated: 2026-08-05 after roadmap creation — all 125 v1 requirements mapped to 9 phases*

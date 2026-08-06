@@ -1,8 +1,8 @@
 ---
 phase: 1
 slug: governance-policy-thesis-foundation
-status: draft
-nyquist_compliant: false
+status: approved
+nyquist_compliant: true
 wave_0_complete: false
 created: 2026-08-06
 ---
@@ -40,8 +40,8 @@ Everything is greenfield: no test infrastructure, no `pyproject.toml`, no CI. Al
 ### Phase gate (before verification — all four required)
 
 1. Full suite green.
-2. **Live negative smoke test against the real remote.** Every automated test runs against scratch repos, which proves the *logic* but not the *wiring*. On a throwaway branch: commit a 2 MB file → push → confirm CI red; commit a `.csv` → push → confirm CI red; commit `AKIAIOSFODNN7EXAMPLE` → push → confirm CI red; delete the branch. This is the only thing that proves the workflow YAML is correct.
-3. **Human review gate** on STATE-03 falsifiability and POL-02's grandfathering prose (RESEARCH Pitfalls 5 and 6). Not automatable.
+2. **Live negative smoke test against the real remote** — **owned by plan 01-07, task 4.** Every automated test runs against scratch repos, which proves the *logic* but not the *wiring*. On a throwaway `gov-smoke-*` branch: commit a 2 MB file → push → assert CI red on the `hygiene` job; commit a `.csv` → push → assert CI red on `hygiene`; commit `AKIAIOSFODNN7EXAMPLE` → push → assert CI red on `secrets`; delete the branch (trapped on `EXIT`, so it runs even on assertion failure). This is the only thing that proves the workflow YAML is wired rather than merely valid. Verifying the gate here now means confirming that task ran and recorded its three run IDs — not doing the work by hand.
+3. **Human review gates** — both now owned by plan tasks rather than free-floating: STATE-03 falsifiability is **plan 01-08, task 3** and POL-02's grandfathering prose is **plan 01-03, task 4** (RESEARCH Pitfalls 5 and 6). Neither is automatable; both are blocking `checkpoint:human-verify` tasks that gate their own commit. Verifying the gate here means confirming each was recorded as approved in its summary.
 4. `gh api repos/Vegant12/idx-research --jq .private` prints `true`.
 
 ---
@@ -144,20 +144,25 @@ Everything. The repository has no Python project at all.
 | The three draft invalidator sets match reality | D-01/D-02/D-03 | CONTEXT.md flags these as Claude-proposed defaults needing user sanity-check against actual BCA/BRI/CBDK filings. | User reviews each invalidator against the latest filing before the position file is finalized. |
 | `ref_price` values are correct | D-07 | yfinance is structurally blind to rights issues; the raw closes were retrieved but not cross-checked against a second source. | Confirm BBCA 2025-12-19 = 8,050 · BBRI 2026-06-10 = 2,880 · CBDK 2026-03-02 = 5,350 against a broker statement or IDX. ~30 seconds. |
 | `horizon`, `fair_value`, `buy_zone`, `stop`, `targets` per position | D-06 | Not captured in discussion; must not be invented. | Executor surfaces these as required user input while authoring `positions/*.md`. Default `horizon_days: 365` (D-23) applies only if the user does not specify. |
-| Grandfathering prose reads as a decision, not an omission | POL-02 | Tone and reasoning are not machine-checkable (RESEARCH Pitfall 6). | Read `policy/IPS.md`'s breach section: does it say *why* "freeze only" was chosen (D-10), dated, or does it read like an unnoticed violation? |
-| Workflow YAML is actually wired correctly | GOV-01/02/03 | Every automated test runs against scratch repos. Scratch repos cannot prove the real workflow triggers fire. | The live negative smoke test — phase gate step 2 above. |
+| Grandfathering prose reads as a decision, not an omission | POL-02 | Tone and reasoning are not machine-checkable (RESEARCH Pitfall 6). | **Encoded as plan 01-03, task 4** (`checkpoint:human-verify`, blocking, gates the `policy/IPS.md` commit). The operator is shown the literal text of `## Grandfathered Breaches` and `### Resolution policy — freeze only`, and answers per breached row (BBCA / BBRI / Financials): does it carry (a) a date, (b) a stated reason for choosing "freeze only" over a forced trim (D-10), and (c) a closing condition — or does it read as an unnoticed violation? |
+| Workflow YAML is actually wired correctly | GOV-01/02/03 | Every automated test runs against scratch repos. Scratch repos cannot prove the real workflow triggers fire. | **Encoded as plan 01-07, task 4** (`type: auto` — fully scriptable via `git` + `gh`, so it is executed, not delegated to the operator). Three known-bad commits on a throwaway branch, each asserted red on its intended job, branch deleted under an `EXIT` trap. No longer a free-floating phase-gate item. |
 | Branch protection outcome | GOV-04 | Depends on an account entitlement that could not be read (`gh api user --jq .plan` → null, tokens lack `user` scope). | Run the protection API call. 403 → Free path, document it in RUNBOOK.md. 200 → enforcement achieved, upgrade the criterion wording. |
 
 ---
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency < 20s
-- [ ] Every one of the ~20 negative tests is present and *observed failing* against its bad fixture before being counted green
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify
+- [x] Wave 0 covers all MISSING references
+- [x] No watch-mode flags
+- [x] Feedback latency < 20s
+- [x] Every one of the ~20 negative tests is present and *observed failing* against its bad fixture before being counted green
+- [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+> The negative-test box is signed off as a **strategy** commitment, not as an execution record:
+> plans 01-02, 01-04, 01-05, 01-06 and 01-07 each carry an acceptance criterion requiring the
+> negative test to be *observed failing* against its bad fixture and that observation recorded in
+> the plan summary. Execution evidence lives in the summaries, not here.
+
+**Approval:** approved 2026-08-06

@@ -1674,32 +1674,41 @@ Everything else (workflow YAML, `gh api` payloads, the pre-push hook) follows do
 
 ---
 
-## Open Questions
+## Open Questions (RESOLVED 2026-08-06)
+
+> All six were closed in `01-CONTEXT.md` during `/gsd-discuss-phase`. The questions and their
+> reasoning are kept verbatim — the reasoning is still the justification for the answer.
 
 1. **Is the GitHub account Free or Pro?**
    - Known: both authenticated tokens lack `user` scope, so `gh api user --jq .plan` returns `null`. Free private repos have no branch protection and no rulesets.
    - Unclear: the actual tier.
    - Recommendation: plan for Free (two-layer hooks + CI detection); add an explicit confirmation task; if Pro, apply §D.3 and upgrade criterion 1's wording from "detected" to "enforced".
+   - **RESOLVED:** see CONTEXT.md D-21 — plan for GitHub Free, probe the branch-protection API at runtime; 403 → criterion reads "detected", 200 → "enforced". Both outcomes pass. Implemented as plan 01-07 task 3.
 
 2. **Which account owns the repository?**
    - Known: `vegant-enzy` is the active gh account; `Vegant12` is the git commit identity; no remote exists.
    - Recommendation: ask before running `gh repo create`. This is task zero and getting it wrong is annoying to unwind.
+   - **RESOLVED:** see CONTEXT.md D-20 — owner is `Vegant12`, repo `Vegant12/idx-research`, private, targeted explicitly rather than via the active `gh` account. Implemented as plan 01-01.
 
 3. **`horizon` string vs `horizon_days` int (§E.4 #1).**
    - Known: §5.2 shows `horizon: 12-24m`; §5.1 requires `horizon_days INT`.
    - Recommendation: `horizon_days` authoritative (365 per D-06), `horizon_label` optional. Record as a documented deviation from §5.2 so Phase 5 and Phase 8 inherit it rather than re-deriving.
+   - **RESOLVED:** see CONTEXT.md D-23a — `horizon_days` (int, default 365) is authoritative over §5.2's `horizon` string; `horizon_label` optional; recorded as a documented deviation in `policy/report-conventions.md` (plan 01-03 task 2) so Phases 5 and 8 inherit it.
 
 4. **Extended forbidden-extension denylist — accept or reject?**
    - Known: the requirement names `.csv`/`.pdf`/`.png`/`.parquet`. `.xlsx`, `.zip`, and other image formats carry identical risk.
    - Recommendation: propose the extension, let the user accept or trim. Cheap now, awkward later.
+   - **RESOLVED:** see CONTEXT.md D-22 — extension accepted in full. Denylist is `.csv .pdf .png .parquet` plus `.xlsx .xls .zip .jpg .jpeg .gif .webp .db .sqlite`. Implemented as plan 01-02 with a dedicated negative test.
 
 5. **Does GOV-05's `model_version` belong on reports in Phase 1?**
    - Known: `reports/` is Phase 6's deliverable; GOV-05 says "every report *and* position file".
    - Recommendation: position files carry the field in Phase 1; the *report header convention* is written into `policy/` in Phase 1 and implemented in Phase 6. Otherwise GOV-05 is unclosable in this phase, which would be a false failure.
+   - **RESOLVED:** see CONTEXT.md D-23b — the split is accepted. Position files carry `model_version` in Phase 1 (plan 01-04 schema, plan 01-08 files); the report-header convention is written to `policy/report-conventions.md` in Phase 1 (plan 01-03) and implemented in Phase 6.
 
 6. **Should `security_id` immutability be CI-enforced?**
    - Known: D-18 makes it a stable key; nothing currently prevents regeneration.
    - Recommendation: yes — ~10 lines, same `git show <before>` pattern as §F. Low cost, and the failure it prevents (orphaned ledger rows) is silent.
+   - **RESOLVED:** see CONTEXT.md D-23c — yes, CI-enforced. `engine/checks/security_id_stable.py` (plan 01-05) fails the build if an existing file's `security_id` changes; wired into `ci.yml`'s `event-log` job (plan 01-07).
 
 ---
 

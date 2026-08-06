@@ -38,7 +38,19 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. Changing one frontmatter field produces a one-line diff, the position's event log shows history appended rather than overwritten, and each position carries `analyst_coverage` and a stable internal security id distinct from its display ticker.
   4. `policy/IPS.md` and `policy/conviction-scale.md` state in writing what size is permitted, which current breaches are grandfathered and how they exit, what turnover ceiling triggers what pre-committed response, and what probability a conviction of 4 means — so a Brier score is computable retrospectively.
   5. The prediction ledger holds one honestly backdated row per existing position, each carrying rating, conviction, horizon, reference price, and the thesis hash at decision time.
-**Plans**: TBD
+**Plans:** 9 plans
+
+Plans:
+- [ ] 01-01-PLAN.md — Private remote, LF normalisation, blueprint §4 scaffold, uv Python project, GOV-01 visibility workflow
+- [ ] 01-02-PLAN.md — GOV-02 forbidden-extension/size gate and GOV-03 gitleaks secret scanning
+- [ ] 01-03-PLAN.md — policy/IPS.md, conviction scale, lessons stub, rubrics, report conventions, universe scaffolds
+- [ ] 01-04-PLAN.md — Pydantic Position schema, ruamel one-line-diff frontmatter handler, position validator
+- [ ] 01-05-PLAN.md — Append-only event-log check and security_id immutability check
+- [ ] 01-06-PLAN.md — PredictionRow schema, ledger validator, ledger/README.md
+- [ ] 01-07-PLAN.md — GOV-04 pre-push hook, pre-commit config, six-job ci.yml, branch-protection probe
+- [ ] 01-08-PLAN.md — Thesis files for BBCA, BBRI, CBDK (blocks on operator input)
+- [ ] 01-09-PLAN.md — Backdated prediction ledger rows with git blob thesis hashes (blocks on operator input)
+
 **UI**: none (files and CI only)
 
 **Notes:** This phase is mostly writing, not coding, and it is the highest-value-per-minute work in the project. The repo-visibility check is the very first task — POJK 6/2026 exposure is the only catastrophic downside here. The prediction ledger is unbackfillable if skipped.
@@ -203,7 +215,7 @@ Phases execute in numeric order, with Phase 8 permitted to run concurrently with
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Governance, Policy & Thesis Foundation | 0/TBD | Not started | - |
+| 1. Governance, Policy & Thesis Foundation | 0/9 | Planned | - |
 | 2. IDX Access & Host Foundation | 0/TBD | Not started | - |
 | 3. Market Data Ingestion | 0/TBD | Not started | - |
 | 4. Adjusted Series, Indicators & Grading Primitives | 0/TBD | Not started | - |

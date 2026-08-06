@@ -95,6 +95,19 @@ Total book: equities 80.5%, cash 19.5%. Three positions, all first coverage:
 
 - **D-19: Secret-scanning tool (GOV-03) and other CI tooling choices:** Claude's discretion — pick a standard free tool (e.g. gitleaks) during planning/execution. No user preference expressed. CLAUDE.md already locks in GitHub Actions, `ruamel.yaml`, `python-frontmatter`, and Pydantic schema validation for the rest of the CI surface (GOV-01, GOV-02, GOV-04, STATE-04, STATE-05).
 
+### Resolved During Planning (2026-08-06, after RESEARCH.md surfaced them as blocking)
+
+- **D-20: Repository owner — `Vegant12`.** No git remote existed at planning time (`git remote -v` empty). The repo is created as `Vegant12/idx-research`, **private**, matching the git commit identity on all existing history. The `gh` CLI has two authenticated accounts (`vegant-enzy` active, `Vegant12` inactive); the creation task must target `Vegant12` explicitly rather than relying on the active account.
+
+- **D-21: GOV-04 enforcement — plan for GitHub Free, probe at runtime.** Branch protection and rulesets are unavailable on GitHub Free for private repos, and GitHub Actions cannot block a push (a workflow runs after the ref has already moved). Therefore: two layers — a local `pre-push` hook prevents force-push/history-rewrite, and CI detects it after the fact via `github.event.forced`. The plan includes a task that attempts the protection API regardless: HTTP 403 confirms Free and the acceptance criterion reads "detected"; HTTP 200 means protection applied and the criterion upgrades to "enforced". Success criterion 1's phrase "fails CI before it lands" is restated honestly for the Free path as "the local hook prevents it and CI fails loudly if the hook was bypassed." Account tier could not be read (both OAuth tokens lack `user` scope, `gh api user --jq .plan` returns null). No paid upgrade assumed.
+
+- **D-22: Forbidden-extension denylist — extended beyond GOV-02's four.** Blocked: `.csv`, `.pdf`, `.png`, `.parquet` (named in the requirement) **plus** `.xlsx`, `.xls`, `.zip`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.db`, `.sqlite`. Rationale: identical leak risk (broker statements, position screenshots), and adding an extension after something has already been committed means rewriting history.
+
+- **D-23: Three schema/scope calls accepted as researched.**
+  - `horizon_days` (int, 365 per D-06) is authoritative over blueprint §5.2's `horizon: 12-24m` string, resolving a genuine blueprint self-conflict against §5.1's `horizon_days INT`. Record as a documented deviation from §5.2 so Phases 5 and 8 inherit it rather than re-deriving. `horizon_label` optional.
+  - GOV-05 (`model_version` on every report and position file): position files carry the field in Phase 1; the *report header convention* is written into `policy/` in Phase 1 and implemented in Phase 6 when `reports/` first exists. Without this split GOV-05 is unclosable in Phase 1 and would read as a false failure.
+  - `security_id` immutability is CI-enforced — once set, regeneration fails the build. Cheap (~10 lines, same `git show <before>` pattern as the event-log check) and the failure it prevents (ledger rows orphaned from their position) is silent.
+
 ### Claude's Discretion
 
 - Exact horizon/fair_value/buy_zone/stop/targets per position (D-06) — surface these as required inputs when actually authoring `positions/*.md`, don't invent numbers.

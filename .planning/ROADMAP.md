@@ -31,21 +31,22 @@ Decimal phases appear between their surrounding integers in numeric order.
 ### Phase 1: Governance, Policy & Thesis Foundation
 **Goal**: The repository is a private, schema-validated home for written investment reasoning — every current holding carries a falsifiable rationale and a backdated prediction row, and the rules the system will later enforce exist in writing.
 **Depends on**: Nothing (first phase)
-**Requirements**: GOV-01, GOV-02, GOV-03, GOV-04, GOV-05, POL-01, POL-02, POL-03, POL-04, POL-05, STATE-01, STATE-02, STATE-03, STATE-04, STATE-05, STATE-06, STATE-07, STATE-08, LEDGER-01, LEDGER-02
+**Requirements**: GOV-01, GOV-02, GOV-03, GOV-04, GOV-05, POL-01, POL-02, POL-03, POL-04, POL-05, STATE-01, STATE-02, STATE-03, STATE-04, STATE-05, STATE-06, STATE-07, STATE-08, STATE-09, STATE-10, STATE-11, LEDGER-01, LEDGER-02
 **Success Criteria** (what must be TRUE):
   1. A push that would make the repo public, add a binary over 1 MB, commit a `.csv`/`.pdf`/`.png`/`.parquet`, or leak a secret fails CI before it lands, and `main` rejects force-push and history rewriting.
   2. Every current holding has a thesis file whose invalidators name an observable event that would prove the thesis wrong, and CI rejects any position file whose frontmatter breaks the Pydantic schema.
   3. Changing one frontmatter field produces a one-line diff, the position's event log shows history appended rather than overwritten, and each position carries `analyst_coverage` and a stable internal security id distinct from its display ticker.
   4. `policy/IPS.md` and `policy/conviction-scale.md` state in writing what size is permitted, which current breaches are grandfathered and how they exit, what turnover ceiling triggers what pre-committed response, and what probability a conviction of 4 means — so a Brier score is computable retrospectively.
   5. The prediction ledger holds one honestly backdated row per existing position, each carrying rating, conviction, horizon, reference price, and the thesis hash at decision time.
-**Plans:** 9 plans
+  6. A parallel `watchlist/` directory exists with its own Pydantic-validated schema (`WATCHLIST | REJECTED`), CI rejects a malformed watchlist file exactly as it rejects a malformed position file, and a documented `git mv` procedure — checked for `security_id` continuity — governs promotion to `positions/`. No watchlist entries are required yet.
+**Plans:** TBD — replanning after the two-directory watchlist design was adopted 2026-08-07
 
-Plans:
-- [ ] 01-01-PLAN.md — Private remote, LF normalisation, blueprint §4 scaffold, uv Python project, GOV-01 visibility workflow
+Plans (superseded 2026-08-07, pending replan):
+- [ ] 01-01-PLAN.md — Private remote, LF normalisation, blueprint §4 scaffold (now incl. `watchlist/`), uv Python project, GOV-01 visibility workflow
 - [ ] 01-02-PLAN.md — GOV-02 forbidden-extension/size gate and GOV-03 gitleaks secret scanning
 - [ ] 01-03-PLAN.md — policy/IPS.md, conviction scale, lessons stub, rubrics, report conventions, universe scaffolds
-- [ ] 01-04-PLAN.md — Pydantic Position schema, ruamel one-line-diff frontmatter handler, position validator
-- [ ] 01-05-PLAN.md — Append-only event-log check and security_id immutability check
+- [ ] 01-04-PLAN.md — Pydantic Position schema (HOLDING\|SOLD) + new Watchlist schema (WATCHLIST\|REJECTED), ruamel one-line-diff frontmatter handler, both validators
+- [ ] 01-05-PLAN.md — Append-only event-log check, security_id immutability check, git-mv promotion check
 - [ ] 01-06-PLAN.md — PredictionRow schema, ledger validator, ledger/README.md
 - [ ] 01-07-PLAN.md — GOV-04 pre-push hook, pre-commit config, six-job ci.yml, branch-protection probe
 - [ ] 01-08-PLAN.md — Thesis files for BBCA, BBRI, CBDK (blocks on operator input)
@@ -53,7 +54,7 @@ Plans:
 
 **UI**: none (files and CI only)
 
-**Notes:** This phase is mostly writing, not coding, and it is the highest-value-per-minute work in the project. The repo-visibility check is the very first task — POJK 6/2026 exposure is the only catastrophic downside here. The prediction ledger is unbackfillable if skipped.
+**Notes:** This phase is mostly writing, not coding, and it is the highest-value-per-minute work in the project. The repo-visibility check is the very first task — POJK 6/2026 exposure is the only catastrophic downside here. The prediction ledger is unbackfillable if skipped. **2026-08-07:** adopted a two-directory watchlist design (`positions/` = ever-held, `watchlist/` = never-bought) after a design-change request — see PROJECT.md Key Decisions and `IDX_RESEARCH_BLUEPRINT.md` §5.2/§5.2b. Plans 01-01, 01-04, 01-05, 01-08 need rework; 01-09 needs review for consistency; 01-02/03/06/07 are largely unaffected.
 
 ### Phase 2: IDX Access & Host Foundation
 **Goal**: IDX data is reachable at backfill pace from the host the system will actually run on, the hosting decision is made on evidence rather than assumption, and every access failure mode has a named degraded state instead of a crash.
@@ -215,7 +216,7 @@ Phases execute in numeric order, with Phase 8 permitted to run concurrently with
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Governance, Policy & Thesis Foundation | 0/9 | Planned | - |
+| 1. Governance, Policy & Thesis Foundation | 0/TBD | Replanning | - |
 | 2. IDX Access & Host Foundation | 0/TBD | Not started | - |
 | 3. Market Data Ingestion | 0/TBD | Not started | - |
 | 4. Adjusted Series, Indicators & Grading Primitives | 0/TBD | Not started | - |
@@ -229,7 +230,7 @@ Phases execute in numeric order, with Phase 8 permitted to run concurrently with
 
 | Phase | Requirements | Count |
 |---|---|---|
-| 1 | GOV-01..05, POL-01..05, STATE-01..08, LEDGER-01, LEDGER-02 | 20 |
+| 1 | GOV-01..05, POL-01..05, STATE-01..11, LEDGER-01, LEDGER-02 | 23 |
 | 2 | ACCESS-01..06, OPS-08 | 7 |
 | 3 | DATA-01..05, DATA-08..18 | 16 |
 | 4 | DATA-06, DATA-07, IND-01..07, LEDGER-03 | 10 |
@@ -240,7 +241,8 @@ Phases execute in numeric order, with Phase 8 permitted to run concurrently with
 | 9 | PIPE-01..18 | 18 |
 | **Total** | | **125** |
 
-All 125 v1 requirements are mapped to exactly one phase. No orphans, no duplicates.
+All 128 v1 requirements are mapped to exactly one phase. No orphans, no duplicates.
 
 ---
 *Roadmap created: 2026-08-05*
+*Updated 2026-08-07: added STATE-09/10/11 (watchlist/ directory) to Phase 1 after adopting the two-directory watchlist design; Phase 1 plans marked superseded, pending replan.*

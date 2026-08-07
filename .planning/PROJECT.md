@@ -2,7 +2,9 @@
 
 ## What This Is
 
-A semi-automated equity research system for the Indonesia Stock Exchange (IDX). It maintains a persistent, versioned investment thesis for each position in a watchlist, monitors those positions for material change, and produces structured research artifacts using a multi-agent LLM pipeline built on Claude. Single-user, personal research only — it never places orders and is never distributed to others.
+A semi-automated equity research system for the Indonesia Stock Exchange (IDX). It maintains a persistent, versioned investment thesis for every company under consideration — both current holdings (`positions/`) and companies being researched before any capital is committed (`watchlist/`) — monitors holdings for material change, and produces structured research artifacts using a multi-agent LLM pipeline built on Claude. Single-user, personal research only — it never places orders and is never distributed to others.
+
+**Corrected 2026-08-07:** the original wording ("thesis for each position in a watchlist") conflated two concepts. The repo now has two directories: `positions/` for every company that is or has ever been held (`status: HOLDING | SOLD`), and `watchlist/` for companies under research that have never been bought (`status: WATCHLIST | REJECTED`). A company promotes from watchlist to holding via `git mv`, never a copy — one canonical research file per company, carried across its lifecycle. See `IDX_RESEARCH_BLUEPRINT.md` §5.2/§5.2b.
 
 Full design spec lives in [IDX_RESEARCH_BLUEPRINT.md](../IDX_RESEARCH_BLUEPRINT.md). That document is the authoritative technical reference; this file tracks scope and evolution.
 
@@ -11,6 +13,8 @@ Full design spec lives in [IDX_RESEARCH_BLUEPRINT.md](../IDX_RESEARCH_BLUEPRINT.
 Never lose a thesis or the reasoning behind it — every position has a written, falsifiable rationale in git, and every rated call is logged so decision quality becomes measurable rather than remembered.
 
 ## Requirements
+
+
 
 ### Validated
 
@@ -21,14 +25,17 @@ Never lose a thesis or the reasoning behind it — every position has a written,
 Scoped to blueprint milestones **M0–M3**. M4–M6 (debate tier, feedback loop, screener) are deferred to a future milestone and will be re-scoped with real usage data.
 
 **M0 — Manual foundation**
-- [ ] Repo structured per blueprint §4 (`policy/`, `universe/`, `positions/`, `analysis/`, `reports/`, `engine/`, `mcp/`, `infra/`)
+
+- [ ] Repo structured per blueprint §4 (`policy/`, `universe/`, `positions/`, `watchlist/`, `analysis/`, `reports/`, `engine/`, `mcp/`, `infra/`)
 - [ ] `policy/IPS.md` written — sizing, sector caps, liquidity rule, exclusions, turnover cap, token budget
 - [ ] `policy/conviction-scale.md` written
 - [ ] A thesis file per current holding in the §5.2 format, with explicit falsifiable invalidators
+- [ ] `watchlist/` schema exists and validates against its own Pydantic model (§5.2b) — no entries required yet; names get added later as they're actually researched
 - [ ] Prediction ledger started as JSONL, one honestly-backdated row per existing position
 - [ ] Interactive Claude surface pointed at the repo for ad-hoc Q&A
 
 **M1 — Data plane**
+
 - [ ] TimescaleDB provisioned, `schema.sql` (blueprint §5.1) applied
 - [ ] OHLCV ETL with 5-year backfill for the watchlist
 - [ ] IDX announcements scraper with content-hash dedup
@@ -38,6 +45,7 @@ Scoped to blueprint milestones **M0–M3**. M4–M6 (debate tier, feedback loop,
 - [ ] `idx-data` MCP server deployed and connected to Claude
 
 **M2 — Journal + triggers**
+
 - [ ] `idx-journal` MCP with git-backed writes and serialized write locking
 - [ ] Position frontmatter schema validation in CI
 - [ ] Trigger engine — all 16 rules from §7.2
@@ -46,11 +54,14 @@ Scoped to blueprint milestones **M0–M3**. M4–M6 (debate tier, feedback loop,
 - [ ] `reports/daily/` written by the engine even when the LLM tier is off
 
 **M3 — Delta pipeline**
+
 - [ ] Agent definitions for A2 (technical), A4 (disclosure), A5 (macro), R3 (research manager)
 - [ ] Orchestrator standing instructions
 - [ ] Scheduled `daily-delta` routine
 - [ ] Trigger-class → analyst routing with the ≤2-analysts-per-ticker rule
 - [ ] `record_prediction` enforced on any rating or conviction change
+
+
 
 ### Out of Scope
 
@@ -66,6 +77,8 @@ Scoped to blueprint milestones **M0–M3**. M4–M6 (debate tier, feedback loop,
 - **Distributing, selling, or publishing reports** — §13.5, this would constitute licensed investment advice under OJK in Indonesia
 - **LangGraph or a second orchestration surface** — §11.1, Claude sub-agents already provide context isolation
 - **A UI** — chat plus committed markdown reports is the interface
+
+
 
 ## Context
 
@@ -98,39 +111,51 @@ Scoped to blueprint milestones **M0–M3**. M4–M6 (debate tier, feedback loop,
 - **Tech stack**: Python 3.13, FastMCP, plain PostgreSQL, git-backed state. TimescaleDB is *not* used — Tiger Cloud has no permanent free tier ($30/mo = 60% of budget) and the workload is ~1.1M rows / ~135 MB. `create_hypertable()` calls stay behind an extension check so the upgrade remains one SQL statement away.
 - **Repo visibility**: The repository must remain private. Its state is a corpus of rated, conviction-scored recommendations, and a public repo constitutes publication — which POJK 6/2026 reportedly treats as licensed activity.
 
+
+
 ## Key Decisions
 
-| Decision | Rationale | Outcome |
-|----------|-----------|---------|
-| Scope this milestone to M0–M3, defer M4–M6 | M3 is a natural stopping point where the system is genuinely useful — a triggered ticker produces a committed delta report. Planning the screener before knowing whether trigger thresholds are right would be building ahead. | — Pending |
-| Free-tier data: IDX official endpoints primary, yfinance as accelerator/cross-check | Cost discipline. Research corrected the tradeoff: foreign flow and turnover *are* available free from IDX itself, so the accepted risk is Cloudflare access fragility, not data absence. yfinance is demoted to bulk backfill and nightly reconciliation because its HMETD handling is confirmed broken. CA replay test is mandatory. | ⚠️ Revisit — depends on Spike 1 |
-| Plain PostgreSQL, not TimescaleDB | Tiger Cloud has no permanent free tier; $30/mo consumes 60% of the infra budget for a 135 MB dataset that Postgres scans in tens of milliseconds. Hypertable calls stay behind an extension check, so the decision reverses in one statement if volume ever justifies it. | — Pending |
-| Journal writes via GitHub GraphQL `createCommitOnBranch` with `expectedHeadOid`, not a local clone plus lock | Scale-to-zero compute has no durable per-instance disk, and GCS FUSE has no file locking — "last write wins, all previous writes are lost," verbatim the failure §13.4 forbids. A mutex serializes writers but does not stop a serialized writer clobbering a change it read stale. CAS on the ref is the actual fix. Note: no production prior art exists for a multi-writer remote git-backed MCP — this is invented, not adopted. | ⚠️ Revisit — unproven design |
-| `commit_decision()` replaces the "same session" `record_prediction` coupling | MCP spec `2026-07-28` removed protocol-level sessions, so §6.2's rule is unobservable by the server. One transactional tool writing prediction row and commit atomically enforces the same guarantee through the type system instead of session bookkeeping. | — Pending |
-| Mechanical prediction grading pulled forward into M1–M2 | Grading is deterministic — `raw_return`, `bench_return`, `alpha`, `hit` are SQL against a price table M1 builds anyway, roughly a day of work. Deferring it means months of confident output with no mechanism that can say "that was wrong," while trust rises monotonically because trust decays only on visible failure. Tetlock: recalled confidence runs +31% above what was actually stated. | — Pending |
-| Repo-visibility CI check is the first M0 task | POJK 6/2026 reportedly requires an advisor licence for capital-market recommendations, with fines to Rp 15bn. This repo's state *is* rated recommendations; public means published. Two lines of CI, largest downside avoided per minute anywhere in the project. | — Pending |
-| Vercel rejected as a host | Hobby cron is once-daily at ±59min precision (the 17:15 WIB job needs precision), the 300s function ceiling cannot hold a paced ~1,250-request backfill, and an ephemeral filesystem defeats the git-backed journal. Candidates are Cloud Run + Neon, or a single small VM — chosen after Spike 1, since egress IP quality drives Cloudflare reliability. | — Pending |
-| IPS limits written as target-state with grandfathered exceptions | A sub-5-position book breaches the blueprint's caps immediately. Verbatim limits would fire the risk checker every single run until the book diversifies, training the operator to ignore it — a safety system that becomes wallpaper. Exceptions are explicit, dated, and carry a documented path back inside; new additions are still blocked by the real caps. | — Pending |
-| Python over Java/Spring | The financial data ecosystem (pandas, XBRL parsing, indicator libraries) is Python-only in practice. Rebuilding it in Java is weeks of work for zero gain. | — Pending |
-| Git as the thesis store, TimescaleDB for time series | Diff history is the feature — a thesis change should be readable as a commit. Time series need hypertables and range queries, which git cannot provide. | — Pending |
-| Claude sub-agents over LangGraph | Sub-agents already provide the context isolation this architecture requires. LangGraph would add a second orchestration surface with state split across both. | — Pending |
-| Reflection/calibration (judgment half of M5) is the first item in the next milestone | §12.3 marks the feedback loop *never drop*. The deterministic half is now in M1–M2; what remains deferred is reading the ledger and writing lessons. | — Pending |
+
+| Decision                                                                                                     | Rationale                                                                                                                                                                                                                                                                                                                                                                                                                            | Outcome                         |
+| ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------- |
+| Scope this milestone to M0–M3, defer M4–M6                                                                   | M3 is a natural stopping point where the system is genuinely useful — a triggered ticker produces a committed delta report. Planning the screener before knowing whether trigger thresholds are right would be building ahead.                                                                                                                                                                                                       | — Pending                       |
+| Free-tier data: IDX official endpoints primary, yfinance as accelerator/cross-check                          | Cost discipline. Research corrected the tradeoff: foreign flow and turnover *are* available free from IDX itself, so the accepted risk is Cloudflare access fragility, not data absence. yfinance is demoted to bulk backfill and nightly reconciliation because its HMETD handling is confirmed broken. CA replay test is mandatory.                                                                                                | ⚠️ Revisit — depends on Spike 1 |
+| Plain PostgreSQL, not TimescaleDB                                                                            | Tiger Cloud has no permanent free tier; $30/mo consumes 60% of the infra budget for a 135 MB dataset that Postgres scans in tens of milliseconds. Hypertable calls stay behind an extension check, so the decision reverses in one statement if volume ever justifies it.                                                                                                                                                            | — Pending                       |
+| Journal writes via GitHub GraphQL `createCommitOnBranch` with `expectedHeadOid`, not a local clone plus lock | Scale-to-zero compute has no durable per-instance disk, and GCS FUSE has no file locking — "last write wins, all previous writes are lost," verbatim the failure §13.4 forbids. A mutex serializes writers but does not stop a serialized writer clobbering a change it read stale. CAS on the ref is the actual fix. Note: no production prior art exists for a multi-writer remote git-backed MCP — this is invented, not adopted. | ⚠️ Revisit — unproven design    |
+| `commit_decision()` replaces the "same session" `record_prediction` coupling                                 | MCP spec `2026-07-28` removed protocol-level sessions, so §6.2's rule is unobservable by the server. One transactional tool writing prediction row and commit atomically enforces the same guarantee through the type system instead of session bookkeeping.                                                                                                                                                                         | — Pending                       |
+| Mechanical prediction grading pulled forward into M1–M2                                                      | Grading is deterministic — `raw_return`, `bench_return`, `alpha`, `hit` are SQL against a price table M1 builds anyway, roughly a day of work. Deferring it means months of confident output with no mechanism that can say "that was wrong," while trust rises monotonically because trust decays only on visible failure. Tetlock: recalled confidence runs +31% above what was actually stated.                                   | — Pending                       |
+| Repo-visibility CI check is the first M0 task                                                                | POJK 6/2026 reportedly requires an advisor licence for capital-market recommendations, with fines to Rp 15bn. This repo's state *is* rated recommendations; public means published. Two lines of CI, largest downside avoided per minute anywhere in the project.                                                                                                                                                                    | — Pending                       |
+| Vercel rejected as a host                                                                                    | Hobby cron is once-daily at ±59min precision (the 17:15 WIB job needs precision), the 300s function ceiling cannot hold a paced ~1,250-request backfill, and an ephemeral filesystem defeats the git-backed journal. Candidates are Cloud Run + Neon, or a single small VM — chosen after Spike 1, since egress IP quality drives Cloudflare reliability.                                                                            | — Pending                       |
+| IPS limits written as target-state with grandfathered exceptions                                             | A sub-5-position book breaches the blueprint's caps immediately. Verbatim limits would fire the risk checker every single run until the book diversifies, training the operator to ignore it — a safety system that becomes wallpaper. Exceptions are explicit, dated, and carry a documented path back inside; new additions are still blocked by the real caps.                                                                    | — Pending                       |
+| Python over Java/Spring                                                                                      | The financial data ecosystem (pandas, XBRL parsing, indicator libraries) is Python-only in practice. Rebuilding it in Java is weeks of work for zero gain.                                                                                                                                                                                                                                                                           | — Pending                       |
+| Git as the thesis store, TimescaleDB for time series                                                         | Diff history is the feature — a thesis change should be readable as a commit. Time series need hypertables and range queries, which git cannot provide.                                                                                                                                                                                                                                                                              | — Pending                       |
+| Claude sub-agents over LangGraph                                                                             | Sub-agents already provide the context isolation this architecture requires. LangGraph would add a second orchestration surface with state split across both.                                                                                                                                                                                                                                                                        | — Pending                       |
+| Reflection/calibration (judgment half of M5) is the first item in the next milestone                         | §12.3 marks the feedback loop *never drop*. The deterministic half is now in M1–M2; what remains deferred is reading the ledger and writing lessons.                                                                                                                                                                                                                                                                                 | — Pending                       |
+| Two-directory watchlist design: `positions/` (ever-held) + `watchlist/` (never-bought), not a single unified `securities/` directory | The blueprint's original `status: HELD\|WATCHING\|EXITED` on one directory was considered and rejected in favor of the owner's preference for two smaller, separately-schemad directories. Promotion is `git mv` (never copy) to preserve history and `thesis_hash` continuity; `security_id` is carried forward and checked. A sold holding stays in `positions/` with `status: SOLD` rather than moving to a third directory — same for a rejected watchlist name staying in `watchlist/` with `status: REJECTED`. Automated watchlist research pipelines stay deferred (§12.1 idea-quality-before-idea-generation); v1 watchlist updates happen through the existing interactive chat surface (INT-01/INT-02), not a new automated cadence. | — Pending, replanning Phase 1 |
+
+
+
 
 ## Open Spikes
 
 Three questions carry real chance of failure and must resolve before build time is committed. Each has a pass/fail criterion in `.planning/research/SUMMARY.md` Part 5.
 
-| Spike | Blocks | Question |
-|---|---|---|
-| Egress-IP / Cloudflare durability | Hosting choice + entire M1 backfill design | Does the `curl_cffi` recipe survive a ~1,250-request backfill from the actual compute host, or does the challenge become persistent? |
-| IDX `Remarks` field decode | `T_FLAG` in M1 | Can the fixed-width notation string be decoded reliably against the notasi khusus page? Fallback is `ListingBoard == "Watchlist"` plus announcement filtering. |
-| MCP inside a scheduled routine | M3 entirely | Can a scheduled cloud run reach a project MCP server without a blocking approval prompt? Docs are in tension. Fallback is the Agent SDK on the same host over localhost. |
+
+| Spike                             | Blocks                                     | Question                                                                                                                                                                 |
+| --------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Egress-IP / Cloudflare durability | Hosting choice + entire M1 backfill design | Does the `curl_cffi` recipe survive a ~1,250-request backfill from the actual compute host, or does the challenge become persistent?                                     |
+| IDX `Remarks` field decode        | `T_FLAG` in M1                             | Can the fixed-width notation string be decoded reliably against the notasi khusus page? Fallback is `ListingBoard == "Watchlist"` plus announcement filtering.           |
+| MCP inside a scheduled routine    | M3 entirely                                | Can a scheduled cloud run reach a project MCP server without a blocking approval prompt? Docs are in tension. Fallback is the Agent SDK on the same host over localhost. |
+
+
+
 
 ## Evolution
 
 This document evolves at phase transitions and milestone boundaries.
 
 **After each phase transition** (via `/gsd-transition`):
+
 1. Requirements invalidated? → Move to Out of Scope with reason
 2. Requirements validated? → Move to Validated with phase reference
 3. New requirements emerged? → Add to Active
@@ -138,10 +163,12 @@ This document evolves at phase transitions and milestone boundaries.
 5. "What This Is" still accurate? → Update if drifted
 
 **After each milestone** (via `/gsd-complete-milestone`):
+
 1. Full review of all sections
 2. Core Value check — still the right priority?
 3. Audit Out of Scope — reasons still valid?
 4. Update Context with current state
 
 ---
+
 *Last updated: 2026-08-05 after domain research corrected eight blueprint §11 assumptions*

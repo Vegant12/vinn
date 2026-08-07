@@ -3,9 +3,9 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: planning
-stopped_at: Phase 1 context gathered
-last_updated: "2026-08-06T03:33:51.519Z"
-last_activity: 2026-08-05 — Roadmap created; 125 v1 requirements mapped across 9 phases
+stopped_at: Phase 1 replanning — two-directory watchlist design adopted
+last_updated: "2026-08-07T00:00:00.000Z"
+last_activity: 2026-08-07 -- Adopted two-directory watchlist design (positions/ + watchlist/); PROJECT.md, REQUIREMENTS.md, ROADMAP.md, blueprint, and Phase 1 CONTEXT.md updated; prior 9 plans superseded, replanning
 progress:
   total_phases: 9
   completed_phases: 0
@@ -27,8 +27,8 @@ See: .planning/PROJECT.md (updated 2026-08-05)
 
 Phase: 1 of 9 (Governance, Policy & Thesis Foundation)
 Plan: 0 of TBD in current phase
-Status: Ready to plan
-Last activity: 2026-08-05 — Roadmap created; 125 v1 requirements mapped across 9 phases
+Status: Replanning — two-directory watchlist design adopted, requirements expanded to 23 (STATE-09/10/11 added)
+Last activity: 2026-08-07 -- Design-change request adopted; docs updated, prior 9 plans superseded
 
 Progress: [░░░░░░░░░░] 0%
 

@@ -41,6 +41,9 @@ The authoritative thesis record. This is the milestone that delivers most of the
 - [ ] **STATE-06**: Position files record `analyst_coverage` as NONE / THIN / BROAD
 - [ ] **STATE-07**: Every position carries an event log that appends rather than overwrites
 - [ ] **STATE-08**: A stable internal security identifier exists, distinct from the display ticker
+- [ ] **STATE-09**: A parallel `watchlist/` directory holds research-grade thesis files for companies under consideration that have never been bought (`status: WATCHLIST | REJECTED`), validated against its own Pydantic schema, structurally scaffolded in Phase 1 with zero entries required
+- [ ] **STATE-10**: Promoting a watchlist company to a holding is a `git mv` from `watchlist/` to `positions/` in a single commit — never a copy — and the `security_id` is verified unchanged across the promotion
+- [ ] **STATE-11**: A sold holding remains in `positions/` with `status: SOLD` and gains `exit_date`, `exit_reason`, `final_return_pct`, `thesis_outcome`, and `lessons_learned` — it is never deleted or moved to a third location
 
 ### Prediction Ledger
 
@@ -102,13 +105,13 @@ Reaching IDX at all is the highest-risk engineering problem in this milestone.
 - [ ] **TRIG-02**: An auto-rejection trigger fires when a stock closes at a price limit, distinct from a large-move trigger
 - [ ] **TRIG-03**: Always-escalating triggers appear in the daily brief even when the LLM tier fails
 - [ ] **TRIG-04**: Move and volume triggers apply absolute floors alongside their ratio thresholds, so thin names do not produce hair-trigger firing
-- [ ] **TRIG-05**: The trigger engine reads position files directly from git without depending on the journal service
+- [ ] **TRIG-05**: The trigger engine reads position files directly from git without depending on the journal service, filtered to `positions/` entries with `status: HOLDING` — `watchlist/` is never read by the trigger engine in v1
 - [ ] **TRIG-06**: Trigger thresholds are calibrated against replayed history until the quiet-day rate exceeds eighty percent, before any LLM tier is wired
 - [ ] **TRIG-07**: A trigger can be muted for a named ticker with an expiry, never permanently
 
 ### Risk
 
-- [ ] **RISK-01**: Single-position weight, sector weight, and top-five concentration are checked against IPS limits
+- [ ] **RISK-01**: Single-position weight, sector weight, and top-five concentration are checked against IPS limits, scoped to `positions/` entries with `status: HOLDING` — a `SOLD` entry is excluded
 - [ ] **RISK-02**: Liquidity is gated on average daily traded value, and the gate fails closed when the value is derived rather than reported
 - [ ] **RISK-03**: Any ticker flag blocks entry and forces review
 - [ ] **RISK-04**: Grandfathered exceptions suppress the recurring warning for existing positions while still blocking increases
@@ -273,7 +276,7 @@ Deferred. Tracked but not in this roadmap.
 
 Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phase goals, success criteria, and dependencies.
 
-- **Phase 1 — Governance, Policy & Thesis Foundation** — 20 requirements
+- **Phase 1 — Governance, Policy & Thesis Foundation** — 23 requirements
 - **Phase 2 — IDX Access & Host Foundation** — 7 requirements
 - **Phase 3 — Market Data Ingestion** — 16 requirements
 - **Phase 4 — Adjusted Series, Indicators & Grading Primitives** — 10 requirements
@@ -303,6 +306,9 @@ Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phas
 | STATE-06 | Phase 1 | Pending |
 | STATE-07 | Phase 1 | Pending |
 | STATE-08 | Phase 1 | Pending |
+| STATE-09 | Phase 1 | Pending |
+| STATE-10 | Phase 1 | Pending |
+| STATE-11 | Phase 1 | Pending |
 | LEDGER-01 | Phase 1 | Pending |
 | LEDGER-02 | Phase 1 | Pending |
 | LEDGER-03 | Phase 4 | Pending |
@@ -412,11 +418,11 @@ Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phas
 | INT-02 | Phase 8 | Pending |
 
 **Coverage:**
-- v1 requirements: 125 total
-- Mapped to phases: 125 ✓
+- v1 requirements: 128 total
+- Mapped to phases: 128 ✓
 - Unmapped: 0
 - Duplicated across phases: 0
 
 ---
 *Requirements defined: 2026-08-05*
-*Last updated: 2026-08-05 after roadmap creation — all 125 v1 requirements mapped to 9 phases*
+*Last updated: 2026-08-07 — added STATE-09/10/11 (watchlist/ directory, git-mv promotion, sold-holding archive) after adopting the two-directory watchlist design; see PROJECT.md Key Decisions*

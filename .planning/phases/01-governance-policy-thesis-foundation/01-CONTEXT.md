@@ -1,14 +1,15 @@
 # Phase 1: Governance, Policy & Thesis Foundation - Context
 
 **Gathered:** 2026-08-06
+**Updated:** 2026-08-07 — added D-24…D-28 (two-directory watchlist design) after a design-change request; STATE-09/10/11 added to REQUIREMENTS.md; prior plans (01-01/04/05/08/09) superseded, pending replan
 **Status:** Ready for planning
 
 <domain>
 ## Phase Boundary
 
-The repository becomes a private, schema-validated home for written investment reasoning. This phase delivers: CI guardrails (privacy, binary/file-type, secrets, force-push protection), the position frontmatter schema, `policy/IPS.md` and `policy/conviction-scale.md`, `policy/lessons.md` (empty), rubric stubs, one thesis file per current holding, and one honestly-backdated prediction-ledger row per current holding. No code beyond CI config and schema validation — this is "mostly writing, not coding" (per ROADMAP.md notes).
+The repository becomes a private, schema-validated home for written investment reasoning. This phase delivers: CI guardrails (privacy, binary/file-type, secrets, force-push protection), the position frontmatter schema, a **parallel watchlist frontmatter schema** (D-24…D-28, added 2026-08-07), `policy/IPS.md` and `policy/conviction-scale.md`, `policy/lessons.md` (empty), rubric stubs, one thesis file per current holding, and one honestly-backdated prediction-ledger row per current holding. No code beyond CI config and schema validation — this is "mostly writing, not coding" (per ROADMAP.md notes).
 
-New capabilities (data ingestion, indicators, triggers, MCP servers) belong in later phases and are out of scope here.
+New capabilities (data ingestion, indicators, triggers, MCP servers) belong in later phases and are out of scope here. **Automated watchlist research pipelines are also out of scope here and deferred indefinitely per the project's idea-quality-before-idea-generation principle** — Phase 1 builds the `watchlist/` schema and CI validation only; no automation reads or writes it.
 
 </domain>
 
@@ -108,6 +109,18 @@ Total book: equities 80.5%, cash 19.5%. Three positions, all first coverage:
   - GOV-05 (`model_version` on every report and position file): position files carry the field in Phase 1; the *report header convention* is written into `policy/` in Phase 1 and implemented in Phase 6 when `reports/` first exists. Without this split GOV-05 is unclosable in Phase 1 and would read as a false failure.
   - `security_id` immutability is CI-enforced — once set, regeneration fails the build. Cheap (~10 lines, same `git show <before>` pattern as the event-log check) and the failure it prevents (ledger rows orphaned from their position) is silent.
 
+### Watchlist Architecture (2026-08-07, resolved after `Phase_1_Request.md` design-change request)
+
+- **D-24: Two-directory design, not a single unified `securities/` directory.** `positions/` holds every company that is or has ever been a holding (`status: HOLDING | SOLD`). `watchlist/` holds every company under research consideration that has never been bought (`status: WATCHLIST | REJECTED`). A single unified directory with a 4-value status enum was proposed and researched first (full comparison presented to the user); the user explicitly chose the two-directory design after reviewing the tradeoff, and reconfirmed it after those tradeoffs were named. Rejected in favor of: simpler per-directory schemas, at the cost of a promotion step between them.
+
+- **D-25: Promotion is `git mv`, never copy-then-delete.** `git mv watchlist/<TICKER>.md positions/<TICKER>.md` in a single commit when a watchlist company is bought. This preserves git history/blame across the directory boundary and keeps `thesis_hash` (the git blob SHA, per blueprint §5.1) meaningful across the transition — a re-typed copy would hash differently even if meaning-identical. `security_id` MUST be carried forward unchanged; CI/tooling checks the promoted file's `security_id` matches its pre-promotion value rather than a freshly generated one (STATE-10). On promotion, add the HOLDING-only fields (`rating`, `current_weight_pct`, `cost_basis`, `stop`, `targets`) to the existing file — do not rewrite fields that already existed.
+
+- **D-26: Archive stays in place — no third directory.** A sold holding does not move anywhere; it stays in `positions/` with `status: SOLD` and gains `exit_date`, `exit_reason`, `final_return_pct`, `thesis_outcome`, `lessons_learned` (STATE-11). `positions/` is therefore "ever-held," not "currently-held" — every risk check, trigger evaluation, and daily-brief read of `positions/` in later phases MUST filter to `status == HOLDING` (this is now written into blueprint §7.3 and REQUIREMENTS.md RISK-01/TRIG-05). Symmetrically, a rejected watchlist company stays in `watchlist/` with `status: REJECTED` plus `rejected_date`/`rejection_reason`, rather than being deleted — the research is not lost if the thesis changes later.
+
+- **D-27: `watchlist/` schema is a smaller sibling of the position schema**, not the same Pydantic model reused. Always present: `security_id`, `ticker`, `name`, `sector`, `status`, `date_added`, `last_reviewed`, `conviction`, `horizon_days`, `fair_value`/`fv_method`/`buy_zone` (nullable — legitimately unresearched at add-time, unlike a position where these gate the buy decision), `watch_priority` (HIGH/MEDIUM/LOW), `reasons_not_buying`, `invalidators` (same falsifiability bar as a position file, STATE-03 applies here too). Present only when `status: REJECTED`: `rejected_date`, `rejection_reason`. Body sections mirror a position file (Thesis / Why / What would make me wrong / Data gaps) plus a `Catalysts` section, but **no Event log** (STATE-07 is a `positions/`-only concept tied to acted-on decisions) and **no prediction-ledger row** — grading an opinion nobody acted on would dilute the calibration signal LEDGER-01/02 exist to produce. A ledger row is created only when a security transitions to `HOLDING`.
+
+- **D-28: Phase 1 builds schema only — zero real watchlist entries.** No watchlist files are authored in this phase (unlike `positions/*.md`, where BBCA/BBRI/CBDK get real content per D-01…D-03). The `watchlist/` directory exists, its Pydantic schema exists and is CI-validated with fixtures (positive + negative tests, same rigor as the position schema per STATE-04's pattern), but is otherwise empty. Real watchlist names get added later, whenever the user actually has one to research — via direct file authoring for now (no MCP server exists yet; that's Phase 8's `list_watchlist` tool, noted in blueprint §6.2 as forward-looking, not built here).
+
 ### Claude's Discretion
 
 - Exact horizon/fair_value/buy_zone/stop/targets per position (D-06) — surface these as required inputs when actually authoring `positions/*.md`, don't invent numbers.
@@ -127,12 +140,13 @@ None — no pending todos matched this phase.
 **Downstream agents MUST read these before planning or implementing.**
 
 ### Repository structure & position schema
-- `IDX_RESEARCH_BLUEPRINT.md` §4 (Repository layout) — exact directory tree (`policy/`, `universe/`, `positions/`, `analysis/`, `reports/`, `engine/`, `mcp/`, `infra/`) to scaffold in this phase
-- `IDX_RESEARCH_BLUEPRINT.md` §5.2 (Position file format) — the authoritative frontmatter schema (YAML fields, body sections: Thesis / Why / What would make me wrong / Levels logic / Event log / Data gaps) that every `positions/*.md` file and the Pydantic validator must match
+- `IDX_RESEARCH_BLUEPRINT.md` §4 (Repository layout) — exact directory tree (`policy/`, `universe/`, `positions/`, `watchlist/`, `analysis/`, `reports/`, `engine/`, `mcp/`, `infra/`) to scaffold in this phase. Updated 2026-08-07: `watchlist/` added, `universe/watchlist.yml` removed (superseded by `watchlist/*.md`).
+- `IDX_RESEARCH_BLUEPRINT.md` §5.2 (Position file format) — the authoritative frontmatter schema (YAML fields, body sections: Thesis / Why / What would make me wrong / Levels logic / Event log / Data gaps) that every `positions/*.md` file and the Pydantic validator must match. Updated 2026-08-07 with the `status: HOLDING | SOLD` split and the `git mv` promotion / in-place-archive procedure — read the updated section, not a cached version.
+- `IDX_RESEARCH_BLUEPRINT.md` §5.2b (Watchlist file format, NEW 2026-08-07) — the parallel `watchlist/*.md` schema (`status: WATCHLIST | REJECTED`), what fields it carries versus a position file, and why it has no event log or prediction-ledger row
 - `IDX_RESEARCH_BLUEPRINT.md` §5.1 (`predictions` table definition) — the exact columns the prediction-ledger rows must carry (id, ticker, made_at, rating, conviction, horizon_days, ref_price, fair_value, stop, targets, thesis_hash, matures_at)
 
 ### Risk limits (informs IPS.md numbers and previews what Phase 5 will enforce)
-- `IDX_RESEARCH_BLUEPRINT.md` §7.3 (Risk limit checks) — the blueprint's own default caps, superseded in this project by D-08's user-specified numbers, but this section defines what the Phase 5 risk engine will read from `IPS.md`
+- `IDX_RESEARCH_BLUEPRINT.md` §7.3 (Risk limit checks) — the blueprint's own default caps, superseded in this project by D-08's user-specified numbers, but this section defines what the Phase 5 risk engine will read from `IPS.md`. Updated 2026-08-07 with an explicit scope note: risk/trigger checks read `positions/` filtered to `status == HOLDING` only, excluding `SOLD` — not applicable to Phase 1's own scope, but Phase 1's schema work (D-26) is what makes this filter meaningful later.
 
 ### CI
 - `IDX_RESEARCH_BLUEPRINT.md` §10.4 (CI checks) — GitHub Actions checks referenced by GOV-01–GOV-04, STATE-04

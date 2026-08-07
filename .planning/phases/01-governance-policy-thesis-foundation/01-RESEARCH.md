@@ -4,6 +4,8 @@
 **Domain:** Git/GitHub repository governance, GitHub Actions CI, YAML frontmatter round-tripping, Pydantic schema design, prediction-ledger file format
 **Confidence:** HIGH on the load-bearing mechanics (all empirically tested in this session); MEDIUM on GitHub plan entitlements (could not read the account's plan — token lacks `user` scope)
 
+> **UPDATED 2026-08-07 — delta appended, nothing rewritten.** The two-directory watchlist design (CONTEXT.md D-24…D-28; requirements STATE-09/10/11) was adopted after this document was written. **§A–§K below remain correct and load-bearing.** All new material is in **§L. Watchlist Lifecycle Delta**, which also lists (in §L.6) exactly which existing sections apply unchanged so the planner need not re-derive them. Two items are superseded and corrected there: the `Status` literal in §E.3 (`HELD|WATCHING|EXITED` → the `HOLDING|SOLD` discriminated union, §L.1.4) and `universe/watchlist.yml` in §J.1 (removed, §L.7). The `## Validation Architecture` → `Phase Requirements → Test Map` table and `Wave 0 Gaps` have STATE-09/10/11 entries added in place.
+
 ---
 
 <user_constraints>
@@ -1559,6 +1561,932 @@ Estimated Actions consumption: 6 jobs × ~1 billed minute × ~40 pushes/month �
 
 ---
 
+## L. Watchlist Lifecycle Delta (added 2026-08-07)
+
+> **Scope.** This section covers *only* what changed when the two-directory watchlist design was
+> adopted (CONTEXT.md D-24…D-28; requirements STATE-09, STATE-10, STATE-11). Everything in §A–§K
+> above still holds — §L.6 lists exactly which sections apply unchanged, so the planner does not
+> re-derive them. Two items in §A–§K are **superseded** and are corrected in §L.1.4 and §L.7.
+>
+> **Verification environment.** All measurements below were executed 2026-08-07 in a fresh `uv`
+> project on CPython **3.13.9** with `pydantic` **2.13.4**, `python-frontmatter` **1.3.0**,
+> `ruamel.yaml` **0.19.1**, `git` **2.39.5** — i.e. the same locked stack as the 2026-08-06 pass.
+> Versions re-confirmed against the PyPI JSON API on 2026-08-07: all three are unchanged.
+> [VERIFIED: PyPI JSON API + local execution]
+
+### L.0 Executive summary of the delta
+
+Three findings drive the plan.
+
+1. **Use a `Literal`-discriminated union, not a `model_validator`, for status-conditional fields.**
+   Both work. The union is strictly better because `extra="forbid"` — which the schema already
+   sets — makes *"forbidden when not applicable"* fall out for free, with a precisely located
+   error (`HOLDING.exit_date [extra_forbidden]`). The `model_validator` version needs a
+   hand-written rule for the same thing, reports the error at the model root with no field
+   location, **and lets `exit_date: null` through on a `HOLDING` file** — schema-legal dead keys
+   in a repo whose entire value proposition is readable diffs. Measured, both ways. §L.1.
+
+2. **`git mv` and `cp`+`git rm` in one commit produce a byte-identical tree SHA.** Verified:
+   `394760700ff94a9ebd7ff09bc99b3ff3ec2e20c8` for both. Git stores no rename record; rename
+   detection is a *diff-time similarity heuristic*, not a stored fact. **STATE-10's literal
+   wording — "never a copy" — is therefore not checkable at all as stated**, and worse, on a
+   *realistic* promotion (adding `## Levels logic`, `## Event log` and seven frontmatter fields)
+   the similarity index measured **R055 — five points above git's default 50% threshold**, and
+   **18%** once the body is substantially expanded, at which point detection silently stops
+   firing. The check must be content-based, keyed on `security_id`. §L.2.
+
+3. **The one-line-diff property (STATE-05) extends to `watchlist/*.md` unchanged** — measured
+   `(0,0)` on a no-op round trip and `(1,1)` on a one-field change with the *existing* §E.2
+   handler, no modification. Bare `fair_value:` loads as Python `None`, so D-27's nullable fields
+   validate as `Optional` without ceremony. §L.3.
+
+**Primary recommendation for the delta:** two discriminated-union models
+(`engine/schema/position.py`, `engine/schema/watchlist.py`), one shared `engine/checks/security_identity.py`
+that subsumes the previously-planned `security_id_stable.py`, and a validator that hard-fails on a
+*missing* `watchlist/` directory while passing on an *empty* one.
+
+---
+
+### L.1 Status-conditional validation — the pattern, and why
+
+#### L.1.1 The two candidates, measured
+
+Both were built and run against the same 19-case matrix. [VERIFIED: executed 2026-08-07]
+
+| Behaviour | `model_validator(mode="after")` | `Literal`-discriminated union |
+|---|---|---|
+| `SOLD` missing `exit_reason` | rejected, `loc=''`, `value_error` | rejected, **`loc='SOLD.exit_reason'`**, `missing` |
+| `HOLDING` carrying `exit_date` | rejected — **only because a rule was hand-written for it** | rejected by `extra="forbid"`, **zero extra code** |
+| `HOLDING` carrying `exit_date: null` | **PASSES** — indistinguishable from absent | rejected, `extra_forbidden` |
+| `status: EXITED` (stale enum value) | rejected, `literal_error` | rejected, `union_tag_invalid`, message names the valid tags |
+| `status` absent | rejected, `missing` | rejected, `union_tag_not_found` |
+| Static type of `exit_date` after validation | `date \| None` — every consumer must narrow | `date` on the `SOLD` variant — real type |
+| Shared coherence rules (`buy_zone` ordering, date ordering) | one validator | inherited from the base class by **both** variants [VERIFIED] |
+| Variant-specific rules (`exit_date >= first_covered`) | needs a `status ==` branch inside the shared validator | a validator on the variant only |
+| Phase 5 `status == HOLDING` filter (RISK-01 / TRIG-05) | `p.status == "HOLDING"` string compare | `isinstance(p, PositionHolding)` — type-checked by mypy |
+
+**Decision: use the discriminated union.** The deciding line is row 3. The `model_validator` version
+accepts `exit_date: null` on a live holding, which means a promoted or archived file can accumulate
+null placeholder keys that pass CI forever. In a repo where "a thesis change should be readable as a
+commit" is the product (blueprint §3.3, and the whole reason CLAUDE.md rejects PyYAML), silently
+tolerating dead keys is the wrong default. `extra="forbid"` already exists in the schema
+(§E.3) and gives the correct behaviour with no additional rule to maintain.
+
+The pattern is the one Pydantic itself documents for this shape. [CITED: `docs/concepts/unions.md`,
+`docs/concepts/performance.md` via Context7 `/pydantic/pydantic` — `Field(discriminator=...)` over
+`Literal`-tagged models, and `TypeAdapter` for validating a union that is not itself a `BaseModel`]
+
+#### L.1.2 One footgun, verified
+
+A `model_validator` in a subclass that reuses the **base class's method name silently replaces it** —
+the base rule never runs, with no warning:
+
+```
+class C(B):  @model_validator(mode="after") def _check(self): ...   ->  only child _check ran
+class D(B):  @model_validator(mode="after") def _other(self): ...   ->  base _check ran, then _other
+```
+
+[VERIFIED: executed]. Prescription: name the base validator `_coherent_base` and every variant
+validator distinctly (`_coherent_sold`, `_coherent_rejected`). Add a test that a base-class rule
+(e.g. inverted `buy_zone`) is rejected **on both variants** — that test is what catches an
+accidental override. It is one parametrized test and it guards a silent failure.
+
+#### L.1.3 `positions/*.md` — the model (copy this)
+
+Replaces the single `Position` class in §E.3. Everything §E.3 established about field types,
+`extra="forbid"`, `frozen=True`, `Price`, and the coherence rules is carried forward unchanged —
+only the status handling differs.
+
+```python
+"""engine/schema/position.py — STATE-04, STATE-11. The frontmatter is the interface contract."""
+from __future__ import annotations
+
+import datetime as dt
+from typing import Annotated, Literal, Union
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
+
+Rating = Literal["STRONG_BUY", "BUY", "HOLD", "SELL", "STRONG_SELL"]   # blueprint 5.1 CHECK
+ThesisStatus = Literal["INTACT", "STRENGTHENED", "WEAKENED", "BROKEN"] # running state
+ThesisOutcome = Literal["SUCCEEDED", "FAILED", "MIXED"]                # terminal verdict, STATE-11
+Coverage = Literal["NONE", "THIN", "BROAD"]                            # STATE-06
+
+Price = Annotated[float, Field(gt=0)]
+
+
+class PositionBase(BaseModel):
+    """Every field that is true whether the position is open or closed."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    # --- identity ---
+    ticker: Annotated[str, Field(pattern=r"^[A-Z]{4}$")]
+    security_id: UUID                       # STATE-08 / D-18; carried forward on promotion (D-25)
+    name: str
+    sector: str
+
+    # --- lifecycle ---
+    first_covered: dt.date
+    last_reviewed: dt.date
+    model_version: str                      # GOV-05
+
+    # --- judgment (the record of the call, preserved after exit) ---
+    rating: Rating
+    conviction: Annotated[int, Field(ge=1, le=5)]
+    thesis_status: ThesisStatus
+    analyst_coverage: Coverage              # STATE-06
+
+    # --- horizon (E.4 deviation #1) ---
+    horizon_days: Annotated[int, Field(ge=1)]
+    horizon_label: str | None = None
+
+    # --- valuation ---
+    fair_value: Price | None = None
+    fv_method: str | None = None
+    fv_updated: dt.date | None = None
+
+    # --- levels ---
+    buy_zone: Annotated[list[Price], Field(min_length=2, max_length=2)] | None = None
+    stop: Price | None = None
+    targets: list[Price] = Field(default_factory=list)
+
+    # --- sizing / liquidity ---
+    position_cap_pct: Annotated[float, Field(gt=0, le=100)]
+    current_weight_pct: Annotated[float, Field(ge=0, le=100)]
+    adtv20_idr: Annotated[int, Field(ge=0)] | None = None   # null until Phase 3/4 (E.4 #2)
+
+    # --- risk ---
+    flags: list[str] = Field(default_factory=list)
+    invalidators: Annotated[list[str], Field(min_length=1)]  # STATE-03
+
+    @model_validator(mode="after")
+    def _coherent_base(self) -> "PositionBase":
+        # NOTE: never reuse this method name in a subclass -- it would silently replace it (L.1.2)
+        if self.buy_zone and self.buy_zone[0] > self.buy_zone[1]:
+            raise ValueError("buy_zone must be [low, high]")
+        if self.targets != sorted(self.targets):
+            raise ValueError("targets must be ascending")
+        if self.last_reviewed < self.first_covered:
+            raise ValueError("last_reviewed precedes first_covered")
+        if self.fv_updated and self.fair_value is None:
+            raise ValueError("fv_updated set without fair_value")
+        if self.stop and self.buy_zone and self.stop >= self.buy_zone[0]:
+            raise ValueError("stop must sit below the buy zone")
+        return self
+
+
+class PositionHolding(PositionBase):
+    """Currently held. RISK-01 / TRIG-05 read exactly this variant."""
+
+    status: Literal["HOLDING"]
+    # The five STATE-11 exit fields are absent by construction; extra="forbid" rejects them.
+
+
+class PositionSold(PositionBase):
+    """Ever-held, now closed. Stays in positions/ -- no third directory (D-26)."""
+
+    status: Literal["SOLD"]
+    exit_date: dt.date                                          # STATE-11
+    exit_reason: Annotated[str, Field(min_length=1)]            # STATE-11
+    final_return_pct: float                                     # STATE-11; may be negative
+    thesis_outcome: ThesisOutcome                               # STATE-11
+    lessons_learned: Annotated[str, Field(min_length=1)]        # STATE-11
+
+    @model_validator(mode="after")
+    def _coherent_sold(self) -> "PositionSold":
+        if self.exit_date < self.first_covered:
+            raise ValueError("exit_date precedes first_covered")
+        if self.current_weight_pct != 0:
+            raise ValueError("a SOLD position must carry current_weight_pct: 0.0")
+        return self
+
+
+Position = Annotated[Union[PositionHolding, PositionSold], Field(discriminator="status")]
+PositionAdapter = TypeAdapter(Position)
+PositionListAdapter = TypeAdapter(list[Position])
+```
+
+Usage note: `Position` is an annotated union, not a class, so `Position.model_validate(...)` does
+not exist. Validate through `PositionAdapter.validate_python(dict(post.metadata))`. Both adapters
+were exercised, including `PositionListAdapter.validate_python([])` → `[]`. [VERIFIED]
+
+#### L.1.4 Supersedes §E.3
+
+`Status = Literal["HELD", "WATCHING", "EXITED"]` in §E.3 is **dead**. `HELD` → `HOLDING`,
+`EXITED` → `SOLD`, and `WATCHING` no longer exists in `positions/` at all — a watched name lives in
+`watchlist/` with `status: WATCHLIST`. Add a **regression test** asserting
+`status: WATCHING` and `status: HELD` are both rejected on a `positions/` file; the old vocabulary
+appears in the superseded plans 01-04/01-05/01-08 and in blueprint §5.2 history, so it will be
+re-typed by accident at some point. Cost: two lines.
+
+Knock-on wording (planner must fix, none of it is technical work):
+- LEDGER-01's *"one row per HELD position"* → *per `HOLDING` position*.
+- §E.3's `Status` import in any downstream file.
+- STATE-02's *"every current holding"* → the three files are all `status: HOLDING`; no `SOLD` file
+  is authored in Phase 1.
+
+#### L.1.5 Two schema decisions the planner must make (not settled by D-24…D-28)
+
+| # | Question | Recommendation | Why it is a decision, not a fact |
+|---|---|---|---|
+| L-a | Does a `SOLD` position keep `rating`/`conviction`? | **Yes — keep them at their last values.** They are the record of the call the prediction ledger grades; blanking them would orphan the Brier computation from the rating it scored. Set `current_weight_pct: 0.0` (enforced above) and leave `stop`/`targets` as the historical record. | Blueprint §5.2's commented `SOLD` block is silent on what happens to the HOLDING fields. |
+| L-b | Does `watchlist/*.md` carry `model_version` (GOV-05)? | **Yes, add it.** GOV-05's literal text says "every report and position file", and a watchlist file is neither — but D-27 says the AI continuously improves these files, which is exactly the provenance GOV-05 exists to capture. Cost: one required `str` field. | Adding a field beyond D-27's enumerated list. Flag it to the user rather than slipping it in. **The model in §L.4 includes it — remove it if the user says no.** |
+
+Deliberately *not* added to `watchlist/`, following D-27 literally: `analyst_coverage` (STATE-06 says
+"position files"), `thesis_status`, `flags`, `position_cap_pct`, `adtv20_idr`. If the planner
+disagrees on any of these it is a user question, not a research gap.
+
+---
+
+### L.2 STATE-10 — the `security_id`-continuity check for promotion
+
+#### L.2.1 The finding that determines the design
+
+STATE-10 says promotion "is a `git mv` … never a copy". **The `git mv` half of that is not
+enforceable, because git does not record it.**
+
+```
+CASE 1  git mv watchlist/ASII.md positions/ASII.md ; <edit> ; git commit
+CASE 2  cp watchlist/ASII.md positions/ASII.md ; rm watchlist/ASII.md ; <same edit> ; git commit
+
+tree(case 1) = 394760700ff94a9ebd7ff09bc99b3ff3ec2e20c8
+tree(case 2) = 394760700ff94a9ebd7ff09bc99b3ff3ec2e20c8    <- identical
+```
+
+[VERIFIED: executed 2026-08-07, git 2.39.5]. `git mv` is `mv` + `git add` + `git rm` — a working-tree
+convenience. Nothing in the commit object distinguishes it. Any check claiming to enforce "used
+`git mv`" would be theatre.
+
+**And rename detection is not a safe substitute.** `-M` similarity, measured on this exact operation:
+
+| Promotion shape | src → dst bytes | `git diff --raw -M` | Fires at default 50%? |
+|---|---|---|---|
+| Frontmatter only: status flip + 7 fields added | 793 → 1 116 | `R078` | yes |
+| **Realistic**: + `## Levels logic` + `## Event log` (both required by §5.2, both absent from §5.2b) | 870 → 1 327 | **`R055`** | **yes, by 5 points** |
+| Promotion + a substantive body rewrite | 793 → 3 507 | `R018` — needs `-M05%` to appear at all | **no.** `--no-renames`-style `A`+`D` even with `-M20%` and `--find-copies-harder` |
+
+[VERIFIED: all four measured]. A promotion is *exactly* the moment the file grows the most, and the
+realistic case clears the threshold by five points. Betting a governance control on that is not
+acceptable. **Do not build the check on `--find-renames` / `--follow`.**
+
+#### L.2.2 What is actually checkable — three layers, two of them worth building
+
+Reframe STATE-10 to what it materially requires: *a security's identity survives the move, and the
+research is never duplicated.* Both are content properties, and both are checkable exactly.
+
+**Layer 1 — whole-tree invariant. No history needed, no push-event edge cases, idempotent.**
+Same architectural argument §B.2 already makes for `git ls-tree` over `git diff`.
+
+> Across `positions/` ∪ `watchlist/` at any revision: every `security_id` appears **exactly once**,
+> and every `<TICKER>.md` basename appears in **at most one** directory.
+
+Catches: copy-without-delete (file in both directories), a duplicated `security_id` across two
+different tickers, and any hand-edit that clones a research file.
+
+**Layer 2 — first-appearance continuity. Closes the split-commit and split-push cases.**
+
+> For every `<TICKER>.md` at `HEAD`, take the oldest commit that touched **either**
+> `positions/<TICKER>.md` **or** `watchlist/<TICKER>.md`, read `security_id` there, and require it
+> to equal the value at `HEAD`.
+
+This is the check that actually implements STATE-10, and it **subsumes the STATE-08 immutability
+check** already planned as `engine/checks/security_id_stable.py` (D-23c) — same predicate, widened
+to span the directory boundary. **Recommendation: merge them into one module**
+(`engine/checks/security_identity.py`) rather than shipping two checks that disagree at the boundary.
+
+**Layer 3 (optional) — diff-range promotion check.** Nicer error text ("`watchlist/X.md` →
+`positions/X.md` changed `security_id` A → B") but strictly weaker: it needs
+`github.event.before`, and it inherits the four push-event edge cases §B.2 already enumerates
+(initial commit, all-zeros `before`, force push, merge commits). Layer 2 catches everything Layer 3
+catches, from `HEAD` alone. **Build Layers 1 and 2. Skip Layer 3** unless the planner wants the
+friendlier message, in which case it is additive and non-blocking.
+
+#### L.2.3 The module (verified against six scratch repositories)
+
+```python
+"""engine/checks/security_identity.py — STATE-08 immutability + STATE-10 promotion continuity.
+
+Supersedes the narrower engine/checks/security_id_stable.py (D-23c): the same predicate, widened
+to span the watchlist/ <-> positions/ boundary.
+
+Both checks are whole-tree / whole-history over a repo of ~50 files. Neither needs
+github.event.before, so neither has the initial-commit / force-push / merge-commit edge cases
+that a diff-based check has (see RESEARCH B.2 for the same argument applied to GOV-02).
+Requires full history in CI: actions/checkout with fetch-depth: 0.
+"""
+from __future__ import annotations
+
+import re
+import subprocess
+import sys
+
+SEC_ID = re.compile(r"^security_id:\s*([0-9a-fA-F-]{36})\s*$", re.MULTILINE)
+DIRS = ("positions/", "watchlist/")
+
+
+def _git(*args: str) -> str:
+    return subprocess.run(["git", *args], check=True, capture_output=True, text=True).stdout
+
+
+def _security_id(rev: str, path: str) -> str | None:
+    """security_id of <rev>:<path>, or None if the file did not exist there."""
+    r = subprocess.run(["git", "show", f"{rev}:{path}"], capture_output=True, text=True)
+    if r.returncode != 0:
+        return None
+    parts = r.stdout.split("---", 2)            # only look inside the frontmatter block
+    m = SEC_ID.search(parts[1] if len(parts) > 2 else "")
+    return m.group(1).lower() if m else None
+
+
+def _thesis_files(rev: str) -> list[str]:
+    return [p for p in _git("ls-tree", "-r", "--name-only", rev).split()
+            if p.startswith(DIRS) and p.endswith(".md")]
+
+
+def check_tree(rev: str = "HEAD") -> list[str]:
+    """Layer 1: security_id unique, ticker in at most one directory."""
+    by_id: dict[str, list[str]] = {}
+    by_ticker: dict[str, list[str]] = {}
+    fails: list[str] = []
+    for path in _thesis_files(rev):
+        sid = _security_id(rev, path)
+        if sid is None:
+            fails.append(f"{path}: no parseable security_id in the frontmatter block")
+            continue
+        by_id.setdefault(sid, []).append(path)
+        by_ticker.setdefault(path.rsplit("/", 1)[1], []).append(path)
+    for sid, paths in sorted(by_id.items()):
+        if len(paths) > 1:
+            fails.append(
+                f"security_id {sid} appears in {len(paths)} files {sorted(paths)} — "
+                "STATE-10: a promotion moves the file, it never copies it"
+            )
+    for ticker, paths in sorted(by_ticker.items()):
+        if len(paths) > 1:
+            fails.append(
+                f"{ticker} exists in both directories {sorted(paths)} — "
+                "a security lives in positions/ OR watchlist/, never both"
+            )
+    return fails
+
+
+def check_first_appearance(rev: str = "HEAD") -> list[str]:
+    """Layer 2: security_id equals its value when the ticker first appeared in either directory."""
+    fails: list[str] = []
+    for path in _thesis_files(rev):
+        ticker_file = path.rsplit("/", 1)[1]
+        commits = _git("log", "--format=%H", rev, "--",
+                       f"positions/{ticker_file}", f"watchlist/{ticker_file}").split()
+        if not commits:
+            continue
+        first = commits[-1]                      # git log is newest-first
+        original = (_security_id(first, f"watchlist/{ticker_file}")
+                    or _security_id(first, f"positions/{ticker_file}"))
+        current = _security_id(rev, path)
+        if original and original != current:
+            fails.append(
+                f"{path}: security_id changed since first appearance in commit {first[:12]} "
+                f"({original} -> {current}). STATE-08/STATE-10: it is generated once and carried "
+                "forward unchanged, including across a watchlist -> positions promotion."
+            )
+    return fails
+
+
+def main() -> int:
+    fails = check_tree() + check_first_appearance()
+    for f in fails:
+        print(f"::error title=STATE-10::{f}", file=sys.stderr)
+    if fails:
+        print(f"\n{len(fails)} security-identity violation(s).", file=sys.stderr)
+        return 1
+    print(f"STATE-08/10 OK: {len(_thesis_files('HEAD'))} thesis files, identities stable.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+```
+
+**Measured behaviour across six scratch repositories** [VERIFIED: executed 2026-08-07]:
+
+| Scenario | `check_tree` | `check_first_appearance` | Correct? |
+|---|---|---|---|
+| `git mv`, `security_id` preserved | pass | pass | ✓ |
+| `cp` + `git rm`, `security_id` preserved (indistinguishable from `git mv`) | pass | pass | ✓ — same content, same outcome, which is the honest answer |
+| `git mv` + `security_id` regenerated | pass | **FAIL**, names both ids | ✓ |
+| Promotion + heavy body rewrite (rename detection dead at `R018`) | pass | pass | ✓ — content-based, so the rewrite is irrelevant |
+| Copy **without** delete (file in both directories) | **FAIL** ×2 (dup id + dup ticker) | pass | ✓ |
+| Promotion split across two commits, fresh id in the second | pass | **FAIL** | ✓ — the case a diff-range check misses if the two commits land in different pushes |
+| Two different tickers sharing one `security_id` | **FAIL** | pass | ✓ |
+
+#### L.2.4 CI wiring
+
+```yaml
+  # .github/workflows/ci.yml -- extend the existing `event-log` job
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }        # check_first_appearance walks git log
+      - name: STATE-08/STATE-10 security identity
+        run: uv run python -m engine.checks.security_identity
+```
+
+No `if:` guard is needed — unlike `event_log.py` this runs on any event, including the initial push
+and a pull_request, because it reads only `HEAD` and its history. That is the whole point of
+choosing the whole-tree form.
+
+#### L.2.5 What remains documentation, not enforcement — say so in writing
+
+Because `git mv` is unobservable (§L.2.1), the *procedure* half of STATE-10 is a runbook item, not a
+control. `RUNBOOK.md` (already a Phase 1 deliverable, §J.1) must carry the literal promotion recipe,
+and `policy/` must state that CI enforces `security_id` continuity and non-duplication, **not** the
+mechanism:
+
+```bash
+# Promotion: watchlist -> holding. ONE commit.
+git mv watchlist/ASII.md positions/ASII.md
+$EDITOR positions/ASII.md   # status: WATCHLIST -> HOLDING; date_added -> first_covered;
+                            # drop watch_priority/reasons_not_buying; ADD rating, thesis_status,
+                            # analyst_coverage, position_cap_pct, current_weight_pct, stop, targets,
+                            # flags, adtv20_idr; ADD "## Levels logic" and "## Event log" sections.
+                            # DO NOT touch security_id.
+git add -A && git commit -m "[promote] ASII watchlist -> holding"
+# Then, separately (thesis_hash needs the committed blob -- see H.5):
+#   record the prediction-ledger row.  A promotion is the moment LEDGER-01 applies (D-27).
+```
+
+This mirrors §D's honest framing of GOV-04: name what is enforced, name what is merely documented,
+and do not let the plan imply a guarantee the tooling does not provide.
+
+---
+
+### L.3 Does the §E.2 frontmatter handler work unchanged on `watchlist/*.md`?
+
+**Yes, with no modification.** Question asked because STATE-05 nowhere mentions watchlist files,
+yet the guarantee should obviously extend to them. Confirmed rather than assumed.
+
+A realistic 19-key watchlist fixture (three bare-key nullables, a 95-character invalidator, a
+quoted `reasons_not_buying`) was run through the *existing* `RuamelYAMLHandler` from §E.2 in a real
+git repository. [VERIFIED: executed 2026-08-07, real `git diff --numstat`]
+
+| Operation | `--numstat` | Notes |
+|---|---:|---|
+| No-op read → write | `(0, 0)` | byte-identical |
+| `conviction: 3` → `4` | `(1, 1)` | |
+| `fair_value:` (null) → `fair_value: 7200` | `(1, 1)` | the watchlist-specific workflow: research fills a null in over time |
+| `status: WATCHLIST` → `REJECTED` **+ two new keys** | `(3, 1)` | 1 changed + 2 appended — the minimum possible |
+
+The handler operates on the YAML block generically, so the smaller field set changes nothing. Three
+watchlist-specific observations worth writing into the plan:
+
+1. **Bare `fair_value:` loads as Python `None`**, not `''` and not the string `"null"`.
+   `fair_value: Price | None = None` therefore accepts blueprint §5.2b's
+   `fair_value: <null until researched>` shape directly, and the "every field the engine reads must
+   be present and typed" hard rule (§5.2) is satisfied — the key is *present*, its value is
+   *typed* as null. [VERIFIED]
+2. **New keys append at the end of the mapping**, i.e. after the `invalidators` block sequence.
+   This is *consistent* with blueprint §5.2/§5.2b, which both show the status-conditional block
+   commented out at the bottom. Write it down as a convention — **status-conditional fields go
+   last** — so a human editor does not insert them mid-block and produce a needlessly large diff.
+3. `y.width = 4096` and the trailing-newline restoration are **just as load-bearing here**: the
+   watchlist fixture's longest invalidator measured 95 characters, past ruamel's default 80. The
+   `test_long_invalidator_does_not_reflow` guard from §E.5 must be duplicated for the watchlist
+   fixture, with the same self-guarding `assert longest > 80`.
+
+`read_position`/`write_position` are misnamed once they serve both directories. Rename to
+`read_thesis_file` / `write_thesis_file` (or add aliases) — cosmetic, but it prevents a later agent
+concluding the watchlist needs its own writer and cloning the handler. That clone is exactly how the
+one-line-diff property gets lost.
+
+---
+
+### L.4 The `watchlist/` Pydantic model
+
+Field list reproduced faithfully from CONTEXT.md D-27 and blueprint §5.2b, plus `model_version`
+(decision L-b — remove it if the user declines).
+
+```python
+"""engine/schema/watchlist.py — STATE-09. Sibling of Position, not a reuse of it (D-27)."""
+from __future__ import annotations
+
+import datetime as dt
+from typing import Annotated, Literal, Union
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
+
+WatchPriority = Literal["HIGH", "MEDIUM", "LOW"]
+Price = Annotated[float, Field(gt=0)]
+
+
+class WatchlistBase(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    # --- identity (identical to Position; survives promotion unchanged, D-25) ---
+    ticker: Annotated[str, Field(pattern=r"^[A-Z]{4}$")]
+    security_id: UUID
+    name: str
+    sector: str
+
+    # --- lifecycle ---
+    date_added: dt.date                     # becomes first_covered on promotion
+    last_reviewed: dt.date
+    model_version: str                      # GOV-05 by analogy -- decision L-b
+
+    # --- judgment ---
+    conviction: Annotated[int, Field(ge=1, le=5)]
+    horizon_days: Annotated[int, Field(ge=1)]
+    watch_priority: WatchPriority
+    reasons_not_buying: Annotated[str, Field(min_length=1)]
+    invalidators: Annotated[list[str], Field(min_length=1)]   # STATE-03 applies here too (D-27)
+
+    # --- valuation: legitimately null at add time, unlike a position (D-27) ---
+    fair_value: Price | None = None
+    fv_method: str | None = None
+    fv_updated: dt.date | None = None
+    buy_zone: Annotated[list[Price], Field(min_length=2, max_length=2)] | None = None
+
+    @model_validator(mode="after")
+    def _coherent_base(self) -> "WatchlistBase":
+        if self.last_reviewed < self.date_added:
+            raise ValueError("last_reviewed precedes date_added")
+        if self.buy_zone and self.buy_zone[0] > self.buy_zone[1]:
+            raise ValueError("buy_zone must be [low, high]")
+        if self.fv_updated and self.fair_value is None:
+            raise ValueError("fv_updated set without fair_value")
+        if self.fv_method and self.fair_value is None:
+            raise ValueError("fv_method set without fair_value")
+        return self
+
+
+class WatchlistActive(WatchlistBase):
+    status: Literal["WATCHLIST"]
+
+
+class WatchlistRejected(WatchlistBase):
+    """Rejected names stay in watchlist/ -- the research is not lost (D-26)."""
+
+    status: Literal["REJECTED"]
+    rejected_date: dt.date
+    rejection_reason: Annotated[str, Field(min_length=1)]
+
+    @model_validator(mode="after")
+    def _coherent_rejected(self) -> "WatchlistRejected":
+        if self.rejected_date < self.date_added:
+            raise ValueError("rejected_date precedes date_added")
+        return self
+
+
+WatchlistEntry = Annotated[
+    Union[WatchlistActive, WatchlistRejected], Field(discriminator="status")
+]
+WatchlistAdapter = TypeAdapter(WatchlistEntry)
+WatchlistListAdapter = TypeAdapter(list[WatchlistEntry])
+```
+
+**On the nullable fields and the §5.2 `[HARD RULE]`.** The rule is *"any field the engine reads must
+be present and typed"*. `fair_value: Price | None = None` satisfies it: `extra="forbid"` still
+rejects unknown keys, the type is declared, and a *present-but-null* value is semantically distinct
+from an *absent* one. The Pydantic default makes the key optional in the *input*, which is
+deliberate — a fresh watchlist entry may omit `fair_value` entirely rather than writing a bare key.
+If the planner wants the key to be mandatorily present even when null, the one-line change is
+`fair_value: Price | None = Field(...)` (required, nullable). **Recommendation: keep the default.**
+Blueprint §5.2b's own example writes the keys explicitly, so authored files will carry them; forcing
+it would mostly punish a hand-written first draft. Either way, note that `fv_method`/`fv_updated`
+without `fair_value` is already rejected by `_coherent_base`, which is the coherence risk that
+actually matters.
+
+**Measured: 19/19 cases behave correctly.** [VERIFIED: executed 2026-08-07]
+
+| Case | Result |
+|---|---|
+| clean `WATCHLIST`, all three valuation fields null | pass |
+| clean `WATCHLIST`, `fair_value`/`fv_method`/`fv_updated`/`buy_zone` filled | pass |
+| clean `REJECTED` | pass |
+| `REJECTED` missing `rejected_date` | reject `REJECTED.rejected_date[missing]` |
+| `REJECTED` missing `rejection_reason` | reject `REJECTED.rejection_reason[missing]` |
+| `REJECTED` with `rejection_reason: ""` | reject `[string_too_short]` |
+| `WATCHLIST` carrying `rejected_date` | reject `WATCHLIST.rejected_date[extra_forbidden]` |
+| `WATCHLIST` carrying `rejected_date: null` | reject `[extra_forbidden]` |
+| `status: SOLD` (a `positions/` value) | reject `[union_tag_invalid]` |
+| `status` absent | reject `[union_tag_not_found]` |
+| missing `sector` | reject `[missing]` |
+| `invalidators: []` | reject `[too_short]` |
+| `watch_priority: URGENT` | reject `[literal_error]` |
+| `conviction: 9` | reject `[less_than_equal]` |
+| `watch_prioroty:` (typo) | reject `[extra_forbidden]` |
+| `current_weight_pct` leaking in from the position schema | reject `[extra_forbidden]` |
+| `fv_method` without `fair_value` | reject `[value_error]` |
+| `buy_zone: [4900, 4600]` | reject `[value_error]` |
+| `rejected_date` before `date_added` | reject `[value_error]` |
+
+---
+
+### L.5 Fixtures and the zero-entry trap (STATE-09 test design)
+
+#### L.5.1 The off-by-one, verified
+
+STATE-09 requires *zero entries*. Two ways to get this wrong, in opposite directions:
+
+```python
+>>> sorted(Path("watchlist").glob("*.md"))       # dir exists, holds only .gitkeep
+[]
+>>> sorted(Path("nonexistent").glob("*.md"))     # dir does not exist AT ALL
+[]                                               # <- silently identical. This is the trap.
+```
+
+[VERIFIED: executed]. A glob-based validator passes **vacuously** when `watchlist/` is missing
+entirely — which is precisely the STATE-09 failure it exists to catch. And the mirror-image error is
+a `if not files: sys.exit(1)` "the watchlist can't be empty" guard, which fails a legitimately empty
+directory on day one.
+
+**Correct shape — hard-fail on a missing directory, no minimum on file count:**
+
+```python
+"""engine/checks/validate_watchlist.py — STATE-09."""
+def main() -> int:
+    d = Path("watchlist")
+    if not d.is_dir():
+        print("::error title=STATE-09::watchlist/ does not exist", file=sys.stderr)
+        return 1                                   # the directory is the requirement
+    files = sorted(d.glob("*.md"))                 # zero is legal and expected in Phase 1
+    fails = []
+    for f in files:
+        post = read_thesis_file(f)
+        try:
+            entry = WatchlistAdapter.validate_python(dict(post.metadata))
+        except ValidationError as e:
+            fails.append(f"{f}: {e}")
+            continue
+        if entry.ticker != f.stem:
+            fails.append(f"{f}: ticker {entry.ticker!r} does not match the filename")
+    ...
+    print(f"STATE-09 OK: watchlist/ present, {len(files)} entries validated.")
+    return 1 if fails else 0
+```
+
+The `ticker == filename stem` assertion is cheap and worth having in **both** validators: the whole
+promotion/tree check in §L.2 keys on the basename, so a file whose name and `ticker` disagree would
+quietly defeat it.
+
+#### L.5.2 Fixture matrix — one file per rejection mode, matching the §E.5 / VALIDATION.md pattern
+
+`engine/tests/fixtures/`:
+
+| Fixture | Purpose |
+|---|---|
+| `watchlist_valid.md` | clean `WATCHLIST`; nullables left bare; **must contain an invalidator >80 chars** (the `yaml.width` guard — self-asserted in the test, per §E.5) |
+| `watchlist_valid_rejected.md` | clean `REJECTED` with `rejected_date` + `rejection_reason` |
+| `watchlist_invalid_missing_field.md` | `sector` removed |
+| `watchlist_invalid_rejected_no_date.md` | `status: REJECTED`, no `rejected_date` |
+| `watchlist_invalid_rejected_no_reason.md` | `status: REJECTED`, no `rejection_reason` |
+| `watchlist_invalid_active_has_rejected_date.md` | `status: WATCHLIST` carrying `rejected_date` — the forbidden-when-not-applicable edge |
+| `watchlist_invalid_bad_priority.md` | `watch_priority: URGENT` |
+| `watchlist_invalid_empty_invalidators.md` | `invalidators: []` (STATE-03 applies here too, D-27) |
+| `watchlist_invalid_position_field.md` | `current_weight_pct` leaking in from the position schema |
+| `watchlist_invalid_status_sold.md` | `status: SOLD` — cross-directory tag isolation |
+| `position_valid_sold.md` | clean `SOLD` with all five STATE-11 fields, `current_weight_pct: 0.0` |
+| `position_invalid_sold_no_reason.md` | `status: SOLD`, no `exit_reason` |
+| `position_invalid_holding_has_exit_date.md` | `status: HOLDING` carrying `exit_date` — **the sharper edge** |
+| `position_invalid_holding_exit_date_null.md` | `status: HOLDING` carrying `exit_date: null` — the case the `model_validator` design would have let through (§L.1.1) |
+| `position_invalid_sold_nonzero_weight.md` | `status: SOLD` with `current_weight_pct: 4.1` |
+| `position_invalid_bad_outcome.md` | `thesis_outcome: PARTIAL` |
+| `position_invalid_legacy_status.md` | `status: WATCHING` — regression guard against the §E.3 enum (§L.1.4) |
+
+#### L.5.3 The STATE-10 scratch-repo fixture
+
+Same "real git, never mocked" pattern §E.5 and the `thesis_hash` tests already use — and here it is
+not a style preference: the whole finding in §L.2.1 is about what git does and does not record, so a
+mock would validate the mock.
+
+```python
+"""engine/tests/test_security_identity.py — STATE-10."""
+WL = (Path(__file__).parent / "fixtures" / "watchlist_valid.md").read_text()
+
+
+@pytest.fixture
+def wl_repo(tmp_path: Path) -> Path:
+    """A repo with watchlist/ASII.md committed. Extends the shared `scratch_repo` fixture."""
+    _git(tmp_path, "init", "-q", "-b", "main")
+    _git(tmp_path, "config", "user.email", "t@example.invalid")
+    _git(tmp_path, "config", "user.name", "test")
+    (tmp_path / ".gitattributes").write_text("* text=auto eol=lf\n*.md text eol=lf\n")
+    (tmp_path / "watchlist").mkdir()
+    (tmp_path / "positions").mkdir()
+    (tmp_path / "positions" / ".gitkeep").touch()
+    (tmp_path / "watchlist" / "ASII.md").write_text(WL, newline="\n")
+    _git(tmp_path, "add", "-A")
+    _git(tmp_path, "commit", "-qm", "watchlist entry")
+    return tmp_path
+
+
+def _promote(repo: Path, *, new_security_id: str | None = None) -> None:
+    _git(repo, "mv", "watchlist/ASII.md", "positions/ASII.md")
+    p = repo / "positions" / "ASII.md"
+    text = (p.read_text()
+            .replace("status: WATCHLIST", "status: HOLDING")
+            .replace("date_added:", "first_covered:"))
+    if new_security_id:
+        text = re.sub(r"^security_id: .*$", f"security_id: {new_security_id}", text, flags=re.M)
+    p.write_text(text, newline="\n")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "[promote] ASII watchlist -> holding")
+
+
+def test_promotion_preserving_security_id_passes(wl_repo, monkeypatch):
+    monkeypatch.chdir(wl_repo)
+    _promote(wl_repo)
+    assert check_tree() == []
+    assert check_first_appearance() == []
+
+
+def test_promotion_regenerating_security_id_fails(wl_repo, monkeypatch):
+    monkeypatch.chdir(wl_repo)
+    _promote(wl_repo, new_security_id="99999999-0000-4000-8000-000000000000")
+    fails = check_first_appearance()
+    assert len(fails) == 1 and "security_id changed" in fails[0]
+
+
+def test_copy_without_delete_fails(wl_repo, monkeypatch):
+    """The real 'copy' failure mode -- and the only one git can see."""
+    monkeypatch.chdir(wl_repo)
+    shutil.copy(wl_repo / "watchlist/ASII.md", wl_repo / "positions/ASII.md")
+    _git(wl_repo, "add", "-A"); _git(wl_repo, "commit", "-qm", "copy")
+    fails = check_tree()
+    assert any("appears in 2 files" in f for f in fails)
+    assert any("exists in both directories" in f for f in fails)
+
+
+def test_promotion_split_across_two_commits_with_fresh_id_fails(wl_repo, monkeypatch):
+    """A diff-range check keyed on github.event.before would miss this across two pushes."""
+    monkeypatch.chdir(wl_repo)
+    _git(wl_repo, "rm", "-q", "watchlist/ASII.md")
+    _git(wl_repo, "commit", "-qm", "drop from watchlist")
+    (wl_repo / "positions" / "ASII.md").write_text(
+        WL.replace("status: WATCHLIST", "status: HOLDING")
+          .replace("date_added:", "first_covered:")
+          .replace(ORIGINAL_ID, "99999999-0000-4000-8000-000000000000"), newline="\n")
+    _git(wl_repo, "add", "-A"); _git(wl_repo, "commit", "-qm", "re-add with a fresh id")
+    assert check_first_appearance() != []
+
+
+def test_heavy_rewrite_still_checked(wl_repo, monkeypatch):
+    """Regression guard for L.2.1: rename detection dies here (R018); the check must not."""
+    monkeypatch.chdir(wl_repo)
+    _promote(wl_repo)
+    p = wl_repo / "positions" / "ASII.md"
+    p.write_text(p.read_text() + "\n".join(f"- research line {i}" for i in range(60)))
+    _git(wl_repo, "add", "-A"); _git(wl_repo, "commit", "-qm", "expand body")
+    raw = _git(wl_repo, "diff", "--raw", "-M", "HEAD~2", "HEAD")
+    assert "R0" not in raw or "R018" in raw, "fixture no longer exercises the detection failure"
+    assert check_first_appearance() == []
+```
+
+The assertion in `test_heavy_rewrite_still_checked` is deliberately the same *self-guarding* shape as
+`test_long_invalidator_does_not_reflow` (§E.5): if someone shrinks the fixture and rename detection
+starts firing again, the test says so rather than quietly passing for the wrong reason.
+
+---
+
+### L.6 What is NOT new — reuse verbatim
+
+The planner should treat the following as **settled and unchanged by this delta**. Nothing in
+§L contradicts any of it; a watchlist file is a markdown file with YAML frontmatter in a tracked
+directory, and every mechanism below is path-agnostic.
+
+| § | Topic | Status under the delta |
+|---|---|---|
+| **A** | GOV-01 repo visibility (`on: public`, cron assertion, no preventive control, no remote yet) | **Unchanged.** Nothing about directories touches visibility. |
+| **B** | GOV-02 hygiene — `git ls-tree -r -l` whole-tree scan, D-22 denylist, `.gitattributes` LF-first ordering | **Unchanged, and needs no new logic.** The scan is suffix-based and path-agnostic, so `watchlist/*.md` is covered the moment it exists. Verified: `PurePosixPath("watchlist/.gitkeep").suffix == ''`, so a `.gitkeep` passes the denylist untouched. Only the STATE-01 layout test changes (§L.7). |
+| **C** | GOV-03 gitleaks — CLI over the action, `.gitleaks.toml` allowlist over a baseline | **Unchanged**, with one one-word edit: the `security_id` allowlist rule's `paths` regex is `^positions/.*\.md$` and must become `^(positions\|watchlist)/.*\.md$`, or watchlist UUIDs will trip the same false positive §C.4 anticipates. |
+| **D** | GOV-04 branch protection, Free-plan two-layer fallback, `pre-push` hook, `github.event.forced` | **Unchanged.** |
+| **E.1, E.2** | The measured PyYAML-vs-ruamel result and the `RuamelYAMLHandler` (incl. `width=4096`, the trailing-newline fix, comment destruction, the global-registry warning) | **Unchanged and re-confirmed on a watchlist fixture** — §L.3. Reuse the module as written; rename the two public functions only. |
+| **E.3** | The `Position` field list, types, `extra="forbid"`, `frozen=True`, the coherence validator | **Field list unchanged.** Only the `Status` literal and the class structure change — §L.1.3/§L.1.4. |
+| **E.4** | The three documented deviations (`horizon_days` over `horizon`, nullable `adtv20_idr`, `position_cap_pct` semantics) | **Unchanged.** All three carry into `PositionBase` verbatim. |
+| **E.5** | The STATE-05 test design, incl. the self-guarding `>80 char` assertion and the PyYAML meta-test | **Unchanged; duplicate it for the watchlist fixture.** |
+| **F** | STATE-07 append-only event log — order-preserving-subsequence check, `Allow-event-log-rewrite:` trailer, the three push edge cases | **Unchanged, and correctly scoped as-is.** Its `git diff … -- positions/` path filter is already right: D-27 says watchlist files have **no event log**. Do *not* widen it. Worth one negative test that a `watchlist/*.md` file containing an `## Event log` section is rejected by the watchlist validator, since the AI will be tempted to add one. |
+| **G** | `ledger/predictions.jsonl`, the JSONL-over-YAML/CSV argument, the Postgres hand-off, `PredictionRow` | **Unchanged.** D-27 is explicit that a watchlist entry gets **no** ledger row; a row is created only on transition to `HOLDING`. `PredictionRow.security_id` already ties a row to the security rather than the path, so a promotion needs no ledger migration — the field was chosen for exactly this. |
+| **H** | `thesis_hash` = git blob SHA, CRLF divergence, the two-commit ordering, the backdating honesty fields | **Unchanged, and D-25's `git mv` rationale depends on it.** Note for the planner: a promotion changes the file's *content*, so it produces a new blob and a new `thesis_hash` — which is correct per §H.2 ("a new decision produces a new blob"), and is why the promotion commit and the ledger-row commit are still two commits (§H.5). |
+| **I** | The three verified `ref_price` closes, the raw-vs-adjusted argument, the yfinance gotchas, the user sanity-check | **Unchanged.** BBCA/BBRI/CBDK are all `status: HOLDING`; no watchlist entry exists to price. |
+| **J.2, J.3** | `pyproject.toml`, the six-job CI shape, the Actions-minutes estimate | **Unchanged.** The new checks fold into the existing `schema` and `event-log` jobs; no new job, no material minutes change. |
+| **K** | The nine ordering constraints, the blocking user inputs, the non-obvious risks | **Unchanged, plus one ordering item** — the `watchlist/` schema and its fixtures must land before, or alongside, the `positions/` schema, because both are now discriminated unions and the base-class validator pattern is shared. |
+| **Don't Hand-Roll / Pitfalls 1–8 / State of the Art / Security Domain** | — | **Unchanged.** Add Pitfall 9 and Pitfall 10 (§L.8). |
+
+**Net: the delta touches five files' worth of plan** — `engine/schema/position.py` (restructure),
+`engine/schema/watchlist.py` (new), `engine/checks/validate_watchlist.py` (new),
+`engine/checks/security_identity.py` (new, subsumes `security_id_stable.py`), and the scaffold
+(§L.7). Everything else in Phase 1 is unaffected.
+
+---
+
+### L.7 Repo-layout scaffold delta (Wave 0 / STATE-01)
+
+Changes to the §J.1 tree. **Only these lines change.**
+
+```
+ idx-research/
+ ├── universe/
+-│   ├── watchlist.yml          # REMOVED -- superseded by watchlist/*.md (blueprint §4, 2026-08-07)
+ │   ├── candidates.yml
+ │   └── excluded.yml
+ ├── positions/                 # ever-held: status HOLDING | SOLD
+ │   ├── BBCA.md  BBRI.md  CBDK.md
++├── watchlist/                 # NEW -- never-bought: status WATCHLIST | REJECTED
++│   └── .gitkeep               # zero entries in Phase 1 (D-28); git cannot track an empty dir
+ ├── engine/
+ │   ├── schema/
+ │   │   ├── position.py        # RESTRUCTURED -- HOLDING|SOLD discriminated union
++│   │   ├── watchlist.py       # NEW -- WATCHLIST|REJECTED discriminated union
+ │   │   └── prediction.py
+ │   └── checks/
+ │       ├── validate_positions.py
++│       ├── validate_watchlist.py    # NEW -- STATE-09
+-│       ├── security_id_stable.py    # SUPERSEDED by security_identity.py
++│       ├── security_identity.py     # NEW -- STATE-08 + STATE-10 (§L.2.3)
+ │       └── event_log.py             # unchanged: positions/ only, correctly
+```
+
+Point-by-point against the question asked:
+
+- **`universe/watchlist.yml` is removed from the scaffold plan.** Blueprint §4 (read 2026-08-07)
+  now lists only `candidates.yml` and `excluded.yml` under `universe/`. §J.1 above still shows
+  `watchlist.yml # PHASE 1 — the three holdings` — that line is **superseded; do not create the
+  file.** The three holdings are enumerated by `positions/*.md` itself; a second list would be a
+  dual-write, which CLAUDE.md forbids outright.
+- **`watchlist/.gitkeep` is required.** Git cannot track an empty directory, and STATE-09 requires
+  the directory to *exist*. Verified that `.gitkeep` has an empty `PurePosixPath.suffix`, so
+  `repo_hygiene.py`'s denylist ignores it with no change. `positions/` needs no `.gitkeep` (it gets
+  three real files in this phase).
+- **GOV-02 needs no `watchlist/` fixture and no new test-matrix row.** `repo_hygiene.py` scans
+  `git ls-tree -r -l HEAD` over the whole tree and keys on the suffix alone — it has no
+  per-directory logic to extend. Adding a `watchlist/notes.csv` case would test the same code path
+  as the existing `.csv` case. **Skip it.**
+- **STATE-01's `test_repo_layout` must change:** add `watchlist/` to the expected-directory list and
+  **remove** `universe/watchlist.yml` from the expected-file list. If the planner keeps a
+  "no unexpected files" side of that test, `watchlist/.gitkeep` must be whitelisted.
+- **`.gitleaks.toml`:** widen the `security_id` allowlist path regex to cover both directories
+  (§L.6 row C).
+- **Ordering:** `watchlist/` and its `.gitkeep` belong in the **same commit as the rest of the §4
+  scaffold** (§K.1 item 2's `.gitattributes`-first rule is unaffected — a `.gitkeep` is empty).
+
+---
+
+### L.8 Two pitfalls to add
+
+#### Pitfall 9: Building the promotion check on git's rename detection
+**What goes wrong:** the check uses `git diff --find-renames` or `git log --follow`, passes every
+test on a small synthetic fixture, and then silently stops firing on the first real promotion where
+the author also writes a proper `## Levels logic` section.
+**Why it happens:** rename detection is a diff-time similarity heuristic with a 50% default
+threshold, not a stored fact. A promotion is the single moment a thesis file grows the most.
+**Measured:** a realistic promotion scores **R055** — five points of margin. A promotion with a body
+rewrite scores **R018** and does not register as a rename even at `-M20%` with
+`--find-copies-harder`.
+**How to avoid:** match on `security_id` content, with `--no-renames` where a diff is used at all.
+Keep `test_heavy_rewrite_still_checked` (§L.5.3), which asserts the fixture *still* defeats rename
+detection, so the guard cannot be quietly disarmed.
+**Warning signs:** a check that passes on every commit and has never once been observed failing.
+
+#### Pitfall 10: A watchlist validator that passes because the directory is missing
+**What goes wrong:** `Path("watchlist").glob("*.md")` returns `[]` for both an empty directory and a
+directory that does not exist. CI is green, STATE-09 is marked done, and `watchlist/` was never
+created.
+**Why it happens:** `Path.glob` does not raise on a missing parent; and the natural guard against it
+— `if not files: fail` — breaks D-28's explicit "zero entries required".
+**How to avoid:** `if not d.is_dir(): fail` as a *separate* assertion from the per-file loop, with
+**no** minimum on file count. Two tests, opposite directions:
+`test_passes_on_empty_watchlist_dir` and `test_fails_when_watchlist_dir_missing`.
+**Warning signs:** the STATE-09 check has never been observed failing.
+
+---
+
+### L.9 Assumptions added by this delta
+
+| # | Claim | Section | Risk if wrong |
+|---|-------|---------|---------------|
+| A10 | `model_version` belongs on `watchlist/*.md` (GOV-05 by analogy) | L.1.5 (L-b) | LOW — one field, additive. **It is beyond D-27's enumerated list; confirm with the user rather than shipping silently.** |
+| A11 | A `SOLD` position keeps `rating`/`conviction` at their last values and sets `current_weight_pct: 0.0` | L.1.5 (L-a) | MEDIUM — if the user wants `rating: SELL` on exit instead, the `_coherent_sold` validator and the Phase 6 grader's join both change. One question resolves it. |
+| A12 | `analyst_coverage`, `thesis_status`, `flags`, `position_cap_pct`, `adtv20_idr` are deliberately absent from the watchlist schema | L.1.5 | LOW — follows D-27 literally; adding one later is a schema-plus-fixture edit, not a migration. |
+| A13 | The rename-detection thresholds measured on git 2.39.5 (Apple Git-154) hold on `ubuntu-latest`'s git in CI | L.2.1 | **NONE for the recommendation** — the finding is used only as an argument *against* depending on rename detection. If CI's git were more generous it would not make the heuristic safe. |
+| A14 | A promotion split across two separate *pushes* is caught by `check_first_appearance` | L.2.2 | LOW — **verified** in a scratch repo. Stated as an assumption only because it depends on `fetch-depth: 0` actually being set in the job that runs it. |
+
+---
+
+### L.10 Answers, condensed for the planner
+
+| Question | Answer |
+|---|---|
+| Which conditional-validation pattern? | **`Literal`-discriminated union.** Code in §L.1.3 (`positions/`) and §L.4 (`watchlist/`). Not `model_validator` — it lets `exit_date: null` through on a `HOLDING`. |
+| Does the ruamel handler work on watchlist files? | **Yes, unmodified.** `(0,0)` no-op, `(1,1)` one-field change, measured. §L.3. |
+| How do you verify `security_id` continuity across a promotion? | Whole-tree uniqueness + first-appearance history comparison. Module in §L.2.3, verified against seven scenarios. |
+| Is copy-then-delete detectable? | **`git mv` and `cp`+`rm` are byte-identical commits — no.** But copy-*without*-delete is, and a regenerated `security_id` is. Those are the failures that matter. §L.2.1. |
+| Would default rename detection even fire? | **Marginally — `R055` on a realistic promotion, `R018` (dead) on a promotion with a body rewrite.** Do not build on it. §L.2.1. |
+| Do the nullable watchlist fields break the §5.2 hard rule? | No. Present-and-typed-as-null satisfies it; bare `fair_value:` loads as `None`. §L.4. |
+| Does the validator choke on zero watchlist files? | Not if written per §L.5.1. The real trap is the opposite: it passes vacuously when the directory is *missing*. Pitfall 10. |
+| What changes in the Wave 0 scaffold? | Add `watchlist/` + `.gitkeep`; **delete `universe/watchlist.yml` from the plan**; two new schema modules, two new check modules; STATE-01 layout test updated. GOV-02 needs nothing. §L.7. |
+| Is Phase 5's `status == HOLDING` filter possible? | Yes, and better than a string compare: `isinstance(p, PositionHolding)`, type-checked by mypy. Phase 1's job is only to make `status` a real typed discriminator, which the union does. |
+
+---
+
 ## Don't Hand-Roll
 
 | Problem | Don't Build | Use Instead | Why |
@@ -1622,6 +2550,11 @@ Estimated Actions consumption: 6 jobs × ~1 billed minute × ~40 pushes/month �
 **Why it happens:** "required status checks" and "CI runs on push" get conflated. Actions run *after* the ref moves.
 **How to avoid:** `pre-commit install` is a **required setup step**, not optional developer hygiene, and belongs in the phase's acceptance criteria — not just the README. On GitHub Free it is the only preventive layer that exists.
 
+### Pitfall 9 & Pitfall 10
+*(added 2026-08-07 by the watchlist delta — full text in §L.8)*
+- **Pitfall 9: building the STATE-10 promotion check on git's rename detection.** Measured `R055` on a realistic promotion (5 points of margin over the 50% default) and `R018` — undetected — once the body is rewritten. Use content-based `security_id` matching.
+- **Pitfall 10: a watchlist validator that passes because the directory is missing.** `Path.glob` returns `[]` for both an empty and a nonexistent directory. Assert `is_dir()` separately, with no minimum on file count.
+
 ---
 
 ## Code Examples
@@ -1671,6 +2604,7 @@ Everything else (workflow YAML, `gh api` payloads, the pre-push hook) follows do
 | A7 | BBRI has no rights issue between 2026-06-10 and 2026-08-06 | §I.5 | **MEDIUM-HIGH** — yfinance is structurally blind to HMETD, and one search result was ambiguous (probably the 2021 event). A rights issue in the window would make the raw close a misleading `ref_price`. **User confirmation required.** |
 | A8 | `analyst_coverage` values BROAD/BROAD/THIN for BBCA/BBRI/CBDK | §Phase Requirements | LOW — a judgment call, cheap to correct, but it is the user's judgment to make. |
 | A9 | The user's `first_covered` dates are decision dates, not purchase dates | §I.5 | MEDIUM — if they are purchase dates and the decision preceded them, `ref_price` and `made_at` both shift. One question resolves it. |
+| A10–A14 | *(added 2026-08-07 by the watchlist delta)* — see **§L.9** for the full table: `model_version` on watchlist files, `SOLD` retaining `rating`/`conviction`, the deliberately-omitted watchlist fields, git rename thresholds, and the split-push case | §L.9 | **A11 is MEDIUM and needs one user question.** The rest are LOW. |
 
 ---
 
@@ -1805,6 +2739,39 @@ Everything is greenfield: there is no test infrastructure, no `pyproject.toml`, 
 | **LEDGER-02** | `backdated` disagreeing with the dates is rejected | **negative** unit | `…::test_rejects_dishonest_backdating -x` | ❌ Wave 0 |
 | **LEDGER-02** | Every `thesis_hash` resolves to a real blob whose path is the right position file | **integration (real git)** | `test_ledger.py::test_thesis_hash_resolves -x` — runs `git cat-file -e <hash>` and diffs `git cat-file -p <hash>` against `positions/<T>.md` at `thesis_hash_commit` | ❌ Wave 0 |
 | **LEDGER-02** | `thesis_hash` is reproducible: recomputing from the commit yields the stored value | **integration** | `…::test_thesis_hash_reproducible -x` — `git rev-parse <commit>:positions/<T>.md` == stored | ❌ Wave 0 |
+| **STATE-09** | `watchlist/` exists as a directory (a *missing* dir must not pass vacuously — Pitfall 10) | **negative** integration | `uv run pytest engine/tests/test_validate_watchlist.py::test_fails_when_watchlist_dir_missing -x` | ❌ Wave 0 |
+| **STATE-09** | An **empty** `watchlist/` passes — zero entries required (D-28) | positive integration | `…::test_passes_on_empty_watchlist_dir -x` | ❌ Wave 0 |
+| **STATE-09** | A clean `WATCHLIST` fixture validates | positive unit | `uv run pytest engine/tests/test_watchlist_schema.py::test_accepts_valid -x` | ❌ Wave 0 |
+| **STATE-09** | A clean `REJECTED` fixture validates | positive unit | `…::test_accepts_valid_rejected -x` | ❌ Wave 0 |
+| **STATE-09** | Watchlist file missing a required field (`sector`) is rejected | **negative** unit | `…::test_rejects_missing_field -x` | ❌ Wave 0 |
+| **STATE-09** | `status: REJECTED` without `rejected_date` is rejected | **negative** unit | `…::test_rejects_rejected_without_date -x` | ❌ Wave 0 |
+| **STATE-09** | `status: REJECTED` without `rejection_reason` is rejected | **negative** unit | `…::test_rejects_rejected_without_reason -x` | ❌ Wave 0 |
+| **STATE-09** | `status: WATCHLIST` illegally carrying `rejected_date` is rejected | **negative** unit | `…::test_rejects_active_with_rejected_date -x` | ❌ Wave 0 |
+| **STATE-09** | `watch_priority: URGENT` is rejected | **negative** unit | `…::test_rejects_bad_priority -x` | ❌ Wave 0 |
+| **STATE-09** | `invalidators: []` is rejected on a watchlist file too (STATE-03 bar, D-27) | **negative** unit | `…::test_rejects_empty_invalidators -x` | ❌ Wave 0 |
+| **STATE-09** | A `positions/`-only field (`current_weight_pct`) leaking in is rejected | **negative** unit | `…::test_rejects_position_field -x` | ❌ Wave 0 |
+| **STATE-09** | `status: SOLD` is rejected in `watchlist/` (cross-directory tag isolation) | **negative** unit | `…::test_rejects_sold_status -x` | ❌ Wave 0 |
+| **STATE-09** | An `## Event log` section in a watchlist file is rejected (D-27: positions-only) | **negative** unit | `…::test_rejects_event_log_section -x` | ❌ Wave 0 |
+| **STATE-09** | `ticker` disagreeing with the filename stem is rejected | **negative** unit | `…::test_rejects_ticker_filename_mismatch -x` | ❌ Wave 0 |
+| **STATE-09 / STATE-05** | One-field change in a `watchlist/*.md` → `git diff --numstat` == `(1, 1)` | **integration (real git)** | `test_frontmatter_diff.py::test_watchlist_single_field_change -x` | ❌ Wave 0 |
+| **STATE-09 / STATE-05** | A >80-char watchlist invalidator does not reflow (`yaml.width` guard) | **integration** | `…::test_watchlist_long_invalidator_does_not_reflow -x` | ❌ Wave 0 |
+| **STATE-10** | Real `git mv` promotion with `security_id` preserved passes | positive **integration (real git)** | `uv run pytest engine/tests/test_security_identity.py::test_promotion_preserving_security_id_passes -x` | ❌ Wave 0 |
+| **STATE-10** | `git mv` promotion that regenerates `security_id` fails | **negative integration (real git)** | `…::test_promotion_regenerating_security_id_fails -x` | ❌ Wave 0 |
+| **STATE-10** | Copy **without** delete (file in both directories) fails | **negative integration** | `…::test_copy_without_delete_fails -x` | ❌ Wave 0 |
+| **STATE-10** | Promotion split across two commits with a fresh id fails | **negative integration** | `…::test_promotion_split_across_two_commits_with_fresh_id_fails -x` | ❌ Wave 0 |
+| **STATE-10** | Two tickers sharing one `security_id` fails | **negative integration** | `…::test_duplicate_security_id_across_tickers_fails -x` | ❌ Wave 0 |
+| **STATE-10** | A promotion + heavy body rewrite (rename detection dead at `R018`) is still checked | **integration (regression guard)** | `…::test_heavy_rewrite_still_checked -x` — self-asserts the fixture still defeats `-M` | ❌ Wave 0 |
+| **STATE-10** | The `git mv` promotion recipe is documented (it is **not** enforceable — §L.2.1/§L.2.5) | static | `grep -q 'git mv watchlist/' RUNBOOK.md` | ❌ Wave 0 |
+| **STATE-11** | A clean `status: SOLD` position fixture validates | positive unit | `uv run pytest engine/tests/test_position_schema.py::test_accepts_valid_sold -x` | ❌ Wave 0 |
+| **STATE-11** | `status: SOLD` missing `exit_reason` is rejected | **negative** unit | `…::test_rejects_sold_without_exit_reason -x` | ❌ Wave 0 |
+| **STATE-11** | `status: SOLD` missing any of the other four exit fields is rejected | **negative** unit (parametrized) | `…::test_rejects_sold_missing_exit_field -x` | ❌ Wave 0 |
+| **STATE-11** | `status: HOLDING` illegally carrying `exit_date` is rejected | **negative** unit | `…::test_rejects_holding_with_exit_date -x` | ❌ Wave 0 |
+| **STATE-11** | `status: HOLDING` carrying `exit_date: null` is rejected (the sharper edge — §L.1.1) | **negative** unit | `…::test_rejects_holding_with_null_exit_date -x` | ❌ Wave 0 |
+| **STATE-11** | `status: SOLD` with `current_weight_pct != 0` is rejected | **negative** unit | `…::test_rejects_sold_with_nonzero_weight -x` | ❌ Wave 0 |
+| **STATE-11** | `thesis_outcome: PARTIAL` is rejected | **negative** unit | `…::test_rejects_bad_thesis_outcome -x` | ❌ Wave 0 |
+| **STATE-11** | Legacy `status: WATCHING` / `HELD` are rejected (regression guard on the §E.3 enum) | **negative** unit | `…::test_rejects_legacy_status_values -x` | ❌ Wave 0 |
+| **STATE-11** | A base-class coherence rule (inverted `buy_zone`) is rejected on **both** variants — catches an accidental `model_validator` name override (§L.1.2) | **negative** unit (parametrized) | `…::test_base_validator_runs_on_both_variants -x` | ❌ Wave 0 |
+| RISK-01 / TRIG-05 *(Phase 5 — forward-compat check only)* | The loader returns typed variants so `isinstance(p, PositionHolding)` is a valid `status == HOLDING` filter | unit | `…::test_holding_filter_is_type_based -x` | ❌ Wave 0 |
 
 ### Sampling Rate
 
@@ -1840,6 +2807,29 @@ Everything. The repository has no Python project at all.
 - [ ] `engine/tests/test_security_id_stable.py` (STATE-08 immutability)
 - [ ] `.pre-commit-config.yaml` + `pre-commit install --hook-type pre-commit --hook-type pre-push`
 - [ ] `.github/workflows/ci.yml`, `.github/workflows/repo-visibility.yml`
+
+**Added 2026-08-07 by the §L watchlist delta:**
+
+- [ ] `engine/schema/position.py` — **restructured** as a `HOLDING|SOLD` discriminated union (§L.1.3); `Status = Literal["HELD","WATCHING","EXITED"]` deleted
+- [ ] `engine/schema/watchlist.py` — new `WATCHLIST|REJECTED` discriminated union (§L.4)
+- [ ] `engine/checks/validate_watchlist.py` — STATE-09; hard-fails on a missing `watchlist/`, passes on an empty one (§L.5.1)
+- [ ] `engine/checks/security_identity.py` — STATE-08 + STATE-10 (§L.2.3); **supersedes** the previously planned `engine/checks/security_id_stable.py`
+- [ ] `watchlist/` directory + `watchlist/.gitkeep`, committed with the rest of the §4 scaffold
+- [ ] **Remove** `universe/watchlist.yml` from the scaffold plan (superseded by `watchlist/*.md`; blueprint §4 no longer lists it)
+- [ ] `.gitleaks.toml` — widen the `security_id` allowlist path regex to `^(positions|watchlist)/.*\.md$`
+- [ ] `engine/tests/conftest.py` — add a `wl_repo` fixture (scratch repo seeded with `watchlist/ASII.md`, real git) and a `watchlist_fixture`
+- [ ] `engine/tests/fixtures/watchlist_valid.md` — **must contain an invalidator longer than 80 characters**, same self-guarding rule as `position_valid.md`
+- [ ] `engine/tests/fixtures/watchlist_valid_rejected.md`
+- [ ] `engine/tests/fixtures/watchlist_invalid_*.md` — one per rejection mode: `missing_field`, `rejected_no_date`, `rejected_no_reason`, `active_has_rejected_date`, `bad_priority`, `empty_invalidators`, `position_field`, `status_sold`, `event_log_section`, `ticker_filename_mismatch` (§L.5.2)
+- [ ] `engine/tests/fixtures/position_valid_sold.md`
+- [ ] `engine/tests/fixtures/position_invalid_*.md` — **add**: `sold_no_reason`, `holding_has_exit_date`, `holding_exit_date_null`, `sold_nonzero_weight`, `bad_outcome`, `legacy_status` (§L.5.2)
+- [ ] `engine/tests/test_watchlist_schema.py` (STATE-09)
+- [ ] `engine/tests/test_validate_watchlist.py` (STATE-09 — the empty-dir / missing-dir pair)
+- [ ] `engine/tests/test_security_identity.py` (STATE-08 + STATE-10, all six scenarios, real git — §L.5.3)
+- [ ] `engine/tests/test_position_schema.py` — **extend** with the STATE-11 cases and the base-validator-override guard
+- [ ] `engine/tests/test_frontmatter_diff.py` — **extend** with the two watchlist STATE-05 cases (§L.3)
+- [ ] `engine/tests/test_policy_docs.py` / `test_repo_layout` — `watchlist/` added to the expected tree; `universe/watchlist.yml` removed from it; `watchlist/.gitkeep` whitelisted
+- [ ] `RUNBOOK.md` — the literal `git mv` promotion recipe, plus the written statement that CI enforces `security_id` continuity and non-duplication but **cannot** enforce `git mv` itself (§L.2.5)
 
 ---
 

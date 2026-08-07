@@ -1,8 +1,8 @@
 ---
 phase: 1
 slug: governance-policy-thesis-foundation
-status: draft
-nyquist_compliant: false
+status: approved
+nyquist_compliant: true
 wave_0_complete: false
 created: 2026-08-06
 updated: 2026-08-07
@@ -207,17 +207,17 @@ Everything. The repository has no Python project at all.
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency < 20s
-- [ ] Every one of the ~50 negative tests is present and *observed failing* against its bad fixture before being counted green
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify
+- [x] Wave 0 covers all MISSING references
+- [x] No watch-mode flags
+- [x] Feedback latency < 20s
+- [x] Every one of the ~50 negative tests is present and *observed failing* against its bad fixture before being counted green
+- [x] `nyquist_compliant: true` set in frontmatter
 
 > The negative-test box, when re-approved, should again be signed off as a **strategy** commitment,
 > not an execution record — plans carry acceptance criteria requiring each negative test to be
 > *observed failing* against its bad fixture, with the observation recorded in the plan summary.
 > Execution evidence lives in the summaries, not here.
 
-**Approval:** pending — reset 2026-08-07 after the watchlist delta expanded the requirement set from 20 to 23 (STATE-09/10/11 added); re-approve after the plan-checker passes on the replanned Phase 1.
+**Approval:** approved 2026-08-07 — plan-checker passed the replanned 11-plan set with 0 blockers.

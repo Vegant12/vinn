@@ -39,7 +39,7 @@ Decimal phases appear between their surrounding integers in numeric order.
   4. `policy/IPS.md` and `policy/conviction-scale.md` state in writing what size is permitted, which current breaches are grandfathered and how they exit, what turnover ceiling triggers what pre-committed response, and what probability a conviction of 4 means — so a Brier score is computable retrospectively.
   5. The prediction ledger holds one honestly backdated row per existing position, each carrying rating, conviction, horizon, reference price, and the thesis hash at decision time.
   6. A parallel `watchlist/` directory exists with its own Pydantic-validated schema (`WATCHLIST | REJECTED`), CI rejects a malformed watchlist file exactly as it rejects a malformed position file, and a documented `git mv` procedure — checked for `security_id` continuity — governs promotion to `positions/`. No watchlist entries are required yet.
-**Plans:** 8/11 plans executed
+**Plans:** 9/11 plans executed
 
 Plans:
 - [x] 01-01-PLAN.md — Private remote, LF normalisation, blueprint §4 scaffold incl. `watchlist/` (and no `universe/watchlist.yml`), uv Python project, GOV-01 visibility workflow, RUNBOOK skeleton
@@ -50,7 +50,7 @@ Plans:
 - [x] 01-06-PLAN.md — Position schema as a `HOLDING|SOLD` discriminated union, validate_positions, SOLD fixture + 13 negative fixtures
 - [x] 01-07-PLAN.md — Watchlist schema as a `WATCHLIST|REJECTED` discriminated union, validate_watchlist (hard-fails on a missing dir), 10 fixtures
 - [x] 01-08-PLAN.md — Append-only event-log check, and `security_identity.py` merging STATE-08 immutability with STATE-10 promotion continuity
-- [ ] 01-09-PLAN.md — GOV-04 pre-push hook, pre-commit config, six-job ci.yml, branch-protection probe, live negative smoke test
+- [x] 01-09-PLAN.md — GOV-04 pre-push hook, pre-commit config, six-job ci.yml, branch-protection probe, live negative smoke test
 - [ ] 01-10-PLAN.md — Thesis files for BBCA, BBRI, CBDK *(blocks on operator input)*
 - [ ] 01-11-PLAN.md — Backdated prediction ledger rows with git blob thesis hashes *(blocks on operator input)*
 
@@ -220,7 +220,7 @@ Phases execute in numeric order, with Phase 8 permitted to run concurrently with
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Governance, Policy & Thesis Foundation | 8/11 | In Progress|  |
+| 1. Governance, Policy & Thesis Foundation | 9/11 | In Progress|  |
 | 2. IDX Access & Host Foundation | 0/TBD | Not started | - |
 | 3. Market Data Ingestion | 0/TBD | Not started | - |
 | 4. Adjusted Series, Indicators & Grading Primitives | 0/TBD | Not started | - |

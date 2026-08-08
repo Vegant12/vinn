@@ -16,7 +16,7 @@ Regulatory and repository-integrity guarantees. These come first because they ar
 - [x] **GOV-01**: CI fails the build if the repository is not private
 - [x] **GOV-02**: CI rejects commits containing binaries over 1 MB or `.pdf`/`.png`/`.csv`/`.parquet` files under version control
 - [x] **GOV-03**: CI runs secret scanning on every push and blocks on detection
-- [ ] **GOV-04**: `main` is protected against force-push and history rewriting
+- [x] **GOV-04**: `main` is protected against force-push and history rewriting
 - [x] **GOV-05**: Every report and position file carries the model version that produced it
 
 ### Policy
@@ -36,7 +36,7 @@ The authoritative thesis record. This is the milestone that delivers most of the
 - [x] **STATE-01**: Repository is structured per blueprint §4
 - [ ] **STATE-02**: Every current holding has a thesis file with frontmatter matching the §5.2 schema
 - [ ] **STATE-03**: Every thesis states falsifiable, observable invalidators
-- [ ] **STATE-04**: CI validates every position file's frontmatter against a Pydantic schema on every commit
+- [x] **STATE-04**: CI validates every position file's frontmatter against a Pydantic schema on every commit
 - [x] **STATE-05**: Frontmatter edits produce minimal diffs — a one-field change does not reflow the file
 - [ ] **STATE-06**: Position files record `analyst_coverage` as NONE / THIN / BROAD
 - [x] **STATE-07**: Every position carries an event log that appends rather than overwrites
@@ -291,7 +291,7 @@ Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phas
 | GOV-01 | Phase 1 | Complete |
 | GOV-02 | Phase 1 | Complete |
 | GOV-03 | Phase 1 | Complete |
-| GOV-04 | Phase 1 | Pending |
+| GOV-04 | Phase 1 | Complete |
 | GOV-05 | Phase 1 | Complete |
 | POL-01 | Phase 1 | Complete |
 | POL-02 | Phase 1 | Complete |
@@ -301,7 +301,7 @@ Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phas
 | STATE-01 | Phase 1 | Complete |
 | STATE-02 | Phase 1 | Pending |
 | STATE-03 | Phase 1 | Pending |
-| STATE-04 | Phase 1 | Pending |
+| STATE-04 | Phase 1 | Complete |
 | STATE-05 | Phase 1 | Complete |
 | STATE-06 | Phase 1 | Pending |
 | STATE-07 | Phase 1 | Complete |

@@ -1,0 +1,55 @@
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-added-large-files
+        args: ["--maxkb=1024"]
+      - id: end-of-file-fixer          # load-bearing for thesis_hash reproducibility
+      - id: trailing-whitespace        # same -- a stray trailing space changes the blob SHA
+      - id: check-merge-conflict
+      - id: mixed-line-ending
+        args: ["--fix=lf"]
+
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+
+  - repo: local
+    hooks:
+      - id: repo-hygiene
+        name: GOV-02 repo hygiene (extensions + size)
+        entry: uv run python -m engine.checks.repo_hygiene
+        language: system
+        pass_filenames: false
+      - id: validate-positions
+        name: STATE-04 position frontmatter schema
+        entry: uv run python -m engine.checks.validate_positions
+        language: system
+        pass_filenames: false
+        files: ^positions/.*\.md$
+      - id: validate-watchlist
+        name: STATE-09 watchlist frontmatter schema
+        entry: uv run python -m engine.checks.validate_watchlist
+        language: system
+        pass_filenames: false
+        files: ^watchlist/.*\.md$
+      - id: security-identity
+        name: STATE-08/STATE-10 security_id uniqueness and continuity
+        entry: uv run python -m engine.checks.security_identity
+        language: system
+        pass_filenames: false
+        files: ^(positions|watchlist)/.*\.md$
+      - id: validate-ledger
+        name: LEDGER-02 prediction ledger schema
+        entry: uv run python -m engine.checks.validate_ledger
+        language: system
+        pass_filenames: false
+        files: ^ledger/predictions\.jsonl$
+      - id: no-force-push-main
+        name: GOV-04 refuse force-push / non-fast-forward to main
+        entry: scripts/hooks/no-force-push.sh
+        language: script
+        stages: [pre-push]
+        pass_filenames: false
+        always_run: true

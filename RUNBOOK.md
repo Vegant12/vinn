@@ -155,11 +155,87 @@ the default `generic-api-key` rule does flag, so the test still proves end-to-en
 
 ## GOV-04 — history integrity
 
-_(populated in plan 01-09)_
+**Plan tier, determined by probe, 2026-08-08 04:20 UTC:**
+
+```bash
+gh api -X PUT "repos/Vegant12/idx-research/branches/main/protection" --input - <<'JSON'
+{
+  "required_status_checks": {"strict": true, "contexts": ["hygiene", "secrets", "schema", "tests"]},
+  "enforce_admins": true,
+  "required_pull_request_reviews": null,
+  "restrictions": null,
+  "allow_force_pushes": false,
+  "allow_deletions": false,
+  "required_linear_history": true,
+  "block_creations": false,
+  "required_conversation_resolution": false
+}
+JSON
+```
+
+Response: `HTTP 403 {"message":"Upgrade to GitHub Pro or make this repository public to enable this feature.","documentation_url":"https://docs.github.com/rest/branches/branch-protection#update-branch-protection"}`
+
+This account is on **GitHub Free**. Branch protection for a private repository is a paid feature.
+GOV-04's acceptance criterion is therefore **detected**, not enforced. No workaround was attempted
+and no plan upgrade was taken.
+
+**Which controls are enforced server-side and which are only detected.** GitHub Actions cannot
+block a push — a workflow runs after the ref has already moved. On this plan, success criterion
+1's phrase "fails CI before it lands" is restated honestly as: the local pre-push hook prevents
+it, and CI fails loudly if the hook was bypassed.
+
+**The bypass.** `git push --no-verify` defeats the local hook. Say so rather than pretending
+otherwise — for a single disciplined operator that is an acceptable control; it is not a control
+against an adversary.
+
+**The recovery command**, which is the actually valuable output:
+
+```bash
+git push --force-with-lease origin <before-sha>:main
+```
+
+`<before-sha>` is printed by the `history-integrity` job's failure annotation as
+`github.event.before`.
+
+**Why this matters more here than in a normal repo:** `thesis_hash` values in
+`ledger/predictions.jsonl` point at historical blobs, so an unnoticed history rewrite silently
+invalidates the prediction ledger.
+
+**The upgrade path, stated neutrally and not taken:** GitHub Pro at $4/month (8% of the $50 infra
+budget; Actions allowance rises 2,000 → 3,000 min/mo) converts GOV-04 from documented-and-detected
+to server-side enforced and makes required status checks possible. No upgrade is assumed or
+recommended by this phase.
 
 ## Local setup
 
-_(populated in plan 01-09)_
+A fresh machine needs, in order:
+
+```bash
+uv python install 3.13
+uv sync
+uv tool install pre-commit
+pre-commit install --hook-type pre-commit --hook-type pre-push
+brew install gitleaks
+```
+
+`pre-commit install --hook-type pre-commit --hook-type pre-push` is a **required** step, not
+optional developer hygiene — on GitHub Free it is the only preventive layer that exists. Without
+it, every one of the six checks below runs only after a push has already reached the remote.
+
+## The six checks and what each proves
+
+| Module | Requirement | Layer | Runs on |
+|---|---|---|---|
+| `repo_hygiene` | GOV-02 | pre-commit + CI `hygiene` | every push, whole tree |
+| gitleaks | GOV-03 | pre-commit + CI `secrets` | every push, full history |
+| `validate_positions` | STATE-04 | pre-commit + CI `schema` | every push |
+| `validate_watchlist` | STATE-09 | pre-commit + CI `schema` | every push — **unfiltered**, because it must catch a *deleted* `watchlist/` |
+| `event_log` | STATE-07 | CI `event-log` | pushes only, guarded on `created`/`forced` |
+| `security_identity` | STATE-08 + STATE-10 | pre-commit + CI `event-log` | **every event**, no guard; needs `fetch-depth: 0` |
+
+`security_identity` is the enforcement half of STATE-10. The `git mv` promotion recipe above is
+the procedure half, and it is documentation — git records no rename, so no check can verify the
+mechanism (RESEARCH §L.2.1).
 
 ## Account security
 

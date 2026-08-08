@@ -83,11 +83,75 @@ required procedure — it is documentation of good practice, not a control that 
 
 ## GOV-02 — forbidden file types and size
 
-_(populated in plan 01-02)_
+**Named extensions:** `.csv`, `.pdf`, `.png`, `.parquet` (GOV-02) — broker statements, position
+screenshots and exported price data are the primary leak vector for a repo whose state is a
+corpus of rated recommendations.
+
+**Extended denylist (D-22), nine more:** `.xlsx`, `.xls`, `.zip`, `.jpg`, `.jpeg`, `.gif`,
+`.webp`, `.db`, `.sqlite`. Same leak risk (spreadsheets, screenshots, archived exports, local
+databases). Added preemptively — extending the list *after* a violating file is committed means
+rewriting history, which GOV-04 forbids outright.
+
+**Size cap:** any tracked blob over 1,048,576 bytes (1 MiB) fails, regardless of extension.
+
+**Command:**
+
+```bash
+uv run python -m engine.checks.repo_hygiene
+```
+
+Exits 0 with `GOV-02 OK: N tracked blobs clean.` on a clean tree; exits 1 and prints one
+`::error title=GOV-02::...` line per violation otherwise. Scans `git ls-tree -r -l HEAD`
+whole-tree (never `git diff`), so it also catches pre-existing violations and needs no
+per-directory logic.
+
+**`watchlist/.gitkeep` passes.** `.gitkeep` has no file suffix
+(`PurePosixPath("watchlist/.gitkeep").suffix == ""`), so the denylist ignores it untouched — the
+same is true of `positions/.gitkeep`.
+
+**Enforcement layers:** the pre-commit hook (plan 01-09) is the only *preventive* layer — it can
+be bypassed with `--no-verify`. CI is the authoritative *detective* layer and cannot be bypassed
+by a local flag.
 
 ## GOV-03 — secret scanning
 
-_(populated in plan 01-02)_
+**Tool:** gitleaks v8.30.1, the MIT-licensed CLI, installed as a pinned release binary — **not**
+the `gitleaks-action`, which has been proprietary since v2.0.0. Installed locally via
+`brew install gitleaks`.
+
+**Local command:**
+
+```bash
+gitleaks git . --no-banner --redact --exit-code 1
+```
+
+Scans the full commit history (`fetch-depth: 0` in CI, plan 01-09) so a secret introduced in any
+past commit is caught, not just the working tree.
+
+**Why not GitHub-native secret scanning:** private repositories require the paid **GitHub Secret
+Protection** add-on (~$19/active committer/month), which does not fit the project's <$50/month
+infra budget for a single-user repo.
+
+**Standing rule: narrow allowlist rules only, never a baseline file.** `--baseline-path` pins a
+findings report and silently suppresses anything matching an already-known finding — including a
+real secret committed later that happens to resemble one already on the baseline. An allowlist
+rule in `.gitleaks.toml` is auditable in a diff; a baseline file is not. See `.gitleaks.toml`'s
+`[extend] useDefault = true` plus its single `security_id` allowlist.
+
+**The `security_id` allowlist deliberately spans both `positions/` and `watchlist/`.** A UUID v4
+`security_id` field is not a credential (STATE-08 / D-18), and a promotion (`git mv`) carries the
+same UUID across the directory boundary unchanged (D-25/STATE-10) — scoping the allowlist to
+`positions/` alone would turn the first real `watchlist/*.md` entry into a false-positive CI
+failure, long after anyone remembers why.
+
+**Known gitleaks 8.30.1 behaviour (recorded for the next person who reaches for
+`AKIAIOSFODNN7EXAMPLE`):** the built-in default ruleset carries a global stopword regex
+(`'''.+EXAMPLE$'''`) that allowlists any secret literally ending in the word `EXAMPLE` — this
+means AWS's own canonical placeholder access key `AKIAIOSFODNN7EXAMPLE` never fires on its own,
+verified empirically against this repository's gitleaks binary. The negative test
+(`engine/tests/test_gitleaks.py::test_planted_aws_key_is_detected`) keeps the canonical key in
+the fixture (for readability/intent) but pairs it with a separate high-entropy secret string that
+the default `generic-api-key` rule does flag, so the test still proves end-to-end detection.
 
 ## GOV-04 — history integrity
 

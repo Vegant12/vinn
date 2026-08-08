@@ -1,0 +1,145 @@
+# `ledger/` — the prediction ledger
+
+This directory holds `predictions.jsonl`, the append-only record of every rated call this system
+has made. It is a documented **addition** to blueprint §4, which has no home for the ledger.
+`ledger/` did not exist in the original repo layout because the blueprint defines `predictions`
+(§5.1) as a Postgres table — but Postgres does not exist until Phase 2/3, and the roadmap requires
+the ledger to be started now, because it is unbackfillable if skipped.
+
+## Format
+
+One JSON object per line (JSONL), LF-terminated, UTF-8. Sorted by `made_at`, then `ticker`. Each
+line uses the fixed key order matching `PredictionRow`'s declaration order in
+`engine/schema/prediction.py`.
+
+## Why JSONL and not CSV
+
+`.csv` is banned by GOV-02 — it is the classic portfolio-data leak vector (a stray column, a
+spreadsheet re-save, a diff tool that flattens quoting). JSONL keeps one prediction equal to one
+git diff line, has unambiguous numeric and null types (YAML's implicit typing would coerce dates
+and read `NO` as a boolean), supports the nested `targets` array natively, and is
+Pydantic-validatable one line at a time without loading the whole file into a parser that could
+choke on a single bad row.
+
+## Immutability rule
+
+Rows are **appended**, never edited in place, with one narrow exception. Once a row is written,
+only the graded fields — `graded_at`, `outcome_px`, `raw_return`, `bench_return`, `alpha`, `hit` —
+may ever be mutated, and only when the prediction matures and is graded (Phase 4/6). Nothing else
+changes after the row is committed: not `ref_price`, not `thesis_hash`, not `made_at`, not
+`targets`. A file that needs a correction gets a new row and a note, not a rewritten one.
+
+## `thesis_hash` — exact computation
+
+`thesis_hash` is the SHA-1 git **blob** object ID of the entire `positions/<TICKER>.md` file —
+frontmatter and body, exactly as committed (blueprint §5.1). It is not a hash of a substring, not
+a hash of the working-tree copy, and not computed by any hashing library directly.
+
+Compute it with:
+
+```bash
+git rev-parse <commit>:positions/<TICKER>.md
+```
+
+**Do not** use `git hash-object <file>`. The two commands agree only when the working tree exactly
+matches the committed index and no `.gitattributes` filter has been applied differently on the
+machine that runs the command — `git hash-object` does not apply `.gitattributes` filters (line
+ending normalisation in particular), so it can silently diverge on a machine with different
+checkout settings. A CRLF working-tree copy of an identical file produces a completely different
+SHA-1 from the LF-committed blob. `git rev-parse <commit>:<path>` reads the object straight out of
+the committed tree and is filter-independent and unambiguous — always use it.
+
+`thesis_hash` is SHA-1, not SHA-256, and that is correct: this is a content pointer used to look up
+an exact historical document, not a security boundary. **Do not "upgrade" it to SHA-256** — every
+value already stored in the ledger would stop resolving to anything. The `^[0-9a-f]{40}$` regex on
+both `thesis_hash` and `thesis_hash_commit` in `PredictionRow` pins the format and rejects anything
+else, including uppercase hex (git itself only ever emits lowercase).
+
+## Backdating — the honest resolution
+
+The Phase 1 thesis files (`positions/BBCA.md`, `positions/BBRI.md`, `positions/CBDK.md`) were
+written in August 2026, well after the actual decision dates they describe. `thesis_hash` therefore
+cannot mean "the thesis as it stood at the moment of decision" for these three rows — that document
+never existed; the position was decided on, and only written up in git, much later.
+
+The honest resolution, and the reason the row schema carries `recorded_at`, `backdated`, and
+`thesis_hash_commit` as first-class fields rather than treating backdating as an implicit property:
+
+- `made_at` — the actual decision date (e.g. 2025-12-19 for BBCA).
+- `recorded_at` — the date this ledger row was actually written.
+- `backdated: true` whenever `made_at` precedes `recorded_at`.
+- `thesis_hash` — the blob SHA of `positions/<TICKER>.md` as committed on `recorded_at`, not as of
+  `made_at`.
+- `thesis_hash_commit` — the SHA of the commit that blob came from.
+- `note` — records plainly that the thesis text is not a contemporaneous record (e.g. "Backdated at
+  first ledger construction; thesis text written from the operator's recollection of the original
+  rationale, not written at the time of the decision.").
+
+This is what converts LEDGER-01's requirement that backdated rows be "honestly backdated" from an
+adverb nobody can check into a machine-checkable property: `PredictionRow._coherent` rejects any row
+where `backdated` disagrees with the `made_at`/`recorded_at` comparison, so a row cannot claim to be
+contemporaneous when it demonstrably is not.
+
+## When a row is created
+
+Exactly one prediction row is created at the moment a security becomes `status: HOLDING` — either
+an initial purchase, or a promotion out of `watchlist/`. **A `watchlist/*.md` entry gets no ledger
+row**, even though it may carry a `conviction` field as a pre-trade opinion. Grading an opinion
+nobody acted on would dilute the calibration signal the ledger exists to produce — LEDGER-01/02
+measure decision quality on capital actually committed, not on research notes.
+
+Because `thesis_hash` is the blob SHA of the *committed* `positions/<TICKER>.md` file, the ordering
+is fixed and cannot be collapsed into one commit:
+
+1. The promotion (or initial purchase) commit lands first — `positions/<TICKER>.md` exists in its
+   final, HOLDING-state form, committed.
+2. Only then can `git rev-parse <commit>:positions/<TICKER>.md` be computed.
+3. The ledger row referencing that hash is written as a **second**, separate commit.
+
+## What a promotion does to an existing hash
+
+A `watchlist/ → positions/` promotion (`git mv`, per D-25) changes the file's content — the status
+field flips, roughly seven portfolio-only fields (`rating`, `current_weight_pct`, `cost_basis`,
+`stop`, `targets`, ...) are added, and two new body sections typically appear. Changed content means
+a **new git blob** and therefore a **new `thesis_hash`**.
+
+That is correct and intended, not a defect to guard against: §H.2's rule is that a new decision
+produces a new blob. Any prediction rows already in the ledger keep pointing at the blob they were
+written against — nothing about them is rewritten when the file is promoted. And because a row
+joins on `security_id` (a stable UUID carried unchanged across the promotion, per D-25), not on the
+file's path, **no ledger migration is ever required** when a file moves from `watchlist/` to
+`positions/`. `security_id` was chosen as the join key specifically so this promotion is free.
+
+## Exits do not clear the judgment fields
+
+When a position is sold, the file stays in `positions/` with `status: SOLD` (per D-29) rather than
+moving to a third directory, and it **keeps** its `rating` and `conviction` fields — they are not
+blanked or removed on exit. Those two fields are exactly what the ledger graded when the row was
+written; clearing them on sale would orphan the Brier-score computation from the rating it scored
+against. Phase 6's scorecard join depends on `rating`/`conviction` still being present on a `SOLD`
+position's file.
+
+## Phase 3 hand-off — no dual-write
+
+Git is the single authoritative home for `predictions` **until** Phase 3 imports `predictions.jsonl`
+into Postgres. At that point Postgres becomes authoritative for `predictions`, and the JSONL file
+becomes an immutable historical artifact (or is deleted outright, with the import commit standing
+as the record). **Phase 3 must not create a live mirror of this file** — that would violate the
+project's no-dual-write rule (every fact has exactly one authoritative home).
+
+The import is one statement, included here for reference:
+
+```sql
+CREATE TEMP TABLE _stage (doc jsonb);
+\copy _stage FROM 'ledger/predictions.jsonl'
+INSERT INTO predictions
+SELECT (jsonb_populate_record(NULL::predictions, doc)).*
+FROM _stage
+ON CONFLICT (id) DO NOTHING;
+```
+
+## Future migration (not now)
+
+One file per prediction (`ledger/predictions/<uuid>.json`) would give maximum diff isolation and
+zero write contention, and becomes genuinely worthwhile once Phase 8's concurrent journal writers
+exist. Migration is roughly a 20-line script. This is a Phase 8 concern — do not do it now.

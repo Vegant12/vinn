@@ -50,7 +50,7 @@ The authoritative thesis record. This is the milestone that delivers most of the
 Unbackfillable if skipped. Capture starts before any automation exists.
 
 - [ ] **LEDGER-01**: Every existing position has a prediction row, honestly backdated
-- [ ] **LEDGER-02**: A prediction row records ticker, date, rating, conviction, horizon, reference price, and the thesis hash at decision time
+- [x] **LEDGER-02**: A prediction row records ticker, date, rating, conviction, horizon, reference price, and the thesis hash at decision time
 - [ ] **LEDGER-03**: Mechanical grading computes raw return, benchmark return, alpha versus IHSG, and hit for any matured prediction
 - [ ] **LEDGER-04**: Grading runs automatically in the daily engine when a prediction matures
 - [ ] **LEDGER-05**: `reports/scorecard.md` regenerates daily with raw counts and no interpretation
@@ -310,7 +310,7 @@ Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phas
 | STATE-10 | Phase 1 | Pending |
 | STATE-11 | Phase 1 | Pending |
 | LEDGER-01 | Phase 1 | Pending |
-| LEDGER-02 | Phase 1 | Pending |
+| LEDGER-02 | Phase 1 | Complete |
 | LEDGER-03 | Phase 4 | Pending |
 | LEDGER-04 | Phase 6 | Pending |
 | LEDGER-05 | Phase 6 | Pending |

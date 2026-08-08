@@ -13,7 +13,7 @@
 
 Regulatory and repository-integrity guarantees. These come first because they are the cheapest catastrophic-downside avoidance in the project.
 
-- [ ] **GOV-01**: CI fails the build if the repository is not private
+- [x] **GOV-01**: CI fails the build if the repository is not private
 - [ ] **GOV-02**: CI rejects commits containing binaries over 1 MB or `.pdf`/`.png`/`.csv`/`.parquet` files under version control
 - [ ] **GOV-03**: CI runs secret scanning on every push and blocks on detection
 - [ ] **GOV-04**: `main` is protected against force-push and history rewriting
@@ -33,7 +33,7 @@ The written rules the system enforces. All are human-authored files; the engine 
 
 The authoritative thesis record. This is the milestone that delivers most of the practical value.
 
-- [ ] **STATE-01**: Repository is structured per blueprint §4
+- [x] **STATE-01**: Repository is structured per blueprint §4
 - [ ] **STATE-02**: Every current holding has a thesis file with frontmatter matching the §5.2 schema
 - [ ] **STATE-03**: Every thesis states falsifiable, observable invalidators
 - [ ] **STATE-04**: CI validates every position file's frontmatter against a Pydantic schema on every commit
@@ -41,7 +41,7 @@ The authoritative thesis record. This is the milestone that delivers most of the
 - [ ] **STATE-06**: Position files record `analyst_coverage` as NONE / THIN / BROAD
 - [ ] **STATE-07**: Every position carries an event log that appends rather than overwrites
 - [ ] **STATE-08**: A stable internal security identifier exists, distinct from the display ticker
-- [ ] **STATE-09**: A parallel `watchlist/` directory holds research-grade thesis files for companies under consideration that have never been bought (`status: WATCHLIST | REJECTED`), validated against its own Pydantic schema, structurally scaffolded in Phase 1 with zero entries required
+- [x] **STATE-09**: A parallel `watchlist/` directory holds research-grade thesis files for companies under consideration that have never been bought (`status: WATCHLIST | REJECTED`), validated against its own Pydantic schema, structurally scaffolded in Phase 1 with zero entries required
 - [ ] **STATE-10**: Promoting a watchlist company to a holding is a `git mv` from `watchlist/` to `positions/` in a single commit — never a copy — and the `security_id` is verified unchanged across the promotion
 - [ ] **STATE-11**: A sold holding remains in `positions/` with `status: SOLD` and gains `exit_date`, `exit_reason`, `final_return_pct`, `thesis_outcome`, and `lessons_learned` — it is never deleted or moved to a third location
 
@@ -288,7 +288,7 @@ Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phas
 
 | Requirement | Phase | Status |
 |---|---|---|
-| GOV-01 | Phase 1 | Pending |
+| GOV-01 | Phase 1 | Complete |
 | GOV-02 | Phase 1 | Pending |
 | GOV-03 | Phase 1 | Pending |
 | GOV-04 | Phase 1 | Pending |
@@ -298,7 +298,7 @@ Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phas
 | POL-03 | Phase 1 | Pending |
 | POL-04 | Phase 1 | Pending |
 | POL-05 | Phase 1 | Pending |
-| STATE-01 | Phase 1 | Pending |
+| STATE-01 | Phase 1 | Complete |
 | STATE-02 | Phase 1 | Pending |
 | STATE-03 | Phase 1 | Pending |
 | STATE-04 | Phase 1 | Pending |
@@ -306,7 +306,7 @@ Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phas
 | STATE-06 | Phase 1 | Pending |
 | STATE-07 | Phase 1 | Pending |
 | STATE-08 | Phase 1 | Pending |
-| STATE-09 | Phase 1 | Pending |
+| STATE-09 | Phase 1 | Complete |
 | STATE-10 | Phase 1 | Pending |
 | STATE-11 | Phase 1 | Pending |
 | LEDGER-01 | Phase 1 | Pending |

@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from engine.checks.event_log import event_rows, main
 from engine.tests.conftest import git
 
@@ -64,7 +66,7 @@ def _commit_all(repo: Path, message: str) -> str:
     return git(repo, "rev-parse", "HEAD").strip()
 
 
-def test_rejects_row_deletion(scratch_repo, monkeypatch):
+def test_rejects_row_deletion(scratch_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(scratch_repo)
     _write_position(scratch_repo, [ROW_C, ROW_B, ROW_A])
     base = _commit_all(scratch_repo, "base")
@@ -73,7 +75,7 @@ def test_rejects_row_deletion(scratch_repo, monkeypatch):
     assert main(base, head) == 1
 
 
-def test_rejects_row_mutation(scratch_repo, monkeypatch):
+def test_rejects_row_mutation(scratch_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(scratch_repo)
     _write_position(scratch_repo, [ROW_C, ROW_B, ROW_A])
     base = _commit_all(scratch_repo, "base")
@@ -83,7 +85,7 @@ def test_rejects_row_mutation(scratch_repo, monkeypatch):
     assert main(base, head) == 1
 
 
-def test_rejects_reorder(scratch_repo, monkeypatch):
+def test_rejects_reorder(scratch_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(scratch_repo)
     _write_position(scratch_repo, [ROW_C, ROW_B, ROW_A])
     base = _commit_all(scratch_repo, "base")
@@ -92,7 +94,7 @@ def test_rejects_reorder(scratch_repo, monkeypatch):
     assert main(base, head) == 1
 
 
-def test_accepts_append(scratch_repo, monkeypatch):
+def test_accepts_append(scratch_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(scratch_repo)
     _write_position(scratch_repo, [ROW_B, ROW_A])
     base = _commit_all(scratch_repo, "base")
@@ -102,7 +104,7 @@ def test_accepts_append(scratch_repo, monkeypatch):
     assert main(base, head) == 0
 
 
-def test_accepts_prepend(scratch_repo, monkeypatch):
+def test_accepts_prepend(scratch_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(scratch_repo)
     _write_position(scratch_repo, [ROW_B, ROW_A])
     base = _commit_all(scratch_repo, "base")
@@ -111,7 +113,7 @@ def test_accepts_prepend(scratch_repo, monkeypatch):
     assert main(base, head) == 0
 
 
-def test_trailer_escape_hatch(scratch_repo, monkeypatch):
+def test_trailer_escape_hatch(scratch_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(scratch_repo)
     _write_position(scratch_repo, [ROW_C, ROW_B, ROW_A])
     base = _commit_all(scratch_repo, "base")
@@ -125,7 +127,7 @@ def test_trailer_escape_hatch(scratch_repo, monkeypatch):
     assert main(base, head) == 0
 
 
-def test_new_file_is_not_a_violation(scratch_repo, monkeypatch):
+def test_new_file_is_not_a_violation(scratch_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(scratch_repo)
     base = git(scratch_repo, "rev-parse", "HEAD").strip()
     _write_position(scratch_repo, [ROW_A])
@@ -133,7 +135,7 @@ def test_new_file_is_not_a_violation(scratch_repo, monkeypatch):
     assert main(base, head) == 0
 
 
-def test_event_rows_ignores_header_and_separator():
+def test_event_rows_ignores_header_and_separator() -> None:
     text = POSITION_TEMPLATE.format(rows=f"{ROW_A}\n{ROW_B}")
     rows = event_rows(text)
     assert all(not r.lower().startswith("| date") for r in rows)
@@ -146,7 +148,7 @@ def test_event_rows_ignores_header_and_separator():
     )
 
 
-def test_ignores_watchlist_files(scratch_repo, monkeypatch):
+def test_ignores_watchlist_files(scratch_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """This check does not police watchlist/ -- D-27 gives watchlist files no event log.
 
     The rejection lives in engine/checks/validate_watchlist.py (plan 01-07,

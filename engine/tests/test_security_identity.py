@@ -70,14 +70,18 @@ def _promote(repo: Path, *, new_security_id: str | None = None) -> None:
     _git(repo, "commit", "-qm", "[promote] ASII watchlist -> holding")
 
 
-def test_promotion_preserving_security_id_passes(wl_repo, monkeypatch):
+def test_promotion_preserving_security_id_passes(
+    wl_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.chdir(wl_repo)
     _promote(wl_repo)
     assert check_tree() == []
     assert check_first_appearance() == []
 
 
-def test_promotion_regenerating_security_id_fails(wl_repo, monkeypatch):
+def test_promotion_regenerating_security_id_fails(
+    wl_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.chdir(wl_repo)
     _promote(wl_repo, new_security_id=FRESH_ID)
     fails = check_first_appearance()
@@ -87,7 +91,7 @@ def test_promotion_regenerating_security_id_fails(wl_repo, monkeypatch):
     assert FRESH_ID.lower() in fails[0].lower()
 
 
-def test_copy_without_delete_fails(wl_repo, monkeypatch):
+def test_copy_without_delete_fails(wl_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The real 'copy' failure mode -- and the only one git can see."""
     monkeypatch.chdir(wl_repo)
     shutil.copy(wl_repo / "watchlist" / "ASII.md", wl_repo / "positions" / "ASII.md")
@@ -98,7 +102,9 @@ def test_copy_without_delete_fails(wl_repo, monkeypatch):
     assert any("exists in both directories" in f for f in fails)
 
 
-def test_promotion_split_across_two_commits_with_fresh_id_fails(wl_repo, monkeypatch):
+def test_promotion_split_across_two_commits_with_fresh_id_fails(
+    wl_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """A diff-range check keyed on github.event.before would miss this across two pushes."""
     monkeypatch.chdir(wl_repo)
     _git(wl_repo, "rm", "-q", "watchlist/ASII.md")
@@ -111,7 +117,9 @@ def test_promotion_split_across_two_commits_with_fresh_id_fails(wl_repo, monkeyp
     assert check_first_appearance() != []
 
 
-def test_duplicate_security_id_across_tickers_fails(wl_repo, monkeypatch):
+def test_duplicate_security_id_across_tickers_fails(
+    wl_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.chdir(wl_repo)
     other = WL.replace("ticker: ASII", "ticker: BBRI")   # same security_id, different ticker
     (wl_repo / "watchlist" / "BBRI.md").write_text(other, newline="\n")
@@ -121,7 +129,7 @@ def test_duplicate_security_id_across_tickers_fails(wl_repo, monkeypatch):
     assert any("appears in 2 files" in f for f in fails)
 
 
-def test_heavy_rewrite_still_checked(wl_repo, monkeypatch):
+def test_heavy_rewrite_still_checked(wl_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Regression guard for RESEARCH L.2.1: rename detection dies here (R018).
 
     The check must not.
@@ -137,7 +145,9 @@ def test_heavy_rewrite_still_checked(wl_repo, monkeypatch):
     assert check_first_appearance() == []
 
 
-def test_copy_then_delete_is_indistinguishable_from_git_mv(wl_repo, monkeypatch):
+def test_copy_then_delete_is_indistinguishable_from_git_mv(
+    wl_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """The honest-limits test: STATE-10's literal 'never a copy' wording is not enforceable.
 
     RESEARCH §L.2.1: `git mv` and `cp` + `git rm` in a single commit produce a byte-identical
@@ -154,7 +164,9 @@ def test_copy_then_delete_is_indistinguishable_from_git_mv(wl_repo, monkeypatch)
     assert check_first_appearance() == []
 
 
-def test_rejects_regenerated_id_within_positions(scratch_repo, monkeypatch):
+def test_rejects_regenerated_id_within_positions(
+    scratch_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """STATE-08, no promotion involved -- covers what the superseded security_id_stable.py did."""
     monkeypatch.chdir(scratch_repo)
     (scratch_repo / "positions").mkdir(exist_ok=True)
@@ -171,7 +183,7 @@ def test_rejects_regenerated_id_within_positions(scratch_repo, monkeypatch):
     assert check_first_appearance() != []
 
 
-def test_accepts_unchanged_id(wl_repo, monkeypatch):
+def test_accepts_unchanged_id(wl_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(wl_repo)
     changed = WL.replace("conviction: 3", "conviction: 4")
     (wl_repo / "watchlist" / "ASII.md").write_text(changed, newline="\n")

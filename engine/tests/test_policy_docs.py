@@ -5,6 +5,7 @@ matching the pattern established in conftest.py / test_repo_layout.py.
 """
 from __future__ import annotations
 
+import itertools
 import re
 from pathlib import Path
 
@@ -86,6 +87,7 @@ def test_ips_breach_table() -> None:
     assert len(rows) == 5, f"expected exactly 5 data rows in the breach table, got {len(rows)}"
 
     m = re.search(r"^## Grandfathered Breaches\s*$", text, re.MULTILINE)
+    assert m is not None, "policy/IPS.md missing '## Grandfathered Breaches' heading"
     rest = text[m.end():]
     nxt = re.search(r"^## ", rest, re.MULTILINE)
     section_text = rest[: nxt.start()] if nxt else rest
@@ -134,7 +136,7 @@ def test_conviction_scale_complete() -> None:
         assert isinstance(v, float), f"probability {v!r} is not a float"
         assert 0 < v < 1, f"probability {v} is not strictly between 0 and 1"
 
-    for prev, nxt in zip(values, values[1:]):
+    for prev, nxt in itertools.pairwise(values):
         assert prev < nxt, f"conviction_probability is not strictly monotone increasing: {values}"
 
     assert values == EXPECTED_PROBABILITIES
@@ -223,7 +225,9 @@ LIFECYCLE_RULES = [
 @pytest.mark.parametrize("token", LIFECYCLE_RULES)
 def test_lifecycle_conventions_present(token: str) -> None:
     text = _read(REPORT_CONVENTIONS_PATH)
-    assert "## Security lifecycle" in text, "policy/report-conventions.md missing '## Security lifecycle'"
+    assert "## Security lifecycle" in text, (
+        "policy/report-conventions.md missing '## Security lifecycle'"
+    )
     assert token in text, f"policy/report-conventions.md missing lifecycle token: {token}"
 
 

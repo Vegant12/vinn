@@ -57,7 +57,8 @@ def _row(**overrides: object) -> dict[str, object]:
 
 def _read_fixture_lines(name: str) -> list[dict[str, object]]:
     path = FIXTURES_DIR / name
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    lines = path.read_text(encoding="utf-8").splitlines()
+    return [json.loads(line) for line in lines if line.strip()]
 
 
 # --- schema-level (fixture-backed) ---

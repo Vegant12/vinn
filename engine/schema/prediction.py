@@ -47,7 +47,7 @@ class PredictionRow(BaseModel):
     hit: bool | None = None
 
     @model_validator(mode="after")
-    def _coherent(self) -> "PredictionRow":
+    def _coherent(self) -> PredictionRow:
         if self.matures_at != self.made_at + dt.timedelta(days=self.horizon_days):
             raise ValueError("matures_at must equal made_at + horizon_days")
         if self.backdated != (self.made_at < self.recorded_at):

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
+from typing import Any
 
 from ruamel.yaml import YAML
 
@@ -14,10 +15,11 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW_PATH = REPO_ROOT / ".github" / "workflows" / "repo-visibility.yml"
 
 
-def _load_workflow() -> dict:
+def _load_workflow() -> dict[Any, Any]:
     yaml = YAML(typ="safe")
     with WORKFLOW_PATH.open(encoding="utf-8") as fh:
-        return yaml.load(fh)
+        result: dict[Any, Any] = yaml.load(fh)
+        return result
 
 
 def test_triggers_present() -> None:

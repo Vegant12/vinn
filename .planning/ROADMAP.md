@@ -39,10 +39,10 @@ Decimal phases appear between their surrounding integers in numeric order.
   4. `policy/IPS.md` and `policy/conviction-scale.md` state in writing what size is permitted, which current breaches are grandfathered and how they exit, what turnover ceiling triggers what pre-committed response, and what probability a conviction of 4 means — so a Brier score is computable retrospectively.
   5. The prediction ledger holds one honestly backdated row per existing position, each carrying rating, conviction, horizon, reference price, and the thesis hash at decision time.
   6. A parallel `watchlist/` directory exists with its own Pydantic-validated schema (`WATCHLIST | REJECTED`), CI rejects a malformed watchlist file exactly as it rejects a malformed position file, and a documented `git mv` procedure — checked for `security_id` continuity — governs promotion to `positions/`. No watchlist entries are required yet.
-**Plans:** 11 plans in 6 waves (replanned 2026-08-07 after the two-directory watchlist design was adopted)
+**Plans:** 1/11 plans executed
 
 Plans:
-- [ ] 01-01-PLAN.md — Private remote, LF normalisation, blueprint §4 scaffold incl. `watchlist/` (and no `universe/watchlist.yml`), uv Python project, GOV-01 visibility workflow, RUNBOOK skeleton
+- [x] 01-01-PLAN.md — Private remote, LF normalisation, blueprint §4 scaffold incl. `watchlist/` (and no `universe/watchlist.yml`), uv Python project, GOV-01 visibility workflow, RUNBOOK skeleton
 - [ ] 01-02-PLAN.md — GOV-02 forbidden-extension/size gate and GOV-03 gitleaks scanning (allowlist widened to both thesis directories)
 - [ ] 01-03-PLAN.md — policy/IPS.md, conviction scale, lessons stub, rubrics, report + security-lifecycle conventions, universe scaffolds *(operator gate on the grandfathering prose)*
 - [ ] 01-04-PLAN.md — ruamel one-line-diff frontmatter handler serving both directories, plus the golden `position_valid.md` and `watchlist_valid.md` fixtures
@@ -220,7 +220,7 @@ Phases execute in numeric order, with Phase 8 permitted to run concurrently with
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Governance, Policy & Thesis Foundation | 0/11 | Planned | - |
+| 1. Governance, Policy & Thesis Foundation | 1/11 | In Progress|  |
 | 2. IDX Access & Host Foundation | 0/TBD | Not started | - |
 | 3. Market Data Ingestion | 0/TBD | Not started | - |
 | 4. Adjusted Series, Indicators & Grading Primitives | 0/TBD | Not started | - |

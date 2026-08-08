@@ -39,10 +39,10 @@ The authoritative thesis record. This is the milestone that delivers most of the
 - [ ] **STATE-04**: CI validates every position file's frontmatter against a Pydantic schema on every commit
 - [x] **STATE-05**: Frontmatter edits produce minimal diffs — a one-field change does not reflow the file
 - [ ] **STATE-06**: Position files record `analyst_coverage` as NONE / THIN / BROAD
-- [ ] **STATE-07**: Every position carries an event log that appends rather than overwrites
-- [ ] **STATE-08**: A stable internal security identifier exists, distinct from the display ticker
+- [x] **STATE-07**: Every position carries an event log that appends rather than overwrites
+- [x] **STATE-08**: A stable internal security identifier exists, distinct from the display ticker
 - [x] **STATE-09**: A parallel `watchlist/` directory holds research-grade thesis files for companies under consideration that have never been bought (`status: WATCHLIST | REJECTED`), validated against its own Pydantic schema, structurally scaffolded in Phase 1 with zero entries required
-- [ ] **STATE-10**: Promoting a watchlist company to a holding is a `git mv` from `watchlist/` to `positions/` in a single commit — never a copy — and the `security_id` is verified unchanged across the promotion
+- [x] **STATE-10**: Promoting a watchlist company to a holding is a `git mv` from `watchlist/` to `positions/` in a single commit — never a copy — and the `security_id` is verified unchanged across the promotion
 - [ ] **STATE-11**: A sold holding remains in `positions/` with `status: SOLD` and gains `exit_date`, `exit_reason`, `final_return_pct`, `thesis_outcome`, and `lessons_learned` — it is never deleted or moved to a third location
 
 ### Prediction Ledger
@@ -304,10 +304,10 @@ Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phas
 | STATE-04 | Phase 1 | Pending |
 | STATE-05 | Phase 1 | Complete |
 | STATE-06 | Phase 1 | Pending |
-| STATE-07 | Phase 1 | Pending |
-| STATE-08 | Phase 1 | Pending |
+| STATE-07 | Phase 1 | Complete |
+| STATE-08 | Phase 1 | Complete |
 | STATE-09 | Phase 1 | Complete |
-| STATE-10 | Phase 1 | Pending |
+| STATE-10 | Phase 1 | Complete |
 | STATE-11 | Phase 1 | Pending |
 | LEDGER-01 | Phase 1 | Pending |
 | LEDGER-02 | Phase 1 | Complete |

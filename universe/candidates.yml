@@ -1,0 +1,4 @@
+# Engine-generated weekly by the Phase 6+ screener pipeline (M6). Empty until that pipeline
+# exists. Not human-maintained -- do not hand-edit once the screener is live.
+schema_version: 1
+tickers: []

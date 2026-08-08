@@ -44,7 +44,7 @@ def test_planted_aws_key_is_detected(scratch_repo: Path) -> None:
     secret_file = scratch_repo / "leaked.env"
     secret_file.write_text(
         "AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE\n"
-        "AWS_SECRET_ACCESS_KEY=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\n",
+        "AWS_SECRET_ACCESS_KEY=abcd1234EFGH5678ijkl9012MNOP3456qrst7890\n",  # gitleaks:allow
         encoding="utf-8",
     )
     git(scratch_repo, "add", "leaked.env")

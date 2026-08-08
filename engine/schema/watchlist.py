@@ -10,7 +10,7 @@ the sibling Position schema module here -- the field sets are deliberately diver
 from __future__ import annotations
 
 import datetime as dt
-from typing import Annotated, Literal, Union
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
@@ -47,7 +47,7 @@ class WatchlistBase(BaseModel):
     buy_zone: Annotated[list[Price], Field(min_length=2, max_length=2)] | None = None
 
     @model_validator(mode="after")
-    def _coherent_base(self) -> "WatchlistBase":
+    def _coherent_base(self) -> WatchlistBase:
         # NOTE: never reuse this method name in a subclass -- it would silently replace it.
         if self.last_reviewed < self.date_added:
             raise ValueError("last_reviewed precedes date_added")
@@ -72,14 +72,14 @@ class WatchlistRejected(WatchlistBase):
     rejection_reason: Annotated[str, Field(min_length=1)]
 
     @model_validator(mode="after")
-    def _coherent_rejected(self) -> "WatchlistRejected":
+    def _coherent_rejected(self) -> WatchlistRejected:
         if self.rejected_date < self.date_added:
             raise ValueError("rejected_date precedes date_added")
         return self
 
 
 WatchlistEntry = Annotated[
-    Union[WatchlistActive, WatchlistRejected], Field(discriminator="status")
+    WatchlistActive | WatchlistRejected, Field(discriminator="status")
 ]
 WatchlistAdapter: TypeAdapter[WatchlistEntry] = TypeAdapter(WatchlistEntry)
 WatchlistListAdapter: TypeAdapter[list[WatchlistEntry]] = TypeAdapter(list[WatchlistEntry])

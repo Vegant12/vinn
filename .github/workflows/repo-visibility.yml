@@ -1,0 +1,34 @@
+name: repo-visibility
+
+on:
+  # fires within seconds of private -> public
+  public:
+  push:                       # every push re-asserts the invariant
+  workflow_dispatch:
+  schedule:
+    - cron: "17 1 * * *"      # 01:17 UTC daily backstop; off-the-hour avoids peak-load delay
+
+permissions:
+  contents: read
+
+jobs:
+  assert-private:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Repository must be private
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          visibility=$(gh api "repos/${GITHUB_REPOSITORY}" --jq '.private')
+          echo "private=${visibility}"
+          if [ "${visibility}" != "true" ]; then
+            echo "::error title=REPOSITORY IS PUBLIC::POJK 6/2026 exposure. Revert to private NOW: gh repo edit ${GITHUB_REPOSITORY} --visibility private"
+            exit 1
+          fi
+
+      - name: Fail hard if reached via the public event
+        if: github.event_name == 'public'
+        run: |
+          echo "::error title=VISIBILITY CHANGED TO PUBLIC::The 'public' event fired. This repo was made public."
+          exit 1

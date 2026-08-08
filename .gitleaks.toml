@@ -7,3 +7,9 @@ description = "security_id fields are UUID v4, not credentials (STATE-08 / D-18)
 regexTarget = "line"
 regexes = ['''^\s*security_id:\s*[0-9a-f-]{36}\s*$''']
 paths = ['''^(positions|watchlist)/.*\.md$''']
+
+[[allowlists]]
+description = "T-01-11: the GOV-03 negative test's own synthetic high-entropy fixture string (test_planted_aws_key_is_detected) is itself designed to trip generic-api-key. Config allowlists apply uniformly across full-history scans regardless of which commit introduced a line, so this rule also covers the fixture's earlier, pre-gitleaks:allow-comment commit -- it is not a rewrite of history, just a scan-time exemption of a known, path-scoped, synthetic value."
+regexTarget = "match"
+regexes = ['''abcd1234EFGH5678ijkl9012MNOP3456qrst7890''']
+paths = ['''^engine/tests/test_gitleaks\.py$''']

@@ -1,0 +1,140 @@
+# Investment Policy Statement (IPS)
+
+**Dated:** 2026-08-06 — the date the operator's weights and breach status were captured (D-09).
+This document is not re-dated at execution time; the numbers below reflect the book as it stood
+on 2026-08-06, and every dated entry in `## Grandfathered Breaches` refers to that date.
+
+## Scope
+
+Equities only, listed on IDX. No options, bonds or derivatives — this is a project-wide rule
+(`PROJECT.md`, `CLAUDE.md`). Single operator, personal research, never distributed.
+
+Weights throughout this document are **percent of the equity portfolio, not of total net worth**
+(D-05); cash is a separate 19.5% sleeve outside the equity book as of 2026-08-06.
+
+Every limit in this document applies to `positions/` files with `status: HOLDING`. A `SOLD`
+position stays in `positions/` as the historical record and contributes nothing to any
+concentration, sector or top-5 computation; a `watchlist/` entry has no weight and is never
+counted.
+
+## Position Sizing
+
+| Limit | Value | Action on breach |
+|---|---|---|
+| Single position | ≤ 30% | Block increase |
+| Single position, conviction ≤ 3 | ≤ 15% | Block increase |
+| Sector | ≤ 50% | Block increase |
+| Top-5 concentration | ≤ 90% | Warn |
+
+These are **deliberately looser than blueprint §7.3's defaults** (8% / 4% / 30% / 55%), set by the
+operator for a sub-five-position book. Blueprint §7.3's numbers do **not** apply to this project —
+they were derived for a diversified book this portfolio is not yet at, and applying them verbatim
+would fire the risk checker on every single run until the book diversifies, training the operator
+to ignore it.
+
+## Liquidity
+
+Position value ≤ 20 × `adtv20_idr` ÷ 100 (blueprint §7.3, RISK-02). `adtv20_idr` must be the
+**median of IDX-reported turnover** carrying explicit provenance.
+
+**The gate fails closed:** when `adtv20_idr` is derived rather than reported — or is `null`, which
+is its state for every position until the Phase 3/4 data plane exists — new entries are blocked.
+This is consistent with the freeze already in effect under `## Grandfathered Breaches` — no new
+purchases are permitted in the breached names regardless, so the liquidity gate's null state does
+not change today's behaviour, only future behaviour once the data plane exists.
+
+## Ticker Flags
+
+Any special notation, suspension, unusual market activity, or full-call-auction flag blocks entry
+and forces review (RISK-03). No exceptions, no override at the IPS level.
+
+## Exclusions
+
+None beyond the project-wide equities-only rule (D-14). `universe/excluded.yml` is scaffolded
+empty. Exclusions are added later with a dated reason.
+
+## Turnover Ceiling
+
+≤ 30% per year (D-11).
+
+**Pre-committed response on breach:** pause all new position entries for the remainder of the
+period. Existing positions may still be trimmed or exited. This is pre-committed, not
+discretionary — the point of writing it down before the breach is that the response is not
+renegotiated in the moment.
+
+## Minimum Holding Period
+
+**None.** The only exit gates are the stop-loss level and always-escalating risk triggers
+(`T_STOP`, `T_FLAG`). No cooling-off period beyond what the Phase 5 trigger engine already
+enforces. This is a deliberate choice, not an omission (D-12) — the system's exit logic is driven
+by evidence (a broken thesis, a triggered stop) rather than by a calendar, and a minimum holding
+period would contradict that by keeping capital in a position purely because insufficient time has
+passed.
+
+## Monthly Token Budget
+
+**$20/month** of Claude API/subscription spend, checked before expensive pipelines (D-13, PIPE-15).
+This is a separate line from the $50/month infrastructure budget in `CLAUDE.md` — that budget
+covers hosting, database and compute; this one covers LLM usage.
+
+## Grandfathered Breaches
+
+Dated **2026-08-06** (POL-02).
+
+| Subject | Weight | Applicable cap | Basis | Status |
+|---|---:|---:|---|---|
+| BBCA | 28.7% | 15% | conviction 3 → conviction ≤ 3 cap | **BREACHED — grandfathered 2026-08-06** |
+| BBRI | 42.2% | 30% | conviction 4 → single-position cap | **BREACHED — grandfathered 2026-08-06** |
+| CBDK | 9.6% | 15% | conviction 3 → conviction ≤ 3 cap | Compliant |
+| Financials sector (BBCA + BBRI) | 70.9% | 50% | sector cap | **BREACHED — grandfathered 2026-08-06** |
+| Top-5 concentration | 80.5% | 90% | top-5 cap | Compliant |
+
+The Financials classification of BBCA and BBRI above is a manual call made for Phase 1; the
+authoritative sector taxonomy arrives in Phase 3 from IDX `GetCompanyProfiles`'s
+`Industri`/`SubIndustri` fields, and this table will be re-derived against it once that data plane
+exists.
+
+### Resolution policy — freeze only
+
+**What was chosen:** freeze only. No forced trim, no scheduled trim, no target exit date for any
+of the three breaches above.
+
+**What the freeze actually forbids:** no new purchases in BBCA, no new purchases in BBRI, and no
+new purchase of any name that would deepen the Financials sector breach — until each is back under
+its respective cap. This also blocks **promoting a Financials name out of `watchlist/` into
+`positions/` while the sector breach stands** — a promotion is a purchase, and the freeze would
+otherwise be silently routed around by the two-directory lifecycle. A model or the operator
+attempting to promote a Financials-sector watchlist name to `HOLDING` while BBCA+BBRI remain above
+the 50% sector cap is making exactly the purchase this freeze forbids, and must not proceed.
+
+**Why a forced trim was rejected:** the operator's judgment is that a schedule-driven sale of a
+position whose thesis is intact would be turnover generated by a rule rather than by evidence,
+which is the behaviour this whole system is designed to suppress. Selling to satisfy a limit that
+was itself set after the position existed would be optimising the paperwork, not the book. The
+caps in `## Position Sizing` were written this week; the positions predate them. Punishing an
+intact thesis for a limit it could not have known about would substitute rule-following for
+judgment — the opposite of what this system exists to do.
+
+**The condition that closes each exception:** weight back under cap — reached either by growth of
+the rest of the book (new positions added elsewhere, diluting BBCA/BBRI/Financials as a share of
+the whole) or by an exit driven by a real trigger (`T_STOP`, `T_FLAG`, or a broken thesis). Not by
+the calendar. There is no target date at which the freeze is expected to lift; it lifts when the
+underlying number actually changes.
+
+**This is open-ended, and that is deliberate.** An explicit, dated, reasoned exception beats
+silent tolerance. Re-read this section at every calibration review (see
+`policy/conviction-scale.md`) so it never quietly ages into an unnoticed violation.
+
+**How Phase 5 must treat it** (RISK-04): a grandfathered breach warns without blocking for the
+existing position, while an equivalent *new* breach — a fresh purchase that would create a
+position over 30%, or over 15% at conviction ≤ 3, or push the Financials sector over 50% — blocks.
+Grandfathering applies only to the three named exceptions above as they stood on 2026-08-06; it is
+not a general license to exceed the caps.
+
+## Review
+
+This document is re-read at each calibration review (see `policy/conviction-scale.md`) and
+whenever a position's conviction changes, because a conviction change moves the applicable
+single-position cap between 30% and 15% — a position held at conviction 4 that drops to conviction
+3 becomes subject to the tighter cap immediately, and this document is the place that cap is
+defined.

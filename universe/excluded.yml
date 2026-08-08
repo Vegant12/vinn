@@ -1,0 +1,4 @@
+# No exclusions beyond the project-wide equities-only rule (no options, bonds, derivatives --
+# see PROJECT.md / CLAUDE.md). Each future entry added here carries a dated reason (D-14).
+schema_version: 1
+exclusions: []

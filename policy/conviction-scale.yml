@@ -1,0 +1,11 @@
+# Authoritative for computation (POL-03). policy/conviction-scale.md is the prose companion.
+# Probability that a thesis plays out within its stated horizon.
+schema_version: 1
+conviction_probability:
+  1: 0.55
+  2: 0.62
+  3: 0.70
+  4: 0.78
+  5: 0.87
+uncalibrated_until_graded: 20      # D-16
+first_calibration_review_at: 50    # D-17

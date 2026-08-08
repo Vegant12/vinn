@@ -14,8 +14,8 @@
 Regulatory and repository-integrity guarantees. These come first because they are the cheapest catastrophic-downside avoidance in the project.
 
 - [x] **GOV-01**: CI fails the build if the repository is not private
-- [ ] **GOV-02**: CI rejects commits containing binaries over 1 MB or `.pdf`/`.png`/`.csv`/`.parquet` files under version control
-- [ ] **GOV-03**: CI runs secret scanning on every push and blocks on detection
+- [x] **GOV-02**: CI rejects commits containing binaries over 1 MB or `.pdf`/`.png`/`.csv`/`.parquet` files under version control
+- [x] **GOV-03**: CI runs secret scanning on every push and blocks on detection
 - [ ] **GOV-04**: `main` is protected against force-push and history rewriting
 - [ ] **GOV-05**: Every report and position file carries the model version that produced it
 
@@ -289,8 +289,8 @@ Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phas
 | Requirement | Phase | Status |
 |---|---|---|
 | GOV-01 | Phase 1 | Complete |
-| GOV-02 | Phase 1 | Pending |
-| GOV-03 | Phase 1 | Pending |
+| GOV-02 | Phase 1 | Complete |
+| GOV-03 | Phase 1 | Complete |
 | GOV-04 | Phase 1 | Pending |
 | GOV-05 | Phase 1 | Pending |
 | POL-01 | Phase 1 | Pending |

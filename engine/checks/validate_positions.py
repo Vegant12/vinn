@@ -36,17 +36,13 @@ def _frontmatter_block(path: Path) -> str:
 
 def _has_frontmatter_comment(path: Path) -> bool:
     block = _frontmatter_block(path)
-    for line in block.splitlines():
-        if line.strip().startswith("#"):
-            return True
-    return False
+    return any(line.strip().startswith("#") for line in block.splitlines())
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) > 1:
-        paths = [Path(p) for p in argv[1:]]
-    else:
-        paths = sorted(Path().glob(DEFAULT_GLOB))
+    paths = (
+        [Path(p) for p in argv[1:]] if len(argv) > 1 else sorted(Path().glob(DEFAULT_GLOB))
+    )
 
     errors: list[str] = []
     seen_security_ids: dict[str, str] = {}

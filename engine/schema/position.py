@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import datetime as dt
-from typing import Annotated, Literal, Union
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
@@ -61,8 +61,8 @@ class PositionBase(BaseModel):
     invalidators: Annotated[list[str], Field(min_length=1)]  # STATE-03
 
     @model_validator(mode="after")
-    def _coherent_base(self) -> "PositionBase":
-        # NOTE: never reuse _coherent_base as a subclass method name -- it would silently replace it (L.1.2)
+    def _coherent_base(self) -> PositionBase:
+        # NOTE: never reuse _coherent_base as a subclass method name -- silently replaces it (L.1.2)
         if self.buy_zone and self.buy_zone[0] > self.buy_zone[1]:
             raise ValueError("buy_zone must be [low, high]")
         if self.targets != sorted(self.targets):
@@ -94,7 +94,7 @@ class PositionSold(PositionBase):
     lessons_learned: Annotated[str, Field(min_length=1)]        # STATE-11
 
     @model_validator(mode="after")
-    def _coherent_sold(self) -> "PositionSold":
+    def _coherent_sold(self) -> PositionSold:
         if self.exit_date < self.first_covered:
             raise ValueError("exit_date precedes first_covered")
         if self.current_weight_pct != 0:
@@ -102,6 +102,6 @@ class PositionSold(PositionBase):
         return self
 
 
-Position = Annotated[Union[PositionHolding, PositionSold], Field(discriminator="status")]
+Position = Annotated[PositionHolding | PositionSold, Field(discriminator="status")]
 PositionAdapter: TypeAdapter[Position] = TypeAdapter(Position)
 PositionListAdapter: TypeAdapter[list[Position]] = TypeAdapter(list[Position])

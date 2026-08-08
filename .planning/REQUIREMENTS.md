@@ -17,17 +17,17 @@ Regulatory and repository-integrity guarantees. These come first because they ar
 - [ ] **GOV-02**: CI rejects commits containing binaries over 1 MB or `.pdf`/`.png`/`.csv`/`.parquet` files under version control
 - [ ] **GOV-03**: CI runs secret scanning on every push and blocks on detection
 - [ ] **GOV-04**: `main` is protected against force-push and history rewriting
-- [ ] **GOV-05**: Every report and position file carries the model version that produced it
+- [x] **GOV-05**: Every report and position file carries the model version that produced it
 
 ### Policy
 
 The written rules the system enforces. All are human-authored files; the engine reads them.
 
-- [ ] **POL-01**: `policy/IPS.md` declares position sizing, sector caps, the liquidity rule, exclusions, a turnover ceiling with a pre-committed response, a minimum holding period, and a monthly token budget
-- [ ] **POL-02**: `policy/IPS.md` records current concentration breaches as dated, grandfathered exceptions with a documented path back inside the limit
-- [ ] **POL-03**: `policy/conviction-scale.md` maps conviction 1–5 to explicit probabilities, so Brier scores are computable
-- [ ] **POL-04**: `policy/lessons.md` exists as an empty file from day one, so the injection point is present before there are lessons
-- [ ] **POL-05**: Rubric files exist for the pipelines in scope (delta, earnings)
+- [x] **POL-01**: `policy/IPS.md` declares position sizing, sector caps, the liquidity rule, exclusions, a turnover ceiling with a pre-committed response, a minimum holding period, and a monthly token budget
+- [x] **POL-02**: `policy/IPS.md` records current concentration breaches as dated, grandfathered exceptions with a documented path back inside the limit
+- [x] **POL-03**: `policy/conviction-scale.md` maps conviction 1–5 to explicit probabilities, so Brier scores are computable
+- [x] **POL-04**: `policy/lessons.md` exists as an empty file from day one, so the injection point is present before there are lessons
+- [x] **POL-05**: Rubric files exist for the pipelines in scope (delta, earnings)
 
 ### State
 
@@ -292,12 +292,12 @@ Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phas
 | GOV-02 | Phase 1 | Pending |
 | GOV-03 | Phase 1 | Pending |
 | GOV-04 | Phase 1 | Pending |
-| GOV-05 | Phase 1 | Pending |
-| POL-01 | Phase 1 | Pending |
-| POL-02 | Phase 1 | Pending |
-| POL-03 | Phase 1 | Pending |
-| POL-04 | Phase 1 | Pending |
-| POL-05 | Phase 1 | Pending |
+| GOV-05 | Phase 1 | Complete |
+| POL-01 | Phase 1 | Complete |
+| POL-02 | Phase 1 | Complete |
+| POL-03 | Phase 1 | Complete |
+| POL-04 | Phase 1 | Complete |
+| POL-05 | Phase 1 | Complete |
 | STATE-01 | Phase 1 | Complete |
 | STATE-02 | Phase 1 | Pending |
 | STATE-03 | Phase 1 | Pending |

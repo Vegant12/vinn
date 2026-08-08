@@ -1,0 +1,14 @@
+# Normalise line endings so blob SHAs (thesis_hash, LEDGER-02) are reproducible
+# across machines. Verified: a CRLF copy of the same logical file hashes to a
+# completely different blob SHA. Do not change these rules after positions/*.md
+# or watchlist/*.md exist -- doing so rewrites every blob SHA and orphans every
+# stored thesis_hash.
+* text=auto eol=lf
+*.md    text eol=lf
+*.yml   text eol=lf
+*.yaml  text eol=lf
+*.jsonl text eol=lf
+*.json  text eol=lf
+*.toml  text eol=lf
+*.py    text eol=lf
+*.sh    text eol=lf

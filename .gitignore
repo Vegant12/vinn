@@ -1,1 +1,23 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Secrets -- GOV-03 catches what got committed; this prevents the common accident
+.env
+.env.*
+*.pem
+*.key
+secrets/
+
+# Local machine state
+.claude/settings.local.json
 .DS_Store
+
+# Scratch
+*.sqlite
+*.db
+gitleaks.sarif

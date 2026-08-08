@@ -37,7 +37,7 @@ The authoritative thesis record. This is the milestone that delivers most of the
 - [ ] **STATE-02**: Every current holding has a thesis file with frontmatter matching the §5.2 schema
 - [ ] **STATE-03**: Every thesis states falsifiable, observable invalidators
 - [ ] **STATE-04**: CI validates every position file's frontmatter against a Pydantic schema on every commit
-- [ ] **STATE-05**: Frontmatter edits produce minimal diffs — a one-field change does not reflow the file
+- [x] **STATE-05**: Frontmatter edits produce minimal diffs — a one-field change does not reflow the file
 - [ ] **STATE-06**: Position files record `analyst_coverage` as NONE / THIN / BROAD
 - [ ] **STATE-07**: Every position carries an event log that appends rather than overwrites
 - [ ] **STATE-08**: A stable internal security identifier exists, distinct from the display ticker
@@ -302,7 +302,7 @@ Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phas
 | STATE-02 | Phase 1 | Pending |
 | STATE-03 | Phase 1 | Pending |
 | STATE-04 | Phase 1 | Pending |
-| STATE-05 | Phase 1 | Pending |
+| STATE-05 | Phase 1 | Complete |
 | STATE-06 | Phase 1 | Pending |
 | STATE-07 | Phase 1 | Pending |
 | STATE-08 | Phase 1 | Pending |

@@ -1,0 +1,94 @@
+name: ci
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  hygiene:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v9
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - name: GOV-02 repo hygiene (extensions + size)
+        run: uv run python -m engine.checks.repo_hygiene
+
+  secrets:
+    runs-on: ubuntu-latest
+    env:
+      GITLEAKS_VERSION: "8.30.1"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Install gitleaks (pinned)
+        run: |
+          set -euo pipefail
+          curl -fsSL -o gitleaks.tar.gz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          tar -xzf gitleaks.tar.gz gitleaks
+          sudo install -m 0755 gitleaks /usr/local/bin/gitleaks
+          gitleaks version
+      - name: Scan full history
+        run: |
+          gitleaks git . --no-banner --redact --exit-code 1 \
+            --report-format sarif --report-path gitleaks.sarif
+
+  schema:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v9
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - name: STATE-04 position frontmatter schema
+        run: uv run python -m engine.checks.validate_positions
+      - name: STATE-09 watchlist frontmatter schema
+        run: uv run python -m engine.checks.validate_watchlist
+      - name: LEDGER-02 prediction ledger schema
+        run: uv run python -m engine.checks.validate_ledger
+
+  event-log:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v9
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - name: STATE-07 append-only event log
+        if: github.event_name == 'push' && !github.event.created && !github.event.forced
+        run: uv run python -m engine.checks.event_log "${{ github.event.before }}" "${{ github.sha }}"
+
+      - name: STATE-08/STATE-10 security identity
+        run: uv run python -m engine.checks.security_identity
+
+  history-integrity:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Force push to main is a GOV-04 violation
+        if: github.event_name == 'push' && github.event.forced
+        run: |
+          echo "::error title=GOV-04 VIOLATION::main was force-pushed. Prior head was ${{ github.event.before }}."
+          echo "Recover with: git push --force-with-lease origin ${{ github.event.before }}:main"
+          exit 1
+
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v9
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: uv run pytest -q
+      - run: uv run ruff check engine/
+      - run: uv run mypy engine/

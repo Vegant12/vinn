@@ -51,7 +51,7 @@ Plans:
 - [x] 01-07-PLAN.md — Watchlist schema as a `WATCHLIST|REJECTED` discriminated union, validate_watchlist (hard-fails on a missing dir), 10 fixtures
 - [x] 01-08-PLAN.md — Append-only event-log check, and `security_identity.py` merging STATE-08 immutability with STATE-10 promotion continuity
 - [x] 01-09-PLAN.md — GOV-04 pre-push hook, pre-commit config, six-job ci.yml, branch-protection probe, live negative smoke test
-- [ ] 01-10-PLAN.md — Thesis files for BBCA, BBRI, CBDK *(blocks on operator input)*
+- [x] 01-10-PLAN.md — Thesis files for BBCA, BBRI, CBDK *(blocks on operator input)*
 - [ ] 01-11-PLAN.md — Backdated prediction ledger rows with git blob thesis hashes *(blocks on operator input)*
 
 **Waves:** 1 = {01} · 2 = {02, 03, 04, 05} · 3 = {06, 07, 08} · 4 = {09} · 5 = {10} · 6 = {11}

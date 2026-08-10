@@ -34,11 +34,11 @@ The written rules the system enforces. All are human-authored files; the engine 
 The authoritative thesis record. This is the milestone that delivers most of the practical value.
 
 - [x] **STATE-01**: Repository is structured per blueprint §4
-- [ ] **STATE-02**: Every current holding has a thesis file with frontmatter matching the §5.2 schema
-- [ ] **STATE-03**: Every thesis states falsifiable, observable invalidators
+- [x] **STATE-02**: Every current holding has a thesis file with frontmatter matching the §5.2 schema
+- [x] **STATE-03**: Every thesis states falsifiable, observable invalidators
 - [x] **STATE-04**: CI validates every position file's frontmatter against a Pydantic schema on every commit
 - [x] **STATE-05**: Frontmatter edits produce minimal diffs — a one-field change does not reflow the file
-- [ ] **STATE-06**: Position files record `analyst_coverage` as NONE / THIN / BROAD
+- [x] **STATE-06**: Position files record `analyst_coverage` as NONE / THIN / BROAD
 - [x] **STATE-07**: Every position carries an event log that appends rather than overwrites
 - [x] **STATE-08**: A stable internal security identifier exists, distinct from the display ticker
 - [x] **STATE-09**: A parallel `watchlist/` directory holds research-grade thesis files for companies under consideration that have never been bought (`status: WATCHLIST | REJECTED`), validated against its own Pydantic schema, structurally scaffolded in Phase 1 with zero entries required
@@ -299,11 +299,11 @@ Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phas
 | POL-04 | Phase 1 | Complete |
 | POL-05 | Phase 1 | Complete |
 | STATE-01 | Phase 1 | Complete |
-| STATE-02 | Phase 1 | Pending |
-| STATE-03 | Phase 1 | Pending |
+| STATE-02 | Phase 1 | Complete |
+| STATE-03 | Phase 1 | Complete |
 | STATE-04 | Phase 1 | Complete |
 | STATE-05 | Phase 1 | Complete |
-| STATE-06 | Phase 1 | Pending |
+| STATE-06 | Phase 1 | Complete |
 | STATE-07 | Phase 1 | Complete |
 | STATE-08 | Phase 1 | Complete |
 | STATE-09 | Phase 1 | Complete |

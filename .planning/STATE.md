@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Phase 1 context gathered
-last_updated: "2026-08-08T01:43:03.524Z"
-last_activity: 2026-08-08 -- Phase 1 execution started
+stopped_at: Completed 01-10-PLAN.md
+last_updated: "2026-08-10T05:05:08.655Z"
+last_activity: 2026-08-10
 progress:
   total_phases: 9
   completed_phases: 0
   total_plans: 11
-  completed_plans: 0
-  percent: 0
+  completed_plans: 10
+  percent: 91
 ---
 
 # Project State
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-08-05)
 
 **Core value:** Never lose a thesis or the reasoning behind it — every position has a written, falsifiable rationale in git, and every rated call is logged so decision quality becomes measurable rather than remembered.
-**Current focus:** Phase 1 — Governance, Policy & Thesis Foundation
+**Current focus:** Phase 01 — governance-policy-thesis-foundation
 
 ## Current Position
 
-Phase: 1 (Governance, Policy & Thesis Foundation) — EXECUTING
-Plan: 1 of 11
-Status: Executing Phase 1
-Last activity: 2026-08-08 -- Phase 1 execution started
+Phase: 01 (governance-policy-thesis-foundation) — EXECUTING
+Plan: 2 of 11
+Status: Ready to execute
+Last activity: 2026-08-10
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -52,6 +52,7 @@ Progress: [░░░░░░░░░░] 0%
 - Trend: —
 
 *Updated after each plan completion*
+| Phase 01 P10 | 35min | 3 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -65,6 +66,9 @@ Recent decisions affecting current work:
 - [Roadmap]: Phase 8 (MCP services) runs in parallel with Phases 6–7, because the trigger engine reads position files from a shallow git clone (TRIG-05).
 - [Research]: Plain PostgreSQL, not TimescaleDB — no permanent free tier, and the dataset does not need hypertables.
 - [Research]: Journal writes via GitHub GraphQL `createCommitOnBranch` with `expectedHeadOid`, not a local clone plus lock. No production prior art — this design is invented, not adopted.
+- [Phase 01]: D-06 resolved: all five per-position valuation/level fields (fair_value, fv_method, buy_zone, stop, targets) are null for BBCA/BBRI/CBDK -- operator had no levels in mind, null recorded honestly rather than invented
+- [Phase 01]: first_covered on positions/*.md means research/coverage-start date, not purchase date -- plan 01-11 must interpret made_at/ref_price accordingly
+- [Phase 01]: BBRI/CBDK invalidators kept unquantified (NIM 'meaningfully', net gearing 'materially') by explicit operator choice, not tightened despite RESEARCH Pitfall 5 flag
 
 ### Pending Todos
 
@@ -91,6 +95,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-08-06T03:33:51.516Z
-Stopped at: Phase 1 context gathered
-Resume file: .planning/phases/01-governance-policy-thesis-foundation/01-CONTEXT.md
+Last session: 2026-08-10T05:05:01.279Z
+Stopped at: Completed 01-10-PLAN.md
+Resume file: None

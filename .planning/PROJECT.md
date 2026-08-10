@@ -18,7 +18,14 @@ Never lose a thesis or the reasoning behind it — every position has a written,
 
 ### Validated
 
-(None yet — ship to validate)
+Validated in Phase 1: Governance, Policy & Thesis Foundation (2026-08-10):
+
+- [x] Repo structured per blueprint §4 (`policy/`, `universe/`, `positions/`, `watchlist/`, `engine/`) — CI-enforced private, hygiene-gated, secret-scanned
+- [x] `policy/IPS.md` written — sizing, sector caps, liquidity rule, exclusions, turnover cap; grandfathered breaches dated with an explicit exit condition
+- [x] `policy/conviction-scale.md` written — conviction 1–5 mapped to probabilities, so a Brier score is computable retrospectively
+- [x] A thesis file per current holding (`positions/BBCA.md`, `BBRI.md`, `CBDK.md`) with explicit, falsifiable invalidators, schema-validated against a `PositionHolding | PositionSold` discriminated union
+- [x] `watchlist/` schema exists and validates against its own Pydantic model (`WATCHLIST | REJECTED`) — scaffolded, zero entries required yet, `git mv` promotion procedure documented and `security_id`-continuity checked
+- [x] Prediction ledger started as JSONL — one honestly-backdated row per existing position, `thesis_hash` mechanically resolved against real git blobs
 
 ### Active
 
@@ -26,13 +33,7 @@ Scoped to blueprint milestones **M0–M3**. M4–M6 (debate tier, feedback loop,
 
 **M0 — Manual foundation**
 
-- [ ] Repo structured per blueprint §4 (`policy/`, `universe/`, `positions/`, `watchlist/`, `analysis/`, `reports/`, `engine/`, `mcp/`, `infra/`)
-- [ ] `policy/IPS.md` written — sizing, sector caps, liquidity rule, exclusions, turnover cap, token budget
-- [ ] `policy/conviction-scale.md` written
-- [ ] A thesis file per current holding in the §5.2 format, with explicit falsifiable invalidators
-- [ ] `watchlist/` schema exists and validates against its own Pydantic model (§5.2b) — no entries required yet; names get added later as they're actually researched
-- [ ] Prediction ledger started as JSONL, one honestly-backdated row per existing position
-- [ ] Interactive Claude surface pointed at the repo for ad-hoc Q&A
+- [ ] Interactive Claude surface pointed at the repo for ad-hoc Q&A (deferred to Phase 8 — MCP services)
 
 **M1 — Data plane**
 
@@ -131,7 +132,8 @@ Scoped to blueprint milestones **M0–M3**. M4–M6 (debate tier, feedback loop,
 | Git as the thesis store, TimescaleDB for time series                                                         | Diff history is the feature — a thesis change should be readable as a commit. Time series need hypertables and range queries, which git cannot provide.                                                                                                                                                                                                                                                                              | — Pending                       |
 | Claude sub-agents over LangGraph                                                                             | Sub-agents already provide the context isolation this architecture requires. LangGraph would add a second orchestration surface with state split across both.                                                                                                                                                                                                                                                                        | — Pending                       |
 | Reflection/calibration (judgment half of M5) is the first item in the next milestone                         | §12.3 marks the feedback loop *never drop*. The deterministic half is now in M1–M2; what remains deferred is reading the ledger and writing lessons.                                                                                                                                                                                                                                                                                 | — Pending                       |
-| Two-directory watchlist design: `positions/` (ever-held) + `watchlist/` (never-bought), not a single unified `securities/` directory | The blueprint's original `status: HELD\|WATCHING\|EXITED` on one directory was considered and rejected in favor of the owner's preference for two smaller, separately-schemad directories. Promotion is `git mv` (never copy) to preserve history and `thesis_hash` continuity; `security_id` is carried forward and checked. A sold holding stays in `positions/` with `status: SOLD` rather than moving to a third directory — same for a rejected watchlist name staying in `watchlist/` with `status: REJECTED`. Automated watchlist research pipelines stay deferred (§12.1 idea-quality-before-idea-generation); v1 watchlist updates happen through the existing interactive chat surface (INT-01/INT-02), not a new automated cadence. | — Pending, replanning Phase 1 |
+| Two-directory watchlist design: `positions/` (ever-held) + `watchlist/` (never-bought), not a single unified `securities/` directory | The blueprint's original `status: HELD\|WATCHING\|EXITED` on one directory was considered and rejected in favor of the owner's preference for two smaller, separately-schemad directories. Promotion is `git mv` (never copy) to preserve history and `thesis_hash` continuity; `security_id` is carried forward and checked. A sold holding stays in `positions/` with `status: SOLD` rather than moving to a third directory — same for a rejected watchlist name staying in `watchlist/` with `status: REJECTED`. Automated watchlist research pipelines stay deferred (§12.1 idea-quality-before-idea-generation); v1 watchlist updates happen through the existing interactive chat surface (INT-01/INT-02), not a new automated cadence. | ✓ Validated — Phase 1 |
+| GOV-04 accepted as detect-and-recover, not prevent, for v1 | GitHub Free does not support branch protection on a private repo (live probe: HTTP 403 "Upgrade to GitHub Pro..."). A client-side pre-push hook (bypassable) plus a CI job that flags a force-push after it lands is the only available control at zero incremental cost. Formally accepted via override in `01-VERIFICATION.md`, 2026-08-10. Upgrade path ($4/mo GitHub Pro, exact API payload already written in `RUNBOOK.md`) stays available if a preventive guarantee becomes worth the cost — relevant given `ledger/predictions.jsonl`'s `thesis_hash_commit` values depend on immutable history. | ✓ Accepted — Phase 1 |
 
 
 
@@ -171,4 +173,4 @@ This document evolves at phase transitions and milestone boundaries.
 
 ---
 
-*Last updated: 2026-08-05 after domain research corrected eight blueprint §11 assumptions*
+*Last updated: 2026-08-10 — Phase 1 (Governance, Policy & Thesis Foundation) complete: repo scaffolded, policy layer written, three thesis files and the prediction ledger's opening rows committed*

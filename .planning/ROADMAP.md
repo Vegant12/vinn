@@ -70,7 +70,19 @@ Plans:
   3. A challenge page returned mid-run surfaces as a `STALE_DATA` condition naming the affected feed, never as a JSON parse error at character 0 and never as a crashed job; retries are paced with jitter and bounded.
   4. The disclosure feed has a working manual-entry path and a wired-but-unimplemented headless-browser interface, so a hard block degrades the pipeline instead of halting it and the escape hatch needs no refactor.
   5. No credential appears anywhere in the repository, and the running host reads every secret from outside version control.
-**Plans**: TBD
+**Plans:** 7 plans
+
+Plans:
+- [ ] 02-01-PLAN.md — curl_cffi/tenacity/pydantic-settings deps, `engine/ingest` package, typed `Ok`/`TextOk`/`StaleData` results and the content-type response classifier (ACCESS-03/04)
+- [ ] 02-02-PLAN.md — `ManualDisclosureEntry` schema and the `scripts/manual_disclosure_entry.py` CLI prompt-validate-append-commit path (ACCESS-06, D-07)
+- [ ] 02-03-PLAN.md — `Fetcher` protocol, `CurlCffiFetcher` with session warm-up, tenacity paced/jittered/bounded retry, `PlaywrightFetcher` stub (ACCESS-01/02/04/05)
+- [ ] 02-04-PLAN.md — `engine/config.py` typed `.env` settings with fail-fast + 600-permission gate, `.env.example`, RUNBOOK OPS-08 procedure (OPS-08, D-06)
+- [ ] 02-05-PLAN.md — Spike 1 runner, **operator-run backfill-scale paced session**, captured fixtures, verdict + hosting decision *(blocks on operator; D-01/D-03)*
+- [ ] 02-06-PLAN.md — `Remarks` decoder + `ListingBoard` fallback, Spike 2 cross-validation harness, **operator-run agreement judgement** *(blocks on operator)*
+- [ ] 02-07-PLAN.md — Spike 2 record, settled flag source for Phase 3, phase contract tests, reconciled 02-VALIDATION.md
+
+**Waves:** 1 = {01, 02} · 2 = {03, 04} · 3 = {05} · 4 = {06} · 5 = {07}
+
 **UI**: none (ETL and infrastructure)
 
 **Notes:** Both spikes gate the entire data plane. Phase 3 must not begin on the assumption that Spike 1 passed. The access layer is written behind an abstract fetch interface so the fallback path is a swap, not a redesign.
@@ -221,7 +233,7 @@ Phases execute in numeric order, with Phase 8 permitted to run concurrently with
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Governance, Policy & Thesis Foundation | 9/11 | In Progress|  |
-| 2. IDX Access & Host Foundation | 0/TBD | Not started | - |
+| 2. IDX Access & Host Foundation | 0/7 | Planned | - |
 | 3. Market Data Ingestion | 0/TBD | Not started | - |
 | 4. Adjusted Series, Indicators & Grading Primitives | 0/TBD | Not started | - |
 | 5. Trigger & Risk Engine | 0/TBD | Not started | - |

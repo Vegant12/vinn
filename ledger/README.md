@@ -143,3 +143,26 @@ ON CONFLICT (id) DO NOTHING;
 One file per prediction (`ledger/predictions/<uuid>.json`) would give maximum diff isolation and
 zero write contention, and becomes genuinely worthwhile once Phase 8's concurrent journal writers
 exist. Migration is roughly a 20-line script. This is a Phase 8 concern — do not do it now.
+
+## manual_disclosures.jsonl (ACCESS-06)
+
+`manual_disclosures.jsonl` is the escape hatch for the automated IDX disclosure feed: when
+`GetAnnouncement` is blocked (Cloudflare) or otherwise unavailable, the operator records a
+disclosure by hand instead of losing it. It is written only by
+`scripts/manual_disclosure_entry.py`, which prompts for five fields, validates them through
+`ManualDisclosureEntry` (`engine/schema/disclosure.py`), appends one JSON line, and commits
+the result — never hand-edited, never overwritten.
+
+It is append-only, same JSONL discipline as `predictions.jsonl` above, but it is a **separate
+file with its own schema**. It lives in `ledger/` rather than a new top-level `disclosures/`
+directory for two concrete reasons: (1) `engine/tests/test_repo_layout.py::EXPECTED_DIRECTORIES`
+encodes the blueprint §4 directory set, and a new top-level directory would be a layout
+divergence this phase has no mandate to make; (2) `ledger/` is already this repo's
+append-only-JSONL convention. It is **NOT validated by `validate_ledger`**
+(`engine/checks/validate_ledger.py`), which is scoped to `predictions.jsonl` only by exact path,
+as is the `validate-ledger` pre-commit hook — the two files do not collide.
+
+Phase 3's DATA-14 announcements ingestion will migrate these rows into whatever `announcements`
+storage it designs, and will own content-hash deduplication at that point. This file makes no
+attempt at either — `announcement_type` is deliberately free text, not IDX's `JenisPengumuman`
+taxonomy, because enumerating that taxonomy is Phase 3's job, not this phase's to guess.

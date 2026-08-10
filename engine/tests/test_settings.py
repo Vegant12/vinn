@@ -7,6 +7,7 @@ fixture so tests never leak a cached instance to each other (see 02-04-PLAN.md t
 from __future__ import annotations
 
 import os
+from collections.abc import Generator
 from pathlib import Path
 
 import pytest
@@ -18,7 +19,7 @@ POSIX_ONLY = pytest.mark.skipif(os.name != "posix", reason="POSIX file modes onl
 
 
 @pytest.fixture(autouse=True)
-def _clear_settings_cache() -> None:
+def _clear_settings_cache() -> Generator[None]:
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
@@ -84,24 +85,27 @@ def test_settings_is_frozen(tmp_path: Path) -> None:
     env_file = _write_env(tmp_path / ".env", "IDX_EGRESS_LABEL=operator-macbook\n")
     settings = load_settings(env_file=env_file)
     with pytest.raises(ValidationError):
-        settings.egress_label = "changed"  # type: ignore[misc]
+        settings.egress_label = "changed"
 
 
 def test_secret_str_masked_in_repr_and_str(tmp_path: Path) -> None:
+    fake_token = "not-a-real-token-fixture-value-0123456789"
     env_file = _write_env(
         tmp_path / ".env",
-        "IDX_EGRESS_LABEL=operator-macbook\nIDX_GITHUB_TOKEN=ghp_realvaluelookingtoken1234567890\n",
+        f"IDX_EGRESS_LABEL=operator-macbook\nIDX_GITHUB_TOKEN={fake_token}\n",
     )
     settings = load_settings(env_file=env_file)
-    assert "ghp_realvaluelookingtoken1234567890" not in repr(settings)
-    assert "ghp_realvaluelookingtoken1234567890" not in str(settings)
+    assert fake_token not in repr(settings)
+    assert fake_token not in str(settings)
     assert settings.github_token is not None
     assert "**********" in repr(settings.github_token) or "**********" in str(
         settings.github_token
     )
 
 
-def test_get_settings_returns_cached_singleton(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_get_settings_returns_cached_singleton(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     env_file = _write_env(tmp_path / ".env", "IDX_EGRESS_LABEL=operator-macbook\n")
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr("engine.config.DEFAULT_ENV_FILE", env_file)

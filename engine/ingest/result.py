@@ -1,4 +1,6 @@
-"""engine/ingest/result.py -- ACCESS-04. Typed fetch outcomes; a degraded feed is a value, not an exception."""
+"""engine/ingest/result.py -- ACCESS-04. Typed fetch outcomes; a degraded feed is a value,
+not an exception.
+"""
 from __future__ import annotations
 
 from dataclasses import dataclass

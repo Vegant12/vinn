@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+from collections.abc import Mapping
 
 import pytest
 
@@ -16,11 +17,11 @@ from engine.ingest.classify import (
     classify_text_response,
 )
 from engine.ingest.result import (
-    Ok,
     REASON_CHALLENGE,
     REASON_HTTP_ERROR,
     REASON_MALFORMED_JSON,
     REASON_NON_JSON,
+    Ok,
     StaleData,
     TextOk,
 )
@@ -29,7 +30,7 @@ from engine.ingest.result import (
 @dataclasses.dataclass
 class FakeResponse:
     status_code: int = 200
-    headers: dict[str, str] = dataclasses.field(
+    headers: Mapping[str, str] = dataclasses.field(
         default_factory=lambda: {"content-type": "application/json"}
     )
     text: str = "{}"

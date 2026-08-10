@@ -43,7 +43,7 @@ The authoritative thesis record. This is the milestone that delivers most of the
 - [x] **STATE-08**: A stable internal security identifier exists, distinct from the display ticker
 - [x] **STATE-09**: A parallel `watchlist/` directory holds research-grade thesis files for companies under consideration that have never been bought (`status: WATCHLIST | REJECTED`), validated against its own Pydantic schema, structurally scaffolded in Phase 1 with zero entries required
 - [x] **STATE-10**: Promoting a watchlist company to a holding is a `git mv` from `watchlist/` to `positions/` in a single commit — never a copy — and the `security_id` is verified unchanged across the promotion
-- [ ] **STATE-11**: A sold holding remains in `positions/` with `status: SOLD` and gains `exit_date`, `exit_reason`, `final_return_pct`, `thesis_outcome`, and `lessons_learned` — it is never deleted or moved to a third location
+- [x] **STATE-11**: A sold holding remains in `positions/` with `status: SOLD` and gains `exit_date`, `exit_reason`, `final_return_pct`, `thesis_outcome`, and `lessons_learned` — it is never deleted or moved to a third location
 
 ### Prediction Ledger
 
@@ -308,7 +308,7 @@ Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phas
 | STATE-08 | Phase 1 | Complete |
 | STATE-09 | Phase 1 | Complete |
 | STATE-10 | Phase 1 | Complete |
-| STATE-11 | Phase 1 | Pending |
+| STATE-11 | Phase 1 | Complete |
 | LEDGER-01 | Phase 1 | Complete |
 | LEDGER-02 | Phase 1 | Complete |
 | LEDGER-03 | Phase 4 | Pending |

@@ -61,11 +61,11 @@ Unbackfillable if skipped. Capture starts before any automation exists.
 
 Reaching IDX at all is the highest-risk engineering problem in this milestone.
 
-- [ ] **ACCESS-01**: IDX requests use TLS-fingerprint impersonation with a warmed session and matching referer
-- [ ] **ACCESS-02**: Requests are paced with jitter and retried with bounded exponential backoff
+- [x] **ACCESS-01**: IDX requests use TLS-fingerprint impersonation with a warmed session and matching referer
+- [x] **ACCESS-02**: Requests are paced with jitter and retried with bounded exponential backoff
 - [ ] **ACCESS-03**: Responses are checked for challenge pages by content type before parsing, so an access failure never surfaces as a parse error
-- [ ] **ACCESS-04**: Exhausted retries degrade to a STALE_DATA condition rather than crashing the run
-- [ ] **ACCESS-05**: A headless-browser fallback interface is wired but unimplemented, so the escape hatch requires no refactor
+- [x] **ACCESS-04**: Exhausted retries degrade to a STALE_DATA condition rather than crashing the run
+- [x] **ACCESS-05**: A headless-browser fallback interface is wired but unimplemented, so the escape hatch requires no refactor
 - [ ] **ACCESS-06**: A manual-entry path exists for the disclosure feed, so a blocked scraper degrades rather than halting the pipeline
 
 ### Market Data
@@ -316,11 +316,11 @@ Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phas
 | LEDGER-05 | Phase 6 | Pending |
 | LEDGER-06 | Phase 6 | Pending |
 | LEDGER-07 | Phase 6 | Pending |
-| ACCESS-01 | Phase 2 | Pending |
-| ACCESS-02 | Phase 2 | Pending |
+| ACCESS-01 | Phase 2 | Complete |
+| ACCESS-02 | Phase 2 | Complete |
 | ACCESS-03 | Phase 2 | Pending |
-| ACCESS-04 | Phase 2 | Pending |
-| ACCESS-05 | Phase 2 | Pending |
+| ACCESS-04 | Phase 2 | Complete |
+| ACCESS-05 | Phase 2 | Complete |
 | ACCESS-06 | Phase 2 | Pending |
 | DATA-01 | Phase 3 | Pending |
 | DATA-02 | Phase 3 | Pending |

@@ -9,6 +9,8 @@ __pycache__/
 # Secrets -- GOV-03 catches what got committed; this prevents the common accident
 .env
 .env.*
+# OPS-08: the placeholder template IS tracked; real env files are not
+!.env.example
 *.pem
 *.key
 secrets/

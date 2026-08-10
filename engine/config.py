@@ -1,0 +1,71 @@
+"""engine/config.py -- OPS-08. Every runtime setting comes from outside version control.
+
+D-06 locks the mechanism: a plain .env file with 600 permissions on the host, gitignored, no
+age/sops and no OS keychain. IDX and KSEI endpoints require no credentials, so the secret
+surface today is small -- the point is that the discipline exists before Phase 3 adds a
+Postgres URL and Phase 8 adds an MCP token.
+"""
+from __future__ import annotations
+
+import os
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+DEFAULT_ENV_FILE = Path(".env")
+REQUIRED_MODE_MASK = 0o077  # D-06: no group/other bits
+
+
+class Settings(BaseSettings):
+    """Typed, frozen runtime configuration, read from a gitignored .env with an IDX_ prefix.
+
+    egress_label is REQUIRED and non-secret: a human label for the network identity this
+    process is running from ("operator-macbook", "hetzner-cx22-fsn1", "hetzner-cx22-sin"),
+    stamped into every Spike 1 log line so the hosting decision in 02-05 is recorded with the
+    evidence it was made from (roadmap success criterion 1). It is required precisely so that
+    a host with no .env fails at startup instead of producing unattributable evidence.
+    """
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        env_prefix="IDX_",
+        extra="forbid",
+        frozen=True,
+    )
+
+    egress_label: str  # REQUIRED. IDX_EGRESS_LABEL
+    base_url: str = "https://www.idx.co.id"  # IDX_BASE_URL
+    pace_min_seconds: float = 2.0  # IDX_PACE_MIN_SECONDS
+    pace_max_seconds: float = 5.0  # IDX_PACE_MAX_SECONDS
+    ssh_key_path: Path | None = None  # IDX_SSH_KEY_PATH
+    github_token: SecretStr | None = None  # IDX_GITHUB_TOKEN
+
+
+def assert_env_file_permissions(path: Path) -> None:
+    """D-06: the .env is plaintext, so file mode is the entire mitigation. Refuse a
+    group/world-readable file rather than accepting it silently."""
+    if os.name != "posix" or not path.exists():
+        return
+    mode = path.stat().st_mode & 0o777
+    if mode & REQUIRED_MODE_MASK:
+        raise PermissionError(
+            f"{path} is mode {mode:04o}; it is plaintext and must not be group/world readable. "
+            f"Fix with: chmod 600 {path}"
+        )
+
+
+def load_settings(env_file: Path | None = None) -> Settings:
+    """Load Settings from `env_file` (default DEFAULT_ENV_FILE), enforcing D-06's file-mode
+    gate before pydantic-settings ever reads the file."""
+    target = env_file if env_file is not None else DEFAULT_ENV_FILE
+    assert_env_file_permissions(target)
+    return Settings(_env_file=target)  # type: ignore[call-arg]
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    # tests must call get_settings.cache_clear()
+    return load_settings()

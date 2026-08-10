@@ -237,6 +237,45 @@ it, every one of the six checks below runs only after a push has already reached
 the procedure half, and it is documentation — git records no rename, so no check can verify the
 mechanism (RESEARCH §L.2.1).
 
+## OPS-08 -- secrets outside version control
+
+**Setup on any host:**
+
+```bash
+cp .env.example .env
+chmod 600 .env
+$EDITOR .env          # set IDX_EGRESS_LABEL at minimum
+uv run python -c "from engine.config import load_settings; print(load_settings().egress_label)"
+```
+
+The last line is the startup smoke test -- it fails loudly if a required setting is missing or
+the file mode is wrong, rather than failing later at first use.
+
+**Every setting:**
+
+| Setting | Env var | Required | Secret |
+|---|---|---|---|
+| `egress_label` | `IDX_EGRESS_LABEL` | yes | no |
+| `base_url` | `IDX_BASE_URL` | no (default `https://www.idx.co.id`) | no |
+| `pace_min_seconds` | `IDX_PACE_MIN_SECONDS` | no (default 2.0) | no |
+| `pace_max_seconds` | `IDX_PACE_MAX_SECONDS` | no (default 5.0) | no |
+| `ssh_key_path` | `IDX_SSH_KEY_PATH` | no | path only, key stays outside the repo |
+| `github_token` | `IDX_GITHUB_TOKEN` | no | **yes** -- `SecretStr`, masked in reprs |
+
+**Accepted risk (D-06):** the `.env` is plaintext and readable by any process running as the
+same OS user. 600 permissions is the whole mitigation, and it is a deliberate, recorded
+acceptance for a single-user host -- not an oversight. Do not introduce age/sops or an OS
+keychain without a new operator decision. `engine/config.py` refuses to load a `.env` whose
+mode has any group or other bit set.
+
+**If the D-02 Hetzner VM is provisioned:** SSH must be key-based only --
+`PasswordAuthentication no` and `PermitRootLogin prohibit-password` in `sshd_config`, key
+generated locally and never committed (`*.pem` and `*.key` are already gitignored). This is the
+standard control for the SSH threat named in 02-RESEARCH.md's Security Domain table and applies
+only if Spike 1 fails and the ladder actually reaches that rung (D-04).
+
+IDX and KSEI require no credentials; there is no API key to rotate in this phase.
+
 ## Account security
 
 Manual checklist item: confirm 2FA is enabled on the `Vegant12` GitHub account at

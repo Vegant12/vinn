@@ -73,8 +73,8 @@ Plans:
 **Plans:** 7 plans
 
 Plans:
-- [ ] 02-01-PLAN.md — curl_cffi/tenacity/pydantic-settings deps, `engine/ingest` package, typed `Ok`/`TextOk`/`StaleData` results and the content-type response classifier (ACCESS-03/04)
-- [ ] 02-02-PLAN.md — `ManualDisclosureEntry` schema and the `scripts/manual_disclosure_entry.py` CLI prompt-validate-append-commit path (ACCESS-06, D-07)
+- [x] 02-01-PLAN.md — curl_cffi/tenacity/pydantic-settings deps, `engine/ingest` package, typed `Ok`/`TextOk`/`StaleData` results and the content-type response classifier (ACCESS-03/04)
+- [x] 02-02-PLAN.md — `ManualDisclosureEntry` schema and the `scripts/manual_disclosure_entry.py` CLI prompt-validate-append-commit path (ACCESS-06, D-07)
 - [ ] 02-03-PLAN.md — `Fetcher` protocol, `CurlCffiFetcher` with session warm-up, tenacity paced/jittered/bounded retry, `PlaywrightFetcher` stub (ACCESS-01/02/04/05)
 - [ ] 02-04-PLAN.md — `engine/config.py` typed `.env` settings with fail-fast + 600-permission gate, `.env.example`, RUNBOOK OPS-08 procedure (OPS-08, D-06)
 - [ ] 02-05-PLAN.md — Spike 1 runner, **operator-run backfill-scale paced session**, captured fixtures, verdict + hosting decision *(blocks on operator; D-01/D-03)*

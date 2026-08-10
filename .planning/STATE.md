@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Completed 01-10-PLAN.md
-last_updated: "2026-08-10T05:05:08.655Z"
+stopped_at: Completed 01-11-PLAN.md
+last_updated: "2026-08-10T05:18:31.795Z"
 last_activity: 2026-08-10
 progress:
   total_phases: 9
-  completed_phases: 0
+  completed_phases: 1
   total_plans: 11
-  completed_plans: 10
-  percent: 91
+  completed_plans: 11
+  percent: 100
 ---
 
 # Project State
@@ -25,12 +25,12 @@ See: .planning/PROJECT.md (updated 2026-08-05)
 
 ## Current Position
 
-Phase: 01 (governance-policy-thesis-foundation) — EXECUTING
-Plan: 2 of 11
-Status: Ready to execute
+Phase: 01 (governance-policy-thesis-foundation) — COMPLETE
+Plan: 11 of 11
+Status: All plans executed; phase ready for transition
 Last activity: 2026-08-10
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [██████████] 100%
 
 ## Performance Metrics
 
@@ -53,6 +53,7 @@ Progress: [░░░░░░░░░░] 0%
 
 *Updated after each plan completion*
 | Phase 01 P10 | 35min | 3 tasks | 4 files |
+| Phase 01 P11 | 12min | 3 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -69,6 +70,8 @@ Recent decisions affecting current work:
 - [Phase 01]: D-06 resolved: all five per-position valuation/level fields (fair_value, fv_method, buy_zone, stop, targets) are null for BBCA/BBRI/CBDK -- operator had no levels in mind, null recorded honestly rather than invented
 - [Phase 01]: first_covered on positions/*.md means research/coverage-start date, not purchase date -- plan 01-11 must interpret made_at/ref_price accordingly
 - [Phase 01]: BBRI/CBDK invalidators kept unquantified (NIM 'meaningfully', net gearing 'materially') by explicit operator choice, not tightened despite RESEARCH Pitfall 5 flag
+- [Phase 01]: ref_price used exactly as looked up (BBCA 8050, BBRI 2880, CBDK 5350) -- operator confirmed no rights issue (HMETD) occurred for any of the three names since first_covered
+- [Phase 01]: CI tests job given fetch-depth: 0 -- shallow checkout could not resolve thesis_hash_commit, an ancestor commit, causing git show/rev-parse to fail only in CI
 
 ### Pending Todos
 
@@ -95,6 +98,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-08-10T05:05:01.279Z
-Stopped at: Completed 01-10-PLAN.md
+Last session: 2026-08-10T05:18:31.793Z
+Stopped at: Completed 01-11-PLAN.md
 Resume file: None

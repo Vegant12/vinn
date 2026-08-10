@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import random
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import Protocol, runtime_checkable
 
 from tenacity import (
@@ -83,6 +83,12 @@ class CurlCffiFetcher:
             # headers/timeout keywords even though both accept the same calls at runtime.
             self._session = curl_requests.Session(impersonate=impersonate)  # type: ignore[assignment]
         self._warmed_pages: set[str] = set()
+        # 02-05: Spike 1's paced runner needs the raw response to log the Cloudflare edge
+        # (cf-ray) that answered each request and to capture a real challenge-page body as a
+        # test fixture. Neither is exposed by FetchResult/StaleData, so the fetcher records the
+        # last data-GET response here. None until at least one successful `_get` call.
+        self.last_response_headers: Mapping[str, str] | None = None
+        self.last_response_text: str | None = None
 
     def _url(self, path: str) -> str:
         # CLAUDE.md 3.1: the API hands out /Portals/0/StaticData/... paths that 403;
@@ -102,7 +108,7 @@ class CurlCffiFetcher:
             # ACCESS-04: warm-up shares the same network path as the data GET, so a
             # socket timeout or DNS failure there is just as much a degraded feed.
             self._warm_up(referer_page)
-            return self._session.get(
+            resp = self._session.get(
                 self._url(path),
                 headers={
                     "Referer": self._url(referer_page),
@@ -111,6 +117,11 @@ class CurlCffiFetcher:
                 },
                 timeout=REQUEST_TIMEOUT,
             )
+            # 02-05: recorded for the Spike 1 runner's cf_ray_edge log field and challenge-page
+            # fixture capture -- see the comment on the attribute declarations above.
+            self.last_response_headers = resp.headers
+            self.last_response_text = resp.text
+            return resp
         except Exception as exc:
             # ACCESS-04: a socket timeout or DNS failure is a degraded feed, not a crash.
             return StaleData(

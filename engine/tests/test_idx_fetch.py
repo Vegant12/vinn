@@ -8,8 +8,10 @@ from __future__ import annotations
 import dataclasses
 import random
 from collections.abc import Mapping
+from typing import cast
 
 import pytest
+from tenacity import RetryCallState
 
 from engine.ingest.idx_fetch import (
     BACKOFF_MAX_SECONDS,
@@ -26,8 +28,10 @@ from engine.ingest.idx_fetch import (
 from engine.ingest.result import (
     REASON_CHALLENGE,
     REASON_RETRIES_EXHAUSTED,
+    FetchResult,
     Ok,
     StaleData,
+    TextFetchResult,
     TextOk,
 )
 
@@ -54,7 +58,9 @@ class FakeSession:
         self.calls: list[_Call] = []
         self._responses = list(responses)
 
-    def get(self, url: str, *, headers: dict[str, str] | None = None, timeout: int = 0):
+    def get(
+        self, url: str, *, headers: dict[str, str] | None = None, timeout: int = 0
+    ) -> FakeResponse:
         self.calls.append(_Call(url=url, headers=headers or {}))
         return self._responses.pop(0) if self._responses else FakeResponse()
 
@@ -66,7 +72,9 @@ class RaisingSession:
         self._exc = exc
         self.calls = 0
 
-    def get(self, url: str, *, headers: dict[str, str] | None = None, timeout: int = 0):
+    def get(
+        self, url: str, *, headers: dict[str, str] | None = None, timeout: int = 0
+    ) -> FakeResponse:
         self.calls += 1
         raise self._exc
 
@@ -223,15 +231,15 @@ def test_curl_cffi_fetcher_satisfies_fetcher_protocol() -> None:
 
 
 class ScriptedFetcher:
-    def __init__(self, results: list) -> None:
+    def __init__(self, results: list[FetchResult]) -> None:
         self.results = list(results)
         self.calls = 0
 
-    def fetch_json(self, path: str, *, referer_page: str):
+    def fetch_json(self, path: str, *, referer_page: str) -> FetchResult:
         self.calls += 1
         return self.results[min(self.calls - 1, len(self.results) - 1)]
 
-    def fetch_text(self, path: str, *, referer_page: str):
+    def fetch_text(self, path: str, *, referer_page: str) -> TextFetchResult:
         raise AssertionError("not used")
 
 
@@ -307,28 +315,30 @@ def test_exhausted_feed_defaults_to_path_when_not_given() -> None:
     assert result.feed == "/primary/X"
 
 
+class _FakeRetryState:
+    """Minimal stand-in for tenacity.RetryCallState -- the wait strategies under test
+    (wait_random, wait_exponential) only read `.attempt_number` off the real object."""
+
+    def __init__(self, attempt_number: int) -> None:
+        self.attempt_number = attempt_number
+
+
 def test_retry_bounded() -> None:
     retrying = default_retrying("feed", sleep=lambda _s: None)
     wait = retrying.wait
 
-    class _State:
-        def __init__(self, attempt_number: int) -> None:
-            self.attempt_number = attempt_number
-
     for attempt in range(1, 6):
-        value = wait(_State(attempt))
+        value = wait(cast(RetryCallState, _FakeRetryState(attempt)))
         assert PACE_MIN_SECONDS <= value <= PACE_MAX_SECONDS + BACKOFF_MAX_SECONDS
 
 
 def test_retry_wait_is_jittered_not_fixed() -> None:
     retrying_a = default_retrying("feed", sleep=lambda _s: None)
     retrying_b = default_retrying("feed", sleep=lambda _s: None)
+    state = cast(RetryCallState, _FakeRetryState(2))
 
-    class _State:
-        attempt_number = 2
-
-    values_a = {retrying_a.wait(_State()) for _ in range(20)}
-    values_b = {retrying_b.wait(_State()) for _ in range(20)}
+    values_a = {retrying_a.wait(state) for _ in range(20)}
+    values_b = {retrying_b.wait(state) for _ in range(20)}
 
     assert len(values_a) > 1
     assert len(values_b) > 1

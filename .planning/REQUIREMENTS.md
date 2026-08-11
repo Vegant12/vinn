@@ -63,10 +63,10 @@ Reaching IDX at all is the highest-risk engineering problem in this milestone.
 
 - [x] **ACCESS-01**: IDX requests use TLS-fingerprint impersonation with a warmed session and matching referer
 - [x] **ACCESS-02**: Requests are paced with jitter and retried with bounded exponential backoff
-- [ ] **ACCESS-03**: Responses are checked for challenge pages by content type before parsing, so an access failure never surfaces as a parse error
+- [x] **ACCESS-03**: Responses are checked for challenge pages by content type before parsing, so an access failure never surfaces as a parse error
 - [x] **ACCESS-04**: Exhausted retries degrade to a STALE_DATA condition rather than crashing the run
 - [x] **ACCESS-05**: A headless-browser fallback interface is wired but unimplemented, so the escape hatch requires no refactor
-- [ ] **ACCESS-06**: A manual-entry path exists for the disclosure feed, so a blocked scraper degrades rather than halting the pipeline
+- [x] **ACCESS-06**: A manual-entry path exists for the disclosure feed, so a blocked scraper degrades rather than halting the pipeline
 
 ### Market Data
 
@@ -141,7 +141,7 @@ The deterministic minimum viable product. This works with no MCP server and no L
 - [ ] **OPS-05**: A partial run is surfaced as loudly as a failed run
 - [ ] **OPS-06**: Alert volume is bounded to roughly one per week in normal operation
 - [ ] **OPS-07**: A committed status file gives a human-readable heartbeat
-- [ ] **OPS-08**: Secrets are held outside the repository
+- [x] **OPS-08**: Secrets are held outside the repository
 
 ### Delivery
 
@@ -318,10 +318,10 @@ Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phas
 | LEDGER-07 | Phase 6 | Pending |
 | ACCESS-01 | Phase 2 | Complete |
 | ACCESS-02 | Phase 2 | Complete |
-| ACCESS-03 | Phase 2 | Pending |
+| ACCESS-03 | Phase 2 | Complete |
 | ACCESS-04 | Phase 2 | Complete |
 | ACCESS-05 | Phase 2 | Complete |
-| ACCESS-06 | Phase 2 | Pending |
+| ACCESS-06 | Phase 2 | Complete |
 | DATA-01 | Phase 3 | Pending |
 | DATA-02 | Phase 3 | Pending |
 | DATA-03 | Phase 3 | Pending |
@@ -376,7 +376,7 @@ Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phas
 | OPS-05 | Phase 7 | Pending |
 | OPS-06 | Phase 7 | Pending |
 | OPS-07 | Phase 7 | Pending |
-| OPS-08 | Phase 2 | Pending |
+| OPS-08 | Phase 2 | Complete |
 | DELIV-01 | Phase 7 | Pending |
 | DELIV-02 | Phase 7 | Pending |
 | DELIV-03 | Phase 7 | Pending |

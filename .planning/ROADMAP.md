@@ -16,8 +16,8 @@ This ordering deliberately departs from the blueprint's M0–M6 list. Domain res
 
 Decimal phases appear between their surrounding integers in numeric order.
 
-- [ ] **Phase 1: Governance, Policy & Thesis Foundation** - The repo cannot leak, every holding has a falsifiable written thesis, and the prediction ledger is started
-- [ ] **Phase 2: IDX Access & Host Foundation** - IDX is reachable at production pace from the real host, and access failures degrade instead of crashing (Spikes 1 and 2)
+- [x] **Phase 1: Governance, Policy & Thesis Foundation** - The repo cannot leak, every holding has a falsifiable written thesis, and the prediction ledger is started
+- [x] **Phase 2: IDX Access & Host Foundation** - IDX is reachable at production pace from the real host, and access failures degrade instead of crashing (Spikes 1 and 2)
 - [ ] **Phase 3: Market Data Ingestion** - Five years of IDX truth — prices, turnover, flow, flags, filings, announcements, macro — resumably loaded with provenance
 - [ ] **Phase 4: Adjusted Series, Indicators & Grading Primitives** - Numbers that are right, proven right across real rights issues, with the prediction grader as a pure function
 - [ ] **Phase 5: Trigger & Risk Engine** - Deterministic code decides what deserves attention, and is calibrated to stay quiet on >80% of trading days
@@ -232,8 +232,8 @@ Phases execute in numeric order, with Phase 8 permitted to run concurrently with
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Governance, Policy & Thesis Foundation | 9/11 | In Progress|  |
-| 2. IDX Access & Host Foundation | 0/7 | Planned | - |
+| 1. Governance, Policy & Thesis Foundation | 11/11 | Complete | 2026-08-10 |
+| 2. IDX Access & Host Foundation | 7/7 | Complete | 2026-08-11 |
 | 3. Market Data Ingestion | 0/TBD | Not started | - |
 | 4. Adjusted Series, Indicators & Grading Primitives | 0/TBD | Not started | - |
 | 5. Trigger & Risk Engine | 0/TBD | Not started | - |

@@ -276,6 +276,14 @@ only if Spike 1 fails and the ladder actually reaches that rung (D-04).
 
 IDX and KSEI require no credentials; there is no API key to rotate in this phase.
 
+## Spike 1 — IDX access verdict
+
+**VERDICT: PASS** (2026-08-11), host `operator-macbook-home` (operator's own MacBook, home
+network) — 1250/1250 requests `ok`, zero challenges, `cf-ray` edge `CGK` throughout. No VM
+provisioned; D-02's Hetzner fallback is unspent. Full evidence and the hosting decision:
+`.planning/phases/02-idx-access-host-foundation/02-SPIKE-1-RECORD.md`. Re-run if reliability ever
+degrades: `uv run python scripts/spike_idx_access.py --requests 250`.
+
 ## Account security
 
 Manual checklist item: confirm 2FA is enabled on the `Vegant12` GitHub account at

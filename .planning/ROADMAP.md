@@ -77,7 +77,7 @@ Plans:
 - [x] 02-02-PLAN.md — `ManualDisclosureEntry` schema and the `scripts/manual_disclosure_entry.py` CLI prompt-validate-append-commit path (ACCESS-06, D-07)
 - [x] 02-03-PLAN.md — `Fetcher` protocol, `CurlCffiFetcher` with session warm-up, tenacity paced/jittered/bounded retry, `PlaywrightFetcher` stub (ACCESS-01/02/04/05)
 - [x] 02-04-PLAN.md — `engine/config.py` typed `.env` settings with fail-fast + 600-permission gate, `.env.example`, RUNBOOK OPS-08 procedure (OPS-08, D-06)
-- [ ] 02-05-PLAN.md — Spike 1 runner, **operator-run backfill-scale paced session**, captured fixtures, verdict + hosting decision *(blocks on operator; D-01/D-03)*
+- [x] 02-05-PLAN.md — Spike 1 runner, **operator-run backfill-scale paced session**, captured fixtures, verdict + hosting decision *(blocks on operator; D-01/D-03)*
 - [ ] 02-06-PLAN.md — `Remarks` decoder + `ListingBoard` fallback, Spike 2 cross-validation harness, **operator-run agreement judgement** *(blocks on operator)*
 - [ ] 02-07-PLAN.md — Spike 2 record, settled flag source for Phase 3, phase contract tests, reconciled 02-VALIDATION.md
 

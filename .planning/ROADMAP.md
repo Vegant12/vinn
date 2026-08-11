@@ -79,7 +79,7 @@ Plans:
 - [x] 02-04-PLAN.md — `engine/config.py` typed `.env` settings with fail-fast + 600-permission gate, `.env.example`, RUNBOOK OPS-08 procedure (OPS-08, D-06)
 - [x] 02-05-PLAN.md — Spike 1 runner, **operator-run backfill-scale paced session**, captured fixtures, verdict + hosting decision *(blocks on operator; D-01/D-03)*
 - [x] 02-06-PLAN.md — `Remarks` decoder + `ListingBoard` fallback, Spike 2 cross-validation harness, **operator-run agreement judgement** *(blocks on operator)*
-- [ ] 02-07-PLAN.md — Spike 2 record, settled flag source for Phase 3, phase contract tests, reconciled 02-VALIDATION.md
+- [x] 02-07-PLAN.md — Spike 2 record, settled flag source for Phase 3, phase contract tests, reconciled 02-VALIDATION.md
 
 **Waves:** 1 = {01, 02} · 2 = {03, 04} · 3 = {05} · 4 = {06} · 5 = {07}
 

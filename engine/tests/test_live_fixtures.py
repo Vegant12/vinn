@@ -5,10 +5,10 @@ IDX and Cloudflare returned during Spike 1's live 1250-request session -- not ju
 fixtures. See .planning/phases/02-idx-access-host-foundation/02-SPIKE-1-RECORD.md for the run
 this was captured from.
 
-Uses skipif, never xfail: a fixture that was legitimately never produced (a clean pass may never
-see a challenge page) must not read as a failure. Spike 1's run was a clean 1250/1250 pass with
-zero challenge outcomes, so the challenge-page fixture was never captured -- that is expected and
-correct, not a gap to fabricate.
+Uses pytest.mark.skipif, never the expected-failure marker: a fixture that was legitimately never
+produced (a clean pass may never see a challenge page) must not read as a failure. Spike 1's run
+was a clean 1250/1250 pass with zero challenge outcomes, so the challenge-page fixture was never
+captured -- that is expected and correct, not a gap to fabricate.
 """
 from __future__ import annotations
 

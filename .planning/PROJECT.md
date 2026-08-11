@@ -27,6 +27,16 @@ Validated in Phase 1: Governance, Policy & Thesis Foundation (2026-08-10):
 - [x] `watchlist/` schema exists and validates against its own Pydantic model (`WATCHLIST | REJECTED`) — scaffolded, zero entries required yet, `git mv` promotion procedure documented and `security_id`-continuity checked
 - [x] Prediction ledger started as JSONL — one honestly-backdated row per existing position, `thesis_hash` mechanically resolved against real git blobs
 
+Validated in Phase 2: IDX Access & Host Foundation (2026-08-11):
+
+- [x] ACCESS-01/02 — `curl_cffi` TLS-fingerprint impersonation, warmed session, jittered paced requests, bounded retry (`engine/ingest/idx_fetch.py`)
+- [x] ACCESS-03/04 — challenge pages classified by content-type before `json.loads`; exhausted retries degrade to `StaleData`, never a crash (`engine/ingest/classify.py`, `engine/ingest/result.py`)
+- [x] ACCESS-05 — `PlaywrightFetcher` escape-hatch interface wired, deliberately unimplemented (raises `NotImplementedError`), no `playwright` import in the hot path
+- [x] ACCESS-06 — manual disclosure entry CLI (`scripts/manual_disclosure_entry.py`) as the disclosure-feed degrade path
+- [x] OPS-08 — typed `Settings` reading `.env` outside version control, fail-fast, `extra="forbid"`, 600-permission gate
+- [x] Spike 1 (egress-IP / Cloudflare durability) resolved: **PASS** — 1250/1250 paced requests from the operator's own network, zero challenges (`02-SPIKE-1-RECORD.md`). Hosting decision: no VM needed, operator's own machine is the candidate production host.
+- [x] Spike 2 (`Remarks` decode) resolved: **FAIL** — the 17-letter notation hypothesis did not reliably match the official page. Phase 3's flag source is settled instead as `ListingBoard == "Watchlist"` plus `GetAnnouncement` filtering (`02-SPIKE-2-RECORD.md`).
+
 ### Active
 
 Scoped to blueprint milestones **M0–M3**. M4–M6 (debate tier, feedback loop, screener) are deferred to a future milestone and will be re-scoped with real usage data.
@@ -140,14 +150,15 @@ Scoped to blueprint milestones **M0–M3**. M4–M6 (debate tier, feedback loop,
 
 ## Open Spikes
 
-Three questions carry real chance of failure and must resolve before build time is committed. Each has a pass/fail criterion in `.planning/research/SUMMARY.md` Part 5.
+One question carries real chance of failure and must resolve before M3 build time is committed. Two of the original three spikes resolved in Phase 2 — see `.planning/research/SUMMARY.md` Part 5 for original criteria and `02-SPIKE-1-RECORD.md` / `02-SPIKE-2-RECORD.md` for evidence.
 
+| Spike                          | Blocks       | Question                                                                                                                                                                 | Status |
+| ------------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------ |
+| MCP inside a scheduled routine | M3 entirely  | Can a scheduled cloud run reach a project MCP server without a blocking approval prompt? Docs are in tension. Fallback is the Agent SDK on the same host over localhost. | Open |
 
-| Spike                             | Blocks                                     | Question                                                                                                                                                                 |
-| --------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Egress-IP / Cloudflare durability | Hosting choice + entire M1 backfill design | Does the `curl_cffi` recipe survive a ~1,250-request backfill from the actual compute host, or does the challenge become persistent?                                     |
-| IDX `Remarks` field decode        | `T_FLAG` in M1                             | Can the fixed-width notation string be decoded reliably against the notasi khusus page? Fallback is `ListingBoard == "Watchlist"` plus announcement filtering.           |
-| MCP inside a scheduled routine    | M3 entirely                                | Can a scheduled cloud run reach a project MCP server without a blocking approval prompt? Docs are in tension. Fallback is the Agent SDK on the same host over localhost. |
+**Resolved in Phase 2:**
+- Egress-IP / Cloudflare durability — **PASS**. Hosting decision: the operator's own machine, no VM provisioned.
+- IDX `Remarks` field decode — **FAIL**. Flag source settled as `ListingBoard == "Watchlist"` plus announcement filtering instead.
 
 
 
@@ -173,4 +184,4 @@ This document evolves at phase transitions and milestone boundaries.
 
 ---
 
-*Last updated: 2026-08-10 — Phase 1 (Governance, Policy & Thesis Foundation) complete: repo scaffolded, policy layer written, three thesis files and the prediction ledger's opening rows committed*
+*Last updated: 2026-08-11 — Phase 2 (IDX Access & Host Foundation) complete: access layer built and TDD-tested, Spike 1 PASSED (operator's own machine is the production host), Spike 2 FAILED with Phase 3's flag source settled on the ListingBoard/announcement fallback instead*

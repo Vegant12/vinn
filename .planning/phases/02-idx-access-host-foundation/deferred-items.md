@@ -20,3 +20,12 @@ changes).
   stash — the failure is already committed on `main`, unrelated to this plan's changes). Not
   fixed here because plan 02-06's `files_modified` list does not include this file. Whoever
   next touches `scripts/build_ledger.py` should run `ruff check --fix` on it.
+
+## Plan 02-07
+
+- Both items above (`scripts/lookup_ref_price.py` I001, `scripts/build_ledger.py` F401) are
+  still present as of this plan's close-out `uv run ruff check engine/ scripts/` run. Neither is
+  in 02-07's `files_modified` list; left untouched. Still worth a follow-up cleanup commit
+  whenever either script is next legitimately touched.
+- `.planning/phases/02-idx-access-host-foundation/02-PATTERNS.md` exists untracked in the working
+  tree. Not created by this plan, not part of its `files_modified` list. Left untouched.

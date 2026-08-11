@@ -284,6 +284,17 @@ provisioned; D-02's Hetzner fallback is unspent. Full evidence and the hosting d
 `.planning/phases/02-idx-access-host-foundation/02-SPIKE-1-RECORD.md`. Re-run if reliability ever
 degrades: `uv run python scripts/spike_idx_access.py --requests 250`.
 
+## Spike 2 — Remarks decode verdict
+
+**VERDICT: FAIL** (2026-08-11), host `operator-macbook-home`. `decode_remarks`'s 17-letter
+`SPECIAL_NOTATION_CODES` hypothesis agreed with the official notasi khusus page for roughly 0-3
+of 12 tickers tested; the majority showed missing-from-page or extra-decoded-code disagreement.
+Phase 3's flag source is confirmed as the fallback: `flags_from_listing_board()` on
+`ListingBoard == "Watchlist"` plus `GetAnnouncement` filtering on
+`JenisPengumuman`/`PerihalPengumuman` for UMA/suspension — `decode_remarks` stays in the tree as
+a diagnostic only. Full evidence: `.planning/phases/02-idx-access-host-foundation/02-SPIKE-2-RECORD.md`.
+Re-run: `uv run python scripts/spike_remarks_decode.py --limit 12`.
+
 ## Account security
 
 Manual checklist item: confirm 2FA is enabled on the `Vegant12` GitHub account at

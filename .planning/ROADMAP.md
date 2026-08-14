@@ -97,7 +97,27 @@ Plans:
   3. Ticker flags, special notation stored as a set of individual codes, board membership, and the auto-rejection regime in force are all stored with full daily history rather than current state only, with limit-hit bars flagged.
   4. Rerunning any ingestion job for an already-loaded date changes no row counts and creates no duplicates; announcements ingested twice deduplicate by content hash; corporate-action ratios are stored as structured integer pairs, never free text; financial figures are magnitude-normalized at ingest.
   5. Every stored fact reports its source and as-of date, and a nightly reconciliation against the independent price source reports divergence as a number rather than failing silently.
-**Plans**: TBD
+**Plans:** 15 plans
+
+Plans:
+- [ ] 03-01-PLAN.md — Postgres 18 via Docker Compose, `infra/schema.sql` (DATA-05/10/16/17 as constraints), DB settings, live-Postgres test plumbing
+- [ ] 03-02-PLAN.md — `universe/tracked.yml` (7 tickers, D-01/D-02) and the `CorporateAction` schema whose ratio is a structured integer pair
+- [ ] 03-03-PLAN.md — `httpx_fetch.py` for BI/KSEI/index endpoints, plus capture of every Wave 0 fixture *(operator runs the capture)*
+- [ ] 03-04-PLAN.md — `engine/etl` foundation: the single parameterized SQL path, the `(source, run_key)` idempotency gate, shared IDX source calls
+- [ ] 03-05-PLAN.md — OHLCV + IDX-reported turnover/frequency + foreign flow, resumable backfill, and the DATA-17 idempotency proof
+- [ ] 03-06-PLAN.md — IHSG as a first-class series and the trading-day oracle (`engine/etl/calendar.py`)
+- [ ] 03-07-PLAN.md — Ticker flags, special notation as a set, ARA/ARB regime and limit-hit *(operator confirms the regime bands)*
+- [ ] 03-08-PLAN.md — Announcements with sha256(url+title) dedup and the ~2023-07 retention floor declared as a gap
+- [ ] 03-09-PLAN.md — KSEI monthly ownership, with zip-bomb and zip-slip guards
+- [ ] 03-10-PLAN.md — BI 7-day repo rate and USD/IDR (single-request kurs pull; bounded ASP.NET pagination)
+- [ ] 03-11-PLAN.md — Format-detecting XBRL extractor (both real filing shapes), sector-split field map, financials ETL
+- [ ] 03-12-PLAN.md — Confidence-gated CA-ratio parser and the `manual_ca_entry.py` fallback CLI
+- [ ] 03-13-PLAN.md — Corporate actions: yfinance + announcement cross-check + handoff *(operator enters pre-retention actions, incl. BBRI 2021 HMETD)*
+- [ ] 03-14-PLAN.md — Nightly reconciliation reporting divergence as a number (raw close vs raw close)
+- [ ] 03-15-PLAN.md — Backfill orchestrator, coverage report, RUNBOOK data-gap register *(operator runs the five-year backfill)*
+
+**Waves:** 1 = {01, 02, 03} · 2 = {04} · 3 = {05, 06, 08, 09, 10, 11} · 4 = {07, 12, 14} · 5 = {13} · 6 = {15}
+
 **UI**: none (ETL)
 
 **Notes:** yfinance is a bulk-backfill accelerator and nightly cross-check only — its HMETD handling is confirmed broken. IDX's own `GetStockSummary` is the authority for value, frequency, flow, and flags.
@@ -234,7 +254,7 @@ Phases execute in numeric order, with Phase 8 permitted to run concurrently with
 |-------|----------------|--------|-----------|
 | 1. Governance, Policy & Thesis Foundation | 11/11 | Complete | 2026-08-10 |
 | 2. IDX Access & Host Foundation | 7/7 | Complete | 2026-08-11 |
-| 3. Market Data Ingestion | 0/TBD | Not started | - |
+| 3. Market Data Ingestion | 0/15 | Planned | - |
 | 4. Adjusted Series, Indicators & Grading Primitives | 0/TBD | Not started | - |
 | 5. Trigger & Risk Engine | 0/TBD | Not started | - |
 | 6. Daily Brief & Ledger Automation | 0/TBD | Not started | - |

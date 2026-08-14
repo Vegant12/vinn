@@ -12,7 +12,7 @@ from decimal import Decimal
 import pytest
 from pydantic import ValidationError
 
-from engine.schema.corporate_action import CorporateAction, CorporateActionAdapter
+from engine.schema.corporate_action import CorporateActionAdapter
 
 
 def _split_kwargs(**overrides: object) -> dict[str, object]:
@@ -50,17 +50,19 @@ def _dividend_kwargs(**overrides: object) -> dict[str, object]:
 
 
 def test_split_with_complete_ratio_validates() -> None:
-    action = CorporateAction(**_split_kwargs())
+    action = CorporateActionAdapter.validate_python(_split_kwargs())
     assert action.ratio_old_shares == 1
     assert action.ratio_new_shares == 5
 
 
 def test_action_id_stable_and_differs_by_source() -> None:
-    a1 = CorporateAction(**_split_kwargs())
-    a2 = CorporateAction(**_split_kwargs())
+    a1 = CorporateActionAdapter.validate_python(_split_kwargs())
+    a2 = CorporateActionAdapter.validate_python(_split_kwargs())
     assert a1.action_id() == a2.action_id()
 
-    a3 = CorporateAction(**_split_kwargs(source="MANUAL", ratio_confidence="manual"))
+    a3 = CorporateActionAdapter.validate_python(
+        _split_kwargs(source="MANUAL", ratio_confidence="manual")
+    )
     assert a3.action_id() != a1.action_id()
 
 
@@ -69,38 +71,36 @@ def test_action_id_stable_and_differs_by_source() -> None:
 
 def test_rights_without_ratio_raises() -> None:
     with pytest.raises(ValidationError, match="requires a complete ratio pair"):
-        CorporateAction(
-            **_split_kwargs(
-                action_type="RIGHTS", ratio_old_shares=None, ratio_new_shares=None
-            )
+        CorporateActionAdapter.validate_python(
+            _split_kwargs(action_type="RIGHTS", ratio_old_shares=None, ratio_new_shares=None)
         )
 
 
 def test_split_with_partial_ratio_raises() -> None:
     with pytest.raises(ValidationError, match="requires a complete ratio pair"):
-        CorporateAction(**_split_kwargs(ratio_new_shares=None))
+        CorporateActionAdapter.validate_python(_split_kwargs(ratio_new_shares=None))
 
 
 def test_dividend_with_ratio_pair_raises() -> None:
     with pytest.raises(ValidationError, match="must not carry a share ratio"):
-        CorporateAction(
-            **_dividend_kwargs(ratio_old_shares=1, ratio_new_shares=5)
+        CorporateActionAdapter.validate_python(
+            _dividend_kwargs(ratio_old_shares=1, ratio_new_shares=5)
         )
 
 
 def test_dividend_without_cash_amount_raises() -> None:
     with pytest.raises(ValidationError, match="DIVIDEND requires cash_amount"):
-        CorporateAction(**_dividend_kwargs(cash_amount=None))
+        CorporateActionAdapter.validate_python(_dividend_kwargs(cash_amount=None))
 
 
 def test_ratio_old_shares_zero_raises() -> None:
     with pytest.raises(ValidationError, match="greater_than"):
-        CorporateAction(**_split_kwargs(ratio_old_shares=0))
+        CorporateActionAdapter.validate_python(_split_kwargs(ratio_old_shares=0))
 
 
 def test_ratio_new_shares_over_max_raises() -> None:
     with pytest.raises(ValidationError, match="less_than_equal"):
-        CorporateAction(**_split_kwargs(ratio_new_shares=10_001))
+        CorporateActionAdapter.validate_python(_split_kwargs(ratio_new_shares=10_001))
 
 
 def test_free_text_ratio_field_rejected() -> None:
@@ -110,8 +110,8 @@ def test_free_text_ratio_field_rejected() -> None:
 
 def test_manual_confidence_requires_evidence() -> None:
     with pytest.raises(ValidationError, match="requires non-empty evidence"):
-        CorporateAction(
-            **_split_kwargs(ratio_confidence="manual", evidence=None, source="MANUAL")
+        CorporateActionAdapter.validate_python(
+            _split_kwargs(ratio_confidence="manual", evidence=None, source="MANUAL")
         )
 
 

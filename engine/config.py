@@ -47,6 +47,12 @@ class Settings(BaseSettings):
     # silently connecting to some other database.
     postgres_dsn: SecretStr | None = None  # IDX_POSTGRES_DSN
     postgres_test_dsn: SecretStr | None = None  # IDX_POSTGRES_TEST_DSN, disposable test database
+    # docker-compose.yml interpolates this directly for POSTGRES_PASSWORD -- it is declared
+    # here (not just left to Compose's own .env loading) because Settings' env_prefix="IDX_"
+    # combined with extra="forbid" would otherwise raise `extra_forbidden` the moment an
+    # operator uncomments this line in their local .env, per .env.example's own instructions.
+    # Python code never reads this field; only the DSN fields above are used at the call site.
+    postgres_password: SecretStr | None = None  # IDX_POSTGRES_PASSWORD, docker compose only
     # 03-03: scratch directory for archives/PDFs that must never be committed (GOV-02 --
     # .zip/.pdf/.xlsx are forbidden extensions). Gitignored. Only extracted, truncated
     # text/HTML/XML derived from what lands here is ever written into engine/tests/fixtures/.

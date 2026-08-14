@@ -1,0 +1,122 @@
+"""engine/tests/test_corporate_action_schema.py -- DATA-05.
+
+One test per `<behavior>` bullet in the plan, each anchored to a specific error signal
+(`pytest.raises(..., match=...)` or a Pydantic error-type string) so a rule cannot pass by
+accidentally tripping a different rule.
+"""
+from __future__ import annotations
+
+import datetime as dt
+from decimal import Decimal
+
+import pytest
+from pydantic import ValidationError
+
+from engine.schema.corporate_action import CorporateAction, CorporateActionAdapter
+
+
+def _split_kwargs(**overrides: object) -> dict[str, object]:
+    kwargs: dict[str, object] = dict(
+        schema_version=1,
+        ticker="BBCA",
+        action_type="SPLIT",
+        ex_date=dt.date(2021, 10, 13),
+        ratio_old_shares=1,
+        ratio_new_shares=5,
+        ratio_confidence="high",
+        evidence="1:5 split announced 2021-09-01",
+        source="YFINANCE",
+        as_of=dt.date(2026, 8, 14),
+    )
+    kwargs.update(overrides)
+    return kwargs
+
+
+def _dividend_kwargs(**overrides: object) -> dict[str, object]:
+    kwargs: dict[str, object] = dict(
+        schema_version=1,
+        ticker="BBCA",
+        action_type="DIVIDEND",
+        ex_date=dt.date(2026, 3, 1),
+        cash_amount=Decimal("35.5"),
+        source="IDX_ANNOUNCEMENT",
+        as_of=dt.date(2026, 8, 14),
+    )
+    kwargs.update(overrides)
+    return kwargs
+
+
+# --- Positive -------------------------------------------------------------------
+
+
+def test_split_with_complete_ratio_validates() -> None:
+    action = CorporateAction(**_split_kwargs())
+    assert action.ratio_old_shares == 1
+    assert action.ratio_new_shares == 5
+
+
+def test_action_id_stable_and_differs_by_source() -> None:
+    a1 = CorporateAction(**_split_kwargs())
+    a2 = CorporateAction(**_split_kwargs())
+    assert a1.action_id() == a2.action_id()
+
+    a3 = CorporateAction(**_split_kwargs(source="MANUAL", ratio_confidence="manual"))
+    assert a3.action_id() != a1.action_id()
+
+
+# --- Negative ---------------------------------------------------------------------
+
+
+def test_rights_without_ratio_raises() -> None:
+    with pytest.raises(ValidationError, match="requires a complete ratio pair"):
+        CorporateAction(
+            **_split_kwargs(
+                action_type="RIGHTS", ratio_old_shares=None, ratio_new_shares=None
+            )
+        )
+
+
+def test_split_with_partial_ratio_raises() -> None:
+    with pytest.raises(ValidationError, match="requires a complete ratio pair"):
+        CorporateAction(**_split_kwargs(ratio_new_shares=None))
+
+
+def test_dividend_with_ratio_pair_raises() -> None:
+    with pytest.raises(ValidationError, match="must not carry a share ratio"):
+        CorporateAction(
+            **_dividend_kwargs(ratio_old_shares=1, ratio_new_shares=5)
+        )
+
+
+def test_dividend_without_cash_amount_raises() -> None:
+    with pytest.raises(ValidationError, match="DIVIDEND requires cash_amount"):
+        CorporateAction(**_dividend_kwargs(cash_amount=None))
+
+
+def test_ratio_old_shares_zero_raises() -> None:
+    with pytest.raises(ValidationError, match="greater_than"):
+        CorporateAction(**_split_kwargs(ratio_old_shares=0))
+
+
+def test_ratio_new_shares_over_max_raises() -> None:
+    with pytest.raises(ValidationError, match="less_than_equal"):
+        CorporateAction(**_split_kwargs(ratio_new_shares=10_001))
+
+
+def test_free_text_ratio_field_rejected() -> None:
+    with pytest.raises(ValidationError, match="extra_forbidden"):
+        CorporateActionAdapter.validate_python(_split_kwargs(ratio="5:1"))
+
+
+def test_manual_confidence_requires_evidence() -> None:
+    with pytest.raises(ValidationError, match="requires non-empty evidence"):
+        CorporateAction(
+            **_split_kwargs(ratio_confidence="manual", evidence=None, source="MANUAL")
+        )
+
+
+def test_ex_date_required() -> None:
+    kwargs = _split_kwargs()
+    del kwargs["ex_date"]
+    with pytest.raises(ValidationError, match="missing"):
+        CorporateActionAdapter.validate_python(kwargs)

@@ -1,0 +1,7854 @@
+{
+  "TableName": "",
+  "data": [
+    {
+      "date": "0001-01-01",
+      "Name": "Composite Index",
+      "close": "-",
+      "months": [
+        {
+          "month": "2021-09-01",
+          "Quarter": null,
+          "date": "2021-09-01",
+          "close": {
+            "value": 6090.93,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-02",
+          "Quarter": null,
+          "date": "2021-09-02",
+          "close": {
+            "value": 6078.23,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-03",
+          "Quarter": null,
+          "date": "2021-09-03",
+          "close": {
+            "value": 6126.92,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-06",
+          "Quarter": null,
+          "date": "2021-09-06",
+          "close": {
+            "value": 6126.94,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-07",
+          "Quarter": null,
+          "date": "2021-09-07",
+          "close": {
+            "value": 6112.4,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-08",
+          "Quarter": null,
+          "date": "2021-09-08",
+          "close": {
+            "value": 6026.02,
+            "status": "decrease"
+          }
+        },
+        {
+          "month": "2021-09-09",
+          "Quarter": null,
+          "date": "2021-09-09",
+          "close": {
+            "value": 6068.22,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-10",
+          "Quarter": null,
+          "date": "2021-09-10",
+          "close": {
+            "value": 6094.87,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-13",
+          "Quarter": null,
+          "date": "2021-09-13",
+          "close": {
+            "value": 6088.16,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-14",
+          "Quarter": null,
+          "date": "2021-09-14",
+          "close": {
+            "value": 6129.1,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-15",
+          "Quarter": null,
+          "date": "2021-09-15",
+          "close": {
+            "value": 6110.23,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-16",
+          "Quarter": null,
+          "date": "2021-09-16",
+          "close": {
+            "value": 6109.94,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-17",
+          "Quarter": null,
+          "date": "2021-09-17",
+          "close": {
+            "value": 6133.25,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-20",
+          "Quarter": null,
+          "date": "2021-09-20",
+          "close": {
+            "value": 6076.32,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-21",
+          "Quarter": null,
+          "date": "2021-09-21",
+          "close": {
+            "value": 6060.76,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-22",
+          "Quarter": null,
+          "date": "2021-09-22",
+          "close": {
+            "value": 6108.27,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-23",
+          "Quarter": null,
+          "date": "2021-09-23",
+          "close": {
+            "value": 6142.71,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-24",
+          "Quarter": null,
+          "date": "2021-09-24",
+          "close": {
+            "value": 6144.82,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-27",
+          "Quarter": null,
+          "date": "2021-09-27",
+          "close": {
+            "value": 6122.5,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-28",
+          "Quarter": null,
+          "date": "2021-09-28",
+          "close": {
+            "value": 6113.11,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-29",
+          "Quarter": null,
+          "date": "2021-09-29",
+          "close": {
+            "value": 6162.55,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-30",
+          "Quarter": null,
+          "date": "2021-09-30",
+          "close": {
+            "value": 6286.94,
+            "status": "increase"
+          }
+        }
+      ]
+    },
+    {
+      "date": "0001-01-01",
+      "Name": "LQ45",
+      "close": "-",
+      "months": [
+        {
+          "month": "2021-09-01",
+          "Quarter": null,
+          "date": "2021-09-01",
+          "close": {
+            "value": 860.51,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-02",
+          "Quarter": null,
+          "date": "2021-09-02",
+          "close": {
+            "value": 862.86,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-03",
+          "Quarter": null,
+          "date": "2021-09-03",
+          "close": {
+            "value": 873.92,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-06",
+          "Quarter": null,
+          "date": "2021-09-06",
+          "close": {
+            "value": 874.55,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-07",
+          "Quarter": null,
+          "date": "2021-09-07",
+          "close": {
+            "value": 871.38,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-08",
+          "Quarter": null,
+          "date": "2021-09-08",
+          "close": {
+            "value": 856.6,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-09",
+          "Quarter": null,
+          "date": "2021-09-09",
+          "close": {
+            "value": 871.85,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-10",
+          "Quarter": null,
+          "date": "2021-09-10",
+          "close": {
+            "value": 870.2,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-13",
+          "Quarter": null,
+          "date": "2021-09-13",
+          "close": {
+            "value": 865.54,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-14",
+          "Quarter": null,
+          "date": "2021-09-14",
+          "close": {
+            "value": 870.3,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-15",
+          "Quarter": null,
+          "date": "2021-09-15",
+          "close": {
+            "value": 866.13,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-16",
+          "Quarter": null,
+          "date": "2021-09-16",
+          "close": {
+            "value": 862.7,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-17",
+          "Quarter": null,
+          "date": "2021-09-17",
+          "close": {
+            "value": 862.44,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-20",
+          "Quarter": null,
+          "date": "2021-09-20",
+          "close": {
+            "value": 854.83,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-21",
+          "Quarter": null,
+          "date": "2021-09-21",
+          "close": {
+            "value": 851.73,
+            "status": "decrease"
+          }
+        },
+        {
+          "month": "2021-09-22",
+          "Quarter": null,
+          "date": "2021-09-22",
+          "close": {
+            "value": 862.18,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-23",
+          "Quarter": null,
+          "date": "2021-09-23",
+          "close": {
+            "value": 865.51,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-24",
+          "Quarter": null,
+          "date": "2021-09-24",
+          "close": {
+            "value": 866.25,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-27",
+          "Quarter": null,
+          "date": "2021-09-27",
+          "close": {
+            "value": 861.31,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-28",
+          "Quarter": null,
+          "date": "2021-09-28",
+          "close": {
+            "value": 859.88,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-29",
+          "Quarter": null,
+          "date": "2021-09-29",
+          "close": {
+            "value": 870.34,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-30",
+          "Quarter": null,
+          "date": "2021-09-30",
+          "close": {
+            "value": 894.68,
+            "status": "increase"
+          }
+        }
+      ]
+    },
+    {
+      "date": "0001-01-01",
+      "Name": "Indeks IDX30",
+      "close": "-",
+      "months": [
+        {
+          "month": "2021-09-01",
+          "Quarter": null,
+          "date": "2021-09-01",
+          "close": {
+            "value": 457.62,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-02",
+          "Quarter": null,
+          "date": "2021-09-02",
+          "close": {
+            "value": 459.2,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-03",
+          "Quarter": null,
+          "date": "2021-09-03",
+          "close": {
+            "value": 465.41,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-06",
+          "Quarter": null,
+          "date": "2021-09-06",
+          "close": {
+            "value": 465.35,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-07",
+          "Quarter": null,
+          "date": "2021-09-07",
+          "close": {
+            "value": 463.47,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-08",
+          "Quarter": null,
+          "date": "2021-09-08",
+          "close": {
+            "value": 456.05,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-09",
+          "Quarter": null,
+          "date": "2021-09-09",
+          "close": {
+            "value": 464.81,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-10",
+          "Quarter": null,
+          "date": "2021-09-10",
+          "close": {
+            "value": 463.41,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-13",
+          "Quarter": null,
+          "date": "2021-09-13",
+          "close": {
+            "value": 460.96,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-14",
+          "Quarter": null,
+          "date": "2021-09-14",
+          "close": {
+            "value": 463.44,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-15",
+          "Quarter": null,
+          "date": "2021-09-15",
+          "close": {
+            "value": 461.14,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-16",
+          "Quarter": null,
+          "date": "2021-09-16",
+          "close": {
+            "value": 458.86,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-17",
+          "Quarter": null,
+          "date": "2021-09-17",
+          "close": {
+            "value": 459.02,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-20",
+          "Quarter": null,
+          "date": "2021-09-20",
+          "close": {
+            "value": 455.21,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-21",
+          "Quarter": null,
+          "date": "2021-09-21",
+          "close": {
+            "value": 453.05,
+            "status": "decrease"
+          }
+        },
+        {
+          "month": "2021-09-22",
+          "Quarter": null,
+          "date": "2021-09-22",
+          "close": {
+            "value": 458.78,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-23",
+          "Quarter": null,
+          "date": "2021-09-23",
+          "close": {
+            "value": 460.4,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-24",
+          "Quarter": null,
+          "date": "2021-09-24",
+          "close": {
+            "value": 460.94,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-27",
+          "Quarter": null,
+          "date": "2021-09-27",
+          "close": {
+            "value": 458.2,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-28",
+          "Quarter": null,
+          "date": "2021-09-28",
+          "close": {
+            "value": 457.34,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-29",
+          "Quarter": null,
+          "date": "2021-09-29",
+          "close": {
+            "value": 462.9,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-30",
+          "Quarter": null,
+          "date": "2021-09-30",
+          "close": {
+            "value": 476.06,
+            "status": "increase"
+          }
+        }
+      ]
+    },
+    {
+      "date": "0001-01-01",
+      "Name": "Indeks IDX80",
+      "close": "-",
+      "months": [
+        {
+          "month": "2021-09-01",
+          "Quarter": null,
+          "date": "2021-09-01",
+          "close": {
+            "value": 122.9,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-02",
+          "Quarter": null,
+          "date": "2021-09-02",
+          "close": {
+            "value": 123.2,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-03",
+          "Quarter": null,
+          "date": "2021-09-03",
+          "close": {
+            "value": 124.88,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-06",
+          "Quarter": null,
+          "date": "2021-09-06",
+          "close": {
+            "value": 125.36,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-07",
+          "Quarter": null,
+          "date": "2021-09-07",
+          "close": {
+            "value": 124.83,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-08",
+          "Quarter": null,
+          "date": "2021-09-08",
+          "close": {
+            "value": 122.84,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-09",
+          "Quarter": null,
+          "date": "2021-09-09",
+          "close": {
+            "value": 124.91,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-10",
+          "Quarter": null,
+          "date": "2021-09-10",
+          "close": {
+            "value": 124.75,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-13",
+          "Quarter": null,
+          "date": "2021-09-13",
+          "close": {
+            "value": 124.3,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-14",
+          "Quarter": null,
+          "date": "2021-09-14",
+          "close": {
+            "value": 125.18,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-15",
+          "Quarter": null,
+          "date": "2021-09-15",
+          "close": {
+            "value": 124.68,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-16",
+          "Quarter": null,
+          "date": "2021-09-16",
+          "close": {
+            "value": 124.23,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-17",
+          "Quarter": null,
+          "date": "2021-09-17",
+          "close": {
+            "value": 124.26,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-20",
+          "Quarter": null,
+          "date": "2021-09-20",
+          "close": {
+            "value": 122.79,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-21",
+          "Quarter": null,
+          "date": "2021-09-21",
+          "close": {
+            "value": 122.55,
+            "status": "decrease"
+          }
+        },
+        {
+          "month": "2021-09-22",
+          "Quarter": null,
+          "date": "2021-09-22",
+          "close": {
+            "value": 123.97,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-23",
+          "Quarter": null,
+          "date": "2021-09-23",
+          "close": {
+            "value": 124.11,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-24",
+          "Quarter": null,
+          "date": "2021-09-24",
+          "close": {
+            "value": 123.98,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-27",
+          "Quarter": null,
+          "date": "2021-09-27",
+          "close": {
+            "value": 123.5,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-28",
+          "Quarter": null,
+          "date": "2021-09-28",
+          "close": {
+            "value": 123.38,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-29",
+          "Quarter": null,
+          "date": "2021-09-29",
+          "close": {
+            "value": 124.9,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-30",
+          "Quarter": null,
+          "date": "2021-09-30",
+          "close": {
+            "value": 127.78,
+            "status": "increase"
+          }
+        }
+      ]
+    },
+    {
+      "date": "0001-01-01",
+      "Name": "IDX SMC Composite",
+      "close": "-",
+      "months": [
+        {
+          "month": "2021-09-01",
+          "Quarter": null,
+          "date": "2021-09-01",
+          "close": {
+            "value": 311.54,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-02",
+          "Quarter": null,
+          "date": "2021-09-02",
+          "close": {
+            "value": 310.69,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-03",
+          "Quarter": null,
+          "date": "2021-09-03",
+          "close": {
+            "value": 311.52,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-06",
+          "Quarter": null,
+          "date": "2021-09-06",
+          "close": {
+            "value": 313.24,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-07",
+          "Quarter": null,
+          "date": "2021-09-07",
+          "close": {
+            "value": 313.98,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-08",
+          "Quarter": null,
+          "date": "2021-09-08",
+          "close": {
+            "value": 310.44,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-09",
+          "Quarter": null,
+          "date": "2021-09-09",
+          "close": {
+            "value": 310.1,
+            "status": "decrease"
+          }
+        },
+        {
+          "month": "2021-09-10",
+          "Quarter": null,
+          "date": "2021-09-10",
+          "close": {
+            "value": 312.34,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-13",
+          "Quarter": null,
+          "date": "2021-09-13",
+          "close": {
+            "value": 313.98,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-14",
+          "Quarter": null,
+          "date": "2021-09-14",
+          "close": {
+            "value": 317.23,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-15",
+          "Quarter": null,
+          "date": "2021-09-15",
+          "close": {
+            "value": 317.18,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-16",
+          "Quarter": null,
+          "date": "2021-09-16",
+          "close": {
+            "value": 317.62,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-17",
+          "Quarter": null,
+          "date": "2021-09-17",
+          "close": {
+            "value": 317.66,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-20",
+          "Quarter": null,
+          "date": "2021-09-20",
+          "close": {
+            "value": 314.21,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-21",
+          "Quarter": null,
+          "date": "2021-09-21",
+          "close": {
+            "value": 314.6,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-22",
+          "Quarter": null,
+          "date": "2021-09-22",
+          "close": {
+            "value": 315.61,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-23",
+          "Quarter": null,
+          "date": "2021-09-23",
+          "close": {
+            "value": 316.68,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-24",
+          "Quarter": null,
+          "date": "2021-09-24",
+          "close": {
+            "value": 318.34,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-27",
+          "Quarter": null,
+          "date": "2021-09-27",
+          "close": {
+            "value": 318.11,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-28",
+          "Quarter": null,
+          "date": "2021-09-28",
+          "close": {
+            "value": 320.32,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-29",
+          "Quarter": null,
+          "date": "2021-09-29",
+          "close": {
+            "value": 324.57,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-30",
+          "Quarter": null,
+          "date": "2021-09-30",
+          "close": {
+            "value": 329.23,
+            "status": "increase"
+          }
+        }
+      ]
+    },
+    {
+      "date": "0001-01-01",
+      "Name": "IDX SMC Liquid",
+      "close": "-",
+      "months": [
+        {
+          "month": "2021-09-01",
+          "Quarter": null,
+          "date": "2021-09-01",
+          "close": {
+            "value": 327.47,
+            "status": "decrease"
+          }
+        },
+        {
+          "month": "2021-09-02",
+          "Quarter": null,
+          "date": "2021-09-02",
+          "close": {
+            "value": 327.53,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-03",
+          "Quarter": null,
+          "date": "2021-09-03",
+          "close": {
+            "value": 331.04,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-06",
+          "Quarter": null,
+          "date": "2021-09-06",
+          "close": {
+            "value": 335.84,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-07",
+          "Quarter": null,
+          "date": "2021-09-07",
+          "close": {
+            "value": 335.73,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-08",
+          "Quarter": null,
+          "date": "2021-09-08",
+          "close": {
+            "value": 331.21,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-09",
+          "Quarter": null,
+          "date": "2021-09-09",
+          "close": {
+            "value": 332.92,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-10",
+          "Quarter": null,
+          "date": "2021-09-10",
+          "close": {
+            "value": 334.2,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-13",
+          "Quarter": null,
+          "date": "2021-09-13",
+          "close": {
+            "value": 333.92,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-14",
+          "Quarter": null,
+          "date": "2021-09-14",
+          "close": {
+            "value": 340.66,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-15",
+          "Quarter": null,
+          "date": "2021-09-15",
+          "close": {
+            "value": 340.05,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-16",
+          "Quarter": null,
+          "date": "2021-09-16",
+          "close": {
+            "value": 338.67,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-17",
+          "Quarter": null,
+          "date": "2021-09-17",
+          "close": {
+            "value": 336.5,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-20",
+          "Quarter": null,
+          "date": "2021-09-20",
+          "close": {
+            "value": 330.68,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-21",
+          "Quarter": null,
+          "date": "2021-09-21",
+          "close": {
+            "value": 333.77,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-22",
+          "Quarter": null,
+          "date": "2021-09-22",
+          "close": {
+            "value": 336.54,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-23",
+          "Quarter": null,
+          "date": "2021-09-23",
+          "close": {
+            "value": 337.76,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-24",
+          "Quarter": null,
+          "date": "2021-09-24",
+          "close": {
+            "value": 336.83,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-27",
+          "Quarter": null,
+          "date": "2021-09-27",
+          "close": {
+            "value": 336.14,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-28",
+          "Quarter": null,
+          "date": "2021-09-28",
+          "close": {
+            "value": 340.27,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-29",
+          "Quarter": null,
+          "date": "2021-09-29",
+          "close": {
+            "value": 345.94,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-30",
+          "Quarter": null,
+          "date": "2021-09-30",
+          "close": {
+            "value": 352.83,
+            "status": "increase"
+          }
+        }
+      ]
+    },
+    {
+      "date": "0001-01-01",
+      "Name": "IDX High Dividend 20",
+      "close": "-",
+      "months": [
+        {
+          "month": "2021-09-01",
+          "Quarter": null,
+          "date": "2021-09-01",
+          "close": {
+            "value": 413.41,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-02",
+          "Quarter": null,
+          "date": "2021-09-02",
+          "close": {
+            "value": 415.53,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-03",
+          "Quarter": null,
+          "date": "2021-09-03",
+          "close": {
+            "value": 422.23,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-06",
+          "Quarter": null,
+          "date": "2021-09-06",
+          "close": {
+            "value": 422.5,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-07",
+          "Quarter": null,
+          "date": "2021-09-07",
+          "close": {
+            "value": 421.35,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-08",
+          "Quarter": null,
+          "date": "2021-09-08",
+          "close": {
+            "value": 415.11,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-09",
+          "Quarter": null,
+          "date": "2021-09-09",
+          "close": {
+            "value": 423.04,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-10",
+          "Quarter": null,
+          "date": "2021-09-10",
+          "close": {
+            "value": 419.94,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-13",
+          "Quarter": null,
+          "date": "2021-09-13",
+          "close": {
+            "value": 417.87,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-14",
+          "Quarter": null,
+          "date": "2021-09-14",
+          "close": {
+            "value": 420.69,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-15",
+          "Quarter": null,
+          "date": "2021-09-15",
+          "close": {
+            "value": 419.66,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-16",
+          "Quarter": null,
+          "date": "2021-09-16",
+          "close": {
+            "value": 418.46,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-17",
+          "Quarter": null,
+          "date": "2021-09-17",
+          "close": {
+            "value": 417.08,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-20",
+          "Quarter": null,
+          "date": "2021-09-20",
+          "close": {
+            "value": 413.86,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-21",
+          "Quarter": null,
+          "date": "2021-09-21",
+          "close": {
+            "value": 412.51,
+            "status": "decrease"
+          }
+        },
+        {
+          "month": "2021-09-22",
+          "Quarter": null,
+          "date": "2021-09-22",
+          "close": {
+            "value": 418.17,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-23",
+          "Quarter": null,
+          "date": "2021-09-23",
+          "close": {
+            "value": 420.66,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-24",
+          "Quarter": null,
+          "date": "2021-09-24",
+          "close": {
+            "value": 421.61,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-27",
+          "Quarter": null,
+          "date": "2021-09-27",
+          "close": {
+            "value": 419.57,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-28",
+          "Quarter": null,
+          "date": "2021-09-28",
+          "close": {
+            "value": 422.24,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-29",
+          "Quarter": null,
+          "date": "2021-09-29",
+          "close": {
+            "value": 427.65,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-30",
+          "Quarter": null,
+          "date": "2021-09-30",
+          "close": {
+            "value": 441.22,
+            "status": "increase"
+          }
+        }
+      ]
+    },
+    {
+      "date": "0001-01-01",
+      "Name": "IDX BUMN20",
+      "close": "-",
+      "months": [
+        {
+          "month": "2021-09-01",
+          "Quarter": null,
+          "date": "2021-09-01",
+          "close": {
+            "value": 334.14,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-02",
+          "Quarter": null,
+          "date": "2021-09-02",
+          "close": {
+            "value": 333.1,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-03",
+          "Quarter": null,
+          "date": "2021-09-03",
+          "close": {
+            "value": 337.99,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-06",
+          "Quarter": null,
+          "date": "2021-09-06",
+          "close": {
+            "value": 340.1,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-07",
+          "Quarter": null,
+          "date": "2021-09-07",
+          "close": {
+            "value": 339.17,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-08",
+          "Quarter": null,
+          "date": "2021-09-08",
+          "close": {
+            "value": 333.88,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-09",
+          "Quarter": null,
+          "date": "2021-09-09",
+          "close": {
+            "value": 337.34,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-10",
+          "Quarter": null,
+          "date": "2021-09-10",
+          "close": {
+            "value": 339.01,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-13",
+          "Quarter": null,
+          "date": "2021-09-13",
+          "close": {
+            "value": 336.88,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-14",
+          "Quarter": null,
+          "date": "2021-09-14",
+          "close": {
+            "value": 338.03,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-15",
+          "Quarter": null,
+          "date": "2021-09-15",
+          "close": {
+            "value": 337.76,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-16",
+          "Quarter": null,
+          "date": "2021-09-16",
+          "close": {
+            "value": 336.62,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-17",
+          "Quarter": null,
+          "date": "2021-09-17",
+          "close": {
+            "value": 335.89,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-20",
+          "Quarter": null,
+          "date": "2021-09-20",
+          "close": {
+            "value": 331.29,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-21",
+          "Quarter": null,
+          "date": "2021-09-21",
+          "close": {
+            "value": 331.12,
+            "status": "decrease"
+          }
+        },
+        {
+          "month": "2021-09-22",
+          "Quarter": null,
+          "date": "2021-09-22",
+          "close": {
+            "value": 334.86,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-23",
+          "Quarter": null,
+          "date": "2021-09-23",
+          "close": {
+            "value": 337.48,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-24",
+          "Quarter": null,
+          "date": "2021-09-24",
+          "close": {
+            "value": 336.11,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-27",
+          "Quarter": null,
+          "date": "2021-09-27",
+          "close": {
+            "value": 333.45,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-28",
+          "Quarter": null,
+          "date": "2021-09-28",
+          "close": {
+            "value": 332.69,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-29",
+          "Quarter": null,
+          "date": "2021-09-29",
+          "close": {
+            "value": 337.29,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-30",
+          "Quarter": null,
+          "date": "2021-09-30",
+          "close": {
+            "value": 343.75,
+            "status": "increase"
+          }
+        }
+      ]
+    },
+    {
+      "date": "0001-01-01",
+      "Name": "IDX Value30",
+      "close": "-",
+      "months": [
+        {
+          "month": "2021-09-01",
+          "Quarter": null,
+          "date": "2021-09-01",
+          "close": {
+            "value": 117.93,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-02",
+          "Quarter": null,
+          "date": "2021-09-02",
+          "close": {
+            "value": 118.85,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-03",
+          "Quarter": null,
+          "date": "2021-09-03",
+          "close": {
+            "value": 120.89,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-06",
+          "Quarter": null,
+          "date": "2021-09-06",
+          "close": {
+            "value": 122.04,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-07",
+          "Quarter": null,
+          "date": "2021-09-07",
+          "close": {
+            "value": 121.19,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-08",
+          "Quarter": null,
+          "date": "2021-09-08",
+          "close": {
+            "value": 119.48,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-09",
+          "Quarter": null,
+          "date": "2021-09-09",
+          "close": {
+            "value": 121.92,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-10",
+          "Quarter": null,
+          "date": "2021-09-10",
+          "close": {
+            "value": 121.17,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-13",
+          "Quarter": null,
+          "date": "2021-09-13",
+          "close": {
+            "value": 120.94,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-14",
+          "Quarter": null,
+          "date": "2021-09-14",
+          "close": {
+            "value": 121.81,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-15",
+          "Quarter": null,
+          "date": "2021-09-15",
+          "close": {
+            "value": 121.39,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-16",
+          "Quarter": null,
+          "date": "2021-09-16",
+          "close": {
+            "value": 120.74,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-17",
+          "Quarter": null,
+          "date": "2021-09-17",
+          "close": {
+            "value": 119.27,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-20",
+          "Quarter": null,
+          "date": "2021-09-20",
+          "close": {
+            "value": 117.78,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-21",
+          "Quarter": null,
+          "date": "2021-09-21",
+          "close": {
+            "value": 117.62,
+            "status": "decrease"
+          }
+        },
+        {
+          "month": "2021-09-22",
+          "Quarter": null,
+          "date": "2021-09-22",
+          "close": {
+            "value": 119.25,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-23",
+          "Quarter": null,
+          "date": "2021-09-23",
+          "close": {
+            "value": 119.05,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-24",
+          "Quarter": null,
+          "date": "2021-09-24",
+          "close": {
+            "value": 119.13,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-27",
+          "Quarter": null,
+          "date": "2021-09-27",
+          "close": {
+            "value": 119.33,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-28",
+          "Quarter": null,
+          "date": "2021-09-28",
+          "close": {
+            "value": 120.9,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-29",
+          "Quarter": null,
+          "date": "2021-09-29",
+          "close": {
+            "value": 124.68,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-30",
+          "Quarter": null,
+          "date": "2021-09-30",
+          "close": {
+            "value": 127.65,
+            "status": "increase"
+          }
+        }
+      ]
+    },
+    {
+      "date": "0001-01-01",
+      "Name": "IDX Growth30",
+      "close": "-",
+      "months": [
+        {
+          "month": "2021-09-01",
+          "Quarter": null,
+          "date": "2021-09-01",
+          "close": {
+            "value": 133.62,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-02",
+          "Quarter": null,
+          "date": "2021-09-02",
+          "close": {
+            "value": 133.55,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-03",
+          "Quarter": null,
+          "date": "2021-09-03",
+          "close": {
+            "value": 135.46,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-06",
+          "Quarter": null,
+          "date": "2021-09-06",
+          "close": {
+            "value": 135.32,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-07",
+          "Quarter": null,
+          "date": "2021-09-07",
+          "close": {
+            "value": 134.7,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-08",
+          "Quarter": null,
+          "date": "2021-09-08",
+          "close": {
+            "value": 132.63,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-09",
+          "Quarter": null,
+          "date": "2021-09-09",
+          "close": {
+            "value": 135.36,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-10",
+          "Quarter": null,
+          "date": "2021-09-10",
+          "close": {
+            "value": 135.59,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-13",
+          "Quarter": null,
+          "date": "2021-09-13",
+          "close": {
+            "value": 134.7,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-14",
+          "Quarter": null,
+          "date": "2021-09-14",
+          "close": {
+            "value": 135.53,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-15",
+          "Quarter": null,
+          "date": "2021-09-15",
+          "close": {
+            "value": 134.98,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-16",
+          "Quarter": null,
+          "date": "2021-09-16",
+          "close": {
+            "value": 134.26,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-17",
+          "Quarter": null,
+          "date": "2021-09-17",
+          "close": {
+            "value": 134.06,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-20",
+          "Quarter": null,
+          "date": "2021-09-20",
+          "close": {
+            "value": 132.55,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-21",
+          "Quarter": null,
+          "date": "2021-09-21",
+          "close": {
+            "value": 132.49,
+            "status": "decrease"
+          }
+        },
+        {
+          "month": "2021-09-22",
+          "Quarter": null,
+          "date": "2021-09-22",
+          "close": {
+            "value": 133.92,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-23",
+          "Quarter": null,
+          "date": "2021-09-23",
+          "close": {
+            "value": 135.04,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-24",
+          "Quarter": null,
+          "date": "2021-09-24",
+          "close": {
+            "value": 135.89,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-27",
+          "Quarter": null,
+          "date": "2021-09-27",
+          "close": {
+            "value": 135.43,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-28",
+          "Quarter": null,
+          "date": "2021-09-28",
+          "close": {
+            "value": 136.01,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-29",
+          "Quarter": null,
+          "date": "2021-09-29",
+          "close": {
+            "value": 137.93,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-30",
+          "Quarter": null,
+          "date": "2021-09-30",
+          "close": {
+            "value": 140.91,
+            "status": "increase"
+          }
+        }
+      ]
+    },
+    {
+      "date": "0001-01-01",
+      "Name": "IDX Quality30",
+      "close": "-",
+      "months": [
+        {
+          "month": "2021-09-01",
+          "Quarter": null,
+          "date": "2021-09-01",
+          "close": {
+            "value": 132.43,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-02",
+          "Quarter": null,
+          "date": "2021-09-02",
+          "close": {
+            "value": 132.89,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-03",
+          "Quarter": null,
+          "date": "2021-09-03",
+          "close": {
+            "value": 134.66,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-06",
+          "Quarter": null,
+          "date": "2021-09-06",
+          "close": {
+            "value": 134.78,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-07",
+          "Quarter": null,
+          "date": "2021-09-07",
+          "close": {
+            "value": 134.67,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-08",
+          "Quarter": null,
+          "date": "2021-09-08",
+          "close": {
+            "value": 132.62,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-09",
+          "Quarter": null,
+          "date": "2021-09-09",
+          "close": {
+            "value": 135.09,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-10",
+          "Quarter": null,
+          "date": "2021-09-10",
+          "close": {
+            "value": 134.44,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-13",
+          "Quarter": null,
+          "date": "2021-09-13",
+          "close": {
+            "value": 133.92,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-14",
+          "Quarter": null,
+          "date": "2021-09-14",
+          "close": {
+            "value": 134.86,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-15",
+          "Quarter": null,
+          "date": "2021-09-15",
+          "close": {
+            "value": 134.2,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-16",
+          "Quarter": null,
+          "date": "2021-09-16",
+          "close": {
+            "value": 133.67,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-17",
+          "Quarter": null,
+          "date": "2021-09-17",
+          "close": {
+            "value": 133.91,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-20",
+          "Quarter": null,
+          "date": "2021-09-20",
+          "close": {
+            "value": 132.85,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-21",
+          "Quarter": null,
+          "date": "2021-09-21",
+          "close": {
+            "value": 132.33,
+            "status": "decrease"
+          }
+        },
+        {
+          "month": "2021-09-22",
+          "Quarter": null,
+          "date": "2021-09-22",
+          "close": {
+            "value": 133.92,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-23",
+          "Quarter": null,
+          "date": "2021-09-23",
+          "close": {
+            "value": 134.57,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-24",
+          "Quarter": null,
+          "date": "2021-09-24",
+          "close": {
+            "value": 134.84,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-27",
+          "Quarter": null,
+          "date": "2021-09-27",
+          "close": {
+            "value": 133.96,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-28",
+          "Quarter": null,
+          "date": "2021-09-28",
+          "close": {
+            "value": 133.47,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-29",
+          "Quarter": null,
+          "date": "2021-09-29",
+          "close": {
+            "value": 135.08,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-30",
+          "Quarter": null,
+          "date": "2021-09-30",
+          "close": {
+            "value": 139.33,
+            "status": "increase"
+          }
+        }
+      ]
+    },
+    {
+      "date": "0001-01-01",
+      "Name": "IDX ESG Leaders",
+      "close": "-",
+      "months": [
+        {
+          "month": "2021-09-01",
+          "Quarter": null,
+          "date": "2021-09-01",
+          "close": {
+            "value": 125.94,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-02",
+          "Quarter": null,
+          "date": "2021-09-02",
+          "close": {
+            "value": 125.99,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-03",
+          "Quarter": null,
+          "date": "2021-09-03",
+          "close": {
+            "value": 127.57,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-06",
+          "Quarter": null,
+          "date": "2021-09-06",
+          "close": {
+            "value": 127.97,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-07",
+          "Quarter": null,
+          "date": "2021-09-07",
+          "close": {
+            "value": 127.89,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-08",
+          "Quarter": null,
+          "date": "2021-09-08",
+          "close": {
+            "value": 125.37,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-09",
+          "Quarter": null,
+          "date": "2021-09-09",
+          "close": {
+            "value": 126.92,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-10",
+          "Quarter": null,
+          "date": "2021-09-10",
+          "close": {
+            "value": 126.48,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-13",
+          "Quarter": null,
+          "date": "2021-09-13",
+          "close": {
+            "value": 126.12,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-14",
+          "Quarter": null,
+          "date": "2021-09-14",
+          "close": {
+            "value": 127.04,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-15",
+          "Quarter": null,
+          "date": "2021-09-15",
+          "close": {
+            "value": 126.42,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-16",
+          "Quarter": null,
+          "date": "2021-09-16",
+          "close": {
+            "value": 126.07,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-17",
+          "Quarter": null,
+          "date": "2021-09-17",
+          "close": {
+            "value": 126.3,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-20",
+          "Quarter": null,
+          "date": "2021-09-20",
+          "close": {
+            "value": 125.46,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-21",
+          "Quarter": null,
+          "date": "2021-09-21",
+          "close": {
+            "value": 125.15,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-22",
+          "Quarter": null,
+          "date": "2021-09-22",
+          "close": {
+            "value": 127.12,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-23",
+          "Quarter": null,
+          "date": "2021-09-23",
+          "close": {
+            "value": 127.64,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-24",
+          "Quarter": null,
+          "date": "2021-09-24",
+          "close": {
+            "value": 126.92,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-27",
+          "Quarter": null,
+          "date": "2021-09-27",
+          "close": {
+            "value": 125.55,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-28",
+          "Quarter": null,
+          "date": "2021-09-28",
+          "close": {
+            "value": 124.84,
+            "status": "decrease"
+          }
+        },
+        {
+          "month": "2021-09-29",
+          "Quarter": null,
+          "date": "2021-09-29",
+          "close": {
+            "value": 126.12,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-30",
+          "Quarter": null,
+          "date": "2021-09-30",
+          "close": {
+            "value": 129.63,
+            "status": "increase"
+          }
+        }
+      ]
+    },
+    {
+      "date": "0001-01-01",
+      "Name": "KOMPAS100",
+      "close": "-",
+      "months": [
+        {
+          "month": "2021-09-01",
+          "Quarter": null,
+          "date": "2021-09-01",
+          "close": {
+            "value": 1080.13,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-02",
+          "Quarter": null,
+          "date": "2021-09-02",
+          "close": {
+            "value": 1081.24,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-03",
+          "Quarter": null,
+          "date": "2021-09-03",
+          "close": {
+            "value": 1094.38,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-06",
+          "Quarter": null,
+          "date": "2021-09-06",
+          "close": {
+            "value": 1096.35,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-07",
+          "Quarter": null,
+          "date": "2021-09-07",
+          "close": {
+            "value": 1093.5,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-08",
+          "Quarter": null,
+          "date": "2021-09-08",
+          "close": {
+            "value": 1074.92,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-09",
+          "Quarter": null,
+          "date": "2021-09-09",
+          "close": {
+            "value": 1089.7,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-10",
+          "Quarter": null,
+          "date": "2021-09-10",
+          "close": {
+            "value": 1090.02,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-13",
+          "Quarter": null,
+          "date": "2021-09-13",
+          "close": {
+            "value": 1085.47,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-14",
+          "Quarter": null,
+          "date": "2021-09-14",
+          "close": {
+            "value": 1092.1,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-15",
+          "Quarter": null,
+          "date": "2021-09-15",
+          "close": {
+            "value": 1086.87,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-16",
+          "Quarter": null,
+          "date": "2021-09-16",
+          "close": {
+            "value": 1085.34,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-17",
+          "Quarter": null,
+          "date": "2021-09-17",
+          "close": {
+            "value": 1085.12,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-20",
+          "Quarter": null,
+          "date": "2021-09-20",
+          "close": {
+            "value": 1074.42,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-21",
+          "Quarter": null,
+          "date": "2021-09-21",
+          "close": {
+            "value": 1071.46,
+            "status": "decrease"
+          }
+        },
+        {
+          "month": "2021-09-22",
+          "Quarter": null,
+          "date": "2021-09-22",
+          "close": {
+            "value": 1083.32,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-23",
+          "Quarter": null,
+          "date": "2021-09-23",
+          "close": {
+            "value": 1087.81,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-24",
+          "Quarter": null,
+          "date": "2021-09-24",
+          "close": {
+            "value": 1086.97,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-27",
+          "Quarter": null,
+          "date": "2021-09-27",
+          "close": {
+            "value": 1081.35,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-28",
+          "Quarter": null,
+          "date": "2021-09-28",
+          "close": {
+            "value": 1079.99,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-29",
+          "Quarter": null,
+          "date": "2021-09-29",
+          "close": {
+            "value": 1093.18,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-30",
+          "Quarter": null,
+          "date": "2021-09-30",
+          "close": {
+            "value": 1122.69,
+            "status": "increase"
+          }
+        }
+      ]
+    },
+    {
+      "date": "0001-01-01",
+      "Name": "BISNIS-27",
+      "close": "-",
+      "months": [
+        {
+          "month": "2021-09-01",
+          "Quarter": null,
+          "date": "2021-09-01",
+          "close": {
+            "value": 463.37,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-02",
+          "Quarter": null,
+          "date": "2021-09-02",
+          "close": {
+            "value": 463.83,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-03",
+          "Quarter": null,
+          "date": "2021-09-03",
+          "close": {
+            "value": 469.53,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-06",
+          "Quarter": null,
+          "date": "2021-09-06",
+          "close": {
+            "value": 469.35,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-07",
+          "Quarter": null,
+          "date": "2021-09-07",
+          "close": {
+            "value": 467.71,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-08",
+          "Quarter": null,
+          "date": "2021-09-08",
+          "close": {
+            "value": 459.72,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-09",
+          "Quarter": null,
+          "date": "2021-09-09",
+          "close": {
+            "value": 467.58,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-10",
+          "Quarter": null,
+          "date": "2021-09-10",
+          "close": {
+            "value": 467.63,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-13",
+          "Quarter": null,
+          "date": "2021-09-13",
+          "close": {
+            "value": 464.89,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-14",
+          "Quarter": null,
+          "date": "2021-09-14",
+          "close": {
+            "value": 466.83,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-15",
+          "Quarter": null,
+          "date": "2021-09-15",
+          "close": {
+            "value": 464.49,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-16",
+          "Quarter": null,
+          "date": "2021-09-16",
+          "close": {
+            "value": 462.95,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-17",
+          "Quarter": null,
+          "date": "2021-09-17",
+          "close": {
+            "value": 463.62,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-20",
+          "Quarter": null,
+          "date": "2021-09-20",
+          "close": {
+            "value": 459.77,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-21",
+          "Quarter": null,
+          "date": "2021-09-21",
+          "close": {
+            "value": 458.12,
+            "status": "decrease"
+          }
+        },
+        {
+          "month": "2021-09-22",
+          "Quarter": null,
+          "date": "2021-09-22",
+          "close": {
+            "value": 462.38,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-23",
+          "Quarter": null,
+          "date": "2021-09-23",
+          "close": {
+            "value": 464.63,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-24",
+          "Quarter": null,
+          "date": "2021-09-24",
+          "close": {
+            "value": 465.26,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-27",
+          "Quarter": null,
+          "date": "2021-09-27",
+          "close": {
+            "value": 463.23,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-28",
+          "Quarter": null,
+          "date": "2021-09-28",
+          "close": {
+            "value": 461.83,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-29",
+          "Quarter": null,
+          "date": "2021-09-29",
+          "close": {
+            "value": 467.18,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-30",
+          "Quarter": null,
+          "date": "2021-09-30",
+          "close": {
+            "value": 480.84,
+            "status": "increase"
+          }
+        }
+      ]
+    },
+    {
+      "date": "0001-01-01",
+      "Name": "PEFINDO25 Index",
+      "close": "-",
+      "months": [
+        {
+          "month": "2021-09-01",
+          "Quarter": null,
+          "date": "2021-09-01",
+          "close": {
+            "value": 269.48,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-02",
+          "Quarter": null,
+          "date": "2021-09-02",
+          "close": {
+            "value": 270.12,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-03",
+          "Quarter": null,
+          "date": "2021-09-03",
+          "close": {
+            "value": 274.59,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-06",
+          "Quarter": null,
+          "date": "2021-09-06",
+          "close": {
+            "value": 277.98,
+            "status": "increase"
+          }
+        },
+        {
+          "month": "2021-09-07",
+          "Quarter": null,
+          "date": "2021-09-07",
+          "close": {
+            "value": 276.89,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-08",
+          "Quarter": null,
+          "date": "2021-09-08",
+          "close": {
+            "value": 272.25,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-09",
+          "Quarter": null,
+          "date": "2021-09-09",
+          "close": {
+            "value": 273.67,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-10",
+          "Quarter": null,
+          "date": "2021-09-10",
+          "close": {
+            "value": 274.75,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-13",
+          "Quarter": null,
+          "date": "2021-09-13",
+          "close": {
+            "value": 274.71,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-14",
+          "Quarter": null,
+          "date": "2021-09-14",
+          "close": {
+            "value": 276.38,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-15",
+          "Quarter": null,
+          "date": "2021-09-15",
+          "close": {
+            "value": 275.62,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-16",
+          "Quarter": null,
+          "date": "2021-09-16",
+          "close": {
+            "value": 273.28,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-17",
+          "Quarter": null,
+          "date": "2021-09-17",
+          "close": {
+            "value": 273.23,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-20",
+          "Quarter": null,
+          "date": "2021-09-20",
+          "close": {
+            "value": 270.39,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-21",
+          "Quarter": null,
+          "date": "2021-09-21",
+          "close": {
+            "value": 268.08,
+            "status": "decrease"
+          }
+        },
+        {
+          "month": "2021-09-22",
+          "Quarter": null,
+          "date": "2021-09-22",
+          "close": {
+            "value": 273.86,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-23",
+          "Quarter": null,
+          "date": "2021-09-23",
+          "close": {
+            "value": 274.06,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-24",
+          "Quarter": null,
+          "date": "2021-09-24",
+          "close": {
+            "value": 272.93,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-27",
+          "Quarter": null,
+          "date": "2021-09-27",
+          "close": {
+            "value": 270.04,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-28",
+          "Quarter": null,
+          "date": "2021-09-28",
+          "close": {
+            "value": 269.12,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-29",
+          "Quarter": null,
+          "date": "2021-09-29",
+          "close": {
+            "value": 270.49,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-30",
+          "Quarter": null,
+          "date": "2021-09-30",
+          "close": {
+            "value": 274.46,
+            "status": ""
+          }
+        }
+      ]
+    },
+    {
+      "date": "0001-01-01",
+      "Name": "SRI-KEHATI Index",
+      "close": "-",
+      "months": [
+        {
+          "month": "2021-09-01",
+          "Quarter": null,
+          "date": "2021-09-01",
+          "close": {
+            "value": 326.97,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-02",
+          "Quarter": null,
+          "date": "2021-09-02",
+          "close": {
+            "value": 327.97,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-03",
+          "Quarter": null,
+          "date": "2021-09-03",
+          "close": {
+            "value": 332.96,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-06",
+          "Quarter": null,
+          "date": "2021-09-06",
+          "close": {
+            "value": 333.11,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-07",
+          "Quarter": null,
+          "date": "2021-09-07",
+          "close": {
+            "value": 332.8,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-08",
+          "Quarter": null,
+          "date": "2021-09-08",
+          "close": {
+            "value": 326.97,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-09",
+          "Quarter": null,
+          "date": "2021-09-09",
+          "close": {
+            "value": 331.94,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-10",
+          "Quarter": null,
+          "date": "2021-09-10",
+          "close": {
+            "value": 330.45,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-13",
+          "Quarter": null,
+          "date": "2021-09-13",
+          "close": {
+            "value": 328.73,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-14",
+          "Quarter": null,
+          "date": "2021-09-14",
+          "close": {
+            "value": 330.38,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-15",
+          "Quarter": null,
+          "date": "2021-09-15",
+          "close": {
+            "value": 328.88,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-16",
+          "Quarter": null,
+          "date": "2021-09-16",
+          "close": {
+            "value": 327.54,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-17",
+          "Quarter": null,
+          "date": "2021-09-17",
+          "close": {
+            "value": 327.22,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-20",
+          "Quarter": null,
+          "date": "2021-09-20",
+          "close": {
+            "value": 325.28,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-21",
+          "Quarter": null,
+          "date": "2021-09-21",
+          "close": {
+            "value": 323.15,
+            "status": "decrease"
+          }
+        },
+        {
+          "month": "2021-09-22",
+          "Quarter": null,
+          "date": "2021-09-22",
+          "close": {
+            "value": 327.51,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-23",
+          "Quarter": null,
+          "date": "2021-09-23",
+          "close": {
+            "value": 329.7,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-24",
+          "Quarter": null,
+          "date": "2021-09-24",
+          "close": {
+            "value": 330.02,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-27",
+          "Quarter": null,
+          "date": "2021-09-27",
+          "close": {
+            "value": 327.73,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-28",
+          "Quarter": null,
+          "date": "2021-09-28",
+          "close": {
+            "value": 326.53,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-29",
+          "Quarter": null,
+          "date": "2021-09-29",
+          "close": {
+            "value": 331.41,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-30",
+          "Quarter": null,
+          "date": "2021-09-30",
+          "close": {
+            "value": 342.4,
+            "status": "increase"
+          }
+        }
+      ]
+    },
+    {
+      "date": "0001-01-01",
+      "Name": "Pefindo I-Grade",
+      "close": "-",
+      "months": [
+        {
+          "month": "2021-09-01",
+          "Quarter": null,
+          "date": "2021-09-01",
+          "close": {
+            "value": 161.93,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-02",
+          "Quarter": null,
+          "date": "2021-09-02",
+          "close": {
+            "value": 162.08,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-03",
+          "Quarter": null,
+          "date": "2021-09-03",
+          "close": {
+            "value": 163.62,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-06",
+          "Quarter": null,
+          "date": "2021-09-06",
+          "close": {
+            "value": 163.18,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-07",
+          "Quarter": null,
+          "date": "2021-09-07",
+          "close": {
+            "value": 163.02,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-08",
+          "Quarter": null,
+          "date": "2021-09-08",
+          "close": {
+            "value": 160.25,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-09",
+          "Quarter": null,
+          "date": "2021-09-09",
+          "close": {
+            "value": 161.99,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-10",
+          "Quarter": null,
+          "date": "2021-09-10",
+          "close": {
+            "value": 162.13,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-13",
+          "Quarter": null,
+          "date": "2021-09-13",
+          "close": {
+            "value": 161.35,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-14",
+          "Quarter": null,
+          "date": "2021-09-14",
+          "close": {
+            "value": 161.73,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-15",
+          "Quarter": null,
+          "date": "2021-09-15",
+          "close": {
+            "value": 160.93,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-16",
+          "Quarter": null,
+          "date": "2021-09-16",
+          "close": {
+            "value": 161.21,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-17",
+          "Quarter": null,
+          "date": "2021-09-17",
+          "close": {
+            "value": 161.35,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-20",
+          "Quarter": null,
+          "date": "2021-09-20",
+          "close": {
+            "value": 160.17,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-21",
+          "Quarter": null,
+          "date": "2021-09-21",
+          "close": {
+            "value": 159.42,
+            "status": "decrease"
+          }
+        },
+        {
+          "month": "2021-09-22",
+          "Quarter": null,
+          "date": "2021-09-22",
+          "close": {
+            "value": 161.16,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-23",
+          "Quarter": null,
+          "date": "2021-09-23",
+          "close": {
+            "value": 162.51,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-24",
+          "Quarter": null,
+          "date": "2021-09-24",
+          "close": {
+            "value": 162.32,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-27",
+          "Quarter": null,
+          "date": "2021-09-27",
+          "close": {
+            "value": 160.87,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-28",
+          "Quarter": null,
+          "date": "2021-09-28",
+          "close": {
+            "value": 160.18,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-29",
+          "Quarter": null,
+          "date": "2021-09-29",
+          "close": {
+            "value": 161.56,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-30",
+          "Quarter": null,
+          "date": "2021-09-30",
+          "close": {
+            "value": 166.78,
+            "status": "increase"
+          }
+        }
+      ]
+    },
+    {
+      "date": "0001-01-01",
+      "Name": "SMinfra18",
+      "close": "-",
+      "months": [
+        {
+          "month": "2021-09-01",
+          "Quarter": null,
+          "date": "2021-09-01",
+          "close": {
+            "value": 289.32,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-02",
+          "Quarter": null,
+          "date": "2021-09-02",
+          "close": {
+            "value": 290.75,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-03",
+          "Quarter": null,
+          "date": "2021-09-03",
+          "close": {
+            "value": 295.22,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-06",
+          "Quarter": null,
+          "date": "2021-09-06",
+          "close": {
+            "value": 298.15,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-07",
+          "Quarter": null,
+          "date": "2021-09-07",
+          "close": {
+            "value": 294.91,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-08",
+          "Quarter": null,
+          "date": "2021-09-08",
+          "close": {
+            "value": 287.78,
+            "status": "decrease"
+          }
+        },
+        {
+          "month": "2021-09-09",
+          "Quarter": null,
+          "date": "2021-09-09",
+          "close": {
+            "value": 293.45,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-10",
+          "Quarter": null,
+          "date": "2021-09-10",
+          "close": {
+            "value": 291.62,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-13",
+          "Quarter": null,
+          "date": "2021-09-13",
+          "close": {
+            "value": 289.49,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-14",
+          "Quarter": null,
+          "date": "2021-09-14",
+          "close": {
+            "value": 294.37,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-15",
+          "Quarter": null,
+          "date": "2021-09-15",
+          "close": {
+            "value": 295.4,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-16",
+          "Quarter": null,
+          "date": "2021-09-16",
+          "close": {
+            "value": 294.33,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-17",
+          "Quarter": null,
+          "date": "2021-09-17",
+          "close": {
+            "value": 292.46,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-20",
+          "Quarter": null,
+          "date": "2021-09-20",
+          "close": {
+            "value": 290.58,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-21",
+          "Quarter": null,
+          "date": "2021-09-21",
+          "close": {
+            "value": 291.54,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-22",
+          "Quarter": null,
+          "date": "2021-09-22",
+          "close": {
+            "value": 295.61,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-23",
+          "Quarter": null,
+          "date": "2021-09-23",
+          "close": {
+            "value": 295.73,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-24",
+          "Quarter": null,
+          "date": "2021-09-24",
+          "close": {
+            "value": 295.24,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-27",
+          "Quarter": null,
+          "date": "2021-09-27",
+          "close": {
+            "value": 295.64,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-28",
+          "Quarter": null,
+          "date": "2021-09-28",
+          "close": {
+            "value": 296.32,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-29",
+          "Quarter": null,
+          "date": "2021-09-29",
+          "close": {
+            "value": 302.15,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-30",
+          "Quarter": null,
+          "date": "2021-09-30",
+          "close": {
+            "value": 306.12,
+            "status": "increase"
+          }
+        }
+      ]
+    },
+    {
+      "date": "0001-01-01",
+      "Name": "Indeks Investor33",
+      "close": "-",
+      "months": [
+        {
+          "month": "2021-09-01",
+          "Quarter": null,
+          "date": "2021-09-01",
+          "close": {
+            "value": 393.59,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-02",
+          "Quarter": null,
+          "date": "2021-09-02",
+          "close": {
+            "value": 394.72,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-03",
+          "Quarter": null,
+          "date": "2021-09-03",
+          "close": {
+            "value": 399.98,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-06",
+          "Quarter": null,
+          "date": "2021-09-06",
+          "close": {
+            "value": 400.17,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-07",
+          "Quarter": null,
+          "date": "2021-09-07",
+          "close": {
+            "value": 399.18,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-08",
+          "Quarter": null,
+          "date": "2021-09-08",
+          "close": {
+            "value": 392.29,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-09",
+          "Quarter": null,
+          "date": "2021-09-09",
+          "close": {
+            "value": 399.35,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-10",
+          "Quarter": null,
+          "date": "2021-09-10",
+          "close": {
+            "value": 398.27,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-13",
+          "Quarter": null,
+          "date": "2021-09-13",
+          "close": {
+            "value": 396.21,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-14",
+          "Quarter": null,
+          "date": "2021-09-14",
+          "close": {
+            "value": 397.98,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-15",
+          "Quarter": null,
+          "date": "2021-09-15",
+          "close": {
+            "value": 396.42,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-16",
+          "Quarter": null,
+          "date": "2021-09-16",
+          "close": {
+            "value": 394.79,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-17",
+          "Quarter": null,
+          "date": "2021-09-17",
+          "close": {
+            "value": 394.78,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-20",
+          "Quarter": null,
+          "date": "2021-09-20",
+          "close": {
+            "value": 392.17,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-21",
+          "Quarter": null,
+          "date": "2021-09-21",
+          "close": {
+            "value": 390.12,
+            "status": "decrease"
+          }
+        },
+        {
+          "month": "2021-09-22",
+          "Quarter": null,
+          "date": "2021-09-22",
+          "close": {
+            "value": 395.35,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-23",
+          "Quarter": null,
+          "date": "2021-09-23",
+          "close": {
+            "value": 396.81,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-24",
+          "Quarter": null,
+          "date": "2021-09-24",
+          "close": {
+            "value": 397.06,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-27",
+          "Quarter": null,
+          "date": "2021-09-27",
+          "close": {
+            "value": 394.59,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-28",
+          "Quarter": null,
+          "date": "2021-09-28",
+          "close": {
+            "value": 392.84,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-29",
+          "Quarter": null,
+          "date": "2021-09-29",
+          "close": {
+            "value": 397.75,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-30",
+          "Quarter": null,
+          "date": "2021-09-30",
+          "close": {
+            "value": 410.03,
+            "status": "increase"
+          }
+        }
+      ]
+    },
+    {
+      "date": "0001-01-01",
+      "Name": "Indeks infobank15",
+      "close": "-",
+      "months": [
+        {
+          "month": "2021-09-01",
+          "Quarter": null,
+          "date": "2021-09-01",
+          "close": {
+            "value": 930.52,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-02",
+          "Quarter": null,
+          "date": "2021-09-02",
+          "close": {
+            "value": 928.5,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-03",
+          "Quarter": null,
+          "date": "2021-09-03",
+          "close": {
+            "value": 939.54,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-06",
+          "Quarter": null,
+          "date": "2021-09-06",
+          "close": {
+            "value": 935.07,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-07",
+          "Quarter": null,
+          "date": "2021-09-07",
+          "close": {
+            "value": 939.64,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-08",
+          "Quarter": null,
+          "date": "2021-09-08",
+          "close": {
+            "value": 923.93,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-09",
+          "Quarter": null,
+          "date": "2021-09-09",
+          "close": {
+            "value": 932.43,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-10",
+          "Quarter": null,
+          "date": "2021-09-10",
+          "close": {
+            "value": 932.54,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-13",
+          "Quarter": null,
+          "date": "2021-09-13",
+          "close": {
+            "value": 927.22,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-14",
+          "Quarter": null,
+          "date": "2021-09-14",
+          "close": {
+            "value": 925.76,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-15",
+          "Quarter": null,
+          "date": "2021-09-15",
+          "close": {
+            "value": 919.8,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-16",
+          "Quarter": null,
+          "date": "2021-09-16",
+          "close": {
+            "value": 919.69,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-17",
+          "Quarter": null,
+          "date": "2021-09-17",
+          "close": {
+            "value": 916.32,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-20",
+          "Quarter": null,
+          "date": "2021-09-20",
+          "close": {
+            "value": 913.54,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-21",
+          "Quarter": null,
+          "date": "2021-09-21",
+          "close": {
+            "value": 905.18,
+            "status": "decrease"
+          }
+        },
+        {
+          "month": "2021-09-22",
+          "Quarter": null,
+          "date": "2021-09-22",
+          "close": {
+            "value": 915.36,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-23",
+          "Quarter": null,
+          "date": "2021-09-23",
+          "close": {
+            "value": 929.86,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-24",
+          "Quarter": null,
+          "date": "2021-09-24",
+          "close": {
+            "value": 930.63,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-27",
+          "Quarter": null,
+          "date": "2021-09-27",
+          "close": {
+            "value": 921.85,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-28",
+          "Quarter": null,
+          "date": "2021-09-28",
+          "close": {
+            "value": 917.09,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-29",
+          "Quarter": null,
+          "date": "2021-09-29",
+          "close": {
+            "value": 924.0,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-30",
+          "Quarter": null,
+          "date": "2021-09-30",
+          "close": {
+            "value": 959.17,
+            "status": "increase"
+          }
+        }
+      ]
+    },
+    {
+      "date": "0001-01-01",
+      "Name": "Indeks MNC36",
+      "close": "-",
+      "months": [
+        {
+          "month": "2021-09-01",
+          "Quarter": null,
+          "date": "2021-09-01",
+          "close": {
+            "value": 290.48,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-02",
+          "Quarter": null,
+          "date": "2021-09-02",
+          "close": {
+            "value": 291.03,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-03",
+          "Quarter": null,
+          "date": "2021-09-03",
+          "close": {
+            "value": 294.96,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-06",
+          "Quarter": null,
+          "date": "2021-09-06",
+          "close": {
+            "value": 294.66,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-07",
+          "Quarter": null,
+          "date": "2021-09-07",
+          "close": {
+            "value": 294.24,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-08",
+          "Quarter": null,
+          "date": "2021-09-08",
+          "close": {
+            "value": 289.08,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-09",
+          "Quarter": null,
+          "date": "2021-09-09",
+          "close": {
+            "value": 294.31,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-10",
+          "Quarter": null,
+          "date": "2021-09-10",
+          "close": {
+            "value": 293.33,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-13",
+          "Quarter": null,
+          "date": "2021-09-13",
+          "close": {
+            "value": 291.93,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-14",
+          "Quarter": null,
+          "date": "2021-09-14",
+          "close": {
+            "value": 293.0,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-15",
+          "Quarter": null,
+          "date": "2021-09-15",
+          "close": {
+            "value": 291.3,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-16",
+          "Quarter": null,
+          "date": "2021-09-16",
+          "close": {
+            "value": 289.76,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-17",
+          "Quarter": null,
+          "date": "2021-09-17",
+          "close": {
+            "value": 289.62,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-20",
+          "Quarter": null,
+          "date": "2021-09-20",
+          "close": {
+            "value": 287.39,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-21",
+          "Quarter": null,
+          "date": "2021-09-21",
+          "close": {
+            "value": 285.94,
+            "status": "decrease"
+          }
+        },
+        {
+          "month": "2021-09-22",
+          "Quarter": null,
+          "date": "2021-09-22",
+          "close": {
+            "value": 289.22,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-23",
+          "Quarter": null,
+          "date": "2021-09-23",
+          "close": {
+            "value": 290.78,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-24",
+          "Quarter": null,
+          "date": "2021-09-24",
+          "close": {
+            "value": 290.73,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-27",
+          "Quarter": null,
+          "date": "2021-09-27",
+          "close": {
+            "value": 288.84,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-28",
+          "Quarter": null,
+          "date": "2021-09-28",
+          "close": {
+            "value": 287.78,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-29",
+          "Quarter": null,
+          "date": "2021-09-29",
+          "close": {
+            "value": 292.05,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-30",
+          "Quarter": null,
+          "date": "2021-09-30",
+          "close": {
+            "value": 301.3,
+            "status": "increase"
+          }
+        }
+      ]
+    },
+    {
+      "date": "0001-01-01",
+      "Name": "Indeks Saham Syariah Indonesia",
+      "close": "-",
+      "months": [
+        {
+          "month": "2021-09-01",
+          "Quarter": null,
+          "date": "2021-09-01",
+          "close": {
+            "value": 174.07,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-02",
+          "Quarter": null,
+          "date": "2021-09-02",
+          "close": {
+            "value": 173.94,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-03",
+          "Quarter": null,
+          "date": "2021-09-03",
+          "close": {
+            "value": 175.26,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-06",
+          "Quarter": null,
+          "date": "2021-09-06",
+          "close": {
+            "value": 175.89,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-07",
+          "Quarter": null,
+          "date": "2021-09-07",
+          "close": {
+            "value": 174.96,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-08",
+          "Quarter": null,
+          "date": "2021-09-08",
+          "close": {
+            "value": 172.36,
+            "status": "decrease"
+          }
+        },
+        {
+          "month": "2021-09-09",
+          "Quarter": null,
+          "date": "2021-09-09",
+          "close": {
+            "value": 173.24,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-10",
+          "Quarter": null,
+          "date": "2021-09-10",
+          "close": {
+            "value": 174.4,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-13",
+          "Quarter": null,
+          "date": "2021-09-13",
+          "close": {
+            "value": 174.05,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-14",
+          "Quarter": null,
+          "date": "2021-09-14",
+          "close": {
+            "value": 175.79,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-15",
+          "Quarter": null,
+          "date": "2021-09-15",
+          "close": {
+            "value": 175.77,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-16",
+          "Quarter": null,
+          "date": "2021-09-16",
+          "close": {
+            "value": 175.49,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-17",
+          "Quarter": null,
+          "date": "2021-09-17",
+          "close": {
+            "value": 175.66,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-20",
+          "Quarter": null,
+          "date": "2021-09-20",
+          "close": {
+            "value": 173.54,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-21",
+          "Quarter": null,
+          "date": "2021-09-21",
+          "close": {
+            "value": 174.11,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-22",
+          "Quarter": null,
+          "date": "2021-09-22",
+          "close": {
+            "value": 175.19,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-23",
+          "Quarter": null,
+          "date": "2021-09-23",
+          "close": {
+            "value": 175.75,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-24",
+          "Quarter": null,
+          "date": "2021-09-24",
+          "close": {
+            "value": 176.28,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-27",
+          "Quarter": null,
+          "date": "2021-09-27",
+          "close": {
+            "value": 175.7,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-28",
+          "Quarter": null,
+          "date": "2021-09-28",
+          "close": {
+            "value": 176.81,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-29",
+          "Quarter": null,
+          "date": "2021-09-29",
+          "close": {
+            "value": 178.53,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-30",
+          "Quarter": null,
+          "date": "2021-09-30",
+          "close": {
+            "value": 181.54,
+            "status": "increase"
+          }
+        }
+      ]
+    },
+    {
+      "date": "0001-01-01",
+      "Name": "Jakarta Islamic Index",
+      "close": "-",
+      "months": [
+        {
+          "month": "2021-09-01",
+          "Quarter": null,
+          "date": "2021-09-01",
+          "close": {
+            "value": 536.86,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-02",
+          "Quarter": null,
+          "date": "2021-09-02",
+          "close": {
+            "value": 538.57,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-03",
+          "Quarter": null,
+          "date": "2021-09-03",
+          "close": {
+            "value": 543.77,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-06",
+          "Quarter": null,
+          "date": "2021-09-06",
+          "close": {
+            "value": 545.07,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-07",
+          "Quarter": null,
+          "date": "2021-09-07",
+          "close": {
+            "value": 539.35,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-08",
+          "Quarter": null,
+          "date": "2021-09-08",
+          "close": {
+            "value": 530.32,
+            "status": "decrease"
+          }
+        },
+        {
+          "month": "2021-09-09",
+          "Quarter": null,
+          "date": "2021-09-09",
+          "close": {
+            "value": 539.05,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-10",
+          "Quarter": null,
+          "date": "2021-09-10",
+          "close": {
+            "value": 540.48,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-13",
+          "Quarter": null,
+          "date": "2021-09-13",
+          "close": {
+            "value": 538.43,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-14",
+          "Quarter": null,
+          "date": "2021-09-14",
+          "close": {
+            "value": 543.63,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-15",
+          "Quarter": null,
+          "date": "2021-09-15",
+          "close": {
+            "value": 542.39,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-16",
+          "Quarter": null,
+          "date": "2021-09-16",
+          "close": {
+            "value": 541.14,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-17",
+          "Quarter": null,
+          "date": "2021-09-17",
+          "close": {
+            "value": 542.04,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-20",
+          "Quarter": null,
+          "date": "2021-09-20",
+          "close": {
+            "value": 533.26,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-21",
+          "Quarter": null,
+          "date": "2021-09-21",
+          "close": {
+            "value": 535.05,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-22",
+          "Quarter": null,
+          "date": "2021-09-22",
+          "close": {
+            "value": 541.33,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-23",
+          "Quarter": null,
+          "date": "2021-09-23",
+          "close": {
+            "value": 540.49,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-24",
+          "Quarter": null,
+          "date": "2021-09-24",
+          "close": {
+            "value": 540.26,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-27",
+          "Quarter": null,
+          "date": "2021-09-27",
+          "close": {
+            "value": 537.18,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-28",
+          "Quarter": null,
+          "date": "2021-09-28",
+          "close": {
+            "value": 538.4,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-29",
+          "Quarter": null,
+          "date": "2021-09-29",
+          "close": {
+            "value": 543.58,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-30",
+          "Quarter": null,
+          "date": "2021-09-30",
+          "close": {
+            "value": 552.53,
+            "status": "increase"
+          }
+        }
+      ]
+    },
+    {
+      "date": "0001-01-01",
+      "Name": "Jakarta Islamic Index 70",
+      "close": "-",
+      "months": [
+        {
+          "month": "2021-09-01",
+          "Quarter": null,
+          "date": "2021-09-01",
+          "close": {
+            "value": 189.71,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-02",
+          "Quarter": null,
+          "date": "2021-09-02",
+          "close": {
+            "value": 189.79,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-03",
+          "Quarter": null,
+          "date": "2021-09-03",
+          "close": {
+            "value": 191.64,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-06",
+          "Quarter": null,
+          "date": "2021-09-06",
+          "close": {
+            "value": 192.78,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-07",
+          "Quarter": null,
+          "date": "2021-09-07",
+          "close": {
+            "value": 191.3,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-08",
+          "Quarter": null,
+          "date": "2021-09-08",
+          "close": {
+            "value": 187.97,
+            "status": "decrease"
+          }
+        },
+        {
+          "month": "2021-09-09",
+          "Quarter": null,
+          "date": "2021-09-09",
+          "close": {
+            "value": 190.12,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-10",
+          "Quarter": null,
+          "date": "2021-09-10",
+          "close": {
+            "value": 191.18,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-13",
+          "Quarter": null,
+          "date": "2021-09-13",
+          "close": {
+            "value": 190.4,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-14",
+          "Quarter": null,
+          "date": "2021-09-14",
+          "close": {
+            "value": 192.52,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-15",
+          "Quarter": null,
+          "date": "2021-09-15",
+          "close": {
+            "value": 192.17,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-16",
+          "Quarter": null,
+          "date": "2021-09-16",
+          "close": {
+            "value": 191.73,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-17",
+          "Quarter": null,
+          "date": "2021-09-17",
+          "close": {
+            "value": 192.01,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-20",
+          "Quarter": null,
+          "date": "2021-09-20",
+          "close": {
+            "value": 189.3,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-21",
+          "Quarter": null,
+          "date": "2021-09-21",
+          "close": {
+            "value": 189.98,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-22",
+          "Quarter": null,
+          "date": "2021-09-22",
+          "close": {
+            "value": 191.76,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-23",
+          "Quarter": null,
+          "date": "2021-09-23",
+          "close": {
+            "value": 191.84,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-24",
+          "Quarter": null,
+          "date": "2021-09-24",
+          "close": {
+            "value": 191.74,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-27",
+          "Quarter": null,
+          "date": "2021-09-27",
+          "close": {
+            "value": 190.56,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-28",
+          "Quarter": null,
+          "date": "2021-09-28",
+          "close": {
+            "value": 190.69,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-29",
+          "Quarter": null,
+          "date": "2021-09-29",
+          "close": {
+            "value": 191.97,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-30",
+          "Quarter": null,
+          "date": "2021-09-30",
+          "close": {
+            "value": 194.87,
+            "status": "increase"
+          }
+        }
+      ]
+    },
+    {
+      "date": "0001-01-01",
+      "Name": "IDX-MES BUMN 17",
+      "close": "-",
+      "months": [
+        {
+          "month": "2021-09-01",
+          "Quarter": null,
+          "date": "2021-09-01",
+          "close": {
+            "value": 93.15,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-02",
+          "Quarter": null,
+          "date": "2021-09-02",
+          "close": {
+            "value": 92.65,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-03",
+          "Quarter": null,
+          "date": "2021-09-03",
+          "close": {
+            "value": 93.76,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-06",
+          "Quarter": null,
+          "date": "2021-09-06",
+          "close": {
+            "value": 95.15,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-07",
+          "Quarter": null,
+          "date": "2021-09-07",
+          "close": {
+            "value": 93.88,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-08",
+          "Quarter": null,
+          "date": "2021-09-08",
+          "close": {
+            "value": 92.13,
+            "status": "decrease"
+          }
+        },
+        {
+          "month": "2021-09-09",
+          "Quarter": null,
+          "date": "2021-09-09",
+          "close": {
+            "value": 93.23,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-10",
+          "Quarter": null,
+          "date": "2021-09-10",
+          "close": {
+            "value": 94.66,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-13",
+          "Quarter": null,
+          "date": "2021-09-13",
+          "close": {
+            "value": 94.53,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-14",
+          "Quarter": null,
+          "date": "2021-09-14",
+          "close": {
+            "value": 95.3,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-15",
+          "Quarter": null,
+          "date": "2021-09-15",
+          "close": {
+            "value": 95.7,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-16",
+          "Quarter": null,
+          "date": "2021-09-16",
+          "close": {
+            "value": 95.31,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-17",
+          "Quarter": null,
+          "date": "2021-09-17",
+          "close": {
+            "value": 95.2,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-20",
+          "Quarter": null,
+          "date": "2021-09-20",
+          "close": {
+            "value": 93.52,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-21",
+          "Quarter": null,
+          "date": "2021-09-21",
+          "close": {
+            "value": 93.92,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-22",
+          "Quarter": null,
+          "date": "2021-09-22",
+          "close": {
+            "value": 94.69,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-23",
+          "Quarter": null,
+          "date": "2021-09-23",
+          "close": {
+            "value": 95.0,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-24",
+          "Quarter": null,
+          "date": "2021-09-24",
+          "close": {
+            "value": 94.41,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-27",
+          "Quarter": null,
+          "date": "2021-09-27",
+          "close": {
+            "value": 94.2,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-28",
+          "Quarter": null,
+          "date": "2021-09-28",
+          "close": {
+            "value": 93.76,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-29",
+          "Quarter": null,
+          "date": "2021-09-29",
+          "close": {
+            "value": 95.67,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-30",
+          "Quarter": null,
+          "date": "2021-09-30",
+          "close": {
+            "value": 96.22,
+            "status": "increase"
+          }
+        }
+      ]
+    },
+    {
+      "date": "0001-01-01",
+      "Name": "Main Board Index",
+      "close": "-",
+      "months": [
+        {
+          "month": "2021-09-01",
+          "Quarter": null,
+          "date": "2021-09-01",
+          "close": {
+            "value": 1561.94,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-02",
+          "Quarter": null,
+          "date": "2021-09-02",
+          "close": {
+            "value": 1562.51,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-03",
+          "Quarter": null,
+          "date": "2021-09-03",
+          "close": {
+            "value": 1576.89,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-06",
+          "Quarter": null,
+          "date": "2021-09-06",
+          "close": {
+            "value": 1579.7,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-07",
+          "Quarter": null,
+          "date": "2021-09-07",
+          "close": {
+            "value": 1578.46,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-08",
+          "Quarter": null,
+          "date": "2021-09-08",
+          "close": {
+            "value": 1553.34,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-09",
+          "Quarter": null,
+          "date": "2021-09-09",
+          "close": {
+            "value": 1567.53,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-10",
+          "Quarter": null,
+          "date": "2021-09-10",
+          "close": {
+            "value": 1569.1,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-13",
+          "Quarter": null,
+          "date": "2021-09-13",
+          "close": {
+            "value": 1564.6,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-14",
+          "Quarter": null,
+          "date": "2021-09-14",
+          "close": {
+            "value": 1574.01,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-15",
+          "Quarter": null,
+          "date": "2021-09-15",
+          "close": {
+            "value": 1568.69,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-16",
+          "Quarter": null,
+          "date": "2021-09-16",
+          "close": {
+            "value": 1566.12,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-17",
+          "Quarter": null,
+          "date": "2021-09-17",
+          "close": {
+            "value": 1566.78,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-20",
+          "Quarter": null,
+          "date": "2021-09-20",
+          "close": {
+            "value": 1552.72,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-21",
+          "Quarter": null,
+          "date": "2021-09-21",
+          "close": {
+            "value": 1550.8,
+            "status": "decrease"
+          }
+        },
+        {
+          "month": "2021-09-22",
+          "Quarter": null,
+          "date": "2021-09-22",
+          "close": {
+            "value": 1564.28,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-23",
+          "Quarter": null,
+          "date": "2021-09-23",
+          "close": {
+            "value": 1573.18,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-24",
+          "Quarter": null,
+          "date": "2021-09-24",
+          "close": {
+            "value": 1575.89,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-27",
+          "Quarter": null,
+          "date": "2021-09-27",
+          "close": {
+            "value": 1571.19,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-28",
+          "Quarter": null,
+          "date": "2021-09-28",
+          "close": {
+            "value": 1571.96,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-29",
+          "Quarter": null,
+          "date": "2021-09-29",
+          "close": {
+            "value": 1590.48,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-30",
+          "Quarter": null,
+          "date": "2021-09-30",
+          "close": {
+            "value": 1628.33,
+            "status": "increase"
+          }
+        }
+      ]
+    },
+    {
+      "date": "0001-01-01",
+      "Name": "Development Board Index",
+      "close": "-",
+      "months": [
+        {
+          "month": "2021-09-01",
+          "Quarter": null,
+          "date": "2021-09-01",
+          "close": {
+            "value": 1716.0,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-02",
+          "Quarter": null,
+          "date": "2021-09-02",
+          "close": {
+            "value": 1696.02,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-03",
+          "Quarter": null,
+          "date": "2021-09-03",
+          "close": {
+            "value": 1701.62,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-06",
+          "Quarter": null,
+          "date": "2021-09-06",
+          "close": {
+            "value": 1689.62,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-07",
+          "Quarter": null,
+          "date": "2021-09-07",
+          "close": {
+            "value": 1674.87,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-08",
+          "Quarter": null,
+          "date": "2021-09-08",
+          "close": {
+            "value": 1663.47,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-09",
+          "Quarter": null,
+          "date": "2021-09-09",
+          "close": {
+            "value": 1660.71,
+            "status": "decrease"
+          }
+        },
+        {
+          "month": "2021-09-10",
+          "Quarter": null,
+          "date": "2021-09-10",
+          "close": {
+            "value": 1691.14,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-13",
+          "Quarter": null,
+          "date": "2021-09-13",
+          "close": {
+            "value": 1701.32,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-14",
+          "Quarter": null,
+          "date": "2021-09-14",
+          "close": {
+            "value": 1717.58,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-15",
+          "Quarter": null,
+          "date": "2021-09-15",
+          "close": {
+            "value": 1714.4,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-16",
+          "Quarter": null,
+          "date": "2021-09-16",
+          "close": {
+            "value": 1725.17,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-17",
+          "Quarter": null,
+          "date": "2021-09-17",
+          "close": {
+            "value": 1754.85,
+            "status": "increase"
+          }
+        },
+        {
+          "month": "2021-09-20",
+          "Quarter": null,
+          "date": "2021-09-20",
+          "close": {
+            "value": 1736.48,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-21",
+          "Quarter": null,
+          "date": "2021-09-21",
+          "close": {
+            "value": 1723.09,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-22",
+          "Quarter": null,
+          "date": "2021-09-22",
+          "close": {
+            "value": 1730.82,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-23",
+          "Quarter": null,
+          "date": "2021-09-23",
+          "close": {
+            "value": 1740.26,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-24",
+          "Quarter": null,
+          "date": "2021-09-24",
+          "close": {
+            "value": 1731.38,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-27",
+          "Quarter": null,
+          "date": "2021-09-27",
+          "close": {
+            "value": 1720.66,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-28",
+          "Quarter": null,
+          "date": "2021-09-28",
+          "close": {
+            "value": 1704.18,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-29",
+          "Quarter": null,
+          "date": "2021-09-29",
+          "close": {
+            "value": 1692.7,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-30",
+          "Quarter": null,
+          "date": "2021-09-30",
+          "close": {
+            "value": 1701.88,
+            "status": ""
+          }
+        }
+      ]
+    },
+    {
+      "date": "0001-01-01",
+      "Name": "IDX Sector Energy",
+      "close": "-",
+      "months": [
+        {
+          "month": "2021-09-01",
+          "Quarter": null,
+          "date": "2021-09-01",
+          "close": {
+            "value": 757.49,
+            "status": "decrease"
+          }
+        },
+        {
+          "month": "2021-09-02",
+          "Quarter": null,
+          "date": "2021-09-02",
+          "close": {
+            "value": 758.05,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-03",
+          "Quarter": null,
+          "date": "2021-09-03",
+          "close": {
+            "value": 772.5,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-06",
+          "Quarter": null,
+          "date": "2021-09-06",
+          "close": {
+            "value": 775.99,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-07",
+          "Quarter": null,
+          "date": "2021-09-07",
+          "close": {
+            "value": 776.25,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-08",
+          "Quarter": null,
+          "date": "2021-09-08",
+          "close": {
+            "value": 768.75,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-09",
+          "Quarter": null,
+          "date": "2021-09-09",
+          "close": {
+            "value": 769.67,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-10",
+          "Quarter": null,
+          "date": "2021-09-10",
+          "close": {
+            "value": 772.86,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-13",
+          "Quarter": null,
+          "date": "2021-09-13",
+          "close": {
+            "value": 772.69,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-14",
+          "Quarter": null,
+          "date": "2021-09-14",
+          "close": {
+            "value": 789.39,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-15",
+          "Quarter": null,
+          "date": "2021-09-15",
+          "close": {
+            "value": 796.1,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-16",
+          "Quarter": null,
+          "date": "2021-09-16",
+          "close": {
+            "value": 797.91,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-17",
+          "Quarter": null,
+          "date": "2021-09-17",
+          "close": {
+            "value": 788.4,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-20",
+          "Quarter": null,
+          "date": "2021-09-20",
+          "close": {
+            "value": 784.35,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-21",
+          "Quarter": null,
+          "date": "2021-09-21",
+          "close": {
+            "value": 789.25,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-22",
+          "Quarter": null,
+          "date": "2021-09-22",
+          "close": {
+            "value": 799.41,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-23",
+          "Quarter": null,
+          "date": "2021-09-23",
+          "close": {
+            "value": 816.91,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-24",
+          "Quarter": null,
+          "date": "2021-09-24",
+          "close": {
+            "value": 841.55,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-27",
+          "Quarter": null,
+          "date": "2021-09-27",
+          "close": {
+            "value": 853.78,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-28",
+          "Quarter": null,
+          "date": "2021-09-28",
+          "close": {
+            "value": 913.35,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-29",
+          "Quarter": null,
+          "date": "2021-09-29",
+          "close": {
+            "value": 942.97,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-30",
+          "Quarter": null,
+          "date": "2021-09-30",
+          "close": {
+            "value": 996.28,
+            "status": "increase"
+          }
+        }
+      ]
+    },
+    {
+      "date": "0001-01-01",
+      "Name": "IDX Sector Basic Materials",
+      "close": "-",
+      "months": [
+        {
+          "month": "2021-09-01",
+          "Quarter": null,
+          "date": "2021-09-01",
+          "close": {
+            "value": 1155.94,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-02",
+          "Quarter": null,
+          "date": "2021-09-02",
+          "close": {
+            "value": 1157.02,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-03",
+          "Quarter": null,
+          "date": "2021-09-03",
+          "close": {
+            "value": 1157.57,
+            "status": "increase"
+          }
+        },
+        {
+          "month": "2021-09-06",
+          "Quarter": null,
+          "date": "2021-09-06",
+          "close": {
+            "value": 1157.14,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-07",
+          "Quarter": null,
+          "date": "2021-09-07",
+          "close": {
+            "value": 1136.09,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-08",
+          "Quarter": null,
+          "date": "2021-09-08",
+          "close": {
+            "value": 1120.88,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-09",
+          "Quarter": null,
+          "date": "2021-09-09",
+          "close": {
+            "value": 1133.12,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-10",
+          "Quarter": null,
+          "date": "2021-09-10",
+          "close": {
+            "value": 1153.76,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-13",
+          "Quarter": null,
+          "date": "2021-09-13",
+          "close": {
+            "value": 1145.19,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-14",
+          "Quarter": null,
+          "date": "2021-09-14",
+          "close": {
+            "value": 1144.07,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-15",
+          "Quarter": null,
+          "date": "2021-09-15",
+          "close": {
+            "value": 1135.43,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-16",
+          "Quarter": null,
+          "date": "2021-09-16",
+          "close": {
+            "value": 1139.36,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-17",
+          "Quarter": null,
+          "date": "2021-09-17",
+          "close": {
+            "value": 1141.56,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-20",
+          "Quarter": null,
+          "date": "2021-09-20",
+          "close": {
+            "value": 1121.2,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-21",
+          "Quarter": null,
+          "date": "2021-09-21",
+          "close": {
+            "value": 1124.98,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-22",
+          "Quarter": null,
+          "date": "2021-09-22",
+          "close": {
+            "value": 1128.32,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-23",
+          "Quarter": null,
+          "date": "2021-09-23",
+          "close": {
+            "value": 1124.43,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-24",
+          "Quarter": null,
+          "date": "2021-09-24",
+          "close": {
+            "value": 1118.58,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-27",
+          "Quarter": null,
+          "date": "2021-09-27",
+          "close": {
+            "value": 1112.55,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-28",
+          "Quarter": null,
+          "date": "2021-09-28",
+          "close": {
+            "value": 1105.49,
+            "status": "decrease"
+          }
+        },
+        {
+          "month": "2021-09-29",
+          "Quarter": null,
+          "date": "2021-09-29",
+          "close": {
+            "value": 1122.98,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-30",
+          "Quarter": null,
+          "date": "2021-09-30",
+          "close": {
+            "value": 1124.86,
+            "status": ""
+          }
+        }
+      ]
+    },
+    {
+      "date": "0001-01-01",
+      "Name": "IDX Sector Industrials",
+      "close": "-",
+      "months": [
+        {
+          "month": "2021-09-01",
+          "Quarter": null,
+          "date": "2021-09-01",
+          "close": {
+            "value": 986.57,
+            "status": "decrease"
+          }
+        },
+        {
+          "month": "2021-09-02",
+          "Quarter": null,
+          "date": "2021-09-02",
+          "close": {
+            "value": 997.15,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-03",
+          "Quarter": null,
+          "date": "2021-09-03",
+          "close": {
+            "value": 1018.21,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-06",
+          "Quarter": null,
+          "date": "2021-09-06",
+          "close": {
+            "value": 1032.38,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-07",
+          "Quarter": null,
+          "date": "2021-09-07",
+          "close": {
+            "value": 1021.62,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-08",
+          "Quarter": null,
+          "date": "2021-09-08",
+          "close": {
+            "value": 1003.24,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-09",
+          "Quarter": null,
+          "date": "2021-09-09",
+          "close": {
+            "value": 1034.9,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-10",
+          "Quarter": null,
+          "date": "2021-09-10",
+          "close": {
+            "value": 1027.62,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-13",
+          "Quarter": null,
+          "date": "2021-09-13",
+          "close": {
+            "value": 1026.01,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-14",
+          "Quarter": null,
+          "date": "2021-09-14",
+          "close": {
+            "value": 1039.32,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-15",
+          "Quarter": null,
+          "date": "2021-09-15",
+          "close": {
+            "value": 1030.02,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-16",
+          "Quarter": null,
+          "date": "2021-09-16",
+          "close": {
+            "value": 1028.35,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-17",
+          "Quarter": null,
+          "date": "2021-09-17",
+          "close": {
+            "value": 1022.9,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-20",
+          "Quarter": null,
+          "date": "2021-09-20",
+          "close": {
+            "value": 1008.38,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-21",
+          "Quarter": null,
+          "date": "2021-09-21",
+          "close": {
+            "value": 999.9,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-22",
+          "Quarter": null,
+          "date": "2021-09-22",
+          "close": {
+            "value": 1008.77,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-23",
+          "Quarter": null,
+          "date": "2021-09-23",
+          "close": {
+            "value": 995.33,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-24",
+          "Quarter": null,
+          "date": "2021-09-24",
+          "close": {
+            "value": 1005.53,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-27",
+          "Quarter": null,
+          "date": "2021-09-27",
+          "close": {
+            "value": 1014.66,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-28",
+          "Quarter": null,
+          "date": "2021-09-28",
+          "close": {
+            "value": 1013.11,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-29",
+          "Quarter": null,
+          "date": "2021-09-29",
+          "close": {
+            "value": 1055.57,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-30",
+          "Quarter": null,
+          "date": "2021-09-30",
+          "close": {
+            "value": 1081.81,
+            "status": "increase"
+          }
+        }
+      ]
+    },
+    {
+      "date": "0001-01-01",
+      "Name": "IDX Sector Consumer Non-Cyclicals",
+      "close": "-",
+      "months": [
+        {
+          "month": "2021-09-01",
+          "Quarter": null,
+          "date": "2021-09-01",
+          "close": {
+            "value": 661.97,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-02",
+          "Quarter": null,
+          "date": "2021-09-02",
+          "close": {
+            "value": 663.62,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-03",
+          "Quarter": null,
+          "date": "2021-09-03",
+          "close": {
+            "value": 669.31,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-06",
+          "Quarter": null,
+          "date": "2021-09-06",
+          "close": {
+            "value": 668.39,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-07",
+          "Quarter": null,
+          "date": "2021-09-07",
+          "close": {
+            "value": 670.25,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-08",
+          "Quarter": null,
+          "date": "2021-09-08",
+          "close": {
+            "value": 661.17,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-09",
+          "Quarter": null,
+          "date": "2021-09-09",
+          "close": {
+            "value": 668.48,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-10",
+          "Quarter": null,
+          "date": "2021-09-10",
+          "close": {
+            "value": 670.1,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-13",
+          "Quarter": null,
+          "date": "2021-09-13",
+          "close": {
+            "value": 665.84,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-14",
+          "Quarter": null,
+          "date": "2021-09-14",
+          "close": {
+            "value": 669.52,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-15",
+          "Quarter": null,
+          "date": "2021-09-15",
+          "close": {
+            "value": 667.56,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-16",
+          "Quarter": null,
+          "date": "2021-09-16",
+          "close": {
+            "value": 665.59,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-17",
+          "Quarter": null,
+          "date": "2021-09-17",
+          "close": {
+            "value": 665.69,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-20",
+          "Quarter": null,
+          "date": "2021-09-20",
+          "close": {
+            "value": 654.54,
+            "status": "decrease"
+          }
+        },
+        {
+          "month": "2021-09-21",
+          "Quarter": null,
+          "date": "2021-09-21",
+          "close": {
+            "value": 656.58,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-22",
+          "Quarter": null,
+          "date": "2021-09-22",
+          "close": {
+            "value": 663.34,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-23",
+          "Quarter": null,
+          "date": "2021-09-23",
+          "close": {
+            "value": 665.0,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-24",
+          "Quarter": null,
+          "date": "2021-09-24",
+          "close": {
+            "value": 660.61,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-27",
+          "Quarter": null,
+          "date": "2021-09-27",
+          "close": {
+            "value": 658.44,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-28",
+          "Quarter": null,
+          "date": "2021-09-28",
+          "close": {
+            "value": 658.67,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-29",
+          "Quarter": null,
+          "date": "2021-09-29",
+          "close": {
+            "value": 666.7,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-30",
+          "Quarter": null,
+          "date": "2021-09-30",
+          "close": {
+            "value": 673.91,
+            "status": "increase"
+          }
+        }
+      ]
+    },
+    {
+      "date": "0001-01-01",
+      "Name": "IDX Sector Consumer Cyclicals",
+      "close": "-",
+      "months": [
+        {
+          "month": "2021-09-01",
+          "Quarter": null,
+          "date": "2021-09-01",
+          "close": {
+            "value": 802.72,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-02",
+          "Quarter": null,
+          "date": "2021-09-02",
+          "close": {
+            "value": 790.32,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-03",
+          "Quarter": null,
+          "date": "2021-09-03",
+          "close": {
+            "value": 791.56,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-06",
+          "Quarter": null,
+          "date": "2021-09-06",
+          "close": {
+            "value": 797.64,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-07",
+          "Quarter": null,
+          "date": "2021-09-07",
+          "close": {
+            "value": 798.42,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-08",
+          "Quarter": null,
+          "date": "2021-09-08",
+          "close": {
+            "value": 788.34,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-09",
+          "Quarter": null,
+          "date": "2021-09-09",
+          "close": {
+            "value": 783.11,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-10",
+          "Quarter": null,
+          "date": "2021-09-10",
+          "close": {
+            "value": 781.06,
+            "status": "decrease"
+          }
+        },
+        {
+          "month": "2021-09-13",
+          "Quarter": null,
+          "date": "2021-09-13",
+          "close": {
+            "value": 789.93,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-14",
+          "Quarter": null,
+          "date": "2021-09-14",
+          "close": {
+            "value": 794.71,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-15",
+          "Quarter": null,
+          "date": "2021-09-15",
+          "close": {
+            "value": 792.69,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-16",
+          "Quarter": null,
+          "date": "2021-09-16",
+          "close": {
+            "value": 788.27,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-17",
+          "Quarter": null,
+          "date": "2021-09-17",
+          "close": {
+            "value": 794.52,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-20",
+          "Quarter": null,
+          "date": "2021-09-20",
+          "close": {
+            "value": 786.26,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-21",
+          "Quarter": null,
+          "date": "2021-09-21",
+          "close": {
+            "value": 797.72,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-22",
+          "Quarter": null,
+          "date": "2021-09-22",
+          "close": {
+            "value": 799.14,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-23",
+          "Quarter": null,
+          "date": "2021-09-23",
+          "close": {
+            "value": 808.11,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-24",
+          "Quarter": null,
+          "date": "2021-09-24",
+          "close": {
+            "value": 821.43,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-27",
+          "Quarter": null,
+          "date": "2021-09-27",
+          "close": {
+            "value": 826.21,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-28",
+          "Quarter": null,
+          "date": "2021-09-28",
+          "close": {
+            "value": 842.7,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-29",
+          "Quarter": null,
+          "date": "2021-09-29",
+          "close": {
+            "value": 852.54,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-30",
+          "Quarter": null,
+          "date": "2021-09-30",
+          "close": {
+            "value": 855.05,
+            "status": "increase"
+          }
+        }
+      ]
+    },
+    {
+      "date": "0001-01-01",
+      "Name": "IDX Sector Healthcare",
+      "close": "-",
+      "months": [
+        {
+          "month": "2021-09-01",
+          "Quarter": null,
+          "date": "2021-09-01",
+          "close": {
+            "value": 1337.34,
+            "status": "decrease"
+          }
+        },
+        {
+          "month": "2021-09-02",
+          "Quarter": null,
+          "date": "2021-09-02",
+          "close": {
+            "value": 1342.69,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-03",
+          "Quarter": null,
+          "date": "2021-09-03",
+          "close": {
+            "value": 1358.39,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-06",
+          "Quarter": null,
+          "date": "2021-09-06",
+          "close": {
+            "value": 1372.0,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-07",
+          "Quarter": null,
+          "date": "2021-09-07",
+          "close": {
+            "value": 1374.92,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-08",
+          "Quarter": null,
+          "date": "2021-09-08",
+          "close": {
+            "value": 1371.18,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-09",
+          "Quarter": null,
+          "date": "2021-09-09",
+          "close": {
+            "value": 1372.34,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-10",
+          "Quarter": null,
+          "date": "2021-09-10",
+          "close": {
+            "value": 1372.36,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-13",
+          "Quarter": null,
+          "date": "2021-09-13",
+          "close": {
+            "value": 1376.97,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-14",
+          "Quarter": null,
+          "date": "2021-09-14",
+          "close": {
+            "value": 1384.32,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-15",
+          "Quarter": null,
+          "date": "2021-09-15",
+          "close": {
+            "value": 1384.74,
+            "status": "increase"
+          }
+        },
+        {
+          "month": "2021-09-16",
+          "Quarter": null,
+          "date": "2021-09-16",
+          "close": {
+            "value": 1369.23,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-17",
+          "Quarter": null,
+          "date": "2021-09-17",
+          "close": {
+            "value": 1375.92,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-20",
+          "Quarter": null,
+          "date": "2021-09-20",
+          "close": {
+            "value": 1366.99,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-21",
+          "Quarter": null,
+          "date": "2021-09-21",
+          "close": {
+            "value": 1356.97,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-22",
+          "Quarter": null,
+          "date": "2021-09-22",
+          "close": {
+            "value": 1365.72,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-23",
+          "Quarter": null,
+          "date": "2021-09-23",
+          "close": {
+            "value": 1357.93,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-24",
+          "Quarter": null,
+          "date": "2021-09-24",
+          "close": {
+            "value": 1361.9,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-27",
+          "Quarter": null,
+          "date": "2021-09-27",
+          "close": {
+            "value": 1359.11,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-28",
+          "Quarter": null,
+          "date": "2021-09-28",
+          "close": {
+            "value": 1338.35,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-29",
+          "Quarter": null,
+          "date": "2021-09-29",
+          "close": {
+            "value": 1344.03,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-30",
+          "Quarter": null,
+          "date": "2021-09-30",
+          "close": {
+            "value": 1359.34,
+            "status": ""
+          }
+        }
+      ]
+    },
+    {
+      "date": "0001-01-01",
+      "Name": "IDX Sector Financials",
+      "close": "-",
+      "months": [
+        {
+          "month": "2021-09-01",
+          "Quarter": null,
+          "date": "2021-09-01",
+          "close": {
+            "value": 1385.74,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-02",
+          "Quarter": null,
+          "date": "2021-09-02",
+          "close": {
+            "value": 1379.59,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-03",
+          "Quarter": null,
+          "date": "2021-09-03",
+          "close": {
+            "value": 1394.08,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-06",
+          "Quarter": null,
+          "date": "2021-09-06",
+          "close": {
+            "value": 1386.15,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-07",
+          "Quarter": null,
+          "date": "2021-09-07",
+          "close": {
+            "value": 1389.7,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-08",
+          "Quarter": null,
+          "date": "2021-09-08",
+          "close": {
+            "value": 1364.8,
+            "status": "decrease"
+          }
+        },
+        {
+          "month": "2021-09-09",
+          "Quarter": null,
+          "date": "2021-09-09",
+          "close": {
+            "value": 1370.18,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-10",
+          "Quarter": null,
+          "date": "2021-09-10",
+          "close": {
+            "value": 1381.37,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-13",
+          "Quarter": null,
+          "date": "2021-09-13",
+          "close": {
+            "value": 1383.74,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-14",
+          "Quarter": null,
+          "date": "2021-09-14",
+          "close": {
+            "value": 1384.05,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-15",
+          "Quarter": null,
+          "date": "2021-09-15",
+          "close": {
+            "value": 1375.45,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-16",
+          "Quarter": null,
+          "date": "2021-09-16",
+          "close": {
+            "value": 1381.5,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-17",
+          "Quarter": null,
+          "date": "2021-09-17",
+          "close": {
+            "value": 1385.58,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-20",
+          "Quarter": null,
+          "date": "2021-09-20",
+          "close": {
+            "value": 1381.91,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-21",
+          "Quarter": null,
+          "date": "2021-09-21",
+          "close": {
+            "value": 1367.97,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-22",
+          "Quarter": null,
+          "date": "2021-09-22",
+          "close": {
+            "value": 1383.09,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-23",
+          "Quarter": null,
+          "date": "2021-09-23",
+          "close": {
+            "value": 1400.86,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-24",
+          "Quarter": null,
+          "date": "2021-09-24",
+          "close": {
+            "value": 1397.33,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-27",
+          "Quarter": null,
+          "date": "2021-09-27",
+          "close": {
+            "value": 1387.21,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-28",
+          "Quarter": null,
+          "date": "2021-09-28",
+          "close": {
+            "value": 1371.38,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-29",
+          "Quarter": null,
+          "date": "2021-09-29",
+          "close": {
+            "value": 1375.98,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-30",
+          "Quarter": null,
+          "date": "2021-09-30",
+          "close": {
+            "value": 1414.81,
+            "status": "increase"
+          }
+        }
+      ]
+    },
+    {
+      "date": "0001-01-01",
+      "Name": "IDX Sector Properties & Real Estate",
+      "close": "-",
+      "months": [
+        {
+          "month": "2021-09-01",
+          "Quarter": null,
+          "date": "2021-09-01",
+          "close": {
+            "value": 796.55,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-02",
+          "Quarter": null,
+          "date": "2021-09-02",
+          "close": {
+            "value": 794.33,
+            "status": "decrease"
+          }
+        },
+        {
+          "month": "2021-09-03",
+          "Quarter": null,
+          "date": "2021-09-03",
+          "close": {
+            "value": 794.73,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-06",
+          "Quarter": null,
+          "date": "2021-09-06",
+          "close": {
+            "value": 808.59,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-07",
+          "Quarter": null,
+          "date": "2021-09-07",
+          "close": {
+            "value": 814.36,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-08",
+          "Quarter": null,
+          "date": "2021-09-08",
+          "close": {
+            "value": 801.53,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-09",
+          "Quarter": null,
+          "date": "2021-09-09",
+          "close": {
+            "value": 806.58,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-10",
+          "Quarter": null,
+          "date": "2021-09-10",
+          "close": {
+            "value": 800.1,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-13",
+          "Quarter": null,
+          "date": "2021-09-13",
+          "close": {
+            "value": 800.53,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-14",
+          "Quarter": null,
+          "date": "2021-09-14",
+          "close": {
+            "value": 815.12,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-15",
+          "Quarter": null,
+          "date": "2021-09-15",
+          "close": {
+            "value": 810.96,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-16",
+          "Quarter": null,
+          "date": "2021-09-16",
+          "close": {
+            "value": 811.86,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-17",
+          "Quarter": null,
+          "date": "2021-09-17",
+          "close": {
+            "value": 810.72,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-20",
+          "Quarter": null,
+          "date": "2021-09-20",
+          "close": {
+            "value": 802.61,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-21",
+          "Quarter": null,
+          "date": "2021-09-21",
+          "close": {
+            "value": 800.58,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-22",
+          "Quarter": null,
+          "date": "2021-09-22",
+          "close": {
+            "value": 805.91,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-23",
+          "Quarter": null,
+          "date": "2021-09-23",
+          "close": {
+            "value": 802.14,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-24",
+          "Quarter": null,
+          "date": "2021-09-24",
+          "close": {
+            "value": 814.5,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-27",
+          "Quarter": null,
+          "date": "2021-09-27",
+          "close": {
+            "value": 810.74,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-28",
+          "Quarter": null,
+          "date": "2021-09-28",
+          "close": {
+            "value": 808.37,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-29",
+          "Quarter": null,
+          "date": "2021-09-29",
+          "close": {
+            "value": 812.12,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-30",
+          "Quarter": null,
+          "date": "2021-09-30",
+          "close": {
+            "value": 819.91,
+            "status": "increase"
+          }
+        }
+      ]
+    },
+    {
+      "date": "0001-01-01",
+      "Name": "IDX Sector Technology",
+      "close": "-",
+      "months": [
+        {
+          "month": "2021-09-01",
+          "Quarter": null,
+          "date": "2021-09-01",
+          "close": {
+            "value": 10588.74,
+            "status": "increase"
+          }
+        },
+        {
+          "month": "2021-09-02",
+          "Quarter": null,
+          "date": "2021-09-02",
+          "close": {
+            "value": 10374.03,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-03",
+          "Quarter": null,
+          "date": "2021-09-03",
+          "close": {
+            "value": 10312.46,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-06",
+          "Quarter": null,
+          "date": "2021-09-06",
+          "close": {
+            "value": 10183.53,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-07",
+          "Quarter": null,
+          "date": "2021-09-07",
+          "close": {
+            "value": 9944.39,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-08",
+          "Quarter": null,
+          "date": "2021-09-08",
+          "close": {
+            "value": 9952.77,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-09",
+          "Quarter": null,
+          "date": "2021-09-09",
+          "close": {
+            "value": 9920.03,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-10",
+          "Quarter": null,
+          "date": "2021-09-10",
+          "close": {
+            "value": 9972.05,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-13",
+          "Quarter": null,
+          "date": "2021-09-13",
+          "close": {
+            "value": 9812.77,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-14",
+          "Quarter": null,
+          "date": "2021-09-14",
+          "close": {
+            "value": 10004.79,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-15",
+          "Quarter": null,
+          "date": "2021-09-15",
+          "close": {
+            "value": 10068.32,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-16",
+          "Quarter": null,
+          "date": "2021-09-16",
+          "close": {
+            "value": 9829.83,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-17",
+          "Quarter": null,
+          "date": "2021-09-17",
+          "close": {
+            "value": 10115.31,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-20",
+          "Quarter": null,
+          "date": "2021-09-20",
+          "close": {
+            "value": 9857.42,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-21",
+          "Quarter": null,
+          "date": "2021-09-21",
+          "close": {
+            "value": 9884.81,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-22",
+          "Quarter": null,
+          "date": "2021-09-22",
+          "close": {
+            "value": 9717.84,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-23",
+          "Quarter": null,
+          "date": "2021-09-23",
+          "close": {
+            "value": 9889.56,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-24",
+          "Quarter": null,
+          "date": "2021-09-24",
+          "close": {
+            "value": 9908.12,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-27",
+          "Quarter": null,
+          "date": "2021-09-27",
+          "close": {
+            "value": 9824.68,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-28",
+          "Quarter": null,
+          "date": "2021-09-28",
+          "close": {
+            "value": 9810.45,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-29",
+          "Quarter": null,
+          "date": "2021-09-29",
+          "close": {
+            "value": 9463.95,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-30",
+          "Quarter": null,
+          "date": "2021-09-30",
+          "close": {
+            "value": 9442.68,
+            "status": "decrease"
+          }
+        }
+      ]
+    },
+    {
+      "date": "0001-01-01",
+      "Name": "IDX Sector Infrastructures",
+      "close": "-",
+      "months": [
+        {
+          "month": "2021-09-01",
+          "Quarter": null,
+          "date": "2021-09-01",
+          "close": {
+            "value": 921.76,
+            "status": "decrease"
+          }
+        },
+        {
+          "month": "2021-09-02",
+          "Quarter": null,
+          "date": "2021-09-02",
+          "close": {
+            "value": 925.39,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-03",
+          "Quarter": null,
+          "date": "2021-09-03",
+          "close": {
+            "value": 932.01,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-06",
+          "Quarter": null,
+          "date": "2021-09-06",
+          "close": {
+            "value": 941.05,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-07",
+          "Quarter": null,
+          "date": "2021-09-07",
+          "close": {
+            "value": 938.59,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-08",
+          "Quarter": null,
+          "date": "2021-09-08",
+          "close": {
+            "value": 925.38,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-09",
+          "Quarter": null,
+          "date": "2021-09-09",
+          "close": {
+            "value": 939.12,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-10",
+          "Quarter": null,
+          "date": "2021-09-10",
+          "close": {
+            "value": 931.59,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-13",
+          "Quarter": null,
+          "date": "2021-09-13",
+          "close": {
+            "value": 933.2,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-14",
+          "Quarter": null,
+          "date": "2021-09-14",
+          "close": {
+            "value": 952.7,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-15",
+          "Quarter": null,
+          "date": "2021-09-15",
+          "close": {
+            "value": 956.75,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-16",
+          "Quarter": null,
+          "date": "2021-09-16",
+          "close": {
+            "value": 957.47,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-17",
+          "Quarter": null,
+          "date": "2021-09-17",
+          "close": {
+            "value": 968.57,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-20",
+          "Quarter": null,
+          "date": "2021-09-20",
+          "close": {
+            "value": 960.78,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-21",
+          "Quarter": null,
+          "date": "2021-09-21",
+          "close": {
+            "value": 962.6,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-22",
+          "Quarter": null,
+          "date": "2021-09-22",
+          "close": {
+            "value": 972.9,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-23",
+          "Quarter": null,
+          "date": "2021-09-23",
+          "close": {
+            "value": 965.42,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-24",
+          "Quarter": null,
+          "date": "2021-09-24",
+          "close": {
+            "value": 958.26,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-27",
+          "Quarter": null,
+          "date": "2021-09-27",
+          "close": {
+            "value": 951.37,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-28",
+          "Quarter": null,
+          "date": "2021-09-28",
+          "close": {
+            "value": 947.26,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-29",
+          "Quarter": null,
+          "date": "2021-09-29",
+          "close": {
+            "value": 953.17,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-30",
+          "Quarter": null,
+          "date": "2021-09-30",
+          "close": {
+            "value": 975.86,
+            "status": "increase"
+          }
+        }
+      ]
+    },
+    {
+      "date": "0001-01-01",
+      "Name": "IDX Sector Transportation & Logistic",
+      "close": "-",
+      "months": [
+        {
+          "month": "2021-09-01",
+          "Quarter": null,
+          "date": "2021-09-01",
+          "close": {
+            "value": 1067.62,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-02",
+          "Quarter": null,
+          "date": "2021-09-02",
+          "close": {
+            "value": 1090.96,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-03",
+          "Quarter": null,
+          "date": "2021-09-03",
+          "close": {
+            "value": 1084.17,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-06",
+          "Quarter": null,
+          "date": "2021-09-06",
+          "close": {
+            "value": 1076.4,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-07",
+          "Quarter": null,
+          "date": "2021-09-07",
+          "close": {
+            "value": 1071.79,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-08",
+          "Quarter": null,
+          "date": "2021-09-08",
+          "close": {
+            "value": 1068.46,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-09",
+          "Quarter": null,
+          "date": "2021-09-09",
+          "close": {
+            "value": 1059.39,
+            "status": "decrease"
+          }
+        },
+        {
+          "month": "2021-09-10",
+          "Quarter": null,
+          "date": "2021-09-10",
+          "close": {
+            "value": 1069.89,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-13",
+          "Quarter": null,
+          "date": "2021-09-13",
+          "close": {
+            "value": 1092.46,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-14",
+          "Quarter": null,
+          "date": "2021-09-14",
+          "close": {
+            "value": 1101.24,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-15",
+          "Quarter": null,
+          "date": "2021-09-15",
+          "close": {
+            "value": 1106.65,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-16",
+          "Quarter": null,
+          "date": "2021-09-16",
+          "close": {
+            "value": 1132.14,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-17",
+          "Quarter": null,
+          "date": "2021-09-17",
+          "close": {
+            "value": 1158.23,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-20",
+          "Quarter": null,
+          "date": "2021-09-20",
+          "close": {
+            "value": 1185.45,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-21",
+          "Quarter": null,
+          "date": "2021-09-21",
+          "close": {
+            "value": 1190.46,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-22",
+          "Quarter": null,
+          "date": "2021-09-22",
+          "close": {
+            "value": 1217.14,
+            "status": "increase"
+          }
+        },
+        {
+          "month": "2021-09-23",
+          "Quarter": null,
+          "date": "2021-09-23",
+          "close": {
+            "value": 1193.28,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-24",
+          "Quarter": null,
+          "date": "2021-09-24",
+          "close": {
+            "value": 1184.98,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-27",
+          "Quarter": null,
+          "date": "2021-09-27",
+          "close": {
+            "value": 1208.61,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-28",
+          "Quarter": null,
+          "date": "2021-09-28",
+          "close": {
+            "value": 1184.86,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-29",
+          "Quarter": null,
+          "date": "2021-09-29",
+          "close": {
+            "value": 1195.3,
+            "status": ""
+          }
+        },
+        {
+          "month": "2021-09-30",
+          "Quarter": null,
+          "date": "2021-09-30",
+          "close": {
+            "value": 1202.25,
+            "status": ""
+          }
+        }
+      ]
+    }
+  ],
+  "footer": null,
+  "notes": null,
+  "columns": [
+    {
+      "Name": "Name",
+      "DecimalPlaces": 0,
+      "Format": "",
+      "ClassName": "nowrap",
+      "Width": "",
+      "PropName": "",
+      "ColSpan": 1,
+      "RowSpan": 1,
+      "Order": 0,
+      "Children": [],
+      "Title": "Index Name"
+    },
+    {
+      "Name": "close",
+      "DecimalPlaces": 2,
+      "Format": "closeFormat",
+      "ClassName": "text-center",
+      "Width": "",
+      "PropName": "",
+      "ColSpan": 1,
+      "RowSpan": 1,
+      "Order": 0,
+      "Children": [],
+      "Title": "Close"
+    }
+  ],
+  "FlattenColumns": [
+    {
+      "Name": "Name",
+      "DecimalPlaces": 0,
+      "Format": "",
+      "ClassName": "nowrap",
+      "Width": "",
+      "PropName": "",
+      "ColSpan": 1,
+      "RowSpan": 1,
+      "Order": 0,
+      "Children": [],
+      "Title": "Index Name"
+    },
+    {
+      "Name": "close",
+      "DecimalPlaces": 2,
+      "Format": "closeFormat",
+      "ClassName": "text-center",
+      "Width": "",
+      "PropName": "",
+      "ColSpan": 1,
+      "RowSpan": 1,
+      "Order": 0,
+      "Children": [],
+      "Title": "Close"
+    }
+  ],
+  "NameRow": "masterindex"
+}

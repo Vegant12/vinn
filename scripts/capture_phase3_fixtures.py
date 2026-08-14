@@ -387,9 +387,11 @@ KSEI_DATE = "20260630"
 IDX_FINANCIAL_REPORT_REFERER = "/en/listed-companies/company-profiles"
 IDX_ANNOUNCEMENTS_REFERER = "/en/news/announcements"
 CA_RATIO_KEYWORDS = ("HMETD", "Memesan Efek Terlebih Dahulu", "PMHMETD", "Rights Issue")
-CA_RATIO_EXCLUDE_SUBSTRINGS = (
-    "tanpa hmetd",
-)  # "Penambahan Modal TANPA HMETD" is the opposite event
+# "Penambahan Modal TANPA Hak Memesan Efek Terlebih Dahulu" (PMTHMETD) is the OPPOSITE
+# event -- a capital raise WITHOUT pre-emptive rights. Live-verified 2026-08-14: a raw
+# "Memesan Efek Terlebih Dahulu" keyword match without this exclusion picked up exactly
+# one of these (BNGA, 2023-10-12) on the first capture attempt.
+CA_RATIO_EXCLUDE_SUBSTRINGS = ("tanpa hmetd", "tanpa hak memesan", "pmthmetd")
 CA_RATIO_PAGE_SIZE = 200
 CA_RATIO_MAX_PAGES = 5
 CA_RATIO_DATE_FROM = "20230701"  # 03-RESEARCH.md: GetAnnouncement's practical retention floor

@@ -365,3 +365,23 @@ def test_truncate_xbrl_instance_noop_under_budget() -> None:
 
     assert truncated is False
     assert trimmed == xml
+
+
+# ---------------------------------------------------------------------------
+# Bonus: CA-ratio keyword filter excludes "TANPA HMETD" (a capital raise WITHOUT
+# pre-emptive rights -- the opposite event) -- live-verified regression, 2026-08-14.
+# ---------------------------------------------------------------------------
+
+
+def test_looks_like_rights_issue_accepts_real_hmetd_title() -> None:
+    title = "Pengumuman Rasio dan Jadwal Pelaksanaan Hak Memesan Efek Terlebih Dahulu (PMHMETD)"
+    assert cpf._looks_like_rights_issue(title) is True
+
+
+def test_looks_like_rights_issue_rejects_tanpa_hmetd_title() -> None:
+    title = "Rencana Pelaksanaan Penambahan Modal Tanpa Hak Memesan Efek Terlebih Dahulu (PMTHMETD)"
+    assert cpf._looks_like_rights_issue(title) is False
+
+
+def test_looks_like_rights_issue_rejects_pmthmetd_abbreviation() -> None:
+    assert cpf._looks_like_rights_issue("Laporan terkait PMTHMETD") is False

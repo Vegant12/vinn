@@ -535,22 +535,25 @@ def fetch_ksei_month(yyyymmdd: str) -> httpx.Response:
 | A4 | `web.ksei.co.id` does not need a browser `User-Agent` header (worked with default curl UA in one test) | Code Examples (KSEI) | Low risk — even if this assumption is wrong, setting the same `BROWSER_UA` header used for BI costs nothing and is the safer default; recommend setting it defensively regardless. |
 | A5 | BI-Rate's ASP.NET postback pagination is stable enough to script (event target IDs like `DataPagerBI7DRR$ctl01$ctl02` don't change across page loads/sessions) | Common Pitfalls / Don't Hand-Roll | If IDs are session-randomized rather than static, the postback approach breaks and needs re-scraping the control ID from each response rather than hardcoding it — the recipe above already scrapes it fresh per page for this reason, so the risk is contained, but was not stress-tested across multiple sessions this research pass. |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **What exactly counts as the "independent price source" for DATA-18's nightly reconciliation — yfinance's raw `Close`, or something else?**
+1. **RESOLVED by plan 03-14.** What exactly counts as the "independent price source" for DATA-18's nightly reconciliation — yfinance's raw `Close`, or something else?
    - What we know: D-06 already establishes yfinance as the corporate-action cross-check source, and CLAUDE.md §3.3 documents yfinance's `Close`/`Adj Close` behavior precisely (including that `Adj Close` should never be trusted for IDX corporate actions).
    - What's unclear: whether DATA-18 should compare IDX's raw `Close` against yfinance's raw `Close` (both unadjusted, apples-to-apples) or against `Adj Close` (which would introduce yfinance's known-bad HMETD adjustment into the comparison and produce false divergence signals around rights-issue ex-dates).
    - Recommendation: compare raw `Close` to raw `Close` only. Flag this explicitly in the plan so the reconciliation job doesn't accidentally import yfinance's `Adj Close` bug into the divergence signal.
+   - Resolution: plan 03-14 implements exactly this — raw `Close` compared to raw `Close`, never `Adj Close`.
 
-2. **What is the auto-rejection regime (ARA/ARB — Auto Rejection Atas/Bawah) data source for DATA-11?**
+2. **RESOLVED by plan 03-07.** What is the auto-rejection regime (ARA/ARB — Auto Rejection Atas/Bawah) data source for DATA-11?
    - What we know: IDX publishes tiered ARA/ARB percentage bands based on price range (this changed at least once in recent years per general market knowledge, though not verified this session) and DATA-11 requires recording "the auto-rejection regime in force on a given date" plus flagging bars that closed at a limit.
    - What's unclear: whether the band thresholds themselves need to be ingested from an IDX source (e.g. a regulation/circular, likely a PDF, likely not machine-readable) or whether they can be hardcoded as a versioned table (since ARA/ARB bands change by regulatory announcement, not daily) with the *limit-hit detection* computed in code from `OpenPrice`/`Previous`/`Close` in `GetStockSummary` against the applicable band.
    - Recommendation: treat the band *thresholds* as a small, manually-maintained, versioned lookup (similar to how `policy/IPS.md` is human-authored) rather than something to scrape, and compute limit-hit flags in code from data already being ingested (DATA-01/02). This was not verified live this session — flag as `[ASSUMED]` needing operator/planner confirmation, since CLAUDE.md and the blueprint are silent on ARA/ARB entirely.
+   - Resolution: plan 03-07 implements a versioned `policy/auto_rejection_regimes.yml` lookup with `confirmed: false` defaults, gated by an operator checkpoint before any band is trusted; limit-hit flags computed in code from already-ingested OHLCV data.
 
-3. **Does the `.xlsx` attachment IDX returns alongside some XBRL filings (confirmed present for CBDK) offer a more reliable extraction path than XBRL for any of the ~15-20 core line items?**
+3. **DEFERRED to Phase 4+, not a Phase 3 blocker.** Does the `.xlsx` attachment IDX returns alongside some XBRL filings (confirmed present for CBDK) offer a more reliable extraction path than XBRL for any of the ~15-20 core line items?
    - What we know: `GetFinancialReport` returned `FinancialStatement-2025-III-CBDK.xlsx` (499,331 bytes) alongside `instance.zip` for CBDK's TW3 2025 filing.
    - What's unclear: whether this `.xlsx` is present for all filers/periods (not checked for BBCA), and whether its structure is more or less reliable than the XBRL path for the specific line items D-09 needs.
    - Recommendation: not investigated further this session (out of research budget) — flag for the planner as a possible Phase 4+ optimization, not a Phase 3 blocker. The XBRL path is sufficient and already verified.
+   - Resolution: explicitly out of scope for Phase 3 — the XBRL path (plan 03-11) is sufficient. Revisit only if a future phase needs higher-reliability financial extraction.
 
 ## Environment Availability
 

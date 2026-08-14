@@ -23,3 +23,7 @@ secrets/
 *.sqlite
 *.db
 gitleaks.sarif
+
+# 03-03: scratch directory for downloaded archives/PDFs (GOV-02 forbidden extensions) --
+# only extracted, truncated text derived from these ever gets committed as a fixture.
+.raw_data/

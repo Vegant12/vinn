@@ -3,13 +3,24 @@ name = "idx-research"
 version = "0.1.0"
 description = "Semi-automated equity research for IDX. Private, single-user."
 requires-python = ">=3.13,<3.14"
+# Phase 3 additions: httpx for BI/KSEI (NOT Cloudflare-gated -- no curl_cffi there, per
+# 03-RESEARCH Pitfall 4); lxml for XBRL (not Arelle, per CLAUDE.md §3.4); psycopg raw
+# parameterized SQL (no ORM, per CLAUDE.md stack table); pymupdf for CA-ratio PDF text;
+# yfinance for corporate actions + the DATA-18 cross-check; pandas pinned to 2.x because
+# pandas 3 is a breaking major (CLAUDE.md §11).
 dependencies = [
     "curl_cffi>=0.16.0,<0.17",
+    "httpx>=0.28.1,<1",
+    "lxml>=6.1.1,<7",
+    "pandas>=2.3.3,<3",
+    "psycopg[binary,pool]>=3.3.4,<4",
     "pydantic>=2.13.4,<3",
     "pydantic-settings>=2.15.0,<3",
+    "pymupdf>=1.28.2,<2",
     "python-frontmatter>=1.3.0,<2",
     "ruamel.yaml>=0.19.1,<0.20",
     "tenacity>=9.1.4,<10",
+    "yfinance>=1.5.2,<2",
 ]
 
 [project.optional-dependencies]
@@ -28,6 +39,9 @@ packages = ["engine"]
 [tool.pytest.ini_options]
 testpaths = ["engine/tests"]
 addopts = "-q --strict-markers"
+markers = [
+    "integration: requires a live PostgreSQL; run with --run-integration",
+]
 
 [tool.ruff]
 line-length = 100

@@ -1,0 +1,24 @@
+# Phase 3 (D-03/D-04/D-05): Postgres runs locally on the operator's Mac in Docker Compose.
+# Plain PostgreSQL 18 -- NOT TimescaleDB (CLAUDE.md §4: no permanent free tier, and 1.1M rows
+# does not need hypertables). Phase 8 will add the idx-data / idx-journal services here.
+services:
+  postgres:
+    image: postgres:18
+    container_name: idx-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: idx
+      POSTGRES_USER: idx
+      POSTGRES_PASSWORD: ${IDX_POSTGRES_PASSWORD:?set IDX_POSTGRES_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - idx_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U idx -d idx"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  idx_pgdata:

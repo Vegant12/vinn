@@ -74,7 +74,7 @@ Reaching IDX at all is the highest-risk engineering problem in this milestone.
 - [ ] **DATA-02**: Reported IDR turnover and trade frequency are ingested from IDX, not derived from close times volume
 - [ ] **DATA-03**: Per-ticker foreign buy and sell values are ingested daily
 - [ ] **DATA-04**: Monthly ownership data is ingested from KSEI
-- [ ] **DATA-05**: Corporate actions are ingested with ratios parsed into structured integer pairs
+- [x] **DATA-05**: Corporate actions are ingested with ratios parsed into structured integer pairs
 - [ ] **DATA-06**: Adjustment factors are computed and stored by this system, never copied from a source
 - [ ] **DATA-07**: Adjusted series are correct across rights issues, splits, reverse splits, and bonus shares
 - [ ] **DATA-08**: IHSG is ingested as a first-class series and serves as the trading-day oracle
@@ -326,7 +326,7 @@ Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phas
 | DATA-02 | Phase 3 | Pending |
 | DATA-03 | Phase 3 | Pending |
 | DATA-04 | Phase 3 | Pending |
-| DATA-05 | Phase 3 | Pending |
+| DATA-05 | Phase 3 | Complete |
 | DATA-06 | Phase 4 | Pending |
 | DATA-07 | Phase 4 | Pending |
 | DATA-08 | Phase 3 | Pending |

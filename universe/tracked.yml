@@ -1,0 +1,30 @@
+# Which tickers the Phase 3 ETL fetches data for (D-01/D-02). Operator-authored.
+#
+# DELIBERATELY DECOUPLED from watchlist/*.md: a company can be tracked for data before anyone
+# writes a falsifiable thesis for it, and writing a thesis is what watchlist/ governs. This does
+# not reopen the two-directory design from Phase 1 (01-CONTEXT.md D-24).
+#
+# Scope is 7 tickers, not the ~963-ticker universe -- screener-scale ingestion is M6 (deferred).
+schema_version: 1
+tickers:
+  - ticker: BBCA
+    added: 2026-08-14
+    reason: current holding
+  - ticker: BBRI
+    added: 2026-08-14
+    reason: current holding
+  - ticker: CBDK
+    added: 2026-08-14
+    reason: current holding
+  - ticker: PANI
+    added: 2026-08-14
+    reason: operator watchlist name
+  - ticker: PTRO
+    added: 2026-08-14
+    reason: operator watchlist name
+  - ticker: AMMN
+    added: 2026-08-14
+    reason: operator watchlist name
+  - ticker: RAJA
+    added: 2026-08-14
+    reason: operator watchlist name

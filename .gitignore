@@ -26,3 +26,7 @@ gitleaks.sarif
 
 # Phase 3 -- raw downloaded artifacts (GOV-02: never tracked)
 var/
+
+# 03-03: scratch directory for downloaded archives/PDFs (GOV-02 forbidden extensions) --
+# only extracted, truncated text derived from these ever gets committed as a fixture.
+.raw_data/

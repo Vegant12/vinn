@@ -237,15 +237,19 @@ def test_lifecycle_conventions_present(token: str) -> None:
 
 
 def test_universe_files_parse() -> None:
-    for filename in ("candidates.yml", "excluded.yml"):
+    for filename in ("candidates.yml", "excluded.yml", "tracked.yml"):
         path = UNIVERSE_DIR / filename
         assert path.exists(), f"universe/{filename} does not exist"
         data = YAML_SAFE.load(path)
         assert data is not None, f"universe/{filename} parsed to None"
 
+    # tracked.yml added in Phase 3 (D-01/D-02, plan 03-02): the operator-authored ETL
+    # ticker set, deliberately decoupled from watchlist/*.md. Kept as an explicit
+    # allow-list (not a bare count) so a re-added watchlist.yml still fails this check.
     actual = sorted(p.name for p in UNIVERSE_DIR.glob("*.yml"))
-    assert actual == ["candidates.yml", "excluded.yml"], (
-        f"universe/*.yml set is {actual}, expected exactly ['candidates.yml', 'excluded.yml'] "
+    expected = ["candidates.yml", "excluded.yml", "tracked.yml"]
+    assert actual == expected, (
+        f"universe/*.yml set is {actual}, expected exactly {expected} "
         "(a re-added watchlist.yml would fail this equality check)"
     )
 

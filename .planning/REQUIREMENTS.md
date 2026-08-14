@@ -85,8 +85,8 @@ Reaching IDX at all is the highest-risk engineering problem in this milestone.
 - [ ] **DATA-13**: Financial figures are magnitude-normalized at ingest
 - [ ] **DATA-14**: Announcements are ingested with content-hash deduplication
 - [ ] **DATA-15**: Macro series are ingested
-- [ ] **DATA-16**: Every stored fact carries its source and as-of date
-- [ ] **DATA-17**: Ingestion is resumable and idempotent — a rerun overwrites rather than duplicates
+- [x] **DATA-16**: Every stored fact carries its source and as-of date
+- [x] **DATA-17**: Ingestion is resumable and idempotent — a rerun overwrites rather than duplicates
 - [ ] **DATA-18**: A nightly reconciliation compares the primary price source against an independent one and reports divergence
 
 ### Indicators
@@ -337,8 +337,8 @@ Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phas
 | DATA-13 | Phase 3 | Pending |
 | DATA-14 | Phase 3 | Pending |
 | DATA-15 | Phase 3 | Pending |
-| DATA-16 | Phase 3 | Pending |
-| DATA-17 | Phase 3 | Pending |
+| DATA-16 | Phase 3 | Complete |
+| DATA-17 | Phase 3 | Complete |
 | DATA-18 | Phase 3 | Pending |
 | IND-01 | Phase 4 | Pending |
 | IND-02 | Phase 4 | Pending |

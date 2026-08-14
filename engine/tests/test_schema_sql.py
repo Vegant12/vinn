@@ -1,0 +1,94 @@
+"""engine/tests/test_schema_sql.py -- DDL contract tests for infra/schema.sql (03-01-PLAN Task 3).
+
+Tests 1-6 parse the SQL text directly and need no database, so the DATA-05/10/16/17 contract is
+enforced even on a machine with no Postgres running. Test 7 is the one live-database exception,
+gated behind `--run-integration` + the `pg_conn` fixture (see conftest.py).
+"""
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+
+SCHEMA_PATH = Path(__file__).resolve().parents[2] / "infra" / "schema.sql"
+SCHEMA_TEXT = SCHEMA_PATH.read_text(encoding="utf-8")
+
+FACT_TABLES_REQUIRING_SOURCE_AS_OF = (
+    "ohlcv",
+    "flow",
+    "index_daily",
+    "ticker_flags",
+    "announcements",
+    "corporate_actions",
+    "financials",
+    "ownership",
+    "macro",
+)
+
+FACT_TABLES_WITH_PRIMARY_KEY = FACT_TABLES_REQUIRING_SOURCE_AS_OF
+
+
+def table_body(name: str) -> str:
+    """Slice the CREATE TABLE statement body for `name`, from its opening paren to the
+    matching `);` that closes the statement (none of this schema's tables nest a bare
+    `\n);` inside a CHECK/CONSTRAINT clause, so this simple scan is exact)."""
+    marker = f"CREATE TABLE IF NOT EXISTS {name} ("
+    start = SCHEMA_TEXT.index(marker)
+    end = SCHEMA_TEXT.index("\n);", start)
+    return SCHEMA_TEXT[start : end + len("\n);")]
+
+
+def test_every_fact_table_requires_source_and_as_of() -> None:
+    for table in FACT_TABLES_REQUIRING_SOURCE_AS_OF:
+        body = table_body(table)
+        assert re.search(r"\bsource\s+TEXT NOT NULL\b", body), f"{table} missing source NOT NULL"
+        assert re.search(r"\bas_of\s+DATE NOT NULL\b", body), f"{table} missing as_of NOT NULL"
+
+
+def test_no_free_text_ratio_column() -> None:
+    assert "ratio TEXT" not in SCHEMA_TEXT
+    body = table_body("corporate_actions")
+    assert "ratio_old_shares INTEGER" in body
+    assert "ratio_new_shares INTEGER" in body
+
+
+def test_special_notation_is_an_array() -> None:
+    body = table_body("ticker_flags")
+    assert re.search(r"special_notation\s+TEXT\[\]", body)
+
+
+def test_every_fact_table_has_a_natural_primary_key() -> None:
+    for table in FACT_TABLES_WITH_PRIMARY_KEY:
+        body = table_body(table)
+        # announcements satisfies this via its inline `id TEXT PRIMARY KEY` column constraint.
+        assert "PRIMARY KEY" in body, f"{table} has no natural-key primary key"
+
+
+def test_etl_run_log_is_keyed_by_source_and_run_key() -> None:
+    body = table_body("etl_run_log")
+    assert "PRIMARY KEY (source, run_key)" in body
+
+
+def test_blueprint_run_log_is_not_created_here() -> None:
+    assert "CREATE TABLE IF NOT EXISTS run_log" not in SCHEMA_TEXT
+
+
+@pytest.mark.integration
+def test_schema_applies_and_reapplies_cleanly(pg_conn) -> None:  # type: ignore[no-untyped-def]
+    import psycopg
+
+    # pg_conn's own fixture setup already applied infra/schema.sql once; apply it again here
+    # to prove the DDL is idempotent.
+    pg_conn.execute(SCHEMA_TEXT)
+
+    count = pg_conn.execute(
+        "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public'"
+    ).fetchone()[0]
+    assert count >= 11
+
+    with pytest.raises(psycopg.errors.NotNullViolation), pg_conn.transaction():
+        pg_conn.execute(
+            "INSERT INTO ohlcv (ticker, ts, open, high, low, close, volume, value, as_of) "
+            "VALUES ('BBCA', '2026-01-02', 1, 1, 1, 1, 1, 1, '2026-01-02')"
+        )

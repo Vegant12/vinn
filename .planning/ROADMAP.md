@@ -100,9 +100,9 @@ Plans:
 **Plans:** 15 plans
 
 Plans:
-- [ ] 03-01-PLAN.md — Postgres 18 via Docker Compose, `infra/schema.sql` (DATA-05/10/16/17 as constraints), DB settings, live-Postgres test plumbing
-- [ ] 03-02-PLAN.md — `universe/tracked.yml` (7 tickers, D-01/D-02) and the `CorporateAction` schema whose ratio is a structured integer pair
-- [ ] 03-03-PLAN.md — `httpx_fetch.py` for BI/KSEI/index endpoints, plus capture of every Wave 0 fixture *(operator runs the capture)*
+- [x] 03-01-PLAN.md — Postgres 18 via Docker Compose, `infra/schema.sql` (DATA-05/10/16/17 as constraints), DB settings, live-Postgres test plumbing
+- [x] 03-02-PLAN.md — `universe/tracked.yml` (7 tickers, D-01/D-02) and the `CorporateAction` schema whose ratio is a structured integer pair
+- [x] 03-03-PLAN.md — `httpx_fetch.py` for BI/KSEI/index endpoints, plus capture of every Wave 0 fixture *(operator runs the capture)*
 - [ ] 03-04-PLAN.md — `engine/etl` foundation: the single parameterized SQL path, the `(source, run_key)` idempotency gate, shared IDX source calls
 - [ ] 03-05-PLAN.md — OHLCV + IDX-reported turnover/frequency + foreign flow, resumable backfill, and the DATA-17 idempotency proof
 - [ ] 03-06-PLAN.md — IHSG as a first-class series and the trading-day oracle (`engine/etl/calendar.py`)

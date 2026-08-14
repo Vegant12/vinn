@@ -12,8 +12,12 @@ services:
       POSTGRES_PASSWORD: ${IDX_POSTGRES_PASSWORD:?set IDX_POSTGRES_PASSWORD in .env}
     ports:
       - "127.0.0.1:5433:5432"
+    # postgres:18+ images store data using major-version-specific subdirectory names and
+    # expect a single mount at /var/lib/postgresql, not the old .../data path (verified against
+    # this image: mounting at .../data crash-loops with "Error: in 18+, these Docker images are
+    # configured to store database data in a format which is compatible with pg_ctlcluster").
     volumes:
-      - idx_pgdata:/var/lib/postgresql/data
+      - idx_pgdata:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U idx -d idx"]
       interval: 5s

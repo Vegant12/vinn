@@ -33,6 +33,7 @@ dev = [
     "mypy>=1.11",
     "lxml-stubs>=0.5.1,<1",
     "pymupdf-stubs>=1.28.2,<2",
+    "pandas-stubs>=2.3.0,<3",
 ]
 
 [build-system]

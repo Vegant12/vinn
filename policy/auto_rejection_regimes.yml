@@ -1,0 +1,85 @@
+# DATA-11. IDX auto-rejection (ARA/ARB) percentage bands, by regime.
+#
+# These bands change by IDX regulatory announcement, not daily -- so they are a small, versioned,
+# human-maintained lookup rather than something to scrape. The LIMIT-HIT DETECTION is computed in
+# code from prev_close and close (engine/etl/auto_rejection.py); only the thresholds live here.
+#
+# STATUS: values below are a DRAFT pending operator confirmation against IDX circulars
+# (see plan 03-07 Task 3). An unconfirmed `confirmed` flag makes ingestion refuse to stamp a
+# regime it has not been told is right. Every regime below is drafted from general market
+# knowledge of IDX's
+# auto-rejection history, not from a verified IDX circular fetched this session -- CLAUDE.md and
+# the blueprint are both silent on ARA/ARB, and 03-RESEARCH.md's Open Question 2 flagged this as
+# genuinely open. Do not trust these dates/percentages until the operator has confirmed each one.
+#
+# Known shape being drafted against (unverified, operator must check):
+#   1. A long-standing tiered, SYMMETRIC baseline (35% / 25% / 20% by price band) that predates
+#      this system's data window.
+#   2. A temporary ASYMMETRIC period, starting around the COVID-19 market volatility of March
+#      2020, where ARB was tightened to a flat 7% across all price tiers while ARA kept the
+#      tiered percentages -- intended to slow one-directional crashes without capping upside.
+#   3. A later return to the symmetric tiered baseline, believed to have taken effect around
+#      Q4 2023.
+# The exact circular numbers and exact effective dates below are NOT verified -- they are the
+# operator's task to confirm or correct (see how-to-verify in the 03-07 plan checkpoint).
+schema_version: 1
+regimes:
+  - id: symmetric-baseline-pre2020
+    effective_from: 2015-01-01
+    effective_to: 2020-03-18
+    symmetric: true
+    confirmed: false
+    reference: "UNVERIFIED -- operator must confirm. Believed to be IDX's long-standing tiered ARA/ARB baseline (35%/25%/20% by price band) in force before the COVID-19 asymmetric adjustment. Exact circular number and exact start date not confirmed; 2015-01-01 is a nominal placeholder, not a researched effective date."
+    tiers:
+      - price_min: 50
+        price_max: 200
+        ara_pct: 35
+        arb_pct: 35
+      - price_min: 201
+        price_max: 5000
+        ara_pct: 25
+        arb_pct: 25
+      - price_min: 5001
+        price_max: null
+        ara_pct: 20
+        arb_pct: 20
+
+  - id: asymmetric-arb-covid-2020
+    effective_from: 2020-03-19
+    effective_to: 2023-12-03
+    symmetric: false
+    confirmed: false
+    reference: "UNVERIFIED -- operator must confirm. Believed to correspond to an IDX circular issued around March 2020 that tightened ARB to a flat 7% across all price tiers amid COVID-19 volatility, while leaving ARA at the existing tiered percentages. Exact circular number, exact effective date, and exact end date not confirmed."
+    tiers:
+      - price_min: 50
+        price_max: 200
+        ara_pct: 35
+        arb_pct: 7
+      - price_min: 201
+        price_max: 5000
+        ara_pct: 25
+        arb_pct: 7
+      - price_min: 5001
+        price_max: null
+        ara_pct: 20
+        arb_pct: 7
+
+  - id: symmetric-restored-2023
+    effective_from: 2023-12-04
+    effective_to: null
+    symmetric: true
+    confirmed: false
+    reference: "UNVERIFIED -- operator must confirm. Believed to correspond to an IDX circular issued around Q4 2023 that restored symmetric ARA/ARB at the original tiered percentages (35%/25%/20%) and reactivated the trading-halt mechanism. Exact circular number and exact effective date not confirmed. If this regime is still in force today, effective_to stays null; if IDX has since changed the bands again, this entry is stale and needs a fourth regime added."
+    tiers:
+      - price_min: 50
+        price_max: 200
+        ara_pct: 35
+        arb_pct: 35
+      - price_min: 201
+        price_max: 5000
+        ara_pct: 25
+        arb_pct: 25
+      - price_min: 5001
+        price_max: null
+        ara_pct: 20
+        arb_pct: 20

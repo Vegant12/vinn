@@ -303,6 +303,116 @@ OAuth tokens lack the `user` scope needed to read account security settings via 
 this account is the root of the entire confidentiality story (ASVS V6): every other control in
 this document assumes the account itself has not been taken over.
 
+## Phase 3 — the data plane
+
+**Starting and stopping Postgres:**
+
+```bash
+docker compose up -d postgres     # starts the local Postgres 18 container (idx-postgres)
+docker compose down               # stops the container, KEEPS the data volume (idx_pgdata)
+docker compose down -v            # stops the container AND DESTROYS the data volume
+```
+
+**`docker compose down -v` destroys every row this phase's backfill loaded.** There is no
+confirmation prompt. Recovering means re-running the full multi-hour paced backfill
+(`scripts/backfill_phase3.py`, ~1,250 IDX requests at 2-5s pacing) from zero — do not run
+`-v` on a whim, and never as part of a routine restart.
+
+**Applying the schema** (idempotent — every statement is `CREATE TABLE IF NOT EXISTS` /
+`CREATE OR REPLACE`, safe to re-run against a database that already has data):
+
+```bash
+psql "$IDX_POSTGRES_DSN" -f infra/schema.sql
+```
+
+**Creating the integration-test database and setting `IDX_POSTGRES_TEST_DSN`:**
+
+```bash
+docker compose exec postgres psql -U idx -d idx -c "CREATE DATABASE idx_test;"
+# then in .env:
+#   IDX_POSTGRES_TEST_DSN=postgresql://idx:<same-password>@127.0.0.1:5433/idx_test
+```
+
+This is a genuinely separate, disposable database — the per-module ETL integration tests
+(e.g. `engine/tests/test_etl_run_log.py`) write throwaway rows into it and the shared
+`pg_conn` pytest fixture (`engine/tests/conftest.py`) TRUNCATES every fact table on teardown
+after each test. `engine/tests/test_phase3_coverage.py` (below) deliberately does NOT use
+`pg_conn` for exactly this reason — see that file's module docstring.
+
+**Running the full backfill:**
+
+```bash
+uv run python scripts/backfill_phase3.py --dry-run   # confirm the plan and the estimate first
+uv run python scripts/backfill_phase3.py              # the real run
+```
+
+Expected wall-clock: several hours (`--dry-run` prints a live estimate; as of this plan the
+5-year, 7-tracked-ticker range estimates to roughly 2.5-3 hours, dominated by the two
+daily-cadence IDX-paced stages, `ohlcv_flow` and `ticker_flags`, at ~1,250 requests each,
+2-5s apart). Ctrl-C is safe at any point — every stage's own module gates on
+`(source, run_key)` in `etl_run_log`, so re-running the identical command re-issues no
+request for work already marked `OK`; a bare re-run IS the resume procedure, no `--resume`
+flag needed.
+
+**Running a single source directly** (bypasses the orchestrator, useful for retrying one
+dead feed without re-walking the others):
+
+```bash
+uv run python -m engine.etl.ihsg --help
+uv run python -m engine.etl.ohlcv_flow --help
+uv run python -m engine.etl.announcements --help
+uv run python -m engine.etl.ticker_flags --help
+uv run python -m engine.etl.ownership --help
+uv run python -m engine.etl.macro --help
+uv run python -m engine.etl.financials --help
+uv run python -m engine.etl.corporate_actions --help
+uv run python -m engine.etl.reconcile --help
+```
+
+**Checking coverage** (what is loaded and what is missing, against the `trading_days`
+oracle — never a weekday calculation):
+
+```bash
+uv run python scripts/backfill_phase3.py --coverage-only
+```
+
+**The daily-cadence subset Phase 7 will schedule** (the full 5-year backfill is a one-time
+or occasional operation; the daily job only needs to top up the trailing window):
+
+```bash
+uv run python -m engine.etl.ihsg --top-up
+uv run python -m engine.etl.ohlcv_flow --start <yesterday> --end <today>
+uv run python -m engine.etl.ticker_flags --start <yesterday> --end <today>
+uv run python -m engine.etl.announcements --start <yesterday> --end <today>
+uv run python -m engine.etl.reconcile
+```
+
+**Backup** — a `pg_dump` writing OUTSIDE the repo (a dump is not committable: GOV-02's
+denylist covers `.zip`/`.db`/`.sqlite` and the spirit of the rule extends to any bulk export;
+the 1 MiB cap alone would reject a real dump of this size regardless):
+
+```bash
+pg_dump "$IDX_POSTGRES_DSN" -Fc -f ~/idx-backups/idx-$(date +%Y%m%d).dump
+```
+
+## Known data gaps (Phase 3)
+
+`Tier` is `structural` (permanent — will never be filled by this system) or `degraded`
+(temporary or partial — a later phase closes it, or it depends on an operator action that
+may still happen). This is the same vocabulary BRIEF-08 will render in Phase 6, so this
+register is directly reusable there rather than being re-derived.
+
+| Gap | Requirement touched | Why | What we do instead | Tier |
+|-----|---------------------|-----|---------------------|------|
+| IDX `GetAnnouncement` retains nothing before ~2023-07-01 (`RETENTION_FLOOR`) | DATA-14 / DATA-05 | Feed limitation, confirmed empirically (03-08-SUMMARY.md) — not a code defect, not adjustable by pacing or retry | Pre-2023-07 corporate actions are manual-entry-only via `scripts/manual_ca_entry.py`, validated against the same `CorporateAction` schema an automated write would use | structural |
+| yfinance does not adjust for IDX rights issues and carries no turnover/frequency/foreign-flow/flags | DATA-02 / DATA-03 / DATA-18 | Confirmed broken upstream (CLAUDE.md §3.3: BBRI.JK's Sept 2021 rights issue produces zero recorded corporate actions, `Close/AdjClose` flat at 1.4057 straight through the ex-date) | IDX `GetStockSummary` is the authority for `value`/`frequency`/foreign flow/flags; yfinance is used only for splits/dividends ingestion and the nightly `reconcile` cross-check (raw `Close` only, `Adj Close` never read) | structural |
+| CBDK's property pre-sales / marketing-sales growth is absent from the `idx-cor` taxonomy | DATA-12 | Verified negative across 539 real tags in CBDK's own filing (03-11-SUMMARY.md) — not filed as an XBRL fact by this issuer, sourced instead from company presentations/press releases | Cannot be evaluated from `financials.payload`; the pre-sales-growth invalidator on CBDK's thesis has no automated data source | structural |
+| CBDK's net gearing is not a filed tag | DATA-12 | Not an `idx-cor:` fact, but computable from interest-bearing debt and cash, which ARE tagged (03-11-SUMMARY.md `KNOWN_GAPS`) | Raw components are stored in `financials.payload`; the ratio computation is Phase 4's job, not Phase 3's | degraded |
+| NIM, CASA ratio, and credit cost are not filed as XBRL facts for banks | DATA-12 | Banks (BBCA/BBRI) report an interest-income/deposit structure, not pre-computed ratios (03-11-SUMMARY.md `KNOWN_GAPS`) | Raw `InterestIncome`/`InterestExpenses`/deposit-category components are stored; Phase 4 computes NIM/CASA/credit-cost from them | degraded |
+| IHSG (`index_daily`) is close-only, no OHLC | DATA-08 | The source (`GetApiData`/chart endpoint) publishes closes, not full OHLC bars | Sufficient for the trading-day oracle (`trading_days` view, row presence) and for benchmark returns; no per-bar range/gap analysis is possible on the index itself | structural |
+| Auto-rejection regime confirmation gate | DATA-11 | `engine/etl/ticker_flags.py` refuses to stamp `auto_rejection_regime`/`limit_hit` for a date whose regime is `confirmed: false` in `policy/auto_rejection_regimes.yml`, writing NULL instead of guessing | As of 2026-08-15 (03-07-SUMMARY.md) all three regimes on file (`symmetric-baseline-pre2020`, `asymmetric-arb-covid-2020`, `symmetric-restored-2023`) are `confirmed: true`, so this gate is not currently active for any tracked date — recorded here because the mechanism can reopen the moment a fourth regime entry is added (e.g. after a future IDX circular) with `confirmed: false` until reviewed | degraded |
+| Pre-retention real historical rights issues: 2 recorded, Phase 4's IND-05 replay gate needs 3 | DATA-05 | Only what the operator could recall and manually enter is capturable before the 2023-07 retention floor (03-13-SUMMARY.md); all 7 tracked tickers have now been reviewed (BBCA/BBRI/CBDK/PANI/PTRO/AMMN/RAJA) and no third pre-retention rights issue was identified | `ledger/manual_corporate_actions.jsonl` holds BBRI (2021-09-08, ratio 5523:1271, exact reduction of the operator's real 1,000,000,000:230,128,553) and PANI (2022-08-09, ratio 1:32); Phase 4 must plan against 2, not an assumed 3, until either a live backfill's post-retention `cross_check` turns up a third rights issue automatically for one of these 7 names, or the operator identifies one more pre-retention case | structural |
+
 ## Known Phase-7 conflict
 
 If branch protection is ever applied with `enforce_admins: true`, the Phase 6/7 automation that

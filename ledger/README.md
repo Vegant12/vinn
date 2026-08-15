@@ -166,3 +166,34 @@ Phase 3's DATA-14 announcements ingestion will migrate these rows into whatever 
 storage it designs, and will own content-hash deduplication at that point. This file makes no
 attempt at either — `announcement_type` is deliberately free text, not IDX's `JenisPengumuman`
 taxonomy, because enumerating that taxonomy is Phase 3's job, not this phase's to guess.
+
+## manual_corporate_actions.jsonl (D-08)
+
+`manual_corporate_actions.jsonl` is the escape hatch for corporate actions no automation in this
+project can discover or confidently parse: `engine.etl.corporate_actions` (plan 03-13) ingests
+splits and dividends from yfinance and cross-checks the IDX announcement feed for rights issues
+yfinance misses, but the announcement feed retains nothing before `RETENTION_FLOOR`
+(~2023-07-01) and the ratio parser (`engine/ingest/ca_ratio.py`, D-07) refuses to guess when it
+is not confident. Both gaps route here. It is written only by `scripts/manual_ca_entry.py`
+(D-08), which prompts for the same fields as `CorporateAction` (`engine/schema/corporate_action.py`),
+validates through `CorporateActionAdapter`, appends one JSON line, and commits the result —
+never hand-edited, never overwritten. Same JSONL/append-only discipline as `predictions.jsonl`
+above; a separate file with its own schema, per the same two reasons `manual_disclosures.jsonl`
+lives here rather than in a new top-level directory.
+
+Every row's `ratio_old_shares`/`ratio_new_shares` (when present) is bounded by
+`CorporateAction.MAX_RATIO_SIDE` (10,000) — a plausibility gate shared with the automated PDF
+parser's `_plausible()` check, so a mis-parsed or mis-typed absurd ratio cannot silently enter
+`corporate_actions`. A real corporate ratio that does not reduce to small integers (e.g. a
+large-cap rights issue calculated to the exact share, such as BBRI's September 2021 HMETD:
+1,000,000,000 old : 230,128,553 new, which are coprime) is stored as the nearest exact rational
+reduction within that bound (`Fraction(new, old).limit_denominator(MAX_RATIO_SIDE)` — the same
+technique `corporate_actions.py` already applies to yfinance split factors), with the operator's
+full original integers preserved verbatim in `evidence` so no precision is lost from the audit
+trail even though the structured columns cannot hold a value over 10,000. See
+`03-13-SUMMARY.md` for the worked BBRI example.
+
+Phase 3's `corporate_actions` table ingestion will import these rows the same way
+`manual_disclosures.jsonl` and `predictions.jsonl` are imported — see the `\copy` pattern above —
+at which point Postgres becomes authoritative and this file becomes an immutable historical
+artifact, per the project's no-dual-write rule.

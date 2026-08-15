@@ -236,7 +236,12 @@ def test_classify_limit_hit_tier_selected_by_prev_close_not_close() -> None:
         confirmed=True,
         reference="synthetic",
         tiers=(
-            Tier(price_min=Decimal(50), price_max=Decimal(200), ara_pct=Decimal(35), arb_pct=Decimal(35)),
+            Tier(
+                price_min=Decimal(50),
+                price_max=Decimal(200),
+                ara_pct=Decimal(35),
+                arb_pct=Decimal(35),
+            ),
             Tier(price_min=Decimal(201), price_max=None, ara_pct=Decimal(20), arb_pct=Decimal(20)),
         ),
     )
@@ -263,7 +268,12 @@ def test_classify_limit_hit_price_outside_every_tier_returns_none() -> None:
         confirmed=True,
         reference="synthetic",
         tiers=(
-            Tier(price_min=Decimal(50), price_max=Decimal(200), ara_pct=Decimal(35), arb_pct=Decimal(35)),
+            Tier(
+                price_min=Decimal(50),
+                price_max=Decimal(200),
+                ara_pct=Decimal(35),
+                arb_pct=Decimal(35),
+            ),
         ),
     )
     # prev_close=10 is below every tier's price_min.

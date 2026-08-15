@@ -14,7 +14,6 @@ from typing import Any, cast
 
 import pytest
 
-from engine.etl import auto_rejection
 from engine.etl import db as etl_db
 from engine.etl import ticker_flags
 from engine.etl.auto_rejection import Regime, Tier
@@ -358,7 +357,9 @@ def test_run_for_date_board_stale_records_stale_without_upserting(
     calls: list[tuple[str, tuple[str, ...], list[dict[str, object]]]] = []
     monkeypatch.setattr(etl_db, "upsert_many", _recording_upsert(calls))
     fetcher = ScriptedFetcher(
-        board_result=StaleData(feed="securities_stock", reason="non_json_response", retriable=False),
+        board_result=StaleData(
+            feed="securities_stock", reason="non_json_response", retriable=False
+        ),
         summary_result=Ok(data=_summary_payload({})),
     )
 

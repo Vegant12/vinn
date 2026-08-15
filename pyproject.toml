@@ -27,7 +27,7 @@ dependencies = [
 browser = ["playwright>=1.62.0,<2"]
 
 [dependency-groups]
-dev = ["pytest>=9.1.1", "ruff>=0.16.1", "mypy>=1.11"]
+dev = ["pytest>=9.1.1", "ruff>=0.16.1", "mypy>=1.11", "lxml-stubs>=0.5.1,<1"]
 
 [build-system]
 requires = ["hatchling"]

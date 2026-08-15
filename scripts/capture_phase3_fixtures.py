@@ -185,10 +185,19 @@ def _write_bi_rate_html(
 def _truncate_xbrl_instance(
     xml_bytes: bytes, *, max_bytes: int = FIXTURE_MAX_BYTES
 ) -> tuple[bytes, bool]:
-    """Keeps the XML well-formed by dropping only WHOLE trailing top-level elements
+    """Keeps the XML well-formed by dropping only WHOLE top-level elements
     (context/unit/fact) and closing the root -- never truncates mid-tag. Uses the stdlib
     expat parser (bounded, non-backtracking) rather than lxml (not a project dependency
-    until plan 03-11 adds it) or a hand-rolled scanner."""
+    until plan 03-11 adds it) or a hand-rolled scanner.
+
+    03-11 fix: a real CBDK classic-instance filing lists its (often numerous, heavily
+    dimensioned) <context> elements BEFORE any <idx-cor:.../idx-dei:...> fact elements.
+    The original document-order truncation therefore produced a fixture consisting
+    entirely of <context> elements and zero facts -- well-formed, but useless for
+    testing extract_facts (silently empty, exactly the Pitfall-2 failure mode this
+    module's own docstring warns against elsewhere). Fact elements (anything whose
+    local name is not context/unit) are now prioritized into the byte budget first, with
+    remaining budget filled by context/unit elements for contextRef realism."""
     if len(xml_bytes) <= max_bytes:
         return xml_bytes, False
 
@@ -196,14 +205,14 @@ def _truncate_xbrl_instance(
 
     parser = xml.parsers.expat.ParserCreate()
     depth = 0
-    child_starts: list[int] = []
+    children: list[tuple[int, str]] = []  # (start_offset, tag_name) for depth==2 elements
     root_close_start = len(xml_bytes)
 
-    def start(_name: str, _attrs: dict[str, str]) -> None:
+    def start(name: str, _attrs: dict[str, str]) -> None:
         nonlocal depth
         depth += 1
         if depth == 2:
-            child_starts.append(parser.CurrentByteIndex)
+            children.append((parser.CurrentByteIndex, name))
 
     def end(_name: str) -> None:
         nonlocal depth, root_close_start
@@ -215,22 +224,37 @@ def _truncate_xbrl_instance(
     parser.EndElementHandler = end
     parser.Parse(xml_bytes, True)
 
-    header_end = child_starts[0] if child_starts else root_close_start
+    header_end = children[0][0] if children else root_close_start
     header = xml_bytes[:header_end]
     closing = xml_bytes[root_close_start:]
     marker = (
         f"<!-- TRUNCATED by capture_phase3_fixtures.py: kept N of {len(xml_bytes)} bytes, "
-        f"whole top-level elements only -->"
+        f"whole top-level elements, facts prioritized over context/unit -->"
     ).encode()
 
     budget = max_bytes - len(header) - len(closing) - len(marker) - 2
-    kept_end = header_end
-    for boundary in [*child_starts[1:], root_close_start]:
-        if boundary - header_end > budget:
-            break
-        kept_end = boundary
 
-    body = xml_bytes[header_end:kept_end]
+    boundaries = [start for start, _ in children] + [root_close_start]
+    spans = [(boundaries[i], boundaries[i + 1], children[i][1]) for i in range(len(children))]
+
+    def localname(tag: str) -> str:
+        return tag.rsplit(":", 1)[-1].rsplit("}", 1)[-1]
+
+    structural = {"context", "unit"}
+    fact_spans = [s for s in spans if localname(s[2]) not in structural]
+    structural_spans = [s for s in spans if localname(s[2]) in structural]
+
+    kept_spans: list[tuple[int, int]] = []
+    used = 0
+    for span_start, span_end, _tag in fact_spans + structural_spans:
+        length = span_end - span_start
+        if used + length > budget:
+            continue
+        kept_spans.append((span_start, span_end))
+        used += length
+
+    kept_spans.sort()
+    body = b"".join(xml_bytes[s:e] for s, e in kept_spans)
     result = header + body + b"\n" + marker + b"\n" + closing
     return result, True
 

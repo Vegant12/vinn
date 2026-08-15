@@ -367,6 +367,34 @@ def test_truncate_xbrl_instance_noop_under_budget() -> None:
     assert trimmed == xml
 
 
+def test_truncate_xbrl_instance_prioritizes_facts_over_contexts() -> None:
+    """03-11 regression: a real CBDK filing lists hundreds of <context> elements BEFORE
+    any idx-cor:/idx-dei: fact elements. Document-order truncation used to produce a
+    fixture with zero facts (well-formed but useless for extract_facts testing) -- facts
+    must now survive truncation even when contexts dominate the front of the document."""
+    contexts = b"".join(f'<context id="c{i}"><foo>{i}</foo></context>'.encode() for i in range(200))
+    facts = (
+        b'<idx-cor:SalesAndRevenue contextRef="c0" unitRef="IDR" decimals="-6">123456789'
+        b"</idx-cor:SalesAndRevenue>"
+        b'<idx-cor:GrossProfit contextRef="c0" unitRef="IDR" decimals="-6">987654321'
+        b"</idx-cor:GrossProfit>"
+    )
+    xml = (
+        b'<?xml version="1.0"?><xbrl xmlns="http://www.xbrl.org/2003/instance" '
+        b'xmlns:idx-cor="http://www.idx.co.id/xbrl/taxonomy/2020-01-01/cor">'
+        + contexts
+        + facts
+        + b"</xbrl>"
+    )
+
+    trimmed, truncated = cpf._truncate_xbrl_instance(xml, max_bytes=500)
+
+    assert truncated is True
+    assert b"idx-cor:SalesAndRevenue" in trimmed
+    assert b"idx-cor:GrossProfit" in trimmed
+    assert trimmed.rstrip().endswith(b"</xbrl>")
+
+
 # ---------------------------------------------------------------------------
 # Bonus: CA-ratio keyword filter excludes "TANPA HMETD" (a capital raise WITHOUT
 # pre-emptive rights -- the opposite event) -- live-verified regression, 2026-08-14.

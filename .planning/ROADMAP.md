@@ -104,13 +104,13 @@ Plans:
 - [x] 03-02-PLAN.md — `universe/tracked.yml` (7 tickers, D-01/D-02) and the `CorporateAction` schema whose ratio is a structured integer pair
 - [x] 03-03-PLAN.md — `httpx_fetch.py` for BI/KSEI/index endpoints, plus capture of every Wave 0 fixture *(operator runs the capture)*
 - [x] 03-04-PLAN.md — `engine/etl` foundation: the single parameterized SQL path, the `(source, run_key)` idempotency gate, shared IDX source calls
-- [ ] 03-05-PLAN.md — OHLCV + IDX-reported turnover/frequency + foreign flow, resumable backfill, and the DATA-17 idempotency proof
-- [ ] 03-06-PLAN.md — IHSG as a first-class series and the trading-day oracle (`engine/etl/calendar.py`)
+- [x] 03-05-PLAN.md — OHLCV + IDX-reported turnover/frequency + foreign flow, resumable backfill, and the DATA-17 idempotency proof
+- [x] 03-06-PLAN.md — IHSG as a first-class series and the trading-day oracle (`engine/etl/calendar.py`)
 - [ ] 03-07-PLAN.md — Ticker flags, special notation as a set, ARA/ARB regime and limit-hit *(operator confirms the regime bands)*
-- [ ] 03-08-PLAN.md — Announcements with sha256(url+title) dedup and the ~2023-07 retention floor declared as a gap
-- [ ] 03-09-PLAN.md — KSEI monthly ownership, with zip-bomb and zip-slip guards
-- [ ] 03-10-PLAN.md — BI 7-day repo rate and USD/IDR (single-request kurs pull; bounded ASP.NET pagination)
-- [ ] 03-11-PLAN.md — Format-detecting XBRL extractor (both real filing shapes), sector-split field map, financials ETL
+- [x] 03-08-PLAN.md — Announcements with sha256(url+title) dedup and the ~2023-07 retention floor declared as a gap
+- [x] 03-09-PLAN.md — KSEI monthly ownership, with zip-bomb and zip-slip guards
+- [x] 03-10-PLAN.md — BI 7-day repo rate and USD/IDR (single-request kurs pull; bounded ASP.NET pagination)
+- [x] 03-11-PLAN.md — Format-detecting XBRL extractor (both real filing shapes), sector-split field map, financials ETL
 - [ ] 03-12-PLAN.md — Confidence-gated CA-ratio parser and the `manual_ca_entry.py` fallback CLI
 - [ ] 03-13-PLAN.md — Corporate actions: yfinance + announcement cross-check + handoff *(operator enters pre-retention actions, incl. BBRI 2021 HMETD)*
 - [ ] 03-14-PLAN.md — Nightly reconciliation reporting divergence as a number (raw close vs raw close)

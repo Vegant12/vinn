@@ -81,7 +81,9 @@ NOTATION_PATTERNS = ("notasi khusus", "special notation")
 # format for notation codes is not documented (Spike 2 could not confirm even which letters are
 # valid) -- this regex only isolates the text AFTER the header; individual tokens are then
 # validated one at a time in `_extract_notation_codes`, never assumed.
-_NOTATION_HEADER_RE = re.compile(r"(?:notasi khusus|special notation)\s*[:\-]?\s*(.*)", re.IGNORECASE)
+_NOTATION_HEADER_RE = re.compile(
+    r"(?:notasi khusus|special notation)\s*[:\-]?\s*(.*)", re.IGNORECASE
+)
 _CODE_TOKEN_RE = re.compile(r"^[A-Z]$")
 
 

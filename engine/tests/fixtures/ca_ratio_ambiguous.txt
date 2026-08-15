@@ -1,0 +1,14 @@
+Sehubungan dengan rencana Penawaran Umum Terbatas (Rights Issue), Perseroan dengan ini
+mengumumkan bahwa setiap 5 (lima) saham lama berhak atas 2 (dua) Hak Memesan Efek Terlebih
+Dahulu (HMETD) baru, sebagaimana disampaikan dalam prospektus awal kepada Otoritas Jasa
+Keuangan dan Bursa Efek Indonesia.
+
+Sebagai catatan tambahan, revisi jadwal yang diumumkan pada tanggal berikutnya menyebutkan
+rasio pelaksanaan yang berbeda dari pengumuman sebelumnya: setiap 4 (empat) saham lama
+memperoleh 1 (satu) saham baru, dan pemegang saham diminta menunggu konfirmasi resmi
+sebelum mengambil keputusan.
+
+Synthetic fixture (engine/ingest/ca_ratio.py Task 1, plan 03-12). No genuine PMHMETD
+disclosure could be captured this phase (see 03-03-SUMMARY.md, outcome: not_found) --
+this text exercises the disagreement path only: two plausible but conflicting ratio
+statements, which resolve() must refuse to pick between.

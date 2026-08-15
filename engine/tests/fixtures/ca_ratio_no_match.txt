@@ -1,0 +1,10 @@
+Perseroan mengumumkan rencana Penawaran Umum Terbatas (Rights Issue) sehubungan dengan
+program penambahan modal melalui penerbitan Hak Memesan Efek Terlebih Dahulu (HMETD).
+Rasio pelaksanaan HMETD akan ditentukan kemudian dan diumumkan melalui keterbukaan
+informasi resmi setelah memperoleh persetujuan pemegang saham dalam Rapat Umum Pemegang
+Saham Luar Biasa, sesuai jadwal yang berlaku dan ketentuan Otoritas Jasa Keuangan.
+
+Synthetic fixture (engine/ingest/ca_ratio.py Task 1, plan 03-12). No genuine PMHMETD
+disclosure could be captured this phase (see 03-03-SUMMARY.md, outcome: not_found) --
+this text exercises the silence path: real rights-issue prose, ratio keywords present,
+but no numeric ratio anywhere. resolve() must return nothing rather than invent one.

@@ -1,11 +1,11 @@
-"""Tests for engine/etl/macro.py -- DATA-15/DATA-16. BI Kurs Transaksi USD/IDR (Task 1).
+"""Tests for engine/etl/macro.py -- DATA-15/DATA-16. BI-Rate + BI Kurs Transaksi USD/IDR.
 
 Offline, fixture-based, no network and no real Postgres -- FakeConn (combining run_log's
 execute()-based access with db.upsert_many's cursor()-based access) mirrors the pattern
 already established in test_etl_run_log.py/test_etl_db.py. Parsing tests run against the
-real captured fixture from plan 03-03.
-
-BI-Rate's paginated-pull tests (Task 2 of plan 03-10) are added to this same file next.
+real captured fixtures from plan 03-03; pagination-walk tests use small synthetic HTML pages
+scripted through the FORM_POSTER_FACTORY/pace_httpx seams, since a real multi-page BI-Rate
+capture was out of scope for Wave 0 (only page 1 was captured).
 """
 from __future__ import annotations
 
@@ -23,14 +23,24 @@ from lxml import etree
 
 from engine.etl import macro
 from engine.etl.macro import (
+    BI_RATE_PATH,
     KURS_PATH,
+    MAX_PAGES,
+    SERIES_BI_RATE,
     SERIES_USDIDR_BUY,
     SERIES_USDIDR_SELL,
     SOURCE_KURS,
+    SOURCE_RATE,
     XML_PARSER,
     _bi_date,
+    fetch_bi_rate_page,
     fetch_usdidr,
+    main,
+    next_event_target,
+    parse_bi_rate_table,
     parse_usdidr,
+    postback_fields,
+    run_bi_rate,
     run_usdidr,
     usdidr_rows,
 )
@@ -39,6 +49,7 @@ from engine.ingest.result import StaleData, TextOk
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 USDIDR_FIXTURE = FIXTURES_DIR / "bi_usdidr_sample.xml"
+BI_RATE_FIXTURE = FIXTURES_DIR / "bi_rate_page.html"
 
 
 # ---------------------------------------------------------------------------------------
@@ -125,8 +136,8 @@ class FakeHttpxClient:
 
 
 class ScriptedTextFetcher:
-    """Fetcher stub exercising only fetch_text -- fetch_usdidr's only usage (and, in Task 2,
-    fetch_bi_rate_page's GET-only usage)."""
+    """Fetcher stub exercising only fetch_text -- fetch_usdidr's usage and
+    fetch_bi_rate_page's GET-only usage."""
 
     def __init__(self, result: TextOk | StaleData) -> None:
         self._result = result
@@ -138,6 +149,70 @@ class ScriptedTextFetcher:
     def fetch_text(self, path: str, *, referer_page: str) -> TextOk | StaleData:
         self.calls.append((path, referer_page))
         return self._result
+
+
+class ScriptedPoster:
+    """Mirrors ScriptedTextFetcher for the FormPoster seam -- FORM_POSTER_FACTORY is
+    monkeypatched to return one of these per walk test."""
+
+    def __init__(self, responses: list[FakeResponse]) -> None:
+        self._responses = list(responses)
+        self.calls: list[dict[str, str]] = []
+        self.raise_on_call: int | None = None
+
+    def post(
+        self,
+        url: str,
+        *,
+        headers: dict[str, str] | None = None,
+        data: Mapping[str, str],
+        timeout: int = 0,
+    ) -> FakeResponse:
+        call_index = len(self.calls)
+        self.calls.append(dict(data))
+        if self.raise_on_call is not None and call_index == self.raise_on_call:
+            raise TimeoutError("boom")
+        return self._responses.pop(0) if self._responses else FakeResponse()
+
+
+def _synthetic_bi_rate_page(
+    *,
+    generation: int,
+    next_target: str | None,
+    rows: list[tuple[str, str]],
+) -> str:
+    """A minimal ASP.NET-shaped BI-Rate page: hidden VIEWSTATE fields, a results table with
+    the same `table-striped` class the real page uses, and a pagination span with an active
+    marker plus (optionally) one `__doPostBack` next-page link."""
+    row_html = "".join(
+        f"<tr><td>{date_text}</td><td>{rate_text} %</td><td><a>Lihat</a></td></tr>"
+        for date_text, rate_text in rows
+    )
+    next_link = ""
+    if next_target:
+        next_link = (
+            '<a class="pagination-list" '
+            f"href=\"javascript:__doPostBack('{next_target}','')\">next</a>"
+        )
+    return f"""<html><body>
+<input type="hidden" name="__VIEWSTATE" id="__VIEWSTATE" value="VS{generation}" />
+<input type="hidden" name="__VIEWSTATEGENERATOR" id="__VIEWSTATEGENERATOR"
+       value="GEN{generation}" />
+<input type="hidden" name="__EVENTVALIDATION" id="__EVENTVALIDATION" value="EV{generation}" />
+<table class="table table-striped table-no-bordered table-lg">
+<tbody>{row_html}</tbody>
+</table>
+<span class="pagination">
+<span class="page-link--custom active">{generation}</span>
+{next_link}
+</span>
+</body></html>"""
+
+
+@pytest.fixture(autouse=True)
+def _no_real_pacing(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every walk test runs many synthetic pages -- never sleep for real between them."""
+    monkeypatch.setattr(macro, "pace_httpx", lambda **kwargs: 0.0)
 
 
 # =========================================================================================
@@ -329,3 +404,274 @@ def test_run_usdidr_degrades_to_stale_on_fetch_failure() -> None:
 
     assert outcome.status == "STALE"
     assert outcome.rows_written == 0
+
+
+# =========================================================================================
+# Task 2: BI-Rate
+# =========================================================================================
+
+
+@pytest.mark.skipif(not BI_RATE_FIXTURE.exists(), reason="Wave 0 fixture not captured")
+def test_postback_fields_over_real_fixture() -> None:
+    html = BI_RATE_FIXTURE.read_text(encoding="utf-8")
+    fields = postback_fields(html)
+
+    assert fields["__VIEWSTATE"]
+    assert fields["__VIEWSTATEGENERATOR"]
+    assert fields["__EVENTVALIDATION"]
+
+
+@pytest.mark.skipif(not BI_RATE_FIXTURE.exists(), reason="Wave 0 fixture not captured")
+def test_next_event_target_over_real_fixture_scrapes_page_two_control() -> None:
+    html = BI_RATE_FIXTURE.read_text(encoding="utf-8")
+    target = next_event_target(html)
+
+    assert target is not None
+    assert "DataPagerBI7DRR" in target
+    assert target.endswith("ctl01")
+
+
+def test_next_event_target_returns_none_with_no_pager_link() -> None:
+    html = _synthetic_bi_rate_page(generation=1, next_target=None, rows=[])
+    assert next_event_target(html) is None
+
+
+def test_next_event_target_returns_none_when_target_already_seen() -> None:
+    html = _synthetic_bi_rate_page(generation=1, next_target="ctl01", rows=[])
+    assert next_event_target(html, seen={"ctl01"}) is None
+
+
+@pytest.mark.skipif(not BI_RATE_FIXTURE.exists(), reason="Wave 0 fixture not captured")
+def test_parse_bi_rate_table_over_real_fixture_returns_rows_in_plausible_range() -> None:
+    html = BI_RATE_FIXTURE.read_text(encoding="utf-8")
+    rows = parse_bi_rate_table(html)
+
+    assert len(rows) > 0
+    for row_date, rate in rows:
+        assert isinstance(row_date, dt.date)
+        assert Decimal("0") <= rate <= Decimal("25")
+
+
+def test_parse_bi_rate_table_empty_input_returns_empty_list() -> None:
+    assert parse_bi_rate_table("") == []
+
+
+def test_parse_bi_rate_table_no_results_table_returns_empty_list() -> None:
+    assert parse_bi_rate_table("<html><body>no data here</body></html>") == []
+
+
+def test_parse_bi_rate_table_challenge_page_returns_empty_list() -> None:
+    assert parse_bi_rate_table("<html>Just a moment</html>") == []
+
+
+def test_regexes_use_only_bounded_quantifiers() -> None:
+    # T-03-43: no unbounded-width wildcard anywhere in this module's regex literals.
+    source = inspect.getsource(macro)
+    assert ".*" not in source
+
+
+# --- pagination walk -----------------------------------------------------------------
+
+
+def test_walk_first_request_get_then_posts_carry_previous_viewstate(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    page1 = _synthetic_bi_rate_page(
+        generation=1, next_target=None, rows=[("22 Juli 2026", "5.75")]
+    )
+    fetcher = ScriptedTextFetcher(TextOk(text=page1))
+    poster = ScriptedPoster([])
+    monkeypatch.setattr(macro, "FORM_POSTER_FACTORY", lambda: poster)
+    conn, fake_conn = _fake_conn(already_done=False)
+
+    outcome = run_bi_rate(conn, fetcher, as_of=dt.date(2026, 8, 14))
+
+    assert fetcher.calls == [(BI_RATE_PATH, "")]
+    assert poster.calls == []  # single page, no next link -> no POST at all
+    assert outcome.status == "OK"
+    assert outcome.rows_written == 1
+    assert fake_conn.cursor_obj.params_seq[0]["series_id"] == SERIES_BI_RATE
+    assert fake_conn.cursor_obj.params_seq[0]["source"] == SOURCE_RATE
+
+
+def test_walk_event_target_scraped_from_previous_page(monkeypatch: pytest.MonkeyPatch) -> None:
+    page1 = _synthetic_bi_rate_page(
+        generation=1, next_target="ctl01", rows=[("22 Juli 2026", "5.75")]
+    )
+    page2 = _synthetic_bi_rate_page(
+        generation=2, next_target=None, rows=[("18 Juni 2026", "5.75")]
+    )
+    fetcher = ScriptedTextFetcher(TextOk(text=page1))
+    poster = ScriptedPoster([FakeResponse(text=page2)])
+    monkeypatch.setattr(macro, "FORM_POSTER_FACTORY", lambda: poster)
+    conn, fake_conn = _fake_conn(already_done=False)
+
+    outcome = run_bi_rate(conn, fetcher, as_of=dt.date(2026, 8, 14))
+
+    assert len(poster.calls) == 1
+    posted_form = poster.calls[0]
+    assert posted_form["__VIEWSTATE"] == "VS1"
+    assert posted_form["__VIEWSTATEGENERATOR"] == "GEN1"
+    assert posted_form["__EVENTVALIDATION"] == "EV1"
+    assert posted_form["__EVENTTARGET"] == "ctl01"
+    assert posted_form["__EVENTARGUMENT"] == ""
+    assert outcome.status == "OK"
+    assert outcome.rows_written == 2
+    assert len(fake_conn.cursor_obj.params_seq) == 2
+
+
+def test_walk_stops_when_next_event_target_none(monkeypatch: pytest.MonkeyPatch) -> None:
+    page1 = _synthetic_bi_rate_page(
+        generation=1, next_target=None, rows=[("22 Juli 2026", "5.75")]
+    )
+    fetcher = ScriptedTextFetcher(TextOk(text=page1))
+    poster = ScriptedPoster([])
+    monkeypatch.setattr(macro, "FORM_POSTER_FACTORY", lambda: poster)
+    conn, _fake = _fake_conn(already_done=False)
+
+    outcome = run_bi_rate(conn, fetcher, as_of=dt.date(2026, 8, 14))
+
+    assert poster.calls == []
+    assert outcome.status == "OK"
+    assert outcome.detail is not None
+    assert outcome.detail["pages_completed"] == 1
+    assert "page_cap_reached" not in outcome.detail
+
+
+def test_walk_stops_at_max_pages_and_records_page_cap_reached(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    page1 = _synthetic_bi_rate_page(
+        generation=1, next_target="ctl01", rows=[("22 Juli 2026", "5.75")]
+    )
+    page2 = _synthetic_bi_rate_page(
+        generation=2, next_target="ctl02", rows=[("18 Juni 2026", "5.75")]
+    )
+    fetcher = ScriptedTextFetcher(TextOk(text=page1))
+    poster = ScriptedPoster([FakeResponse(text=page2), FakeResponse(text=page1)])
+    monkeypatch.setattr(macro, "FORM_POSTER_FACTORY", lambda: poster)
+    conn, _fake = _fake_conn(already_done=False)
+
+    outcome = run_bi_rate(conn, fetcher, as_of=dt.date(2026, 8, 14), max_pages=2)
+
+    assert len(poster.calls) == 1  # only walked page1 -> page2, capped before a 3rd fetch
+    assert outcome.status == "PARTIAL"
+    assert outcome.detail is not None
+    assert outcome.detail["page_cap_reached"] is True
+    assert outcome.detail["pages_completed"] == 2
+
+
+def test_walk_stale_mid_walk_records_partial_and_upserts_first_page(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    page1 = _synthetic_bi_rate_page(
+        generation=1, next_target="ctl01", rows=[("22 Juli 2026", "5.75")]
+    )
+    fetcher = ScriptedTextFetcher(TextOk(text=page1))
+    poster = ScriptedPoster([])
+    poster.raise_on_call = 0
+    monkeypatch.setattr(macro, "FORM_POSTER_FACTORY", lambda: poster)
+    conn, fake_conn = _fake_conn(already_done=False)
+
+    outcome = run_bi_rate(conn, fetcher, as_of=dt.date(2026, 8, 14))
+
+    assert outcome.status == "PARTIAL"
+    assert outcome.rows_written == 1
+    assert outcome.detail is not None
+    assert outcome.detail["reason"]
+    assert len(fake_conn.cursor_obj.params_seq) == 1
+
+
+def test_walk_duplicate_rows_across_pages_collapse_to_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    page1 = _synthetic_bi_rate_page(
+        generation=1, next_target="ctl01", rows=[("22 Juli 2026", "5.75")]
+    )
+    page2 = _synthetic_bi_rate_page(
+        generation=2, next_target=None, rows=[("22 Juli 2026", "5.75")]
+    )
+    fetcher = ScriptedTextFetcher(TextOk(text=page1))
+    poster = ScriptedPoster([FakeResponse(text=page2)])
+    monkeypatch.setattr(macro, "FORM_POSTER_FACTORY", lambda: poster)
+    conn, fake_conn = _fake_conn(already_done=False)
+
+    outcome = run_bi_rate(conn, fetcher, as_of=dt.date(2026, 8, 14))
+
+    assert outcome.status == "OK"
+    assert outcome.rows_written == 1
+    assert len(fake_conn.cursor_obj.params_seq) == 1
+
+
+def test_run_bi_rate_skips_when_already_done() -> None:
+    conn, _fake = _fake_conn(already_done=True)
+    fetcher = ScriptedTextFetcher(TextOk(text="<html></html>"))
+
+    outcome = run_bi_rate(conn, fetcher, as_of=dt.date(2026, 8, 14))
+
+    assert outcome.skipped is True
+    assert outcome.rows_written == 0
+    assert fetcher.calls == []
+
+
+def test_fetch_bi_rate_page_get_on_first_call() -> None:
+    fetcher = ScriptedTextFetcher(TextOk(text="<html></html>"))
+    result = fetch_bi_rate_page(fetcher, form=None)
+
+    assert isinstance(result, TextOk)
+    assert fetcher.calls == [(BI_RATE_PATH, "")]
+
+
+def test_fetch_bi_rate_page_posts_form_on_subsequent_calls(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    poster = ScriptedPoster([FakeResponse(text="<html>page2</html>")])
+    monkeypatch.setattr(macro, "FORM_POSTER_FACTORY", lambda: poster)
+    fetcher = ScriptedTextFetcher(TextOk(text="unused"))
+
+    result = fetch_bi_rate_page(
+        fetcher, form={"__VIEWSTATE": "VS1", "__EVENTTARGET": "ctl01", "__EVENTARGUMENT": ""}
+    )
+
+    assert isinstance(result, TextOk)
+    assert result.text == "<html>page2</html>"
+    assert poster.calls[0]["__VIEWSTATE"] == "VS1"
+
+
+def test_fetch_bi_rate_page_post_exception_degrades_to_stale(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    poster = ScriptedPoster([])
+    poster.raise_on_call = 0
+    monkeypatch.setattr(macro, "FORM_POSTER_FACTORY", lambda: poster)
+    fetcher = ScriptedTextFetcher(TextOk(text="unused"))
+
+    result = fetch_bi_rate_page(fetcher, form={"__EVENTTARGET": "ctl01"})
+
+    assert isinstance(result, StaleData)
+    assert result.retriable is True
+
+
+# =========================================================================================
+# CLI
+# =========================================================================================
+
+
+def test_main_help_exits_zero_and_lists_flags(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as exc_info:
+        main(["--help"])
+
+    assert exc_info.value.code == 0
+    out = capsys.readouterr().out
+    assert "--usdidr" in out
+    assert "--bi-rate" in out
+    assert "--all" in out
+
+
+def test_main_requires_at_least_one_action(capsys: pytest.CaptureFixture[str]) -> None:
+    exit_code = main([])
+    assert exit_code == 2
+
+
+def test_max_pages_constant_matches_module_default() -> None:
+    assert MAX_PAGES >= 6  # 03-RESEARCH.md Assumption A5: ~6 pages expected over 5 years

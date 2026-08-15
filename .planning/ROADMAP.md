@@ -112,7 +112,7 @@ Plans:
 - [x] 03-10-PLAN.md — BI 7-day repo rate and USD/IDR (single-request kurs pull; bounded ASP.NET pagination)
 - [x] 03-11-PLAN.md — Format-detecting XBRL extractor (both real filing shapes), sector-split field map, financials ETL
 - [x] 03-12-PLAN.md — Confidence-gated CA-ratio parser and the `manual_ca_entry.py` fallback CLI
-- [ ] 03-13-PLAN.md — Corporate actions: yfinance + announcement cross-check + handoff *(operator enters pre-retention actions, incl. BBRI 2021 HMETD)*
+- [x] 03-13-PLAN.md — Corporate actions: yfinance + announcement cross-check + handoff *(operator enters pre-retention actions, incl. BBRI 2021 HMETD)*
 - [x] 03-14-PLAN.md — Nightly reconciliation reporting divergence as a number (raw close vs raw close)
 - [ ] 03-15-PLAN.md — Backfill orchestrator, coverage report, RUNBOOK data-gap register *(operator runs the five-year backfill)*
 

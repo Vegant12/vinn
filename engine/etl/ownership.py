@@ -443,10 +443,17 @@ def _default_fetcher_factory(settings: Settings) -> HttpxFetcher:
     return HttpxFetcher(base_url=KSEI_BASE_URL)
 
 
+DEFAULT_BACKFILL_MONTHS = 60  # 5 years, matching engine/etl/ihsg.py's DEFAULT_BACKFILL_MONTHS
+
+
 def _default_start_end(today: dt.date) -> tuple[str, str]:
-    """Default: 60 months back through the current month."""
+    """Default: 60 months back through the current month, inclusive -- i.e. the current month
+    plus the 59 preceding it. Subtracting 60 rather than 59 here previously produced a 61-month
+    window (confirmed: today=2026-08 gave start=2021-08, one month past the documented "60
+    months back"); engine/etl/ihsg.py's sibling `_shift_month(end, -(DEFAULT_BACKFILL_MONTHS -
+    1))` was already correct -- this mirrors that."""
     end = f"{today.year:04d}-{today.month:02d}"
-    total_months_before = today.year * 12 + (today.month - 1) - 60
+    total_months_before = today.year * 12 + (today.month - 1) - (DEFAULT_BACKFILL_MONTHS - 1)
     start_year, start_month0 = divmod(total_months_before, 12)
     start = f"{start_year:04d}-{start_month0 + 1:02d}"
     return start, end

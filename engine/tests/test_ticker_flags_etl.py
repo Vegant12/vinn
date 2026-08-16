@@ -9,6 +9,7 @@ in production) and monkeypatches those two functions plus `engine.etl.db.upsert_
 from __future__ import annotations
 
 import datetime as dt
+import zoneinfo
 from decimal import Decimal
 from typing import Any, cast
 
@@ -210,6 +211,50 @@ def test_announcement_signals_suspension_stateful_with_resumption() -> None:
 
     assert still_suspended.suspended is True
     assert cleared.suspended is False
+
+
+def test_announcement_signals_resumption_title_containing_suspension_substring_clears() -> (
+    None
+):
+    """Regression: IDX's real resumption title, "Pencabutan Penghentian Sementara
+    Perdagangan...", literally contains SUSPENSION_PATTERNS' "penghentian sementara
+    perdagangan" as a substring. Checking suspension before unsuspension would classify this
+    as a NEW suspension and never clear the flag -- unsuspension must be checked first."""
+    day = dt.date(2026, 8, 4)
+    suspended_then_resumed = FakeAnnouncementsConn(
+        rows=[
+            (dt.datetime(2026, 8, 1, 9, 0), "Penghentian Sementara Perdagangan Efek", None),
+            (
+                dt.datetime(2026, 8, 2, 9, 0),
+                "Pencabutan Penghentian Sementara Perdagangan Efek",
+                None,
+            ),
+        ]
+    )
+
+    cleared = ticker_flags.announcement_signals(
+        cast("Any", suspended_then_resumed), ticker="BBCA", day=day
+    )
+
+    assert cleared.suspended is False
+
+
+def test_announcement_signals_uma_same_day_only_early_morning_wib_not_lost_to_utc_date() -> (
+    None
+):
+    """Regression: an announcement published 03:00 WIB (2026-08-04) is stored as UTC
+    2026-08-03 20:00. A bare `.date()` on the UTC value would read as 2026-08-03, not
+    2026-08-04, silently dropping the same-day UMA flag for the correct WIB trading day."""
+    wib = zoneinfo.ZoneInfo("Asia/Jakarta")
+    early_morning_wib = dt.datetime(2026, 8, 4, 3, 0, tzinfo=wib).astimezone(dt.UTC)
+    day = dt.date(2026, 8, 4)
+    conn = FakeAnnouncementsConn(
+        rows=[(early_morning_wib, "Unusual Market Activity Notice", "UMA")]
+    )
+
+    signals = ticker_flags.announcement_signals(cast("Any", conn), ticker="BBCA", day=day)
+
+    assert signals.uma is True
 
 
 def test_special_notation_codes_extracts_multiple_and_flags_unparsed() -> None:

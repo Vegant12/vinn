@@ -52,6 +52,38 @@ def test_resolve_returns_none_for_colon_match_without_keyword() -> None:
     assert ca_ratio.resolve(text) is None
 
 
+def test_resolve_returns_medium_for_literal_banding_separator_with_keyword() -> None:
+    """COLON_RATIO's separator alternation must accept the literal word "banding" ("compared
+    to"), not just individual letters drawn from it -- this is the positive case the earlier
+    `[:banding]` character-class bug happened to still satisfy by accident."""
+    text = "Rasio HMETD yang berlaku adalah 1 banding 2 untuk setiap pemegang saham."
+    candidate = ca_ratio.resolve(text)
+    assert candidate is not None
+    assert candidate.old_shares == 1
+    assert candidate.new_shares == 2
+    assert candidate.confidence == "medium"
+
+
+def test_colon_ratio_does_not_match_unrelated_digits_joined_by_banding_letters() -> None:
+    """Regression for the `[:banding]{1,7}` character-class bug: that pattern matched ANY
+    1-7-character run drawn from the individual letters {:, b, a, n, d, i, g} as a separator
+    -- e.g. "12 dan 5" ('d','a','n' are all in the class) -- not literally ":" or "banding".
+    The fixed alternation `(?::|banding)` must reject this."""
+    assert ca_ratio.COLON_RATIO.search("12 dan 5") is None
+    assert ca_ratio.COLON_RATIO.search("100 big 5") is None
+    assert ca_ratio.COLON_RATIO.search("3 dini 4") is None
+
+
+def test_resolve_returns_none_for_ratio_shaped_text_with_keyword_but_no_real_separator() -> (
+    None
+):
+    """End-to-end regression: a keyword-bearing document containing digit pairs joined only
+    by letters from the old character class, with no real ':' or 'banding' separator anywhere,
+    must not resolve to a fabricated ratio."""
+    text = "Rasio HMETD sedang dihitung. Kurir mengantar 12 dan 5 paket kemarin."
+    assert ca_ratio.resolve(text) is None
+
+
 def test_resolve_returns_none_for_implausible_zero_old_shares() -> None:
     text = "Rasio HMETD yang berlaku adalah 0:5 untuk pemegang saham."
     assert ca_ratio.resolve(text) is None

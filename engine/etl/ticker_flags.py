@@ -28,6 +28,7 @@ import psycopg
 
 from engine.config import Settings, get_settings
 from engine.etl import auto_rejection, db, run_log
+from engine.etl.announcements import JAKARTA_TZ
 from engine.etl.auto_rejection import Regime, RegimeUnknownError
 from engine.etl.idx_sources import (
     fetch_securities_stock,
@@ -92,6 +93,21 @@ def _matches(text: str | None, patterns: Sequence[str]) -> bool:
         return False
     lowered = text.lower()
     return any(pattern in lowered for pattern in patterns)
+
+
+def _wib_date(published_at: object) -> object:
+    """`published_at` from the real `announcements` table is UTC-aware (announcements.py
+    converts every timestamp via `.astimezone(dt.UTC)`); this returns the WIB calendar date
+    a human would recognize the announcement as belonging to. A naive `datetime` (as used by
+    this module's offline unit tests, which aren't asserting anything about real timezone
+    conversion) is returned as-is via `.date()` rather than assumed to be in the host
+    machine's local timezone -- `.astimezone()` on a naive value is non-deterministic across
+    hosts and would make tests flaky."""
+    if isinstance(published_at, dt.datetime) and published_at.tzinfo is not None:
+        return published_at.astimezone(JAKARTA_TZ).date()
+    if hasattr(published_at, "date"):
+        return published_at.date()
+    return published_at
 
 
 def _extract_notation_codes(title: str) -> tuple[frozenset[str], tuple[str, ...]]:
@@ -159,14 +175,22 @@ def announcement_signals(
     uma = False
     suspended = False
     for published_at, title, category in rows:
-        published_date = published_at.date() if hasattr(published_at, "date") else published_at
+        # `day` is a WIB trading date from the trading_days oracle -- comparing it against a
+        # bare `.date()` on `published_at`'s UTC value would misattribute any announcement
+        # published 00:00-06:59 WIB to the PRECEDING UTC calendar date, silently dropping
+        # same-day UMA flags for early-morning disclosures. See `_wib_date`.
+        published_date = _wib_date(published_at)
         text = f"{title or ''} {category or ''}"
         if published_date == day and _matches(text, UMA_PATTERNS):
             uma = True
-        if _matches(text, SUSPENSION_PATTERNS):
-            suspended = True
-        elif _matches(text, UNSUSPENSION_PATTERNS):
+        # UNSUSPENSION checked FIRST: IDX's real resumption title ("Pencabutan Penghentian
+        # Sementara Perdagangan...") literally contains SUSPENSION_PATTERNS' "penghentian
+        # sementara perdagangan" as a substring. Checking suspension first would classify
+        # every resumption announcement as a new suspension and never clear the flag.
+        if _matches(text, UNSUSPENSION_PATTERNS):
             suspended = False
+        elif _matches(text, SUSPENSION_PATTERNS):
+            suspended = True
 
     return AnnouncementSignals(uma=uma, suspended=suspended)
 

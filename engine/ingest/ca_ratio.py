@@ -41,10 +41,18 @@ MAX_TEXT_CHARS = 2_000_000
 RATIO_KEYWORDS = ("rasio", "ratio", "hmetd", "rights issue", "saham lama")
 
 # Bound: each digit run is capped at 6 characters -- comfortably above MAX_RATIO_SIDE (5
-# digits), so no plausible ratio value is ever truncated -- and the separator run is capped at
-# 7 characters. Both bounds are fixed ceilings independent of input length, so a crafted run of
-# digit-like characters cannot make this pattern's match time grow with input size.
-COLON_RATIO = re.compile(r"(\d{1,6})\s*[:banding]{1,7}\s*(\d{1,6})", re.IGNORECASE)
+# digits), so no plausible ratio value is ever truncated -- and the separator is one of a
+# fixed, finite set of literal alternatives (never an unbounded or character-class repeat),
+# so a crafted run of digit-like characters cannot make this pattern's match time grow with
+# input size.
+#
+# The separator MUST be an alternation `(?:...)`, never a character class `[...]` -- a
+# character class here would match any run of the individual letters/punctuation it contains
+# (e.g. `[:banding]{1,7}` matches "b", "id", "ang", or any 1-7-character combination drawn
+# from {:, b, a, n, d, i, g}, not literally the word "banding"), turning a targeted ratio
+# separator into a near-arbitrary-text matcher. Confirmed live during the Phase 3 backfill
+# (2026-08-16) via code review before it corrupted a real ratio.
+COLON_RATIO = re.compile(r"(\d{1,6})\s*(?::|banding)\s*(\d{1,6})", re.IGNORECASE)
 
 # Bound: the parenthetical spelled-out number after the first digit run is capped at 20
 # characters; the gap between "saham lama" and the "berhak"/"memperoleh" keyword is capped at

@@ -33,6 +33,7 @@ from engine.etl.ownership import (
     MAX_MEMBER_BYTES,
     OwnershipRecord,
     ParseResult,
+    _default_start_end,
     backfill,
     extract_single_txt,
     month_end_candidates,
@@ -47,6 +48,21 @@ FIXTURE = Path(__file__).resolve().parent / "fixtures" / "ksei_balancepos_sample
 # ---------------------------------------------------------------------------
 # Task 1: parse_balancepos / extract_single_txt
 # ---------------------------------------------------------------------------
+
+
+def test_default_start_end_spans_exactly_60_months_not_61() -> None:
+    """Regression: subtracting 60 (not 59) before the divmod previously produced a 61-month
+    window (today=2026-08-16 gave start=2021-08, end=2026-08 -- inclusive that's 61 months,
+    one past the documented "60 months back through the current month"). Mirrors
+    engine/etl/ihsg.py's already-correct `_shift_month(end, -(DEFAULT_BACKFILL_MONTHS - 1))`."""
+    start, end = _default_start_end(dt.date(2026, 8, 16))
+
+    assert end == "2026-08"
+    assert start == "2021-09"
+    start_year, start_month = (int(p) for p in start.split("-"))
+    end_year, end_month = (int(p) for p in end.split("-"))
+    month_count = (end_year - start_year) * 12 + (end_month - start_month) + 1
+    assert month_count == 60
 
 
 @pytest.mark.skipif(not FIXTURE.exists(), reason="real captured fixture not present")

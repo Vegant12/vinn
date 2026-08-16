@@ -279,6 +279,24 @@ def test_rights_shaped_announcements_no_match_returns_empty() -> None:
     assert rights_shaped_announcements(rows) == []
 
 
+def test_rights_shaped_announcements_excludes_pmthmetd_capital_raise_without_rights() -> None:
+    """Regression: PMTHMETD ("Penambahan Modal TANPA Hak Memesan Efek Terlebih Dahulu") is a
+    capital raise WITHOUT pre-emptive rights -- the opposite event from a rights issue -- but
+    "hmetd" is a literal substring of "pmthmetd", so RIGHTS_MARKERS alone false-positives on
+    it. Live-verified in scripts/capture_phase3_fixtures.py (609bf82); this mirrors that fix
+    for engine/etl/corporate_actions.py, which never inherited it."""
+    rows = [
+        _announcement_row(title="Pelaksanaan PMTHMETD Perseroan"),
+        _announcement_row(title="Penambahan Modal Tanpa HMETD"),
+        _announcement_row(title="Rencana Tanpa Hak Memesan Efek Terlebih Dahulu"),
+        _announcement_row(title="Pengumuman HMETD Perseroan"),
+    ]
+
+    matched = rights_shaped_announcements(rows)
+
+    assert {row["title"] for row in matched} == {"Pengumuman HMETD Perseroan"}
+
+
 def test_cross_check_unmatched_when_no_yf_action_nearby() -> None:
     ann_row = _announcement_row(published_at=dt.datetime(2026, 3, 10, tzinfo=dt.UTC))
 

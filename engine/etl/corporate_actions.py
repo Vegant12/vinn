@@ -77,6 +77,13 @@ RIGHTS_MARKERS = (
     "rights issue",
     "penambahan modal dengan memberikan hak memesan efek",
 )
+# PMTHMETD ("Penambahan Modal TANPA Hak Memesan Efek Terlebih Dahulu") is a capital raise
+# WITHOUT pre-emptive rights -- the OPPOSITE event from a rights issue -- but "hmetd" is a
+# literal substring of "pmthmetd", so RIGHTS_MARKERS alone false-positives on it. Live-verified
+# 2026-08-14 in scripts/capture_phase3_fixtures.py (commit 609bf82), which added this same
+# exclusion to its own keyword matcher; engine/etl/corporate_actions.py never inherited it
+# until an independent code review caught the gap on 2026-08-16.
+RIGHTS_EXCLUDE_MARKERS = ("tanpa hmetd", "tanpa hak memesan", "pmthmetd")
 MATCH_WINDOW_DAYS = 30
 MAX_SPLIT_DENOMINATOR = 100  # split factors are resolved as Fraction(...).limit_denominator
 SPLIT_ROUND_TRIP_TOLERANCE = 1e-9  # a "clean" ratio round-trips to (near-)exactly this factor
@@ -215,12 +222,16 @@ def rights_shaped_announcements(
     rows: Sequence[Mapping[str, object]],
 ) -> list[Mapping[str, object]]:
     """Lowercase substring containment against `RIGHTS_MARKERS` -- NO regex. Matches on the
-    announcement's title and category fields."""
+    announcement's title and category fields. `RIGHTS_EXCLUDE_MARKERS` is checked first: a
+    PMTHMETD (capital raise WITHOUT pre-emptive rights) announcement contains "hmetd" as a
+    literal substring and must never be classified as rights-shaped."""
     matched: list[Mapping[str, object]] = []
     for row in rows:
         title = str(row.get("title") or "").lower()
         category = str(row.get("category") or "").lower()
         haystack = f"{title} {category}"
+        if any(x in haystack for x in RIGHTS_EXCLUDE_MARKERS):
+            continue
         if any(marker in haystack for marker in RIGHTS_MARKERS):
             matched.append(row)
     return matched

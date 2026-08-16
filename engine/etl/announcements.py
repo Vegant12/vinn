@@ -116,10 +116,10 @@ def _extract_attachments(value: object) -> list[str]:
     return urls
 
 
-def _fallback_url(record: Mapping[str, object]) -> str:
+def _fallback_url(pengumuman: Mapping[str, object]) -> str:
     """A record with no attachments still needs a stable identity component -- fall back to
     the feed's own announcement number rather than an empty string when one is present."""
-    no_pengumuman = record.get("NoPengumuman")
+    no_pengumuman = pengumuman.get("NoPengumuman")
     if isinstance(no_pengumuman, str) and no_pengumuman.strip():
         return f"idx:no-pengumuman:{no_pengumuman.strip()}"
     return ""
@@ -157,22 +157,33 @@ def to_announcement_rows(
     (the ids collide by design; dedup across tickers happens at the caller via
     `ON CONFLICT (id) DO NOTHING`). Total: returns `[]` for a record missing a usable title or
     publication date, and never raises. The whole source record is preserved in `raw` so a
-    later re-interpretation never needs a re-scrape."""
-    title = _clean_title(record.get("JudulPengumuman"))
+    later re-interpretation never needs a re-scrape.
+
+    A live Reply nests everything except `attachments` under a `pengumuman` sub-object --
+    `{"pengumuman": {"JudulPengumuman": ..., "TglPengumuman": ..., "Kode_Emiten": ..., ...},
+    "attachments": [...]}`. Confirmed live 2026-08-16: a prior draft of this function read
+    those fields off the top-level record, which matched no real response and silently
+    dropped every record (title/date always None). A record with no `pengumuman` sub-object
+    returns `[]` rather than raising."""
+    pengumuman = record.get("pengumuman")
+    if not isinstance(pengumuman, Mapping):
+        return []
+
+    title = _clean_title(pengumuman.get("JudulPengumuman"))
     if title is None:
         return []
 
-    published_at = _parse_published_at(record.get("TglPengumuman"))
+    published_at = _parse_published_at(pengumuman.get("TglPengumuman"))
     if published_at is None:
         return []
 
-    tickers = _parse_tickers(record.get("Kode_Emiten"))
+    tickers = _parse_tickers(pengumuman.get("Kode_Emiten"))
     if not tickers:
         return []
 
     attachments = _extract_attachments(record.get("attachments"))
-    url = attachments[0] if attachments else _fallback_url(record)
-    category = _clean_optional(record.get("JenisPengumuman"))
+    url = attachments[0] if attachments else _fallback_url(pengumuman)
+    category = _clean_optional(pengumuman.get("JenisPengumuman"))
     ann_id = announcement_id(url, title)
 
     return [

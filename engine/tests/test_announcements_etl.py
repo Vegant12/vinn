@@ -104,12 +104,16 @@ def _reply(
     attachments: list[dict[str, object]] | None = None,
     no_pengumuman: str = "001/BEI/2026",
 ) -> dict[str, object]:
+    """Matches the real GetAnnouncement Reply shape (confirmed live 2026-08-16): everything
+    except `attachments` nests under `pengumuman`."""
     return {
-        "NoPengumuman": no_pengumuman,
-        "TglPengumuman": date,
-        "JudulPengumuman": title,
-        "JenisPengumuman": category,
-        "Kode_Emiten": ticker,
+        "pengumuman": {
+            "NoPengumuman": no_pengumuman,
+            "TglPengumuman": date,
+            "JudulPengumuman": title,
+            "JenisPengumuman": category,
+            "Kode_Emiten": ticker,
+        },
         "attachments": attachments if attachments is not None else [
             {"FullSavePath": "/Portals/0/StaticData/x.pdf"}
         ],
@@ -192,21 +196,27 @@ def test_to_announcement_rows_multi_ticker_produces_one_row_per_code_with_collid
 
 def test_to_announcement_rows_missing_title_returns_empty_never_raises() -> None:
     record = _reply()
-    del record["JudulPengumuman"]
+    del cast("dict[str, object]", record["pengumuman"])["JudulPengumuman"]
 
     assert to_announcement_rows(record, as_of=dt.date(2026, 8, 13)) == []
 
 
 def test_to_announcement_rows_missing_date_returns_empty_never_raises() -> None:
     record = _reply()
-    record["TglPengumuman"] = "not-a-date"
+    cast("dict[str, object]", record["pengumuman"])["TglPengumuman"] = "not-a-date"
 
     assert to_announcement_rows(record, as_of=dt.date(2026, 8, 13)) == []
 
 
 def test_to_announcement_rows_missing_ticker_returns_empty() -> None:
     record = _reply()
-    del record["Kode_Emiten"]
+    del cast("dict[str, object]", record["pengumuman"])["Kode_Emiten"]
+
+    assert to_announcement_rows(record, as_of=dt.date(2026, 8, 13)) == []
+
+
+def test_to_announcement_rows_missing_pengumuman_returns_empty_never_raises() -> None:
+    record: dict[str, object] = {"attachments": []}
 
     assert to_announcement_rows(record, as_of=dt.date(2026, 8, 13)) == []
 

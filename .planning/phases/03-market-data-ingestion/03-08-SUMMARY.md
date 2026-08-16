@@ -149,3 +149,26 @@ Both task commit hashes confirmed present in `git log --oneline`:
 All 23 tests in `engine/tests/test_announcements_etl.py` pass (`uv run pytest
 engine/tests/test_announcements_etl.py -q`). `uv run ruff check engine/` and `uv run mypy`
 both clean.
+
+## Addendum: retroactive fix, 2026-08-16
+
+Discovered during 03-15's Task 3 live backfill: `announcements` shipped two defects that made
+DATA-14 non-functional against real data despite this plan's unit tests passing at the time.
+
+1. `fetch_window()` queried `lang=id`, transcribed incorrectly from this plan's own
+   `<interfaces>` spec into the untested value — `03-RESEARCH.md`'s live retention-floor
+   verification actually used `lang=en`. Fixed in `4faf8e3`.
+2. The real cause of the empty table: `to_announcement_rows()` read fields
+   (`JudulPengumuman`/`TglPengumuman`/`Kode_Emiten`) off the top-level Reply record, but a live
+   response nests everything except `attachments` under a `pengumuman` sub-object. Every
+   record silently failed the "missing title" guard. `scripts/capture_phase3_fixtures.py`'s
+   `step_ca_ratio` (03-03) already unwrapped `pengumuman` correctly — the shape was known
+   elsewhere in the codebase, just not carried into this module. Fixed in `2ec0685`, with
+   `test_announcements_etl.py`'s fixture helper rewritten to match the real nested shape.
+
+Both bugs were invisible to this plan's original test suite because its fixtures were
+hand-built to match the (wrong) implementation rather than derived from a captured real
+response — no real `GetAnnouncement` fixture existed on disk anywhere in the repo. Confirmed
+fixed against live production data during 03-15: 116 real announcement rows across all 7
+tracked tickers, correct titles/dates/tickers spot-checked. See `03-15-SUMMARY.md` for the
+full diagnosis and the live backfill evidence.

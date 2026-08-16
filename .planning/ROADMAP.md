@@ -114,7 +114,7 @@ Plans:
 - [x] 03-12-PLAN.md — Confidence-gated CA-ratio parser and the `manual_ca_entry.py` fallback CLI
 - [x] 03-13-PLAN.md — Corporate actions: yfinance + announcement cross-check + handoff *(operator enters pre-retention actions, incl. BBRI 2021 HMETD)*
 - [x] 03-14-PLAN.md — Nightly reconciliation reporting divergence as a number (raw close vs raw close)
-- [ ] 03-15-PLAN.md — Backfill orchestrator, coverage report, RUNBOOK data-gap register *(operator runs the five-year backfill)*
+- [x] 03-15-PLAN.md — Backfill orchestrator, coverage report, RUNBOOK data-gap register *(operator runs the five-year backfill)*
 
 **Waves:** 1 = {01, 02, 03} · 2 = {04} · 3 = {05, 06, 08, 09, 10, 11} · 4 = {07, 12, 14} · 5 = {13} · 6 = {15}
 

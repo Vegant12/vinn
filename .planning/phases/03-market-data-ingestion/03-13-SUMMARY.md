@@ -150,3 +150,22 @@ The remaining path to a third rights issue is **not** more manual entry against 
 - FOUND commit: `1b93b59` (Task 1)
 - FOUND commit: `f8382ca` (Task 2)
 - FOUND commit: `e19a5f1` (Task 3)
+
+## Addendum: retroactive fix, 2026-08-16
+
+Discovered by an independent code-review pass over the whole phase after 03-15's live
+backfill, and fixed in `de31b6d`: `RIGHTS_MARKERS` matches the bare substring `"hmetd"`,
+which is literally contained in `"pmthmetd"` (Penambahan Modal TANPA Hak Memesan Efek
+Terlebih Dahulu — a capital raise WITHOUT pre-emptive rights, the OPPOSITE event from a
+rights issue). With no exclusion, `rights_shaped_announcements()` would classify a PMTHMETD
+announcement as rights-shaped and route it into the automated PDF-parse/ratio-resolve path —
+if any ratio-shaped text happened to appear nearby in the document, this could silently write
+a fabricated `RIGHTS` corporate action with a wrong ratio into the authoritative table.
+
+`scripts/capture_phase3_fixtures.py` already hit and fixed this exact false positive live
+during 03-03 (commit `609bf82`, `CA_RATIO_EXCLUDE_SUBSTRINGS`), but this plan's
+`corporate_actions.py` never inherited the exclusion. PANI's real June 2026 "Capital Increase
+without Preemptive Rights" event (surfaced during 03-15's live backfill) escaped it only
+because its English title never literally contained any `RIGHTS_MARKERS` string — not
+because any safeguard existed. Fixed by adding `RIGHTS_EXCLUDE_MARKERS`, mirroring
+`609bf82`'s exact exclusion list, checked before the rights-marker match.

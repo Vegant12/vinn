@@ -124,3 +124,18 @@ All claimed files exist on disk (`engine/ingest/ca_ratio.py`, `scripts/manual_ca
 `engine/tests/fixtures/ca_ratio_ambiguous.txt`, `engine/tests/fixtures/ca_ratio_no_match.txt`,
 this SUMMARY.md) and all three referenced commit hashes (`a3029fe`, `19af382`, `aadee4b`) are
 present in git history.
+
+## Addendum: retroactive fix, 2026-08-16
+
+Discovered by an independent code-review pass over the whole phase after 03-15's live
+backfill, and fixed in `b7a8857`: `COLON_RATIO`'s separator was written as a character class,
+`[:banding]{1,7}`, instead of an alternation. A character class matches ANY run of the
+individual letters `{:, b, a, n, d, i, g}` — e.g. "12 dan 5" — not literally ":" or the word
+"banding". Inside a keyword-gated document this could resolve an unrelated digit pair as a
+fabricated medium-confidence corporate-action ratio, exactly the "worse than asking one more
+question" failure this module's own docstring says it must never allow. Fixed to a proper
+`(?::|banding)` alternation. This plan's original test suite never exercised the
+character-class-vs-alternation distinction; regression tests now cover both the false
+positives the old pattern accepted and the real "banding" separator it must still match. See
+`03-15-SUMMARY.md` for the fuller account of the review that found this alongside two other
+Phase 3 correctness bugs.

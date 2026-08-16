@@ -126,3 +126,26 @@ Because every regime in the file's date range is now confirmed, `engine/etl/tick
 ## Self-Check: PASSED
 
 All created files verified present (`policy/auto_rejection_regimes.yml`, `engine/etl/auto_rejection.py`, `engine/etl/ticker_flags.py`, `engine/tests/test_auto_rejection.py`, `engine/tests/test_ticker_flags_etl.py`, this SUMMARY.md). All commit hashes verified present in git history (`a2efbe2`, `8aace5e`, `2fb32b7`, `7895a40`).
+
+## Addendum: retroactive fix, 2026-08-16
+
+Discovered by an independent code-review pass over the whole phase after 03-15's live
+backfill, in `engine/etl/ticker_flags.py::announcement_signals`, and fixed in `b7a8857`:
+
+1. **Suspension checked before unsuspension.** The `if _matches(text, SUSPENSION_PATTERNS):
+   ... elif _matches(text, UNSUSPENSION_PATTERNS): ...` order meant that IDX's real
+   resumption-of-trading title, "Pencabutan Penghentian Sementara Perdagangan...", which
+   literally contains SUSPENSION_PATTERNS' "penghentian sementara perdagangan" as a
+   substring, always matched the suspension branch first — every real resumption
+   announcement would set `suspended=True` and the flag would never clear. Fixed by checking
+   unsuspension first (verified safe: none of its three phrases are substrings of a genuine
+   new-suspension title).
+2. **Same-day UMA compared UTC to WIB.** `published_date == day` compared a bare `.date()`
+   on `published_at` (stored UTC) against `day` (a WIB trading date), silently dropping
+   same-day UMA flags for any announcement published 00:00–06:59 WIB. Fixed via a new
+   `_wib_date()` helper that converts tz-aware timestamps to Asia/Jakarta first.
+
+Neither bug was caught by this plan's original test fixtures, which used synthetic titles
+and naive datetimes that never exercised IDX's real resumption wording or a tz-aware
+early-morning timestamp. See `03-15-SUMMARY.md` for the fuller account of the review that
+found this alongside two other Phase 3 correctness bugs.

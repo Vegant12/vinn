@@ -139,3 +139,14 @@ verification suite re-confirmed clean: `uv run pytest engine/tests/test_ownershi
 `test_main_resume_skips_already_ok_dates` failure logged in `deferred-items.md`), `uv run ruff
 check engine/` (all checks passed), `uv run mypy` (63 source files, no issues), `uv run python
 -m engine.etl.ownership --help` (exit 0), `engine/checks/repo_hygiene.py` (GOV-02 clean).
+
+## Addendum: retroactive fix, 2026-08-16
+
+Discovered by an independent code-review pass over the whole phase after 03-15's live
+backfill, and fixed in `b7a8857`: `_default_start_end` subtracted 60 months before its
+`divmod` instead of 59, producing a 61-month default backfill window instead of the
+documented "60 months back through the current month" (today=2026-08-16 gave
+start=2021-08 instead of 2021-09). Inconsistent with `engine/etl/ihsg.py`'s already-correct
+sibling formula, `_shift_month(end, -(DEFAULT_BACKFILL_MONTHS - 1))`, which this now mirrors.
+`_default_start_end` had no test coverage at all before this fix; a regression test now
+asserts the window spans exactly 60 months. See `03-15-SUMMARY.md` for the fuller account.

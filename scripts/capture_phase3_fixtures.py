@@ -648,7 +648,7 @@ def _announcement_search_path(
     return (
         "/primary/ListedCompany/GetAnnouncement"
         f"?indexFrom={index_from}&pageSize={page_size}&dateFrom={date_from}&dateTo={date_to}"
-        "&lang=id&emitenType=s"
+        "&lang=en&emitenType=s"
     )
 
 

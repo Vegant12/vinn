@@ -222,11 +222,19 @@ def fetch_window(
     ticker: str | None = None,
 ) -> FetchResult:
     """One page of GetAnnouncement. `indexFrom`, `pageSize=PAGE_SIZE`, `dateFrom`/`dateTo` as
-    YYYYMMDD, `lang='id'`, `emitenType='s'`, and `kodeEmiten` when a ticker is given."""
+    YYYYMMDD, `lang='en'`, `emitenType='s'`, and `kodeEmiten` when a ticker is given.
+
+    `lang='en'` is not cosmetic: it's the only language parameter 03-RESEARCH.md's live
+    verification actually tested (see Sources section, retention-boundary bisection). An
+    earlier draft of this module's `<interfaces>` spec transcribed it as `lang=id`, which was
+    never live-tested and returns responses `to_announcement_rows` cannot parse -- confirmed
+    empirically during the Phase 3 backfill: every window returned HTTP 200 (`status='OK'`)
+    but wrote zero rows, across 7 tickers and 3+ years of history including BBCA/BBRI.
+    """
     query = (
         f"indexFrom={index_from}&pageSize={PAGE_SIZE}"
         f"&dateFrom={date_from:%Y%m%d}&dateTo={date_to:%Y%m%d}"
-        "&lang=id&emitenType=s"
+        "&lang=en&emitenType=s"
     )
     if ticker:
         query += f"&kodeEmiten={ticker.strip().upper()}"

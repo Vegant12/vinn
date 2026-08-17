@@ -12,10 +12,13 @@ import datetime as dt
 import inspect
 import random
 from decimal import Decimal
+from typing import Any
 
+import psycopg
 import pytest
 
 from engine.compute import adjust
+from engine.etl import db
 from engine.schema.corporate_action import CorporateAction
 
 # ---------------------------------------------------------------------------
@@ -226,3 +229,386 @@ def test_adjust_never_reads_adj_close() -> None:
                 source.splitlines()[max(0, line_number - 3) : line_number + 1]
             ).lower()
             assert "never" in window, f"undocumented Adj Close mention: {line!r}"
+
+
+# ---------------------------------------------------------------------------
+# Task 2: database pipeline (integration -- pg_conn, disposable, truncated on teardown)
+# ---------------------------------------------------------------------------
+
+
+def _seed_ohlcv(
+    conn: psycopg.Connection[Any], *, ticker: str, rows: list[tuple[dt.date, Decimal]]
+) -> None:
+    payload = [
+        {
+            "ticker": ticker,
+            "ts": ts,
+            "open": close,
+            "high": close,
+            "low": close,
+            "close": close,
+            "volume": 1_000_000,
+            "value": 1_000_000_000,
+            "source": "TEST",
+            "as_of": ts,
+        }
+        for ts, close in rows
+    ]
+    db.upsert_many(
+        conn,
+        table="ohlcv",
+        columns=(
+            "ticker",
+            "ts",
+            "open",
+            "high",
+            "low",
+            "close",
+            "volume",
+            "value",
+            "source",
+            "as_of",
+        ),
+        conflict_key=("ticker", "ts"),
+        rows=payload,
+    )
+
+
+def _seed_corporate_action(
+    conn: psycopg.Connection[Any],
+    *,
+    ticker: str,
+    action_type: str,
+    ex_date: dt.date,
+    ratio_old: int,
+    ratio_new: int,
+    subscription_price: Decimal | None = None,
+) -> None:
+    action_id = f"test|{ticker}|{action_type}|{ex_date.isoformat()}"
+    db.upsert_many(
+        conn,
+        table="corporate_actions",
+        columns=(
+            "id",
+            "ticker",
+            "action_type",
+            "ex_date",
+            "ratio_old_shares",
+            "ratio_new_shares",
+            "subscription_price",
+            "source",
+            "as_of",
+        ),
+        conflict_key=("id",),
+        rows=[
+            {
+                "id": action_id,
+                "ticker": ticker,
+                "action_type": action_type,
+                "ex_date": ex_date,
+                "ratio_old_shares": ratio_old,
+                "ratio_new_shares": ratio_new,
+                "subscription_price": subscription_price,
+                "source": "MANUAL",
+                "as_of": ex_date,
+            }
+        ],
+    )
+
+
+def _seed_dividend(conn: psycopg.Connection[Any], *, ticker: str, ex_date: dt.date) -> None:
+    action_id = f"test|{ticker}|DIVIDEND|{ex_date.isoformat()}"
+    db.upsert_many(
+        conn,
+        table="corporate_actions",
+        columns=("id", "ticker", "action_type", "ex_date", "cash_amount", "source", "as_of"),
+        conflict_key=("id",),
+        rows=[
+            {
+                "id": action_id,
+                "ticker": ticker,
+                "action_type": "DIVIDEND",
+                "ex_date": ex_date,
+                "cash_amount": Decimal("100"),
+                "source": "MANUAL",
+                "as_of": ex_date,
+            }
+        ],
+    )
+
+
+@pytest.mark.integration
+def test_load_share_actions_excludes_dividends(pg_conn: psycopg.Connection[Any]) -> None:
+    _seed_corporate_action(
+        pg_conn,
+        ticker="BBRI",
+        action_type="RIGHTS",
+        ex_date=dt.date(2021, 9, 8),
+        ratio_old=5523,
+        ratio_new=1271,
+        subscription_price=Decimal("3400"),
+    )
+    for month in range(1, 10):
+        _seed_dividend(pg_conn, ticker="BBRI", ex_date=dt.date(2021, month, 15))
+
+    actions = adjust.load_share_actions(pg_conn, ticker="BBRI")
+
+    assert len(actions) == 1
+    assert actions[0].action_type == "RIGHTS"
+    assert actions[0].ex_date == dt.date(2021, 9, 8)
+
+
+@pytest.mark.integration
+def test_cum_close_before_returns_last_bar_strictly_before_ex_date(
+    pg_conn: psycopg.Connection[Any],
+) -> None:
+    _seed_ohlcv(
+        pg_conn,
+        ticker="BBRI",
+        rows=[
+            (dt.date(2021, 9, 6), Decimal("3900")),
+            (dt.date(2021, 9, 7), Decimal("3910")),
+            (dt.date(2021, 9, 8), Decimal("3730")),
+        ],
+    )
+
+    result = adjust.cum_close_before(pg_conn, ticker="BBRI", ex_date=dt.date(2021, 9, 8))
+
+    assert result == (dt.date(2021, 9, 7), Decimal("3910.0000"))
+
+
+@pytest.mark.integration
+def test_cum_close_before_raises_when_no_prior_bar(pg_conn: psycopg.Connection[Any]) -> None:
+    with pytest.raises(adjust.AdjustmentError):
+        adjust.cum_close_before(pg_conn, ticker="ZZZZ", ex_date=dt.date(2021, 9, 8))
+
+
+@pytest.mark.integration
+def test_compute_adj_factors_bbca_split_regime(pg_conn: psycopg.Connection[Any]) -> None:
+    _seed_corporate_action(
+        pg_conn,
+        ticker="BBCA",
+        action_type="SPLIT",
+        ex_date=dt.date(2021, 10, 13),
+        ratio_old=1,
+        ratio_new=5,
+    )
+    _seed_ohlcv(
+        pg_conn,
+        ticker="BBCA",
+        rows=[
+            (dt.date(2021, 10, 11), Decimal("36500")),
+            (dt.date(2021, 10, 12), Decimal("36600")),
+            (dt.date(2021, 10, 13), Decimal("7525")),
+            (dt.date(2021, 10, 14), Decimal("7600")),
+        ],
+    )
+
+    rows = adjust.compute_adj_factors(pg_conn, ticker="BBCA")
+    by_ts = {row["ts"]: row["adj_factor"] for row in rows}
+
+    assert by_ts[dt.date(2021, 10, 11)] == Decimal("0.20000000")
+    assert by_ts[dt.date(2021, 10, 12)] == Decimal("0.20000000")
+    assert by_ts[dt.date(2021, 10, 13)] == Decimal("1.00000000")
+    assert by_ts[dt.date(2021, 10, 14)] == Decimal("1.00000000")
+
+
+@pytest.mark.integration
+def test_compute_adj_factors_no_actions_gives_one_for_all_rows(
+    pg_conn: psycopg.Connection[Any],
+) -> None:
+    _seed_ohlcv(
+        pg_conn,
+        ticker="AMMN",
+        rows=[
+            (dt.date(2024, 1, 2), Decimal("5000")),
+            (dt.date(2024, 1, 3), Decimal("5100")),
+            (dt.date(2024, 1, 4), Decimal("5050")),
+        ],
+    )
+
+    rows = adjust.compute_adj_factors(pg_conn, ticker="AMMN")
+
+    assert len(rows) == 3
+    assert all(row["adj_factor"] == Decimal("1.00000000") for row in rows)
+
+
+@pytest.mark.integration
+def test_write_adj_factors_is_idempotent(pg_conn: psycopg.Connection[Any]) -> None:
+    _seed_corporate_action(
+        pg_conn,
+        ticker="BBCA",
+        action_type="SPLIT",
+        ex_date=dt.date(2021, 10, 13),
+        ratio_old=1,
+        ratio_new=5,
+    )
+    _seed_ohlcv(
+        pg_conn,
+        ticker="BBCA",
+        rows=[
+            (dt.date(2021, 10, 12), Decimal("36600")),
+            (dt.date(2021, 10, 13), Decimal("7525")),
+        ],
+    )
+
+    written_first = adjust.write_adj_factors(pg_conn, ticker="BBCA")
+    first_rows = pg_conn.execute(
+        "SELECT ts, adj_factor FROM ohlcv WHERE ticker = 'BBCA' ORDER BY ts"
+    ).fetchall()
+    row_count_first = pg_conn.execute(
+        "SELECT count(*) FROM ohlcv WHERE ticker = 'BBCA'"
+    ).fetchone()[0]
+
+    written_second = adjust.write_adj_factors(pg_conn, ticker="BBCA")
+    second_rows = pg_conn.execute(
+        "SELECT ts, adj_factor FROM ohlcv WHERE ticker = 'BBCA' ORDER BY ts"
+    ).fetchall()
+    row_count_second = pg_conn.execute(
+        "SELECT count(*) FROM ohlcv WHERE ticker = 'BBCA'"
+    ).fetchone()[0]
+
+    assert written_first == written_second == 2
+    assert first_rows == second_rows
+    assert row_count_first == row_count_second == 2
+
+
+@pytest.mark.integration
+def test_compute_adj_factors_matches_reference_cumulative_factor(
+    pg_conn: psycopg.Connection[Any],
+) -> None:
+    """The running-product implementation in `compute_adj_factors` must agree with the
+    reference `cumulative_factor` for every row of a synthetic two-event ticker."""
+    _seed_corporate_action(
+        pg_conn,
+        ticker="MULT",
+        action_type="RIGHTS",
+        ex_date=dt.date(2021, 9, 8),
+        ratio_old=5523,
+        ratio_new=1271,
+        subscription_price=Decimal("3400"),
+    )
+    _seed_corporate_action(
+        pg_conn,
+        ticker="MULT",
+        action_type="SPLIT",
+        ex_date=dt.date(2021, 10, 13),
+        ratio_old=1,
+        ratio_new=5,
+    )
+    ohlcv_rows = [
+        (dt.date(2021, 9, 6), Decimal("3900")),
+        (dt.date(2021, 9, 7), Decimal("3910")),
+        (dt.date(2021, 9, 8), Decimal("3730")),
+        (dt.date(2021, 10, 12), Decimal("36600")),
+        (dt.date(2021, 10, 13), Decimal("7525")),
+        (dt.date(2021, 10, 14), Decimal("7600")),
+    ]
+    _seed_ohlcv(pg_conn, ticker="MULT", rows=ohlcv_rows)
+
+    events = [
+        (dt.date(2021, 9, 8), adjust.terp_factor(Decimal("3910"), 5523, 1271, Decimal("3400"))),
+        (dt.date(2021, 10, 13), adjust.ratio_factor("SPLIT", 1, 5)),
+    ]
+
+    rows = adjust.compute_adj_factors(pg_conn, ticker="MULT")
+    for row in rows:
+        ts = row["ts"]
+        assert isinstance(ts, dt.date)
+        expected = adjust.cumulative_factor(ts, events)
+        assert row["adj_factor"] == expected, f"mismatch at {ts}"
+
+
+@pytest.mark.integration
+def test_adjusted_bar_scales_all_four_prices_identically(pg_conn: psycopg.Connection[Any]) -> None:
+    _seed_corporate_action(
+        pg_conn,
+        ticker="BBCA",
+        action_type="SPLIT",
+        ex_date=dt.date(2021, 10, 13),
+        ratio_old=1,
+        ratio_new=5,
+    )
+    _seed_ohlcv(
+        pg_conn,
+        ticker="BBCA",
+        rows=[
+            (dt.date(2021, 10, 12), Decimal("36600")),
+            (dt.date(2021, 10, 13), Decimal("7525")),
+        ],
+    )
+    adjust.write_adj_factors(pg_conn, ticker="BBCA")
+
+    bars = adjust.adjusted_bars(
+        pg_conn, ticker="BBCA", start=dt.date(2021, 10, 12), end=dt.date(2021, 10, 12)
+    )
+    bar = bars[0]
+    raw_high = Decimal("36600")
+    raw_low = Decimal("36600")
+
+    assert bar.adj_factor == Decimal("0.20000000")
+    ratio_high = bar.high / raw_high
+    ratio_low = bar.low / raw_low
+    assert abs(ratio_high - bar.adj_factor) < Decimal("0.00000001")
+    assert abs(ratio_low - bar.adj_factor) < Decimal("0.00000001")
+    assert ratio_high == ratio_low
+
+
+@pytest.mark.integration
+def test_adjusted_bar_preserves_value_exactly(pg_conn: psycopg.Connection[Any]) -> None:
+    _seed_corporate_action(
+        pg_conn,
+        ticker="BBCA",
+        action_type="SPLIT",
+        ex_date=dt.date(2021, 10, 13),
+        ratio_old=1,
+        ratio_new=5,
+    )
+    _seed_ohlcv(
+        pg_conn,
+        ticker="BBCA",
+        rows=[(dt.date(2021, 10, 12), Decimal("36600"))],
+    )
+    adjust.write_adj_factors(pg_conn, ticker="BBCA")
+
+    bars = adjust.adjusted_bars(
+        pg_conn, ticker="BBCA", start=dt.date(2021, 10, 12), end=dt.date(2021, 10, 12)
+    )
+
+    assert bars[0].value == 1_000_000_000
+
+
+@pytest.mark.integration
+def test_adjusted_bar_scales_volume_inversely(pg_conn: psycopg.Connection[Any]) -> None:
+    _seed_corporate_action(
+        pg_conn,
+        ticker="BBCA",
+        action_type="SPLIT",
+        ex_date=dt.date(2021, 10, 13),
+        ratio_old=1,
+        ratio_new=5,
+    )
+    _seed_ohlcv(
+        pg_conn,
+        ticker="BBCA",
+        rows=[(dt.date(2021, 10, 12), Decimal("36600"))],
+    )
+    adjust.write_adj_factors(pg_conn, ticker="BBCA")
+
+    bars = adjust.adjusted_bars(
+        pg_conn, ticker="BBCA", start=dt.date(2021, 10, 12), end=dt.date(2021, 10, 12)
+    )
+
+    assert bars[0].volume == 5_000_000  # 1_000_000 / 0.2
+
+
+@pytest.mark.integration
+def test_null_adj_factor_raises_rather_than_defaulting_to_one(
+    pg_conn: psycopg.Connection[Any],
+) -> None:
+    _seed_ohlcv(pg_conn, ticker="ZZZZ", rows=[(dt.date(2026, 1, 2), Decimal("1000"))])
+
+    with pytest.raises(adjust.AdjustmentError):
+        adjust.adjusted_bars(
+            pg_conn, ticker="ZZZZ", start=dt.date(2026, 1, 2), end=dt.date(2026, 1, 2)
+        )

@@ -29,11 +29,21 @@ from __future__ import annotations
 
 import datetime as dt
 from collections.abc import Sequence
+from dataclasses import dataclass
 from decimal import ROUND_HALF_EVEN, Decimal
+from typing import Any
 
-from engine.schema.corporate_action import CorporateAction
+import psycopg
+
+from engine.etl import db
+from engine.schema.corporate_action import (
+    SHARE_RATIO_ACTIONS,
+    CorporateAction,
+    CorporateActionAdapter,
+)
 
 ADJ_FACTOR_QUANT = Decimal("0.00000001")  # ohlcv.adj_factor NUMERIC(18,8)
+PRICE_QUANT = Decimal("0.0001")  # ohlcv.open/high/low/close NUMERIC(18,4)
 
 
 class AdjustmentError(LookupError):
@@ -124,3 +134,238 @@ def cumulative_factor(as_of: dt.date, events: Sequence[tuple[dt.date, Decimal]])
         if ex_date > as_of:
             product *= factor
     return product.quantize(ADJ_FACTOR_QUANT, rounding=ROUND_HALF_EVEN)
+
+
+# ---------------------------------------------------------------------------
+# Database pipeline
+# ---------------------------------------------------------------------------
+
+
+def load_share_actions(conn: psycopg.Connection[Any], *, ticker: str) -> list[CorporateAction]:
+    """Every SHARE_RATIO_ACTIONS row for `ticker`, ordered by ex_date. Each fetched row is
+    rebuilt through `CorporateActionAdapter.validate_python` so the RIGHTS/subscription_price
+    coherence rule is re-checked on the way OUT of the database, not only on the way in -- a
+    row the model would reject is not something to silently skip."""
+    rows = conn.execute(
+        "SELECT ticker, action_type, ex_date, ratio_old_shares, ratio_new_shares, "
+        "subscription_price, ratio_confidence, evidence, source, as_of "
+        "FROM corporate_actions "
+        "WHERE ticker = %(ticker)s AND action_type = ANY(%(types)s) AND ex_date IS NOT NULL "
+        "ORDER BY ex_date",
+        {"ticker": ticker, "types": sorted(SHARE_RATIO_ACTIONS)},
+    ).fetchall()
+
+    actions: list[CorporateAction] = []
+    for row in rows:
+        (
+            row_ticker,
+            action_type,
+            ex_date,
+            ratio_old_shares,
+            ratio_new_shares,
+            subscription_price,
+            ratio_confidence,
+            evidence,
+            source,
+            as_of,
+        ) = row
+        try:
+            action = CorporateActionAdapter.validate_python(
+                {
+                    "schema_version": 1,
+                    "ticker": row_ticker,
+                    "action_type": action_type,
+                    "ex_date": ex_date,
+                    "ratio_old_shares": ratio_old_shares,
+                    "ratio_new_shares": ratio_new_shares,
+                    "subscription_price": subscription_price,
+                    "ratio_confidence": ratio_confidence,
+                    "evidence": evidence,
+                    "source": source,
+                    "as_of": as_of,
+                }
+            )
+        except Exception as exc:
+            raise AdjustmentError(
+                f"{row_ticker} {action_type} ex_date={ex_date}: stored corporate action "
+                f"failed re-validation on the way out of the database: {exc}"
+            ) from exc
+        actions.append(action)
+    return actions
+
+
+def cum_close_before(
+    conn: psycopg.Connection[Any], *, ticker: str, ex_date: dt.date
+) -> tuple[dt.date, Decimal]:
+    """The last price bar strictly before the ex-date FOR THIS TICKER. Deliberately NOT
+    engine/etl/calendar.previous_trading_day: (a) the oracle covers only
+    2021-12-01..2026-07-31 while ohlcv reaches back to 2021-08-18, so BBRI's 2021-09-08
+    ex-date is outside it and previous_trading_day would raise CalendarRangeError; and
+    (b) TERP needs the last bar that actually traded for THIS ticker, which is not the
+    same as the last day the market was open (a suspended ticker has no bar). Row
+    presence in ohlcv is the right oracle for this one question."""
+    row = conn.execute(
+        "SELECT ts, close FROM ohlcv WHERE ticker = %(ticker)s AND ts < %(ex_date)s "
+        "ORDER BY ts DESC LIMIT 1",
+        {"ticker": ticker, "ex_date": ex_date},
+    ).fetchone()
+    if row is None:
+        raise AdjustmentError(
+            f"no ohlcv bar before {ticker} ex-date {ex_date.isoformat()}: the cum-date "
+            "price TERP needs is not ingested, so this action cannot be adjusted"
+        )
+    cum_ts: dt.date = row[0]
+    cum_close = Decimal(str(row[1]))
+    return cum_ts, cum_close
+
+
+# Every ohlcv column NOT NULL without a default besides (ticker, ts) themselves. Postgres
+# validates NOT NULL on the PROPOSED insert tuple before it ever checks for a conflict --
+# an `INSERT ... ON CONFLICT (ticker, ts) DO UPDATE SET adj_factor = ...` that supplies only
+# (ticker, ts, adj_factor) raises NotNullViolation even when the row already exists,
+# because Postgres builds the candidate row (defaulting every unlisted NOT NULL column to
+# NULL) before conflict resolution decides it will take the UPDATE branch instead
+# (verified empirically 2026-08-17 against live Postgres 18, both via psycopg and psql).
+# `write_adj_factors` therefore carries each row's own current values for these columns
+# through to `db.upsert_many` so the candidate tuple is always valid -- `update_columns`
+# still restricts what actually changes on conflict to `adj_factor` alone.
+_PASSTHROUGH_NOT_NULL_COLUMNS = (
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "value",
+    "source",
+    "as_of",
+)
+
+
+def compute_adj_factors(conn: psycopg.Connection[Any], *, ticker: str) -> list[dict[str, object]]:
+    """One dict per ohlcv row for `ticker`, always carrying `ticker`, `ts` and `adj_factor`,
+    plus this row's own current values for every other NOT NULL ohlcv column (see
+    `_PASSTHROUGH_NOT_NULL_COLUMNS`) so `write_adj_factors` can upsert through
+    `db.upsert_many` without tripping a NOT NULL violation on the candidate insert tuple.
+    Builds the `events` list once (resolving each RIGHTS action's cum-date price via
+    `cum_close_before`), then computes a running product newest-to-oldest -- O(rows +
+    events) rather than O(rows * events) from re-multiplying the whole event list per row --
+    while `cumulative_factor` stays the reference implementation the running product is
+    tested against."""
+    actions = load_share_actions(conn, ticker=ticker)
+
+    events: list[tuple[dt.date, Decimal]] = []
+    for action in actions:
+        p_cum: Decimal | None = None
+        if action.action_type == "RIGHTS":
+            _, p_cum = cum_close_before(conn, ticker=ticker, ex_date=action.ex_date)
+        factor = event_factor(action, p_cum)
+        events.append((action.ex_date, factor))
+
+    ohlcv_rows = conn.execute(
+        "SELECT ts, open, high, low, close, volume, value, source, as_of FROM ohlcv "
+        "WHERE ticker = %(ticker)s ORDER BY ts",
+        {"ticker": ticker},
+    ).fetchall()
+
+    # Running product, newest-to-oldest: events are already sorted by ex_date ascending
+    # (load_share_actions' ORDER BY ex_date), so walking `ohlcv_rows` newest-first and
+    # `events` from the end lets each event's factor be folded in exactly once, the first
+    # time a `ts` crosses below its `ex_date`.
+    sorted_events = sorted(events, key=lambda item: item[0])
+    results: list[dict[str, object]] = []
+    running_product = Decimal("1")
+    event_index = len(sorted_events) - 1
+    for row in reversed(ohlcv_rows):
+        ts: dt.date = row[0]
+        while event_index >= 0 and sorted_events[event_index][0] > ts:
+            running_product *= sorted_events[event_index][1]
+            event_index -= 1
+        result: dict[str, object] = dict(zip(_PASSTHROUGH_NOT_NULL_COLUMNS, row[1:], strict=True))
+        result["ticker"] = ticker
+        result["ts"] = ts
+        result["adj_factor"] = running_product.quantize(ADJ_FACTOR_QUANT, rounding=ROUND_HALF_EVEN)
+        results.append(result)
+    results.reverse()
+    return results
+
+
+def write_adj_factors(conn: psycopg.Connection[Any], *, ticker: str) -> int:
+    """Compute and upsert `adj_factor` for every ohlcv row of `ticker`, through
+    `db.upsert_many` only -- never a hand-written INSERT/UPDATE. Idempotent: running twice
+    leaves identical values and the same row count, since `ON CONFLICT (ticker, ts) DO
+    UPDATE` never inserts a new row for a (ticker, ts) that isn't already present. Each row
+    carries its own current NOT-NULL-column values as passthrough (see
+    `_PASSTHROUGH_NOT_NULL_COLUMNS`) so the candidate insert tuple never trips a NOT NULL
+    violation; `update_columns=("adj_factor",)` still restricts the actual change on
+    conflict to `adj_factor` alone."""
+    rows = compute_adj_factors(conn, ticker=ticker)
+    return db.upsert_many(
+        conn,
+        table="ohlcv",
+        columns=("ticker", "ts", "adj_factor", *_PASSTHROUGH_NOT_NULL_COLUMNS),
+        conflict_key=("ticker", "ts"),
+        update_columns=("adj_factor",),
+        rows=rows,
+    )
+
+
+@dataclass(frozen=True)
+class AdjustedBar:
+    ts: dt.date
+    open: Decimal
+    high: Decimal
+    low: Decimal
+    close: Decimal
+    volume: int
+    value: int  # RAW -- never adjusted, see module docstring invariant 3
+    adj_factor: Decimal
+
+
+def adjusted_bars(
+    conn: psycopg.Connection[Any], *, ticker: str, start: dt.date, end: dt.date
+) -> list[AdjustedBar]:
+    """One `AdjustedBar` per ohlcv row for `ticker` in [start, end]. open/high/low/close are
+    scaled by the row's own `adj_factor` and quantized to NUMERIC(18,4); `volume` is
+    inversely scaled (more shares existed after a split, so historical volume must scale
+    UP to stay share-count-consistent with today's series) and quantized to a whole share
+    count; `value` (IDR turnover) passes through untouched -- it is already cash-
+    denominated and invariant under a share-count change (invariant 3). Raises
+    AdjustmentError if any row in the range has a NULL adj_factor: the backfill has not run
+    for this ticker, and silently treating NULL as 1.0 is exactly the "unadjusted row looks
+    adjusted" failure infra/schema.sql's own column comment warns about."""
+    rows = conn.execute(
+        "SELECT ts, open, high, low, close, volume, value, adj_factor FROM ohlcv "
+        "WHERE ticker = %(ticker)s AND ts BETWEEN %(start)s AND %(end)s ORDER BY ts",
+        {"ticker": ticker, "start": start, "end": end},
+    ).fetchall()
+
+    bars: list[AdjustedBar] = []
+    for row in rows:
+        ts, open_, high, low, close, volume, value, adj_factor = row
+        if adj_factor is None:
+            raise AdjustmentError(
+                f"{ticker} {ts.isoformat()}: adj_factor is NULL -- the backfill has not run "
+                "for this ticker; refusing to default a NULL factor to 1.0"
+            )
+        factor = Decimal(str(adj_factor))
+        bars.append(
+            AdjustedBar(
+                ts=ts,
+                open=(Decimal(str(open_)) * factor).quantize(
+                    PRICE_QUANT, rounding=ROUND_HALF_EVEN
+                ),
+                high=(Decimal(str(high)) * factor).quantize(
+                    PRICE_QUANT, rounding=ROUND_HALF_EVEN
+                ),
+                low=(Decimal(str(low)) * factor).quantize(PRICE_QUANT, rounding=ROUND_HALF_EVEN),
+                close=(Decimal(str(close)) * factor).quantize(
+                    PRICE_QUANT, rounding=ROUND_HALF_EVEN
+                ),
+                volume=int(
+                    (Decimal(volume) / factor).quantize(Decimal("1"), rounding=ROUND_HALF_EVEN)
+                ),
+                value=int(value),
+                adj_factor=factor,
+            )
+        )
+    return bars

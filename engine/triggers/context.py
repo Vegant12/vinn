@@ -91,6 +91,11 @@ class FlagsSnapshot:
     full_call_auction: bool
     listing_board: str | None
     limit_hit: str | None  # 'NONE' | 'ARA' | 'ARB' | None (unknowable, not NONE)
+    # T_AUTO_REJECT's audit-trail evidence field, mirroring engine.etl.ticker_flags.to_flags_row's
+    # own column: NULL whenever the auto-rejection regime was not operator-confirmed for `ts`
+    # (never stamped as a fact the operator has not verified). A policy-lookup id, not a ticker
+    # property -- deliberately excluded from t_flag's change comparison (see t_flag docstring).
+    auto_rejection_regime: str | None = None
 
 
 @dataclass(frozen=True)

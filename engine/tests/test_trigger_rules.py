@@ -9,7 +9,7 @@ from __future__ import annotations
 import datetime as dt
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from uuid import uuid4
 
 import pytest
@@ -19,12 +19,13 @@ from engine.journal.frontmatter_io import read_thesis_file
 from engine.risk.portfolio import PortfolioValue
 from engine.schema.indicator import ADTV20_SOURCE, IndicatorRow
 from engine.schema.position import PositionAdapter, PositionHolding
-from engine.schema.trigger import ALWAYS_ESCALATING
+from engine.schema.trigger import ALWAYS_ESCALATING, TRIGGER_IDS, TriggerId
 from engine.triggers import rules
 from engine.triggers.context import (
     AnnouncementRef,
     CorporateActionRef,
     FilingRef,
+    FlagsSnapshot,
     MacroSnapshot,
     TickerFacts,
 )
@@ -522,7 +523,7 @@ def test_always_escalates_denormalized(name: str) -> None:
 def _announcement(**overrides: object) -> AnnouncementRef:
     defaults: dict[str, object] = {
         "id": "ann-1",
-        "published_at": dt.datetime(2026, 8, 17, 9, 0, tzinfo=dt.timezone.utc),
+        "published_at": dt.datetime(2026, 8, 17, 9, 0, tzinfo=dt.UTC),
         "title": "Material announcement",
         "category": "keterbukaan_informasi",
     }
@@ -559,7 +560,7 @@ def _filing(**overrides: object) -> FilingRef:
     defaults: dict[str, object] = {
         "period": "2026Q2",
         "statement": "IS",
-        "filed_at": dt.datetime(2026, 8, 17, tzinfo=dt.timezone.utc),
+        "filed_at": dt.datetime(2026, 8, 17, tzinfo=dt.UTC),
     }
     defaults.update(overrides)
     return FilingRef(**defaults)  # type: ignore[arg-type]
@@ -728,3 +729,194 @@ def test_t_stale_quiet_for_negative_days_since_review() -> None:
     position = _position(last_reviewed=DAY + dt.timedelta(days=200))
     facts = _facts(position=position)
     assert rules.t_stale(facts).status == "QUIET"
+
+
+# ---------------------------------------------------------------------------
+# t_flag
+# ---------------------------------------------------------------------------
+
+
+def _flags(**overrides: object) -> FlagsSnapshot:
+    defaults: dict[str, object] = {
+        "ts": DAY,
+        "uma": False,
+        "suspended": False,
+        "special_notation": (),
+        "full_call_auction": False,
+        "listing_board": "Main",
+        "limit_hit": "NONE",
+        "auto_rejection_regime": "REGIME_2023",
+    }
+    defaults.update(overrides)
+    return FlagsSnapshot(**defaults)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    ("field", "prev_value", "new_value"),
+    [
+        ("uma", False, True),
+        ("suspended", False, True),
+        ("special_notation", ("A", "B"), ("A", "C")),
+        ("full_call_auction", False, True),
+        ("listing_board", "Main", "Development"),
+    ],
+)
+def test_t_flag_fires_on_field_change(
+    field: str, prev_value: object, new_value: object
+) -> None:
+    prev_flags = _flags(**{field: prev_value})
+    flags = _flags(**{field: new_value})
+    facts = _facts(flags=flags, prev_flags=prev_flags)
+    result = rules.t_flag(facts)
+    assert result.status == "FIRED"
+    assert field in result.evidence["changed_fields"]  # type: ignore[operator]
+
+
+def test_t_flag_quiet_when_only_limit_hit_differs() -> None:
+    # The explicit proof that T_FLAG and T_AUTO_REJECT do not shadow each other.
+    prev_flags = _flags(limit_hit="NONE")
+    flags = _flags(limit_hit="ARA")
+    facts = _facts(flags=flags, prev_flags=prev_flags)
+    assert rules.t_flag(facts).status == "QUIET"
+
+
+def test_t_flag_quiet_when_special_notation_differs_only_in_order() -> None:
+    prev_flags = _flags(special_notation=("B", "A"))
+    flags = _flags(special_notation=("A", "B"))
+    facts = _facts(flags=flags, prev_flags=prev_flags)
+    assert rules.t_flag(facts).status == "QUIET"
+
+
+def test_t_flag_unevaluable_with_prev_flags_none() -> None:
+    facts = _facts(flags=_flags(), prev_flags=None)
+    result = rules.t_flag(facts)
+    assert result.status == "UNEVALUABLE"
+    assert result.reason
+
+
+# ---------------------------------------------------------------------------
+# t_commodity (D-12)
+# ---------------------------------------------------------------------------
+
+
+def test_t_commodity_always_unevaluable_never_quiet_or_fired() -> None:
+    shapes = [
+        _facts(),
+        _facts(
+            macro=MacroSnapshot(
+                bi_rate=Decimal("6"), prev_bi_rate=Decimal("6"),
+                usdidr=Decimal("16000"), usdidr_5d_ago=Decimal("16000"),
+            )
+        ),
+        _facts(flags=_flags(), prev_flags=_flags()),
+        _facts(new_announcements=(_announcement(),)),
+        _facts(bar=_bar(ts=DAY, close=Decimal("2000"))),
+    ]
+    for facts in shapes:
+        result = rules.t_commodity(facts)
+        assert result.status == "UNEVALUABLE"
+        assert result.reason
+
+
+# ---------------------------------------------------------------------------
+# t_auto_reject (TRIG-02)
+# ---------------------------------------------------------------------------
+
+
+def test_t_auto_reject() -> None:
+    assert rules.t_auto_reject(_facts(flags=_flags(limit_hit="ARA"))).status == "FIRED"
+    assert rules.t_auto_reject(_facts(flags=_flags(limit_hit="ARB"))).status == "FIRED"
+    assert rules.t_auto_reject(_facts(flags=_flags(limit_hit="NONE"))).status == "QUIET"
+    result = rules.t_auto_reject(_facts(flags=_flags(limit_hit=None)))
+    assert result.status == "UNEVALUABLE"
+    assert result.reason
+    no_flags_result = rules.t_auto_reject(_facts(flags=None))
+    assert no_flags_result.status == "UNEVALUABLE"
+
+
+def test_t_auto_reject_and_t_move_both_fire_on_limit_up_bar() -> None:
+    # TRIG-02: a limit close typically fires both T_MOVE and T_AUTO_REJECT -- intended, because
+    # "closed at the limit" is a categorically different fact from "moved a lot".
+    bar = _bar(ts=DAY, close=Decimal("1150"))  # +15% vs prev_bar 1000
+    indicators = _indicators(realized_vol60=Decimal("0.3175"))
+    floors = _floors(move_floor_idr=Decimal("0"))
+    facts = _facts(
+        bar=bar, indicators=indicators, floors=floors, flags=_flags(limit_hit="ARA")
+    )
+    move_result = rules.t_move(facts)
+    reject_result = rules.t_auto_reject(facts)
+    assert move_result.status == "FIRED"
+    assert reject_result.status == "FIRED"
+    assert move_result.trigger_id != reject_result.trigger_id
+
+
+# ---------------------------------------------------------------------------
+# ALL_RULES registry (TRIG-01/02/03)
+# ---------------------------------------------------------------------------
+
+
+def test_all_rules_registry_is_complete() -> None:
+    assert set(rules.ALL_RULES) == set(TRIGGER_IDS)
+    assert len(rules.ALL_RULES) == 17
+
+
+def test_every_rule_returns_a_ruleresult() -> None:
+    facts = _facts()
+    for trigger_id, rule_fn in rules.ALL_RULES.items():
+        result = rule_fn(facts)
+        assert result.trigger_id == trigger_id
+
+
+def test_always_escalates_denormalized_all_seventeen() -> None:
+    assert {tid for tid in rules.ALL_RULES if tid in ALWAYS_ESCALATING} == {
+        "T_VALUE_DRY", "T_STOP", "T_FLAG", "T_AUTO_REJECT",
+    }
+
+
+_TRIGGER_NAME_MAP = {
+    "T_MOVE": "t_move", "T_GAP": "t_gap", "T_VOLUME": "t_volume",
+    "T_VALUE_DRY": "t_value_dry", "T_ZONE_IN": "t_zone_in", "T_STOP": "t_stop",
+    "T_TARGET": "t_target", "T_MA_CROSS": "t_ma_cross", "T_RSI": "t_rsi",
+}
+
+
+def _fired_facts_for_trigger(trigger_id: str) -> TickerFacts:
+    if trigger_id in _TRIGGER_NAME_MAP:
+        return _fired_facts_for(_TRIGGER_NAME_MAP[trigger_id])
+    if trigger_id == "T_ANNOUNCE":
+        return _facts(new_announcements=(_announcement(),))
+    if trigger_id == "T_FILING":
+        return _facts(new_filings=(_filing(),))
+    if trigger_id == "T_CA":
+        return _facts(
+            corporate_actions=(_ca(ex_date=DAY),),
+            upcoming_trading_days=_trading_days_from(DAY, 5),
+        )
+    if trigger_id == "T_FLAG":
+        return _facts(flags=_flags(uma=True), prev_flags=_flags(uma=False))
+    if trigger_id == "T_MACRO":
+        return _facts(
+            macro=MacroSnapshot(
+                bi_rate=Decimal("6.25"), prev_bi_rate=Decimal("6.00"),
+                usdidr=None, usdidr_5d_ago=None,
+            )
+        )
+    if trigger_id == "T_STALE":
+        return _facts(
+            position=_position(last_reviewed=DAY - dt.timedelta(days=STALE_REVIEW_DAYS + 1))
+        )
+    if trigger_id == "T_AUTO_REJECT":
+        return _facts(flags=_flags(limit_hit="ARA"))
+    raise ValueError(trigger_id)
+
+
+@pytest.mark.parametrize("trigger_id", [tid for tid in TRIGGER_IDS if tid != "T_COMMODITY"])
+def test_every_fired_result_carries_evidence(trigger_id: str) -> None:
+    typed_trigger_id = cast(TriggerId, trigger_id)
+    facts = _fired_facts_for_trigger(trigger_id)
+    rule_fn: Any = rules.ALL_RULES[typed_trigger_id]
+    result = rule_fn(facts)
+    msg = f"{trigger_id}: expected FIRED, got {result.status} ({result.reason})"
+    assert result.status == "FIRED", msg
+    assert result.evidence
+    assert set(result.evidence) == set(EVIDENCE_KEYS[typed_trigger_id])

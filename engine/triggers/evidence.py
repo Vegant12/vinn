@@ -56,6 +56,11 @@ def _coerce(value: object) -> object:
         return value.isoformat()
     if isinstance(value, (tuple, list)):
         return [_coerce(item) for item in value]
+    # T_FLAG's `before`/`after` evidence keys are dicts restricted to the changed fields
+    # (plan 05-05) -- recurse over values so a Decimal/date/tuple nested one level deep still
+    # gets the same JSON-safe treatment as a top-level field.
+    if isinstance(value, Mapping):
+        return {key: _coerce(item) for key, item in value.items()}
     if value is None or isinstance(value, (int, float, str, bool)):
         return value
     raise TypeError(f"evidence_payload: cannot coerce value of type {type(value)!r} to JSON-safe")

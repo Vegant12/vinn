@@ -1,19 +1,23 @@
-"""engine/triggers/rules.py -- TRIG-02/03/04. The nine price / volume / liquidity / level /
-technical rules: T_MOVE, T_GAP, T_VOLUME, T_VALUE_DRY, T_ZONE_IN, T_STOP, T_TARGET, T_MA_CROSS,
-T_RSI. Plan 05-05 adds the remaining eight (Corporate/Risk/Macro/Hygiene).
+"""engine/triggers/rules.py -- TRIG-01/02/03/04. All seventeen rule functions from blueprint
+7.2, plus `T_AUTO_REJECT` (TRIG-02's seventeenth, not in the blueprint table), and the
+`ALL_RULES` registry that enumerates all of them: T_MOVE, T_GAP, T_VOLUME, T_VALUE_DRY,
+T_ZONE_IN, T_STOP, T_TARGET, T_MA_CROSS, T_RSI (plan 05-04); T_ANNOUNCE, T_FILING, T_CA,
+T_FLAG, T_MACRO, T_COMMODITY, T_STALE, T_AUTO_REJECT (plan 05-05).
 
 Every function has the identical signature `def t_<name>(facts: TickerFacts) -> RuleResult:` and
-performs NO I/O -- inputs are already-loaded, already-validated objects, exactly as
-`engine.etl.auto_rejection.classify_limit_hit` receives an already-validated `Regime`. Every
-numeric constant is imported from `engine.triggers.thresholds`; no literal threshold appears in
-this file.
+performs NO I/O -- inputs are already-loaded, already-validated objects, exactly as the ETL
+layer's auto-rejection `classify_limit_hit` classifier receives an already-validated `Regime`.
+Every numeric constant is imported from `engine.triggers.thresholds`; no literal threshold
+appears in this file.
 """
 from __future__ import annotations
 
+from collections.abc import Callable, Mapping
 from decimal import Decimal
 
 from engine.risk.portfolio import position_value_idr
 from engine.schema.indicator import ADTV20_SOURCE
+from engine.schema.trigger import TriggerId
 from engine.triggers.context import (
     RuleResult,
     TickerFacts,
@@ -497,3 +501,145 @@ def t_stale(facts: TickerFacts) -> RuleResult:
             ),
         )
     return quiet("T_STALE")
+
+
+def t_flag(facts: TickerFacts) -> RuleResult:
+    """ALWAYS ESCALATES (blueprint 7.2 HARD RULE). Blueprint condition: "any change in
+    `ticker_flags`". Compares `facts.flags` against `facts.prev_flags` across exactly five
+    ticker-property fields: `uma`, `suspended`, `special_notation` (compared as SORTED tuples --
+    DATA-10 stores a SET of codes, so raw ordering carries no meaning), `full_call_auction`,
+    `listing_board`.
+
+    `limit_hit` is DELIBERATELY EXCLUDED from this comparison -- it changes on most bars and is
+    `T_AUTO_REJECT`'s subject, not `T_FLAG`'s. Folding it in would make an always-escalating
+    trigger fire almost daily and would collapse the TRIG-06 quiet-day rate. `FlagsSnapshot` was
+    also never given an `auto_rejection_regime` field, for the same reason: it is a
+    policy-lookup id, not a ticker property.
+
+    UNEVALUABLE when `facts.flags is None` or `facts.prev_flags is None` -- with only one
+    snapshot there is no change to detect, and QUIET would assert "nothing changed" from a
+    single observation.
+    """
+    if facts.flags is None or facts.prev_flags is None:
+        return unevaluable("T_FLAG", "flags or prev_flags snapshot missing")
+
+    before: dict[str, object] = {}
+    after: dict[str, object] = {}
+    changed_fields: list[str] = []
+
+    def _compare(field_name: str, before_value: object, after_value: object) -> None:
+        if before_value != after_value:
+            changed_fields.append(field_name)
+            before[field_name] = before_value
+            after[field_name] = after_value
+
+    _compare("uma", facts.prev_flags.uma, facts.flags.uma)
+    _compare("suspended", facts.prev_flags.suspended, facts.flags.suspended)
+    _compare(
+        "special_notation",
+        tuple(sorted(facts.prev_flags.special_notation)),
+        tuple(sorted(facts.flags.special_notation)),
+    )
+    _compare(
+        "full_call_auction", facts.prev_flags.full_call_auction, facts.flags.full_call_auction
+    )
+    _compare("listing_board", facts.prev_flags.listing_board, facts.flags.listing_board)
+
+    if changed_fields:
+        return fired(
+            "T_FLAG",
+            evidence_payload(
+                "T_FLAG", changed_fields=changed_fields, before=before, after=after
+            ),
+        )
+    return quiet("T_FLAG")
+
+
+def t_commodity(facts: TickerFacts) -> RuleResult:
+    """D-12. Permanent, explicit "data unavailable" stub for v1 -- ALWAYS UNEVALUABLE, NEVER
+    QUIET. `macro` holds only BI_RATE, USDIDR_BUY, USDIDR_SELL (engine/etl/macro.py); no
+    sector-linked commodity series is ingested, so this rule has never had a chance to fire. A
+    silent "did not fire" would be indistinguishable from "checked and found nothing" and would
+    inflate the TRIG-06 quiet-day gate with a rule that was never evaluated (05-RESEARCH.md
+    Pitfall 3 / D-12) -- `UNEVALUABLE` is the entire mechanism that prevents that, and
+    `trigger_runs.unevaluable_count` surfaces it in every run row.
+
+    TODO(DATA-15): becomes real once sector-linked coal and nickel price series exist in
+    `macro`, plus a sector-to-commodity mapping to select the right series per ticker. Backlog
+    item, not Phase 5 scope.
+
+    Signature stays `(facts: TickerFacts) -> RuleResult` so `ALL_RULES` remains uniform -- this
+    function takes no special-casing anywhere else in the codebase.
+    """
+    return unevaluable(
+        "T_COMMODITY",
+        "no commodity price series is ingested (macro holds only BI_RATE, USDIDR_BUY, "
+        "USDIDR_SELL); DATA-15 commodity ingestion is a backlog item, not Phase 5 scope",
+    )
+
+
+def t_auto_reject(facts: TickerFacts) -> RuleResult:
+    """TRIG-02, ALWAYS ESCALATES. The seventeenth trigger, not in the blueprint 7.2 table.
+
+    Reads `facts.flags.limit_hit`, which `engine/etl/ticker_flags.py` already computed in
+    Phase 3 via the ETL layer's auto-rejection `classify_limit_hit` classifier. This rule does
+    NOT recompute a limit band and must not import that classifier's module.
+
+    UNEVALUABLE when `facts.flags is None` or `limit_hit is None` -- a NULL `limit_hit` means
+    the auto-rejection regime was not operator-confirmed for that date, i.e. the answer is
+    unknowable, mirroring `classify_limit_hit`'s own "an unknown never masquerades as 'NONE'"
+    discipline. QUIET iff `limit_hit == "NONE"`. FIRED iff `limit_hit in ("ARA", "ARB")`.
+
+    This trigger is deliberately distinct from `T_MOVE`/`T_GAP`: a limit close will typically
+    fire all three, which is intended -- "closed at the limit" is a categorically different
+    fact from "moved a lot".
+    """
+    if facts.flags is None or facts.flags.limit_hit is None:
+        return unevaluable(
+            "T_AUTO_REJECT",
+            "limit_hit is unknowable (flags snapshot missing or auto-rejection regime not "
+            "operator-confirmed for this date)",
+        )
+
+    limit_hit = facts.flags.limit_hit
+    close = facts.bar.close if facts.bar is not None else None
+    prev_close = facts.prev_bar.close if facts.prev_bar is not None else None
+
+    if limit_hit in ("ARA", "ARB"):
+        return fired(
+            "T_AUTO_REJECT",
+            evidence_payload(
+                "T_AUTO_REJECT",
+                limit_hit=limit_hit,
+                close=close,
+                prev_close=prev_close,
+                auto_rejection_regime=facts.flags.auto_rejection_regime,
+            ),
+        )
+    return quiet("T_AUTO_REJECT")
+
+
+# ---------------------------------------------------------------------------------------
+# TRIG-03: the registry. This mapping, plus `engine.schema.trigger.ALWAYS_ESCALATING`, is how
+# the always-escalating set is identifiable with no LLM tier present anywhere in the call graph.
+# ---------------------------------------------------------------------------------------
+
+ALL_RULES: Mapping[TriggerId, Callable[[TickerFacts], RuleResult]] = {
+    "T_MOVE": t_move,
+    "T_GAP": t_gap,
+    "T_VOLUME": t_volume,
+    "T_VALUE_DRY": t_value_dry,
+    "T_ZONE_IN": t_zone_in,
+    "T_STOP": t_stop,
+    "T_TARGET": t_target,
+    "T_MA_CROSS": t_ma_cross,
+    "T_RSI": t_rsi,
+    "T_ANNOUNCE": t_announce,
+    "T_FILING": t_filing,
+    "T_CA": t_ca,
+    "T_FLAG": t_flag,
+    "T_MACRO": t_macro,
+    "T_COMMODITY": t_commodity,
+    "T_STALE": t_stale,
+    "T_AUTO_REJECT": t_auto_reject,
+}

@@ -17,6 +17,30 @@ position stays in `positions/` as the historical record and contributes nothing 
 concentration, sector or top-5 computation; a `watchlist/` entry has no weight and is never
 counted.
 
+## Portfolio Value
+
+**Total equity portfolio value:** Rp 523,049,803
+**As of:** 2026-08-17
+
+An operator-maintained dated snapshot, mirroring `## Grandfathered Breaches` below (D-10). It is
+not derived and not computed: no share-count field exists in `positions/*.md` by design
+(`engine/schema/position.py`), and every weight in this document is a *percent of the equity
+portfolio*, so the absolute IDR size of a position is uncomputable without this number.
+
+`position_value_idr = current_weight_pct / 100 x 523,049,803` for every evaluation date until the
+operator updates the figure above. The engine reads this section directly
+(`engine/risk/portfolio.py`); the two bold lines above are a parsed contract, not decoration —
+reformatting them breaks `RISK-02` and `T_VALUE_DRY` loudly rather than silently, which is the
+intended behaviour.
+
+Two consumers, and they use different multiples on purpose:
+- **`T_VALUE_DRY`** (blueprint 7.2): fires when `adtv20_idr < position_value_idr x 20`.
+- **`RISK-02`** (`## Liquidity` above, this document): breaches when
+  `position_value_idr > 20 x adtv20_idr / 100`.
+These are not the same threshold and neither is a typo for the other. Blueprint 7.2 governs the
+trigger; this document governs the risk limit. Any future harmonisation is an operator decision
+recorded here, not a code cleanup.
+
 ## Position Sizing
 
 | Limit | Value | Action on breach |

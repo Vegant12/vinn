@@ -42,3 +42,8 @@ LIQUIDITY_DIVISOR = Decimal("100")
 # rows which all say "Block increase". check_top5_concentration therefore never returns
 # BLOCK -- this constant is that decision, named rather than inlined as a magic string.
 TOP5_BREACH_VERDICT: Literal["WARN"] = "WARN"
+
+# policy/IPS.md / blueprint 7.3: ">= 3 positions with 120d return corr > 0.75 -> Warn"
+CORRELATION_THRESHOLD = Decimal("0.75")
+CORRELATION_WINDOW_DAYS = 120        # trading-day returns, not calendar days
+CORRELATION_MIN_CLUSTER = 3

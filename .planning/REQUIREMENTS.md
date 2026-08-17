@@ -115,7 +115,7 @@ Reaching IDX at all is the highest-risk engineering problem in this milestone.
 - [x] **RISK-02**: Liquidity is gated on average daily traded value, and the gate fails closed when the value is derived rather than reported
 - [x] **RISK-03**: Any ticker flag blocks entry and forces review
 - [x] **RISK-04**: Grandfathered exceptions suppress the recurring warning for existing positions while still blocking increases
-- [ ] **RISK-05**: Correlated-cluster exposure is warned on
+- [x] **RISK-05**: Correlated-cluster exposure is warned on
 - [x] **RISK-06**: Risk checks fail with a verdict rather than producing an opinion
 
 ### Daily Brief
@@ -358,7 +358,7 @@ Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phas
 | RISK-02 | Phase 5 | Complete |
 | RISK-03 | Phase 5 | Complete |
 | RISK-04 | Phase 5 | Complete |
-| RISK-05 | Phase 5 | Pending |
+| RISK-05 | Phase 5 | Complete |
 | RISK-06 | Phase 5 | Complete |
 | BRIEF-01 | Phase 6 | Pending |
 | BRIEF-02 | Phase 6 | Pending |

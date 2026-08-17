@@ -400,17 +400,45 @@ _CHECK_FUNCS: dict[CheckId, Callable[[BookSnapshot], tuple[RiskVerdictRow, ...]]
 
 
 def check_correlated_cluster(book: BookSnapshot) -> tuple[RiskVerdictRow, ...]:
-    """Placeholder for plan 05-08 (`engine/risk/correlation.py`). `run_checks` only ever
-    calls this when `book.clusters is not None`, so an unconditional `NotImplementedError`
-    is the correct contract until that plan lands -- `run_checks` itself skips the
-    `correlated_cluster` slot entirely (never calls this function) when `book.clusters is
-    None`, which is the normal case until plan 05-08 exists.
+    """RISK-05. Exactly one row, subject=BOOK_SUBJECT. Requires `book.clusters is not None`
+    (measured); run_checks only ever calls this when that holds, so an unmeasured
+    (`None`) book never reaches this function -- run_checks skips the `correlated_cluster`
+    slot entirely in that case rather than emitting a PASS that would assert an absence of
+    correlation nobody measured (T-05-41).
+
+    No cluster found (`book.clusters == ()`) -> PASS. One or more clusters -> WARN --
+    blueprint 7.3's action for this row is Warn, never Block, the same asymmetry as
+    top-5 concentration (check_top5_concentration). `grandfathered` is always False: there
+    is no grandfather entry for a correlated-cluster breach in policy/grandfathered_breaches.yml.
     """
-    raise NotImplementedError(
-        "check_correlated_cluster is implemented by plan 05-08 "
-        "(engine/risk/correlation.py); run_checks() only reaches this call when "
-        "book.clusters is not None"
+    assert book.clusters is not None  # run_checks' own precondition; see run_checks below
+    clusters = book.clusters
+
+    verdict: Verdict = "PASS" if not clusters else "WARN"
+
+    row = RiskVerdictRow(
+        ts=book.day,
+        check_id="correlated_cluster",
+        subject=BOOK_SUBJECT,
+        verdict=verdict,
+        limit_value=(
+            f"< {limits.CORRELATION_THRESHOLD} over {limits.CORRELATION_WINDOW_DAYS}d, "
+            f"< {limits.CORRELATION_MIN_CLUSTER} positions"
+        ),
+        observed_value=f"{len(clusters)} cluster(s)",
+        grandfathered=False,
+        evidence={
+            "clusters": [list(cluster) for cluster in clusters],
+            "threshold": float(limits.CORRELATION_THRESHOLD),
+            "window_days": limits.CORRELATION_WINDOW_DAYS,
+            "min_cluster_size": limits.CORRELATION_MIN_CLUSTER,
+            "book_size": len(book.tickers),
+        },
+        ruleset_ver=RISK_RULESET_VER,
+        source="COMPUTED",
+        as_of=book.as_of,
     )
+    return (row,)
 
 
 def run_checks(book: BookSnapshot) -> tuple[RiskVerdictRow, ...]:

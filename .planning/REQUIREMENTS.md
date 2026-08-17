@@ -75,7 +75,7 @@ Reaching IDX at all is the highest-risk engineering problem in this milestone.
 - [ ] **DATA-03**: Per-ticker foreign buy and sell values are ingested daily
 - [ ] **DATA-04**: Monthly ownership data is ingested from KSEI
 - [x] **DATA-05**: Corporate actions are ingested with ratios parsed into structured integer pairs
-- [ ] **DATA-06**: Adjustment factors are computed and stored by this system, never copied from a source
+- [x] **DATA-06**: Adjustment factors are computed and stored by this system, never copied from a source
 - [x] **DATA-07**: Adjusted series are correct across rights issues, splits, reverse splits, and bonus shares
 - [ ] **DATA-08**: IHSG is ingested as a first-class series and serves as the trading-day oracle
 - [ ] **DATA-09**: Ticker flags — unusual market activity, suspension, special notation, full call auction — are stored daily with full history
@@ -327,7 +327,7 @@ Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phas
 | DATA-03 | Phase 3 | Pending |
 | DATA-04 | Phase 3 | Pending |
 | DATA-05 | Phase 3 | Complete |
-| DATA-06 | Phase 4 | Pending |
+| DATA-06 | Phase 4 | Complete |
 | DATA-07 | Phase 4 | Complete |
 | DATA-08 | Phase 3 | Pending |
 | DATA-09 | Phase 3 | Pending |

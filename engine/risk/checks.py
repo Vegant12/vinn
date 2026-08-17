@@ -16,8 +16,10 @@ from decimal import Decimal
 from engine.risk import limits
 from engine.risk.book import BookSnapshot, TickerRisk
 from engine.risk.grandfather import grandfather_for
+from engine.risk.portfolio import position_value_idr
 from engine.risk.version import RISK_RULESET_VER
-from engine.schema.risk_verdict import RiskVerdictRow, Verdict
+from engine.schema.indicator import ADTV20_SOURCE
+from engine.schema.risk_verdict import BOOK_SUBJECT, RiskVerdictRow, Verdict
 
 
 def check_single_position(book: BookSnapshot) -> tuple[RiskVerdictRow, ...]:
@@ -152,6 +154,223 @@ def check_sector(book: BookSnapshot) -> tuple[RiskVerdictRow, ...]:
                         if grandfathered_entry is not None
                         else None
                     ),
+                },
+                ruleset_ver=RISK_RULESET_VER,
+                source="COMPUTED",
+                as_of=book.as_of,
+            )
+        )
+    return tuple(rows)
+
+
+def check_top5_concentration(book: BookSnapshot) -> tuple[RiskVerdictRow, ...]:
+    """RISK-01 (top-5 variant). Exactly one row, `subject=BOOK_SUBJECT`, on every evaluated
+    date -- including a book with no HOLDING tickers at all (an empty book is 0% concentrated,
+    which is itself a written fact, not silence).
+
+    `policy/IPS.md`'s Position Sizing table marks this row's action-on-breach as "Warn" while
+    the other three rows all say "Block increase" -- an asymmetry easy to "normalise" away by
+    a reader who assumes every risk breach blocks. It does not: this check never returns
+    BLOCK. `grandfathered` stays False here -- IPS.md's own grandfather table marks the top-5
+    line "Compliant" and it is deliberately absent from `grandfathered_breaches.yml`, so there
+    is nothing to grandfather.
+    """
+    ranked = sorted(book.tickers, key=lambda tr: tr.position.current_weight_pct, reverse=True)
+    top = ranked[: limits.TOP5_COUNT]
+    member_weights = {tr.position.ticker: tr.position.current_weight_pct for tr in top}
+    total_weight_pct = sum(member_weights.values())
+    total = Decimal(str(total_weight_pct))
+
+    verdict: Verdict = "PASS" if total <= limits.TOP5_CAP_PCT else limits.TOP5_BREACH_VERDICT
+
+    row = RiskVerdictRow(
+        ts=book.day,
+        check_id="top5_concentration",
+        subject=BOOK_SUBJECT,
+        verdict=verdict,
+        limit_value=f"{limits.TOP5_CAP_PCT}%",
+        observed_value=f"{total_weight_pct}%",
+        grandfathered=False,
+        evidence={
+            "members": [tr.position.ticker for tr in top],
+            "member_weights": member_weights,
+            "total_weight_pct": total_weight_pct,
+            "cap_pct": float(limits.TOP5_CAP_PCT),
+            "book_size": len(book.tickers),
+        },
+        ruleset_ver=RISK_RULESET_VER,
+        source="COMPUTED",
+        as_of=book.as_of,
+    )
+    return (row,)
+
+
+def check_liquidity(book: BookSnapshot) -> tuple[RiskVerdictRow, ...]:
+    """RISK-02. One row per HOLDING ticker, on every evaluated date.
+
+    The fail-closed branch is written FIRST and returns before any arithmetic touches
+    `adtv20_idr` -- `policy/IPS.md`: "The gate fails closed: when adtv20_idr is derived
+    rather than reported -- or is null -- new entries are blocked." A PASS reached any other
+    way when adtv20_idr is null, unknown-provenance, or non-positive would be the single most
+    dangerous silent failure in the risk checker (threat T-05-33).
+
+    `adtv20_idr`/`adtv20_source` are read from `TickerRisk` (sourced from the `indicators`
+    table by the orchestrator) -- never from the frontmatter `position.adtv20_idr` field,
+    which is permanently null in v1 with no write path (05-RESEARCH Pitfall 2).
+
+    This check's multiple (`20 x adtv / 100`) is DELIBERATELY not the same reading as
+    `T_VALUE_DRY`'s (`adtv < position_value x 20`): blueprint §7.2 governs the trigger,
+    `policy/IPS.md` governs this limit, and IPS.md's own "## Portfolio Value" section records
+    that both readings are intentional -- neither is a typo of the other.
+    """
+    rows: list[RiskVerdictRow] = []
+    for ticker_risk in book.tickers:
+        position = ticker_risk.position
+        pv = position_value_idr(position.current_weight_pct, book.portfolio)
+
+        fail_closed_reason: str | None = None
+        if ticker_risk.adtv20_idr is None:
+            fail_closed_reason = "adtv20_idr is null"
+        elif ticker_risk.adtv20_source != ADTV20_SOURCE:
+            fail_closed_reason = (
+                f"adtv20_source is {ticker_risk.adtv20_source!r}, not the known provenance "
+                f"{ADTV20_SOURCE!r}"
+            )
+        elif ticker_risk.adtv20_idr <= 0:
+            fail_closed_reason = "adtv20_idr is not positive"
+
+        if fail_closed_reason is not None:
+            rows.append(
+                RiskVerdictRow(
+                    ts=book.day,
+                    check_id="liquidity",
+                    subject=position.ticker,
+                    verdict="BLOCK",
+                    limit_value=None,
+                    observed_value=None,
+                    grandfathered=False,
+                    evidence={
+                        "position_value_idr": pv,
+                        "adtv20_idr": ticker_risk.adtv20_idr,
+                        "adtv20_source": ticker_risk.adtv20_source,
+                        "allowed_value_idr": None,
+                        "multiple": float(limits.LIQUIDITY_MULTIPLE),
+                        "divisor": float(limits.LIQUIDITY_DIVISOR),
+                        "current_weight_pct": position.current_weight_pct,
+                        "total_equity_idr": book.portfolio.total_equity_idr,
+                        "fail_closed_reason": fail_closed_reason,
+                    },
+                    ruleset_ver=RISK_RULESET_VER,
+                    source="COMPUTED",
+                    as_of=book.as_of,
+                )
+            )
+            continue
+
+        assert ticker_risk.adtv20_idr is not None  # fail-closed branch above already returned
+        allowed = (
+            limits.LIQUIDITY_MULTIPLE * Decimal(ticker_risk.adtv20_idr) / limits.LIQUIDITY_DIVISOR
+        )
+        verdict: Verdict = "PASS" if Decimal(pv) <= allowed else "BLOCK"
+
+        rows.append(
+            RiskVerdictRow(
+                ts=book.day,
+                check_id="liquidity",
+                subject=position.ticker,
+                verdict=verdict,
+                limit_value=f"Rp {int(allowed):,}",
+                observed_value=f"Rp {pv:,}",
+                grandfathered=False,
+                evidence={
+                    "position_value_idr": pv,
+                    "adtv20_idr": ticker_risk.adtv20_idr,
+                    "adtv20_source": ticker_risk.adtv20_source,
+                    "allowed_value_idr": int(allowed),
+                    "multiple": float(limits.LIQUIDITY_MULTIPLE),
+                    "divisor": float(limits.LIQUIDITY_DIVISOR),
+                    "current_weight_pct": position.current_weight_pct,
+                    "total_equity_idr": book.portfolio.total_equity_idr,
+                    "fail_closed_reason": None,
+                },
+                ruleset_ver=RISK_RULESET_VER,
+                source="COMPUTED",
+                as_of=book.as_of,
+            )
+        )
+    return tuple(rows)
+
+
+def check_ticker_flag(book: BookSnapshot) -> tuple[RiskVerdictRow, ...]:
+    """RISK-03. One row per HOLDING ticker, on every evaluated date.
+
+    `policy/IPS.md`: "Any special notation, suspension, unusual market activity, or
+    full-call-auction flag blocks entry and forces review (RISK-03). No exceptions, no
+    override at the IPS level." `grandfathered` is never True for this check -- IPS.md
+    states plainly there is no exception mechanism for a ticker flag, unlike RISK-01's
+    position/sector caps.
+    """
+    rows: list[RiskVerdictRow] = []
+    for ticker_risk in book.tickers:
+        position = ticker_risk.position
+        flags = ticker_risk.flags
+
+        if flags is None:
+            # A missing ticker_flags row is not evidence of no flags -- fail closed.
+            rows.append(
+                RiskVerdictRow(
+                    ts=book.day,
+                    check_id="ticker_flag",
+                    subject=position.ticker,
+                    verdict="BLOCK",
+                    limit_value=None,
+                    observed_value=None,
+                    grandfathered=False,
+                    evidence={
+                        "uma": None,
+                        "suspended": None,
+                        "special_notation": None,
+                        "full_call_auction": None,
+                        "listing_board": None,
+                        "raised": [],
+                        "fail_closed_reason": "no ticker_flags row for this date",
+                    },
+                    ruleset_ver=RISK_RULESET_VER,
+                    source="COMPUTED",
+                    as_of=book.as_of,
+                )
+            )
+            continue
+
+        raised: list[str] = []
+        if flags.uma:
+            raised.append("uma")
+        if flags.suspended:
+            raised.append("suspended")
+        if flags.full_call_auction:
+            raised.append("full_call_auction")
+        if flags.special_notation:
+            raised.append("special_notation")
+
+        verdict: Verdict = "BLOCK" if raised else "PASS"
+
+        rows.append(
+            RiskVerdictRow(
+                ts=book.day,
+                check_id="ticker_flag",
+                subject=position.ticker,
+                verdict=verdict,
+                limit_value="no flags",
+                observed_value=", ".join(raised) if raised else "no flags",
+                grandfathered=False,
+                evidence={
+                    "uma": flags.uma,
+                    "suspended": flags.suspended,
+                    "special_notation": list(flags.special_notation),
+                    "full_call_auction": flags.full_call_auction,
+                    "listing_board": flags.listing_board,
+                    "raised": raised,
+                    "fail_closed_reason": None,
                 },
                 ruleset_ver=RISK_RULESET_VER,
                 source="COMPUTED",

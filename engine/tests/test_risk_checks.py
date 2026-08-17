@@ -11,11 +11,19 @@ from uuid import uuid4
 import pytest
 
 from engine.risk.book import BookSnapshot, FlagsSnapshot, TickerRisk
-from engine.risk.checks import check_sector, check_single_position
+from engine.risk.checks import (
+    check_liquidity,
+    check_sector,
+    check_single_position,
+    check_ticker_flag,
+    check_top5_concentration,
+)
 from engine.risk.grandfather import load_grandfathered
-from engine.risk.portfolio import PortfolioValue
+from engine.risk.portfolio import PortfolioValue, position_value_idr
 from engine.schema.grandfathered import GrandfatheredFile
+from engine.schema.indicator import ADTV20_SOURCE
 from engine.schema.position import PositionHolding
+from engine.schema.risk_verdict import BOOK_SUBJECT
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 GRANDFATHERED_PATH = REPO_ROOT / "policy" / "grandfathered_breaches.yml"
@@ -70,7 +78,7 @@ def _ticker_risk(**overrides: Any) -> TickerRisk:
     defaults: dict[str, Any] = dict(
         position=_position(),
         adtv20_idr=5_000_000_000,
-        adtv20_source="MEDIAN_OF_IDX_REPORTED_VALUE",
+        adtv20_source=ADTV20_SOURCE,
         flags=_flags(),
     )
     defaults.update(overrides)
@@ -265,3 +273,140 @@ def test_check_sector_zero_weight_book_still_emits_pass_row() -> None:
     rows = check_sector(_book(zero))
     assert len(rows) == 1
     assert rows[0].verdict == "PASS"
+
+
+# --- Task 2: check_top5_concentration, check_liquidity, check_ticker_flag --------------
+
+
+def test_check_liquidity_pass_boundary_real_bbca_weight() -> None:
+    """The real BBCA weight (28.7%) against a chosen adtv20_idr -- assert the boundary
+    literally, one rupiah either side of `allowed`."""
+    pv = position_value_idr(28.7, REAL_PORTFOLIO)
+    passing_adtv = 5 * pv
+    blocking_adtv = 5 * (pv - 1)
+
+    passing = _ticker_risk(
+        position=_position(ticker="BBCA", current_weight_pct=28.7), adtv20_idr=passing_adtv
+    )
+    row = check_liquidity(_book(passing))[0]
+    assert row.verdict == "PASS"
+    assert row.evidence["allowed_value_idr"] == pv
+
+    blocking = _ticker_risk(
+        position=_position(ticker="BBCA", current_weight_pct=28.7), adtv20_idr=blocking_adtv
+    )
+    row = check_liquidity(_book(blocking))[0]
+    assert row.verdict == "BLOCK"
+    assert row.evidence["allowed_value_idr"] == pv - 1
+
+
+@pytest.mark.parametrize(
+    "adtv20_idr,adtv20_source,expected_reason_substr",
+    [
+        (None, ADTV20_SOURCE, "null"),
+        (1_000_000, None, "provenance"),
+        (1_000_000, "SOMETHING_ELSE", "provenance"),
+        (0, ADTV20_SOURCE, "not positive"),
+    ],
+)
+def test_liquidity_fail_closed(
+    adtv20_idr: int | None, adtv20_source: str | None, expected_reason_substr: str
+) -> None:
+    tr = _ticker_risk(adtv20_idr=adtv20_idr, adtv20_source=adtv20_source)
+    row = check_liquidity(_book(tr))[0]
+    assert row.verdict == "BLOCK"
+    reason = row.evidence["fail_closed_reason"]
+    assert isinstance(reason, str)
+    assert expected_reason_substr in reason
+
+
+def test_liquidity_fail_closed_reasons_are_distinct() -> None:
+    cases = [
+        _ticker_risk(adtv20_idr=None, adtv20_source=ADTV20_SOURCE),
+        _ticker_risk(adtv20_idr=1_000_000, adtv20_source=None),
+        _ticker_risk(adtv20_idr=1_000_000, adtv20_source="SOMETHING_ELSE"),
+        _ticker_risk(adtv20_idr=0, adtv20_source=ADTV20_SOURCE),
+    ]
+    reasons = [check_liquidity(_book(tr))[0].evidence["fail_closed_reason"] for tr in cases]
+    assert all(r is not None for r in reasons)
+    assert len(set(reasons)) == 4
+
+
+def test_check_liquidity_emits_one_row_per_ticker() -> None:
+    rows = check_liquidity(_real_book())
+    assert len(rows) == 3
+
+
+def test_top5_concentration_real_book_passes() -> None:
+    """28.7 + 42.2 + 9.6 = 80.5, the exact figure IPS.md's own table records."""
+    row = check_top5_concentration(_real_book())[0]
+    assert row.subject == BOOK_SUBJECT
+    assert row.verdict == "PASS"
+    assert row.evidence["total_weight_pct"] == pytest.approx(80.5)
+
+
+def test_top5_concentration_six_position_book_sums_five_largest() -> None:
+    weights = [20.0, 18.0, 16.0, 14.0, 12.0, 10.0]
+    tickers = [
+        _ticker_risk(position=_position(ticker=f"{chr(65 + i) * 4}", current_weight_pct=w))
+        for i, w in enumerate(weights)
+    ]
+    row = check_top5_concentration(_book(*tickers))[0]
+    members = row.evidence["members"]
+    assert isinstance(members, list)
+    assert row.evidence["book_size"] == 6
+    assert len(members) == 5
+    assert row.evidence["total_weight_pct"] == pytest.approx(80.0)  # excludes the smallest
+
+
+def test_top5_concentration_at_95_percent_warns_never_blocks() -> None:
+    only = _ticker_risk(position=_position(ticker="AAAA", current_weight_pct=95.0))
+    row = check_top5_concentration(_book(only))[0]
+    assert row.verdict == "WARN"
+    assert row.grandfathered is False
+
+
+def test_top5_concentration_empty_book_passes_at_zero() -> None:
+    row = check_top5_concentration(_book())[0]
+    assert row.verdict == "PASS"
+    assert row.evidence["total_weight_pct"] == 0
+    assert row.evidence["members"] == []
+
+
+@pytest.mark.parametrize(
+    "flag_kwargs,expected_raised",
+    [
+        ({"uma": True}, ["uma"]),
+        ({"suspended": True}, ["suspended"]),
+        ({"full_call_auction": True}, ["full_call_auction"]),
+        ({"special_notation": ("B",)}, ["special_notation"]),
+    ],
+)
+def test_flag_blocks(flag_kwargs: dict[str, Any], expected_raised: list[str]) -> None:
+    tr = _ticker_risk(flags=_flags(**flag_kwargs))
+    row = check_ticker_flag(_book(tr))[0]
+    assert row.verdict == "BLOCK"
+    assert row.evidence["raised"] == expected_raised
+    assert row.grandfathered is False
+
+
+def test_flag_blocks_all_false_passes() -> None:
+    tr = _ticker_risk(flags=_flags())
+    row = check_ticker_flag(_book(tr))[0]
+    assert row.verdict == "PASS"
+    assert row.evidence["raised"] == []
+
+
+def test_flag_blocks_missing_flags_row_blocks() -> None:
+    tr = _ticker_risk(flags=None)
+    row = check_ticker_flag(_book(tr))[0]
+    assert row.verdict == "BLOCK"
+    assert row.evidence["fail_closed_reason"] == "no ticker_flags row for this date"
+    assert row.grandfathered is False
+
+
+def test_check_ticker_flag_emits_one_row_per_ticker() -> None:
+    rows = check_ticker_flag(_real_book())
+    assert len(rows) == 3
+    assert all(r.verdict == "PASS" for r in rows)
+    assert all(r.grandfathered is False for r in rows)

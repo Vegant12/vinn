@@ -11,3 +11,12 @@ Not fixed here; listed for awareness only.
   still exits `0` and no individual test is marked `F` -- this is a pre-existing syrupy reporting
   quirk unrelated to any file this plan (05-02) touched. Not fixed here; out of scope for RISK-02/
   RISK-04.
+
+## 05-03
+
+- Same pre-existing syrupy `test_indicators.py` snapshot-report quirk noted above under 05-02
+  reproduces after plan 05-03's changes (`engine/schema/mute.py`, `engine/triggers/mutes.py`,
+  `engine/tests/test_mutes.py`, `policy/muted_triggers.yml`). Confirmed unrelated: isolating
+  `uv run pytest engine/tests/test_indicators.py -q -rf` reproduces it in isolation with exit
+  code `0` and no files this plan touches are imported by `test_indicators.py`. Not fixed here;
+  out of scope for TRIG-07.

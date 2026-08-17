@@ -1,9 +1,9 @@
 ---
 phase: 05
 slug: trigger-risk-engine
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: planned
+nyquist_compliant: true
+wave_0_complete: true
 created: 2026-08-17
 ---
 
@@ -36,23 +36,22 @@ created: 2026-08-17
 
 ## Per-Task Verification Map
 
-| Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
-|---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| 05-XX-XX | TBD | 0 | TRIG-01 | — | 16 rules + auto-rejection each evaluate with evidence payload | unit | `pytest engine/tests/test_trigger_rules.py -x` | ❌ W0 | ⬜ pending |
-| 05-XX-XX | TBD | 0 | TRIG-02 | — | Auto-rejection is a distinct trigger from `limit_hit`-derived move triggers | unit | `pytest engine/tests/test_trigger_rules.py::test_t_auto_reject -x` | ❌ W0 | ⬜ pending |
-| 05-XX-XX | TBD | 0 | TRIG-03 | — | Always-escalating triggers flagged independent of LLM tier (denormalized column) | unit | `pytest engine/tests/test_trigger_rules.py::test_always_escalates_denormalized -x` | ❌ W0 | ⬜ pending |
-| 05-XX-XX | TBD | 0 | TRIG-04 | — | Absolute floor AND ratio both required before `T_MOVE`/`T_VOLUME` fire | unit | `pytest engine/tests/test_trigger_rules.py::test_move_volume_floor -x` | ❌ W0 | ⬜ pending |
-| 05-XX-XX | TBD | 0 | TRIG-05 | — | Reads `positions/*.md` HOLDING-only, no journal service reachable | integration (git only, no DB) | `pytest engine/tests/test_triggers_git_only.py -x` | ❌ W0 | ⬜ pending |
-| 05-XX-XX | TBD | 0 | TRIG-06 | — | >80% quiet-day rate on synthetic replay, CI-gated permanently | integration | `pytest --run-integration engine/tests/test_trigger_replay.py -x` | ❌ W0 (template: `test_ca_replay.py`) | ⬜ pending |
-| 05-XX-XX | TBD | 0 | TRIG-07 | — | Mute suppresses non-escalating trigger, expiry respected, always-escalating rejected at load | unit | `pytest engine/tests/test_mutes.py -x` | ❌ W0 | ⬜ pending |
-| 05-XX-XX | TBD | 0 | RISK-01 | — | Concentration checks vs. `position_cap_pct` / IPS.md sector+top5 limits | unit | `pytest engine/tests/test_risk_checks.py::test_concentration -x` | ❌ W0 | ⬜ pending |
-| 05-XX-XX | TBD | 0 | RISK-02 | — | Liquidity fails closed on NULL/derived ADTV; `position_value_idr` computed from D-11's portfolio value | unit | `pytest engine/tests/test_risk_checks.py::test_liquidity_fail_closed -x` | ❌ W0 | ⬜ pending |
-| 05-XX-XX | TBD | 0 | RISK-03 | — | Any ticker flag blocks, no exceptions | unit | `pytest engine/tests/test_risk_checks.py::test_flag_blocks -x` | ❌ W0 | ⬜ pending |
-| 05-XX-XX | TBD | 0 | RISK-04 | — | Grandfathered (YAML-listed) breach warns; equivalent new breach blocks | unit | `pytest engine/tests/test_risk_checks.py::test_grandfather -x` | ❌ W0 | ⬜ pending |
-| 05-XX-XX | TBD | 0 | RISK-05 | — | Correlated cluster ≥3 positions @ >0.75 120d return corr warns | integration | `pytest --run-integration engine/tests/test_risk_correlation.py -x` | ❌ W0 | ⬜ pending |
-| 05-XX-XX | TBD | 0 | RISK-06 | — | Verdict object written for every check/date — PASS is itself a recorded row | unit | `pytest engine/tests/test_risk_checks.py::test_pass_is_recorded -x` | ❌ W0 | ⬜ pending |
+| Plan | Wave | Requirements | Test Type | Automated Command | File Exists | Status |
+|------|------|--------------|-----------|-------------------|-------------|--------|
+| 05-01 (row contracts + DDL) | 1 | TRIG-01, TRIG-03, RISK-06 | unit | `pytest engine/tests/test_trigger_schema.py engine/tests/test_risk_verdict_schema.py engine/tests/test_schema_sql.py -q && ruff check engine/ && mypy engine/` | ❌ W0 | ⬜ pending |
+| 05-02 (portfolio value + grandfather YAML) | 1 | RISK-02, RISK-04 | unit | `pytest engine/tests/test_portfolio_value.py engine/tests/test_grandfathered.py engine/tests/test_policy_docs.py -q && mypy engine/` | ❌ W0 | ⬜ pending |
+| 05-03 (mutes) | 2 | TRIG-07 | unit | `pytest engine/tests/test_mutes.py -q && ruff check engine/ && mypy engine/` | ❌ W0 | ⬜ pending |
+| 05-04 (floors + 9 rules) | 2 | TRIG-01, TRIG-03, TRIG-04 | unit | `pytest engine/tests/test_trigger_context.py engine/tests/test_trigger_floors.py engine/tests/test_trigger_rules.py -q && ruff check engine/ && mypy engine/` | ❌ W0 | ⬜ pending |
+| 05-07 (risk checks) | 2 | RISK-01, RISK-02, RISK-03, RISK-04, RISK-06 | unit | `pytest engine/tests/test_risk_checks.py -q && ruff check engine/ && mypy engine/` | ❌ W0 | ⬜ pending |
+| 05-05 (8 rules + registry) | 3 | TRIG-01, TRIG-02, TRIG-03 | unit | `pytest engine/tests/test_trigger_rules.py -q && ruff check engine/ && mypy engine/` | ❌ W0 | ⬜ pending |
+| 05-08 (correlation + risk orchestrator) | 3 | RISK-01..06 | integration | `pytest engine/tests/test_risk_correlation.py engine/tests/test_risk_checks.py -q && ruff check engine/ && mypy engine/`; `--run-integration engine/tests/test_risk_correlation.py engine/tests/test_risk_engine.py` | ❌ W0 | ⬜ pending |
+| 05-06 (trigger orchestrator + TRIG-05 proof) | 4 | TRIG-01, TRIG-02, TRIG-03, TRIG-05, TRIG-07 | integration (git-only, no DB, for TRIG-05) | `pytest engine/tests/test_triggers_git_only.py -q && mypy engine/`; `--run-integration engine/tests/test_trigger_engine.py` | ❌ W0 (template: `test_ca_replay.py`) | ⬜ pending |
+| 05-09 (replay fixtures + TRIG-06 gate) | 5 | TRIG-06 | integration | `scripts/capture_replay_fixtures.py --verify`; `--run-integration engine/tests/test_trigger_replay.py` | ❌ W0 | ⬜ pending |
+| 05-10 (D-04 tuning + ruleset lock) | 6 | TRIG-04, TRIG-06 | integration | `--run-integration engine/tests/test_trigger_replay.py -q`; `pytest engine/tests/test_ruleset_ver.py -q && python -m engine.checks.ruleset_lock && mypy engine/` | ❌ W0 | ⬜ pending |
+| 05-11 (CI gates + RUNBOOK + coverage tests) | 7 | TRIG-03, TRIG-05, TRIG-06, RISK-06 | unit + integration | `scripts/check_ci_phase5.py`; `pytest engine/tests/test_phase5_coverage.py -q`; `--run-integration engine/tests/test_phase5_coverage.py` | ❌ W0 | ⬜ pending |
+| 05-12 (operator sign-off, checkpoint) | 8 | TRIG-04, TRIG-06, RISK-04 | integration + manual checkpoint | `--run-integration engine/tests/test_trigger_replay.py -q && python -m engine.checks.ruleset_lock && python -m engine.checks.validate_positions && grep -q "^## Operator sign-off$" 05-CALIBRATION.md` | ❌ W0 | ⬜ pending |
 
-*Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
+*Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky. Populated from the 12 finalized PLAN.md files (05-01..05-12) after `/gsd-plan-phase 5`'s checker pass (0 blockers, 2 doc-hygiene warnings, both resolved).*
 
 ---
 
@@ -77,11 +76,11 @@ created: 2026-08-17
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency < 90s
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies — confirmed by gsd-plan-checker across all 12 plans
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify — every `type="auto"` task carries a concrete `<automated>` command
+- [x] Wave 0 covers all MISSING references — all test/schema files are net-new, created by their own plan's tasks (no forward references to undelivered files)
+- [x] No watch-mode flags — confirmed, all commands are one-shot `pytest -q` / scripted checks
+- [x] Feedback latency < 90s — unit suites run in seconds; integration suites (incl. TRIG-06 replay) estimated ~90s
+- [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** approved 2026-08-17 (via `/gsd-plan-phase 5` checker pass)

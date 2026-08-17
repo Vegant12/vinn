@@ -708,8 +708,8 @@ Open Questions before planning locks in TRIG-04/RISK-02 task shape.
 
 ## Open Questions
 
-1. **Where does `position_value` (absolute IDR) come from? (blocks TRIG-04's `T_VALUE_DRY` and
-   RISK-02 entirely)**
+1. **(RESOLVED — see CONTEXT.md D-10/D-11) Where does `position_value` (absolute IDR) come from?
+   (blocks TRIG-04's `T_VALUE_DRY` and RISK-02 entirely)**
    - What we know: `current_weight_pct` is a percentage of the equity portfolio
      (`policy/IPS.md`), never an absolute figure. No file or table in the repository stores total
      equity portfolio value in IDR. `position.py`'s schema deliberately has no share-count field.
@@ -727,8 +727,8 @@ Open Questions before planning locks in TRIG-04/RISK-02 task shape.
      settled, `position_value_idr = current_weight_pct/100 × total_equity_idr` is a one-line
      computation and the rest of TRIG-04/RISK-02 is unaffected.
 
-2. **Does `T_COMMODITY` get a real data source in Phase 5, or ship as a permanently-unevaluable
-   stub?**
+2. **(RESOLVED — see CONTEXT.md D-12) Does `T_COMMODITY` get a real data source in Phase 5, or
+   ship as a permanently-unevaluable stub?**
    - What we know: no commodity series exists in `macro` today; `DATA-15` (macro ingestion,
      broadly) is `Pending`, mapped to Phase 3 which is otherwise `Complete`.
    - What's unclear: whether Phase 5 is expected to *also* add commodity ingestion (which would be
@@ -739,8 +739,9 @@ Open Questions before planning locks in TRIG-04/RISK-02 task shape.
      record the missing commodity data source as a backlog item rather than silently expanding
      Phase 5's scope to include new ETL.
 
-3. **Should the three IPS.md grandfather-table subjects be re-expressed as structured data (a
-   small policy YAML) rather than parsed out of Markdown prose at evaluation time?**
+3. **(RESOLVED — see CONTEXT.md D-13) Should the three IPS.md grandfather-table subjects be
+   re-expressed as structured data (a small policy YAML) rather than parsed out of Markdown prose
+   at evaluation time?**
    - What we know: `policy/IPS.md`'s `## Grandfathered Breaches` table is currently
      Markdown-only, consumed by humans; `test_policy_docs.py` already asserts specific required
      values/headings exist in the file's text.

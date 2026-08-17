@@ -304,7 +304,14 @@ def test_compute_from_bars_matches_compute_indicators(pg_conn: psycopg.Connectio
     _seed_ohlcv_with_adj_factor(pg_conn, ticker=TICKER, rows=rows_in)
     _seed_index_daily(pg_conn, dates)
 
-    start, end = dates[280], dates[-1]
+    # `start` deliberately has FEWER than WARMUP_ROWS prior rows, so compute_indicators'
+    # own warm-up walk-back reaches all the way to dates[0] -- the same starting point
+    # compute_from_bars is handed directly below. This matters for OBV, which is a
+    # cumulative-from-the-start-of-history indicator: any truncated warm-up window shifts
+    # its baseline, so the two entry points would legitimately disagree on OBV (though
+    # agree on every bounded-lookback indicator) if fed different amounts of prior history.
+    assert indicators.WARMUP_ROWS > 100
+    start, end = dates[100], dates[-1]
     via_shell = indicators.compute_indicators(pg_conn, ticker=TICKER, start=start, end=end)
 
     bars = adjust.adjusted_bars(pg_conn, ticker=TICKER, start=dates[0], end=end)
@@ -315,7 +322,7 @@ def test_compute_from_bars_matches_compute_indicators(pg_conn: psycopg.Connectio
     via_pure = [row for row in via_pure_full if start <= row["ts"] <= end]  # type: ignore[operator]
 
     assert via_shell == via_pure
-    assert len(via_shell) == len(dates) - 280
+    assert len(via_shell) == len(dates) - 100
 
 
 # ---------------------------------------------------------------------------
@@ -599,10 +606,10 @@ def test_lebaran_closure_has_no_trading_days(live_conn: psycopg.Connection[Any])
 @pytest.mark.integration
 def test_high_52w_none_outside_oracle_range(live_conn: psycopg.Connection[Any]) -> None:
     _skip_if_ohlcv_empty(live_conn)
-    # 2022-06-01 is within a year of the oracle's 2021-12-01 loaded start, so its 52-week
-    # span reaches back before what's loaded.
+    # 2022-06-02 (a real BBCA trading day) is within a year of the oracle's 2021-12-01
+    # loaded start, so its 52-week span reaches back before what's loaded.
     rows = indicators.compute_indicators(
-        live_conn, ticker="BBCA", start=dt.date(2022, 6, 1), end=dt.date(2022, 6, 1)
+        live_conn, ticker="BBCA", start=dt.date(2022, 6, 2), end=dt.date(2022, 6, 2)
     )
     assert rows
     assert rows[0]["high_52w"] is None
@@ -626,7 +633,7 @@ def test_adtv20_uses_raw_value_not_adjusted(live_conn: psycopg.Connection[Any]) 
         cast(int, row["adtv20_idr"]) for row in rows if row["adtv20_idr"] is not None
     ]
     assert len(adtv_values) >= 2
-    for prev, curr in zip(adtv_values, adtv_values[1:], strict=True):
+    for prev, curr in zip(adtv_values, adtv_values[1:], strict=False):
         if prev == 0:
             continue
         ratio = curr / prev

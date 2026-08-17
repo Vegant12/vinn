@@ -33,7 +33,7 @@ import talib  # type: ignore[import-untyped]
 from engine.compute.adjust import AdjustedBar, adjusted_bars
 from engine.compute.version import ENGINE_VER
 from engine.etl import calendar
-from engine.schema.indicator import INDICATOR_SOURCE, IndicatorRow
+from engine.schema.indicator import ADTV20_SOURCE, INDICATOR_SOURCE, IndicatorRow
 
 # talib.MA_Type is not part of the module's declared public re-export surface, so
 # mypy --strict's no_implicit_reexport check rejects `talib.MA_Type` at every call site.
@@ -250,8 +250,36 @@ def compute_from_bars(
     )
     vol60 = realized_vol60(close)
 
+    # volume
+    volume = prices.volume
+    vol_ma20 = talib.SMA(volume, timeperiod=20)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        vol_ratio = np.where(vol_ma20 > 0, volume / vol_ma20, np.nan)
+    obv = talib.OBV(close, volume)
+
+    # structure
+    pivot_high, pivot_low = fractal_pivots(prices.high, prices.low)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        dist_to_sma200 = (close / sma200 - 1.0) * 100.0
+
+    raw_values = [bar.value for bar in bars]
+
     rows: list[dict[str, object]] = []
     for i, bar in enumerate(bars):
+        window_n = window_52w(bar.ts, trading_days)
+        high_52w_val: Decimal | None = None
+        low_52w_val: Decimal | None = None
+        if window_n is not None and i - window_n + 1 >= 0:
+            start_idx = i - window_n + 1
+            high_52w_val = _dec(float(prices.high[start_idx : i + 1].max()), PRICE_QUANT)
+            low_52w_val = _dec(float(prices.low[start_idx : i + 1].min()), PRICE_QUANT)
+
+        adtv_val: int | None = None
+        adtv_source: str | None = None
+        if i >= ADTV_WINDOW - 1:
+            adtv_val = adtv20_idr(raw_values[i - ADTV_WINDOW + 1 : i + 1])
+            adtv_source = ADTV20_SOURCE
+
         row: dict[str, object] = {
             "ticker": ticker,
             "ts": bar.ts,
@@ -276,17 +304,18 @@ def compute_from_bars(
             "bb_mid": _dec(bb_mid[i], PRICE_QUANT),
             "bb_lower": _dec(bb_lower[i], PRICE_QUANT),
             "realized_vol60": _dec(vol60[i], RATIO_QUANT),
-            # volume + structure: filled in by Task 2 (IND-02/IND-06)
-            "vol_ma20": None,
-            "vol_ratio": None,
-            "obv": None,
-            "adtv20_idr": None,
-            "adtv20_source": None,
-            "pivot_high": None,
-            "pivot_low": None,
-            "dist_to_sma200_pct": None,
-            "high_52w": None,
-            "low_52w": None,
+            # volume
+            "vol_ma20": _dec(vol_ma20[i], VOLUME_QUANT),
+            "vol_ratio": _dec(float(vol_ratio[i]), RATIO_QUANT),
+            "obv": _int(obv[i]),
+            "adtv20_idr": adtv_val,
+            "adtv20_source": adtv_source,
+            # structure
+            "pivot_high": _dec(pivot_high[i], PRICE_QUANT),
+            "pivot_low": _dec(pivot_low[i], PRICE_QUANT),
+            "dist_to_sma200_pct": _dec(dist_to_sma200[i], RATIO_QUANT),
+            "high_52w": high_52w_val,
+            "low_52w": low_52w_val,
             "source": INDICATOR_SOURCE,
             "as_of": as_of,
         }

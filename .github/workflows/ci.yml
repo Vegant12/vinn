@@ -94,3 +94,48 @@ jobs:
       - run: uv run pytest -q
       - run: uv run ruff check engine/
       - run: uv run mypy engine/
+
+  # IND-05 -- the corporate-action replay gate. Runs on every push because a broken
+  # adjustment computes cleanly and is silently wrong: PANI's 2022 rights issue leaves a
+  # -92% one-day "crash" in the unadjusted series. Needs a real Postgres because the gate
+  # exercises engine/compute/adjust.py end to end (seed -> write_adj_factors ->
+  # adjusted_bars) rather than reimplementing the arithmetic. The data is committed
+  # fixtures (engine/tests/fixtures/ca_replay/), so no backfill is required here.
+  ca-replay:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: idx
+          POSTGRES_PASSWORD: idx
+          POSTGRES_DB: idx_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U idx"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      IDX_POSTGRES_TEST_DSN: postgresql://idx:idx@localhost:5432/idx_test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v9.0.0
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - name: IND-05 corporate-action replay gate
+        run: uv run pytest engine/tests/test_ca_replay.py -q --run-integration
+      - name: IND-05 gate must not silently skip
+        run: |
+          uv run pytest engine/tests/test_ca_replay.py --run-integration -q \
+            --junitxml=/tmp/ca-replay.xml
+          python - <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          suite = ET.parse('/tmp/ca-replay.xml').getroot()
+          totals = {k: int(suite.get(k, 0)) for k in ('tests', 'skipped', 'failures', 'errors')}
+          print(totals)
+          if totals['tests'] == 0 or totals['skipped'] or totals['failures'] or totals['errors']:
+              sys.exit('IND-05 gate did not actually run green')
+          PY

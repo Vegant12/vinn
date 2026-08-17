@@ -12,6 +12,9 @@ from pathlib import Path
 import pytest
 import ruamel.yaml
 
+from engine.risk.grandfather import load_grandfathered
+from engine.risk.portfolio import load_portfolio_value
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 IPS_PATH = REPO_ROOT / "policy" / "IPS.md"
@@ -21,6 +24,7 @@ LESSONS_PATH = REPO_ROOT / "policy" / "lessons.md"
 REPORT_CONVENTIONS_PATH = REPO_ROOT / "policy" / "report-conventions.md"
 RUBRICS_DIR = REPO_ROOT / "policy" / "rubrics"
 UNIVERSE_DIR = REPO_ROOT / "universe"
+GRANDFATHERED_YML_PATH = REPO_ROOT / "policy" / "grandfathered_breaches.yml"
 
 YAML_SAFE = ruamel.yaml.YAML(typ="safe")
 
@@ -34,6 +38,7 @@ def _read(path: Path) -> str:
 # ---------------------------------------------------------------------------
 
 IPS_REQUIRED_HEADINGS = [
+    "## Portfolio Value",
     "## Position Sizing",
     "## Liquidity",
     "## Exclusions",
@@ -43,7 +48,7 @@ IPS_REQUIRED_HEADINGS = [
     "## Grandfathered Breaches",
 ]
 
-IPS_REQUIRED_VALUES = ["30%", "15%", "50%", "90%", "$20/month"]
+IPS_REQUIRED_VALUES = ["30%", "15%", "50%", "90%", "$20/month", "Rp 523,049,803"]
 
 IPS_REQUIRED_ITEMS = IPS_REQUIRED_HEADINGS + IPS_REQUIRED_VALUES
 
@@ -116,6 +121,99 @@ def test_ips_scopes_limits_to_holding() -> None:
     assert "SOLD" in scope_text, "## Scope does not mention SOLD positions"
     assert "contributes nothing" in scope_text.lower() or "nothing to any" in scope_text.lower(), (
         "## Scope does not state that a SOLD position contributes nothing to concentration"
+    )
+
+
+# ---------------------------------------------------------------------------
+# D-10/D-11/D-13 -- Portfolio Value and grandfathered-breaches YAML/prose sync
+# ---------------------------------------------------------------------------
+
+
+def _cells(row: str) -> list[str]:
+    """Split a Markdown table row like '| a | b | c |' into ['a', 'b', 'c']."""
+    return [cell.strip() for cell in row.strip().strip("|").split("|")]
+
+
+def _pct_to_float(cell: str) -> float:
+    return float(cell.strip().rstrip("%"))
+
+
+def test_grandfathered_yaml_matches_the_ips_prose_table() -> None:
+    text = _read(IPS_PATH)
+    rows = _breach_table_rows(text)
+    breached_rows = [row for row in rows if "BREACHED" in row]
+    assert len(breached_rows) == 3, (
+        f"expected exactly 3 BREACHED rows in the IPS.md grandfather table, got "
+        f"{len(breached_rows)}"
+    )
+
+    parsed_rows = [_cells(row) for row in breached_rows]
+
+    grandfathered = load_grandfathered(GRANDFATHERED_YML_PATH)
+    for entry in grandfathered.breaches:
+        if entry.subject_type == "sector":
+            matches = [
+                cells for cells in parsed_rows
+                if cells[0].startswith(entry.subject)
+            ]
+        else:
+            matches = [cells for cells in parsed_rows if cells[0] == entry.subject]
+        assert matches, (
+            f"policy/IPS.md's Grandfathered Breaches table has no BREACHED row matching "
+            f"grandfathered_breaches.yml subject {entry.subject!r}"
+        )
+        cells = matches[0]
+        prose_weight = _pct_to_float(cells[1])
+        prose_cap = _pct_to_float(cells[2])
+        assert prose_weight == entry.weight_pct, (
+            f"policy/IPS.md's weight for {entry.subject!r} ({prose_weight}) does not match "
+            f"grandfathered_breaches.yml's weight_pct ({entry.weight_pct})"
+        )
+        assert prose_cap == entry.applicable_cap_pct, (
+            f"policy/IPS.md's applicable cap for {entry.subject!r} ({prose_cap}) does not match "
+            f"grandfathered_breaches.yml's applicable_cap_pct ({entry.applicable_cap_pct})"
+        )
+
+    yaml_subjects = {(e.subject_type, e.subject) for e in grandfathered.breaches}
+    for cells in parsed_rows:
+        subject_cell = cells[0]
+        matched = any(
+            subject_cell == subject
+            or (subject_type == "sector" and subject_cell.startswith(subject))
+            for subject_type, subject in yaml_subjects
+        )
+        assert matched, (
+            f"policy/IPS.md has a BREACHED row for {subject_cell!r} with no matching entry in "
+            "grandfathered_breaches.yml"
+        )
+
+
+def test_grandfathered_yaml_dated_matches_ips_dated() -> None:
+    text = _read(IPS_PATH)
+    m = re.search(r"^## Grandfathered Breaches\s*$", text, re.MULTILINE)
+    assert m, "policy/IPS.md has no '## Grandfathered Breaches' section"
+    rest = text[m.end():]
+    nxt = re.search(r"^## ", rest, re.MULTILINE)
+    section_text = rest[: nxt.start()] if nxt else rest
+
+    dated_match = re.search(r"Dated \*\*(\d{4}-\d{2}-\d{2})\*\*", section_text)
+    assert dated_match, (
+        "policy/IPS.md's '## Grandfathered Breaches' section has no 'Dated **YYYY-MM-DD**' line"
+    )
+    ips_dated = dated_match.group(1)
+
+    grandfathered = load_grandfathered(GRANDFATHERED_YML_PATH)
+    assert grandfathered.dated.isoformat() == ips_dated, (
+        f"grandfathered_breaches.yml's dated ({grandfathered.dated.isoformat()}) does not match "
+        f"policy/IPS.md's Grandfathered Breaches 'Dated' line ({ips_dated})"
+    )
+
+
+def test_ips_portfolio_value_parses() -> None:
+    portfolio = load_portfolio_value(IPS_PATH)
+    assert f"{portfolio.total_equity_idr:,}" == "523,049,803", (
+        f"policy/IPS.md's parsed total_equity_idr ({portfolio.total_equity_idr}) does not "
+        "round-trip to the comma-grouped string present in the document"
     )
 
 

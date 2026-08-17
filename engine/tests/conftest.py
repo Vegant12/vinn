@@ -76,5 +76,6 @@ def pg_conn():  # type: ignore[no-untyped-def]
         yield conn
         conn.execute(
             "TRUNCATE ohlcv, flow, index_daily, ticker_flags, announcements, corporate_actions, "
-            "financials, ownership, macro, etl_run_log, price_reconciliation, indicators"
+            "financials, ownership, macro, etl_run_log, price_reconciliation, indicators, "
+            "trigger_runs, triggers, risk_verdicts"
         )

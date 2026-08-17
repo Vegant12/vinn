@@ -27,7 +27,9 @@ omission rather than a silent one.
 """
 from __future__ import annotations
 
+import argparse
 import datetime as dt
+import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
 from decimal import ROUND_HALF_EVEN, Decimal
@@ -41,6 +43,7 @@ from engine.schema.corporate_action import (
     CorporateAction,
     CorporateActionAdapter,
 )
+from engine.schema.tracked_universe import load_tracked_universe
 
 ADJ_FACTOR_QUANT = Decimal("0.00000001")  # ohlcv.adj_factor NUMERIC(18,8)
 PRICE_QUANT = Decimal("0.0001")  # ohlcv.open/high/low/close NUMERIC(18,4)
@@ -369,3 +372,72 @@ def adjusted_bars(
             )
         )
     return bars
+
+
+# ---------------------------------------------------------------------------
+# CLI
+# ---------------------------------------------------------------------------
+
+
+def _parse_args(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="python -m engine.compute.adjust",
+        description="DATA-06/DATA-07: compute and store ohlcv.adj_factor from stored "
+        "corporate actions -- TERP for rights issues, share ratio for splits/reverse "
+        "splits/bonus shares.",
+    )
+    parser.add_argument(
+        "--tickers",
+        type=str,
+        default=None,
+        help="comma-separated ticker codes, default: universe/tracked.yml",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="compute and print a per-ticker summary of distinct factor values, writing nothing",
+    )
+    parser.add_argument(
+        "--dsn", type=str, default=None, help="Postgres DSN, default: IDX_POSTGRES_DSN"
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str]) -> int:
+    """One line per ticker: rows, distinct factor count, earliest ts. Returns 1 if any
+    ticker raised AdjustmentError, after processing every other ticker -- one bad ticker
+    must not silently abort the rest of the run."""
+    args = _parse_args(argv[1:])
+
+    tickers: tuple[str, ...]
+    if args.tickers:
+        tickers = tuple(t.strip().upper() for t in args.tickers.split(","))
+    else:
+        tickers = load_tracked_universe().codes()
+
+    had_error = False
+    with db.connect(args.dsn) as conn:
+        for ticker in tickers:
+            try:
+                rows = compute_adj_factors(conn, ticker=ticker)
+            except AdjustmentError as exc:
+                print(f"{ticker}: ERROR {exc}")
+                had_error = True
+                continue
+
+            distinct_factors = sorted({row["adj_factor"] for row in rows})  # type: ignore[type-var]
+            earliest = rows[0]["ts"] if rows else None
+            print(
+                f"{ticker}: {len(rows)} rows, {len(distinct_factors)} distinct factor(s), "
+                f"earliest={earliest}"
+            )
+
+            if not args.dry_run:
+                written = write_adj_factors(conn, ticker=ticker)
+                print(f"{ticker}: wrote {written} row(s)")
+
+    return 1 if had_error else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))

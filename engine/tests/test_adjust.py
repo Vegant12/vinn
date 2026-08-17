@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import datetime as dt
 import inspect
+import os
 import random
+from collections.abc import Iterator
 from decimal import Decimal
 from typing import Any
 
@@ -19,7 +21,9 @@ import pytest
 
 from engine.compute import adjust
 from engine.etl import db
+from engine.etl.db import SCHEMA_PATH
 from engine.schema.corporate_action import CorporateAction
+from engine.schema.tracked_universe import load_tracked_universe
 
 # ---------------------------------------------------------------------------
 # Task 1: terp_factor
@@ -456,17 +460,21 @@ def test_write_adj_factors_is_idempotent(pg_conn: psycopg.Connection[Any]) -> No
     first_rows = pg_conn.execute(
         "SELECT ts, adj_factor FROM ohlcv WHERE ticker = 'BBCA' ORDER BY ts"
     ).fetchall()
-    row_count_first = pg_conn.execute(
+    count_row_first = pg_conn.execute(
         "SELECT count(*) FROM ohlcv WHERE ticker = 'BBCA'"
-    ).fetchone()[0]
+    ).fetchone()
+    assert count_row_first is not None
+    row_count_first = count_row_first[0]
 
     written_second = adjust.write_adj_factors(pg_conn, ticker="BBCA")
     second_rows = pg_conn.execute(
         "SELECT ts, adj_factor FROM ohlcv WHERE ticker = 'BBCA' ORDER BY ts"
     ).fetchall()
-    row_count_second = pg_conn.execute(
+    count_row_second = pg_conn.execute(
         "SELECT count(*) FROM ohlcv WHERE ticker = 'BBCA'"
-    ).fetchone()[0]
+    ).fetchone()
+    assert count_row_second is not None
+    row_count_second = count_row_second[0]
 
     assert written_first == written_second == 2
     assert first_rows == second_rows
@@ -612,3 +620,102 @@ def test_null_adj_factor_raises_rather_than_defaulting_to_one(
         adjust.adjusted_bars(
             pg_conn, ticker="ZZZZ", start=dt.date(2026, 1, 2), end=dt.date(2026, 1, 2)
         )
+
+
+# ---------------------------------------------------------------------------
+# Task 3: live-data checks (integration, read-mostly -- mirrors
+# engine/tests/test_phase3_coverage.py's `live_conn` fixture verbatim: prefers
+# IDX_POSTGRES_DSN, falls back to IDX_POSTGRES_TEST_DSN, truncates nothing, and every test
+# SKIPs (never fails) when ohlcv is empty, so this file stays harmless on an unloaded
+# machine.
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def live_conn() -> Iterator[psycopg.Connection[Any]]:
+    dsn = os.environ.get("IDX_POSTGRES_DSN") or os.environ.get("IDX_POSTGRES_TEST_DSN")
+    if not dsn:
+        pytest.skip("IDX_POSTGRES_DSN and IDX_POSTGRES_TEST_DSN both unset")
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        conn.execute(SCHEMA_PATH.read_text(encoding="utf-8"))
+        yield conn
+
+
+def _skip_if_ohlcv_empty(conn: psycopg.Connection[Any]) -> None:
+    row = conn.execute("SELECT count(*) FROM ohlcv").fetchone()
+    assert row is not None
+    if row[0] == 0:
+        pytest.skip("ohlcv is empty -- run engine.compute.adjust against a loaded database")
+
+
+@pytest.mark.integration
+def test_live_no_null_adj_factor(live_conn: psycopg.Connection[Any]) -> None:
+    _skip_if_ohlcv_empty(live_conn)
+    for ticker in load_tracked_universe().codes():
+        count_row = live_conn.execute(
+            "SELECT count(*) FROM ohlcv WHERE ticker = %(ticker)s AND adj_factor IS NULL",
+            {"ticker": ticker},
+        ).fetchone()
+        assert count_row is not None
+        assert count_row[0] == 0, f"{ticker} has {count_row[0]} row(s) with a NULL adj_factor"
+
+
+@pytest.mark.integration
+def test_live_current_regime_is_exactly_one(live_conn: psycopg.Connection[Any]) -> None:
+    _skip_if_ohlcv_empty(live_conn)
+    for ticker in load_tracked_universe().codes():
+        row = live_conn.execute(
+            "SELECT adj_factor FROM ohlcv WHERE ticker = %(ticker)s ORDER BY ts DESC LIMIT 1",
+            {"ticker": ticker},
+        ).fetchone()
+        assert row is not None, f"{ticker} has no ohlcv rows"
+        assert row[0] == Decimal("1"), f"{ticker} most-recent adj_factor is {row[0]!r}, not 1"
+
+
+# (ticker, ex_date, expected_split_factor) -- the three real splits in the live database.
+SPLIT_FIXTURES = [
+    ("BBCA", dt.date(2021, 10, 13), Decimal("0.2")),
+    ("PTRO", dt.date(2025, 1, 3), Decimal("0.1")),
+    ("RAJA", dt.date(2026, 7, 16), Decimal("0.2")),
+]
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("ticker,ex_date,expected_factor", SPLIT_FIXTURES)
+def test_live_split_adjusted_ex_date_return_is_small(
+    live_conn: psycopg.Connection[Any], ticker: str, ex_date: dt.date, expected_factor: Decimal
+) -> None:
+    """The adjusted return across a real split's ex-date must be small (within +-15%), and
+    the RAW return must NOT be small -- proving the adjustment is doing work rather than
+    passing vacuously (D-03's golden/unit-test gate for the three simple action types; the
+    heavier three-assertion RIGHTS replay gate lives in plan 04-07)."""
+    _skip_if_ohlcv_empty(live_conn)
+    bars = adjust.adjusted_bars(
+        live_conn,
+        ticker=ticker,
+        start=ex_date - dt.timedelta(days=5),
+        end=ex_date,
+    )
+    assert len(bars) >= 2, f"{ticker}: not enough bars around {ex_date} to compute a return"
+    cum_bar, ex_bar = bars[-2], bars[-1]
+    assert ex_bar.ts == ex_date
+    assert ex_bar.adj_factor == Decimal("1")
+    assert cum_bar.adj_factor == expected_factor
+
+    adjusted_return = (ex_bar.close / cum_bar.close) - 1
+    raw_rows = live_conn.execute(
+        "SELECT ts, close FROM ohlcv WHERE ticker = %(ticker)s AND ts IN (%(cum)s, %(ex)s) "
+        "ORDER BY ts",
+        {"ticker": ticker, "cum": cum_bar.ts, "ex": ex_bar.ts},
+    ).fetchall()
+    raw_cum_close = Decimal(str(raw_rows[0][1]))
+    raw_ex_close = Decimal(str(raw_rows[1][1]))
+    raw_return = (raw_ex_close / raw_cum_close) - 1
+
+    assert abs(adjusted_return) < Decimal("0.15"), (
+        f"{ticker}: adjusted return {adjusted_return} across {ex_date} exceeds +-15%"
+    )
+    assert abs(raw_return) >= Decimal("0.15"), (
+        f"{ticker}: raw return {raw_return} across {ex_date} is already small -- this test "
+        "would pass vacuously without the adjustment doing any work"
+    )

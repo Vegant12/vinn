@@ -66,3 +66,14 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 [tool.mypy]
 files = ["engine"]
 strict = true
+
+# ta-lib 0.7.1 ships its own bundled .pyi stubs (unlike the older C-toolchain-compile
+# releases the "type: ignore[import-untyped]" pattern below was written against), so mypy
+# now resolves talib's types without help -- making that ignore comment technically unused.
+# It stays in engine/compute/indicators.py anyway as a defensive marker (acceptance
+# criterion 04-05 Task 1) in case a future ta-lib release drops its stubs again; this
+# override keeps `warn_unused_ignores` (part of `strict`) from failing on that one,
+# deliberately-kept-for-future-proofing line without weakening strict mode anywhere else.
+[[tool.mypy.overrides]]
+module = "engine.compute.indicators"
+warn_unused_ignores = false

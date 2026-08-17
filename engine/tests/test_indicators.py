@@ -14,7 +14,7 @@ import os
 import statistics
 from collections.abc import Iterator
 from decimal import Decimal
-from typing import Any
+from typing import Any, cast
 
 import numpy as np
 import psycopg
@@ -345,9 +345,11 @@ def test_adjusted_not_raw(live_conn: psycopg.Connection[Any]) -> None:
     _skip_if_ohlcv_empty(live_conn)
     start, end = dt.date(2021, 9, 15), dt.date(2021, 11, 15)
     rows = indicators.compute_indicators(live_conn, ticker="BBCA", start=start, end=end)
-    sma20_values = [row["sma20"] for row in rows if row["sma20"] is not None]
+    sma20_values = [
+        cast(Decimal, row["sma20"]) for row in rows if row["sma20"] is not None
+    ]
     assert sma20_values
-    adjusted_ratio = float(max(sma20_values)) / float(min(sma20_values))  # type: ignore[arg-type]
+    adjusted_ratio = float(max(sma20_values)) / float(min(sma20_values))
     assert adjusted_ratio < 1.5
 
     raw_rows = live_conn.execute(

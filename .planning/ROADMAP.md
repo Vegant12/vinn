@@ -132,10 +132,22 @@ Plans:
   3. Every trend, momentum, volatility, volume and structure indicator has a golden file, and changing a formula without bumping the indicator version fails CI.
   4. A 20-day rolling window over a Lebaran-shortened month counts 20 trading days from the calendar oracle, not 20 weekdays; lot and tick-size utilities have their own golden tests.
   5. Given a matured prediction, the grader returns raw return, benchmark return, IHSG-relative alpha, and hit as a pure function a test can call with no database.
-**Plans**: TBD
+**Plans:** 7 plans
+
+Plans:
+- [ ] 04-01-PLAN.md — ta-lib/syrupy deps, the typed-column `indicators` DDL (D-06), `corporate_actions.subscription_price`, and the `IndicatorRow` contract
+- [ ] 04-02-PLAN.md — IDX lot/tick-size utilities (IND-07) and the pure-function prediction grader (LEDGER-03, D-04/D-05)
+- [ ] 04-03-PLAN.md — `CorporateAction.subscription_price`, the BBRI/PANI subscription-price backfill, and the manual-ledger → Postgres import that Phase 3 never built
+- [ ] 04-04-PLAN.md — `engine/compute/adjust.py`: TERP, share-ratio and compounding factors, plus the live `ohlcv.adj_factor` backfill
+- [ ] 04-05-PLAN.md — `engine/compute/indicators.py`: the blueprint §7.1 set on the adjusted series, `adtv20_idr`, and calendar-oracle window sizing (IND-06)
+- [ ] 04-06-PLAN.md — the `indicators` writer, hermetic syrupy goldens, and the two-snapshot `ENGINE_VER` enforcement (IND-03/04)
+- [ ] 04-07-PLAN.md — the IND-05 replay gate with a negative control, its CI job, and the RUNBOOK gap register
+
+**Waves:** 1 = {01, 02} · 2 = {03} · 3 = {04} · 4 = {05} · 5 = {06} · 6 = {07}
+
 **UI**: none (compute)
 
-**Notes:** Rights-issue corruption is the highest-silence risk in the project — it computes without error while being wrong, firing false always-escalating triggers and blinding real ones. That is why criterion 1 is a gate and not a checklist item.
+**Notes (2026-08-17, planning):** Planning found that `ledger/manual_corporate_actions.jsonl`'s two rights issues were never imported into the Postgres `corporate_actions` table — plan 04-03 builds that path, without which the adjustment engine would compute a clean `adj_factor` of 1.0 across both ex-dates. The IND-05 tolerances are set from real computed numbers (BBRI adjusted ex-date return -2.22%, PANI +9.41%, versus raw -4.60% and -92.23%), and only PANI discriminates — recorded honestly rather than hidden. Rights-issue corruption is the highest-silence risk in the project — it computes without error while being wrong, firing false always-escalating triggers and blinding real ones. That is why criterion 1 is a gate and not a checklist item.
 
 ### Phase 5: Trigger & Risk Engine
 **Goal**: For any trading date, deterministic code decides which positions deserve attention and whether the book sits inside policy — and it is tuned to say nothing on most days.
@@ -255,7 +267,7 @@ Phases execute in numeric order, with Phase 8 permitted to run concurrently with
 | 1. Governance, Policy & Thesis Foundation | 11/11 | Complete | 2026-08-10 |
 | 2. IDX Access & Host Foundation | 7/7 | Complete | 2026-08-11 |
 | 3. Market Data Ingestion | 0/15 | Planned | - |
-| 4. Adjusted Series, Indicators & Grading Primitives | 0/TBD | Not started | - |
+| 4. Adjusted Series, Indicators & Grading Primitives | 0/7 | Planned | - |
 | 5. Trigger & Risk Engine | 0/TBD | Not started | - |
 | 6. Daily Brief & Ledger Automation | 0/TBD | Not started | - |
 | 7. Scheduling, Delivery & Operations | 0/TBD | Not started | - |

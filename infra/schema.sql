@@ -239,6 +239,84 @@ CREATE TABLE IF NOT EXISTS indicators (
 );
 CREATE INDEX IF NOT EXISTS indicators_ts_brin ON indicators USING BRIN (ts);
 
+-- Phase 5 / TRIG-01..07, RISK-01..06. DERIVED like `indicators`, and following the same
+-- fact-table conventions (source/as_of NOT NULL, composite natural-key PK, BRIN on ts).
+-- D-06: typed columns for everything ever queried by value; `evidence` stays JSONB because
+-- the 17 rules have 17 heterogeneous payload shapes and nothing queries an evidence sub-field.
+-- D-07: trigger_runs writes one row per EVALUATED date even when nothing fired, so "ran and
+-- found nothing" is distinguishable from "never ran" -- OPS-03/OPS-04 need that, and TRIG-06's
+-- quiet-day rate needs it as an honest denominator.
+CREATE TABLE IF NOT EXISTS trigger_runs (
+    ts                DATE NOT NULL,
+    tickers_evaluated INTEGER NOT NULL CHECK (tickers_evaluated >= 0),
+    -- UNMUTED fired triggers only. This is TRIG-06's numerator input: trigger_count = 0 is a
+    -- quiet day. muted_count and unevaluable_count are tracked separately so neither a mute
+    -- nor a missing data feed can manufacture one.
+    trigger_count     INTEGER NOT NULL CHECK (trigger_count >= 0),
+    muted_count       INTEGER NOT NULL CHECK (muted_count >= 0),
+    unevaluable_count INTEGER NOT NULL CHECK (unevaluable_count >= 0),
+    ruleset_ver       TEXT NOT NULL,
+    source            TEXT NOT NULL,
+    as_of             DATE NOT NULL,
+    ingested_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (ts)
+);
+CREATE INDEX IF NOT EXISTS trigger_runs_ts_brin ON trigger_runs USING BRIN (ts);
+
+-- TRIG-01/02/03/07. One row per rule that actually fired. T_AUTO_REJECT is the 17th id and is
+-- deliberately distinct from T_MOVE/T_GAP (TRIG-02). `always_escalates` is denormalized so
+-- Phase 6's brief can `WHERE always_escalates` with no Python import coupling (TRIG-03).
+CREATE TABLE IF NOT EXISTS triggers (
+    ticker            TEXT NOT NULL,
+    ts                DATE NOT NULL,
+    trigger_id        TEXT NOT NULL CHECK (trigger_id IN (
+                          'T_MOVE','T_GAP','T_VOLUME','T_VALUE_DRY','T_ZONE_IN','T_STOP',
+                          'T_TARGET','T_MA_CROSS','T_RSI','T_ANNOUNCE','T_FILING','T_CA',
+                          'T_FLAG','T_MACRO','T_COMMODITY','T_STALE','T_AUTO_REJECT')),
+    trigger_class     TEXT NOT NULL CHECK (trigger_class IN (
+                          'Price','Volume','Liquidity','Level','Technical','Corporate',
+                          'Risk','Macro','Hygiene')),
+    always_escalates  BOOLEAN NOT NULL,
+    muted             BOOLEAN NOT NULL DEFAULT FALSE,
+    evidence          JSONB NOT NULL,
+    ruleset_ver       TEXT NOT NULL,
+    source            TEXT NOT NULL,
+    as_of             DATE NOT NULL,
+    ingested_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (ticker, ts, trigger_id),
+    -- Blueprint 7.2 HARD RULE + D-09: an always-escalating trigger cannot be suppressed.
+    -- Enforced here as well as in engine/schema/trigger.py so a future writer that bypasses
+    -- the Pydantic model still cannot store the forbidden state.
+    CONSTRAINT always_escalating_is_never_muted CHECK (NOT (always_escalates AND muted))
+);
+CREATE INDEX IF NOT EXISTS triggers_ts_brin ON triggers USING BRIN (ts);
+
+-- RISK-01..06. No header table: PASS is itself a written row (RISK-06, "a verdict, not an
+-- opinion"), so every (check_id, subject) pair writes on every evaluated date regardless of
+-- outcome and there is no quiet-day concept to record separately.
+CREATE TABLE IF NOT EXISTS risk_verdicts (
+    ts             DATE NOT NULL,
+    check_id       TEXT NOT NULL CHECK (check_id IN (
+                       'single_position','sector','top5_concentration','liquidity',
+                       'ticker_flag','correlated_cluster')),
+    -- ticker for per-ticker checks, sector name for the sector check, 'BOOK' for whole-book
+    -- checks. Never NULL -- a NULL subject is indistinguishable from a missing row.
+    subject        TEXT NOT NULL,
+    verdict        TEXT NOT NULL CHECK (verdict IN ('PASS','WARN','BLOCK')),
+    limit_value    TEXT,
+    observed_value TEXT,
+    grandfathered  BOOLEAN NOT NULL DEFAULT FALSE,
+    evidence       JSONB NOT NULL,
+    ruleset_ver    TEXT NOT NULL,
+    source         TEXT NOT NULL,
+    as_of          DATE NOT NULL,
+    ingested_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (ts, check_id, subject),
+    -- RISK-04: a grandfathered breach WARNS. A grandfathered BLOCK or PASS is incoherent.
+    CONSTRAINT grandfathered_only_warns CHECK (NOT grandfathered OR verdict = 'WARN')
+);
+CREATE INDEX IF NOT EXISTS risk_verdicts_ts_brin ON risk_verdicts USING BRIN (ts);
+
 -- CLAUDE.md §4: the TimescaleDB upgrade path stays one SQL statement away, behind an
 -- extension check. This block intentionally converts nothing.
 DO $$
@@ -264,6 +342,8 @@ END $$;
 --   price_reconciliation             -> 03-13
 --   etl_run_log                       -> 03-04
 --   indicators                        -> 04-05/06
+--   trigger_runs, triggers            -> 05-01 (DDL) / 05-06 (writer)
+--   risk_verdicts                     -> 05-01 (DDL) / 05-08 (writer)
 
 -- Phase 4 additive migrations. infra/schema.sql is re-applied idempotently on every run
 -- (engine/etl/db.apply_schema), and CREATE TABLE IF NOT EXISTS is a no-op against a table

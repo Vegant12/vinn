@@ -25,6 +25,9 @@ FACT_TABLES_REQUIRING_SOURCE_AS_OF = (
     "ownership",
     "macro",
     "indicators",
+    "trigger_runs",
+    "triggers",
+    "risk_verdicts",
 )
 
 FACT_TABLES_WITH_PRIMARY_KEY = FACT_TABLES_REQUIRING_SOURCE_AS_OF
@@ -98,6 +101,46 @@ def test_corporate_actions_subscription_price_is_rights_only() -> None:
         "ALTER TABLE corporate_actions ADD COLUMN IF NOT EXISTS subscription_price"
         in SCHEMA_TEXT
     )
+
+
+def test_trigger_id_check_lists_all_seventeen_rules() -> None:
+    from engine.schema.trigger import TRIGGER_IDS
+
+    body = table_body("triggers")
+    for trigger_id in TRIGGER_IDS:
+        assert trigger_id in body, f"{trigger_id} missing from triggers DDL CHECK"
+
+
+def test_triggers_columns_match_the_pydantic_model() -> None:
+    from engine.schema.risk_verdict import RISK_VERDICT_COLUMNS
+    from engine.schema.trigger import TRIGGER_COLUMNS, TRIGGER_RUN_COLUMNS
+
+    triggers_body = table_body("triggers")
+    for column in TRIGGER_COLUMNS:
+        assert column in triggers_body, f"{column} missing from triggers DDL"
+
+    trigger_runs_body = table_body("trigger_runs")
+    for column in TRIGGER_RUN_COLUMNS:
+        assert column in trigger_runs_body, f"{column} missing from trigger_runs DDL"
+
+    risk_verdicts_body = table_body("risk_verdicts")
+    for column in RISK_VERDICT_COLUMNS:
+        assert column in risk_verdicts_body, f"{column} missing from risk_verdicts DDL"
+
+
+def test_always_escalating_is_never_muted_constraint_exists() -> None:
+    assert "CONSTRAINT always_escalating_is_never_muted" in SCHEMA_TEXT
+
+
+def test_grandfathered_only_warns_constraint_exists() -> None:
+    assert "CONSTRAINT grandfathered_only_warns" in SCHEMA_TEXT
+
+
+def test_conftest_truncates_every_phase5_table() -> None:
+    conftest_path = Path(__file__).resolve().parent / "conftest.py"
+    conftest_text = conftest_path.read_text(encoding="utf-8")
+    for table in ("trigger_runs", "triggers", "risk_verdicts"):
+        assert table in conftest_text, f"{table} missing from conftest.py TRUNCATE statement"
 
 
 @pytest.mark.integration

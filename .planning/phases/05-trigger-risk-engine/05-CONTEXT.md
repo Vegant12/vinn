@@ -70,6 +70,29 @@ and 9 respectively and are out of scope here.
   muting them, and the mute-file validator should enforce this rather than trust the operator not
   to try.
 
+### Portfolio Value (blocks TRIG-04 T_VALUE_DRY and RISK-02 — surfaced by 05-RESEARCH.md Open Question #1)
+- **D-10:** `position_value_idr` is uncomputable without a total equity portfolio value in IDR —
+  nothing in the repo stores this. Add a new dated field to `policy/IPS.md`, mirroring the existing
+  `## Grandfathered Breaches` dated-snapshot convention (e.g. `## Portfolio Value`, value + as-of
+  date, operator-updated by hand — not derived, not a share-count computation).
+- **D-11:** Today's value: **Rp 523,049,803 as of 2026-08-17**. `position_value_idr =
+  current_weight_pct / 100 × 523_049_803` for any evaluation date until the operator updates the
+  field. Plans should write this literal figure into the IPS.md task rather than leaving it as an
+  operator TODO.
+
+### T_COMMODITY Data Availability (05-RESEARCH.md Open Question #2)
+- **D-12:** `T_COMMODITY` ships as an explicit "data unavailable, not evaluated" stub in Phase 5
+  (mirroring `auto_rejection.py`'s unconfirmed-regime pattern) — it must never silently evaluate to
+  "did not fire," which would inflate the TRIG-06 quiet-day rate with a rule that never had a
+  chance to fire. Real commodity-series ingestion (coal/nickel) is out of scope for Phase 5 and
+  becomes a backlog item, not a `DATA-15`-shaped task pulled into this phase.
+
+### Grandfathered Breach Data (05-RESEARCH.md Open Question #3)
+- **D-13:** RISK-04 reads a new structured `policy/grandfathered_breaches.yml` companion file, not
+  `policy/IPS.md`'s Markdown table directly — mirrors `auto_rejection_regimes.yml`'s "policy as
+  versioned data, not prose to scrape" pattern. `IPS.md`'s prose table remains for human readers;
+  the YAML is the engine's read path, generated/maintained alongside the prose.
+
 ### Claude's Discretion
 - Exact table/column names and schema for the new `triggers`/`risk_verdicts` tables (D-06),
   following the `indicators` table's typed-column precedent in `infra/schema.sql`.

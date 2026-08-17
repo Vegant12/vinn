@@ -17,9 +17,11 @@ trading-day count.
 """
 from __future__ import annotations
 
+import argparse
 import datetime as dt
 import math
 import statistics
+import sys
 from bisect import bisect_left, bisect_right
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -32,8 +34,9 @@ import talib  # type: ignore[import-untyped]
 
 from engine.compute.adjust import AdjustedBar, adjusted_bars
 from engine.compute.version import ENGINE_VER
-from engine.etl import calendar
-from engine.schema.indicator import ADTV20_SOURCE, INDICATOR_SOURCE, IndicatorRow
+from engine.etl import calendar, db
+from engine.schema.indicator import ADTV20_SOURCE, INDICATOR_COLUMNS, INDICATOR_SOURCE, IndicatorRow
+from engine.schema.tracked_universe import load_tracked_universe
 
 # talib.MA_Type is not part of the module's declared public re-export surface, so
 # mypy --strict's no_implicit_reexport check rejects `talib.MA_Type` at every call site.
@@ -362,3 +365,152 @@ def compute_indicators(
         bars, ticker=ticker, trading_days=trading_days, as_of=resolved_as_of
     )
     return [row for row in rows if start <= cast(dt.date, row["ts"]) <= end]
+
+
+def write_indicators(
+    conn: psycopg.Connection[Any],
+    *,
+    ticker: str,
+    start: dt.date,
+    end: dt.date,
+    as_of: dt.date | None = None,
+) -> int:
+    """IND-01/03. Persist one `indicators` row per trading day through `db.upsert_many`
+    alone -- no hand-written INSERT/UPDATE SQL, matching every other ETL writer in this
+    repo (engine/etl/ohlcv_flow.py lines 229-241). `ON CONFLICT (ticker, ts) DO UPDATE`
+    (the default when `update_columns` is omitted) overwrites every computed column on a
+    rerun, including `engine_ver` -- so bumping ENGINE_VER and rerunning updates existing
+    rows in place rather than leaving stale values or inserting duplicates."""
+    rows = compute_indicators(conn, ticker=ticker, start=start, end=end, as_of=as_of)
+    return db.upsert_many(
+        conn,
+        table="indicators",
+        columns=list(INDICATOR_COLUMNS),
+        conflict_key=("ticker", "ts"),
+        rows=rows,
+    )
+
+
+# ---------------------------------------------------------------------------
+# CLI
+# ---------------------------------------------------------------------------
+
+
+def _parse_args(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="python -m engine.compute.indicators",
+        description="IND-01/02/03/06: compute and store the blueprint 7.1 indicator set "
+        "from the corporate-action-adjusted series.",
+    )
+    parser.add_argument(
+        "--tickers",
+        type=str,
+        default=None,
+        help="comma-separated ticker codes, default: universe/tracked.yml",
+    )
+    parser.add_argument(
+        "--start", type=str, default=None, help="YYYY-MM-DD, default: the ticker's full "
+        "ohlcv range, clamped to the calendar oracle's loaded range"
+    )
+    parser.add_argument(
+        "--end", type=str, default=None, help="YYYY-MM-DD, default: the ticker's full "
+        "ohlcv range, clamped to the calendar oracle's loaded range"
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="compute and print counts only, writing nothing",
+    )
+    parser.add_argument(
+        "--dsn", type=str, default=None, help="Postgres DSN, default: IDX_POSTGRES_DSN"
+    )
+    return parser.parse_args(argv)
+
+
+def _ticker_ohlcv_range(
+    conn: psycopg.Connection[Any], ticker: str
+) -> tuple[dt.date, dt.date] | None:
+    row = conn.execute(
+        "SELECT min(ts), max(ts) FROM ohlcv WHERE ticker = %(ticker)s", {"ticker": ticker}
+    ).fetchone()
+    if row is None or row[0] is None or row[1] is None:
+        return None
+    return cast(dt.date, row[0]), cast(dt.date, row[1])
+
+
+def _resolve_range(
+    conn: psycopg.Connection[Any],
+    ticker: str,
+    *,
+    start_arg: str | None,
+    end_arg: str | None,
+) -> tuple[dt.date, dt.date] | None:
+    """Default to the ticker's full ohlcv range, intersected with the calendar oracle's
+    loaded range -- printing the clamp when it bites so a real coverage gap is visible
+    rather than silently narrowing the write. Returns None when the ticker has no ohlcv
+    rows at all."""
+    ohlcv_range = _ticker_ohlcv_range(conn, ticker)
+    if ohlcv_range is None:
+        return None
+    ohlcv_start, ohlcv_end = ohlcv_range
+
+    start = dt.date.fromisoformat(start_arg) if start_arg else ohlcv_start
+    end = dt.date.fromisoformat(end_arg) if end_arg else ohlcv_end
+
+    oracle_start, oracle_end = calendar.loaded_range(conn)
+    clamped_start = max(start, oracle_start)
+    clamped_end = min(end, oracle_end)
+    if clamped_start != start or clamped_end != end:
+        print(
+            f"{ticker}: requested {start}..{end} clamped to calendar oracle range "
+            f"{clamped_start}..{clamped_end}"
+        )
+    return clamped_start, clamped_end
+
+
+def main(argv: list[str]) -> int:
+    """One line per ticker: `f"{ticker}: {n} row(s) written, {start}..{end}, "
+    f"engine_ver={ENGINE_VER}"`. Returns 1 if any ticker raised, after attempting every
+    other ticker -- one bad ticker must not silently abort the rest of the run."""
+    args = _parse_args(argv[1:])
+
+    tickers: tuple[str, ...]
+    if args.tickers:
+        tickers = tuple(t.strip().upper() for t in args.tickers.split(","))
+    else:
+        tickers = load_tracked_universe().codes()
+
+    had_error = False
+    with db.connect(args.dsn) as conn:
+        for ticker in tickers:
+            try:
+                resolved = _resolve_range(
+                    conn, ticker, start_arg=args.start, end_arg=args.end
+                )
+                if resolved is None:
+                    print(f"{ticker}: no ohlcv rows -- skipped")
+                    continue
+                start, end = resolved
+
+                if args.dry_run:
+                    rows = compute_indicators(conn, ticker=ticker, start=start, end=end)
+                    print(
+                        f"{ticker}: {len(rows)} row(s) would be written, {start}..{end}, "
+                        f"engine_ver={ENGINE_VER}"
+                    )
+                    continue
+
+                written = write_indicators(conn, ticker=ticker, start=start, end=end)
+                print(
+                    f"{ticker}: {written} row(s) written, {start}..{end}, "
+                    f"engine_ver={ENGINE_VER}"
+                )
+            except Exception as exc:  # noqa: BLE001 -- one bad ticker must not abort the rest
+                print(f"{ticker}: ERROR {exc}")
+                had_error = True
+
+    return 1 if had_error else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))

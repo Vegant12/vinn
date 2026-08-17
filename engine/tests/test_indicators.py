@@ -25,6 +25,7 @@ from engine.compute.adjust import AdjustedBar
 from engine.compute.version import ENGINE_VER
 from engine.etl import calendar, db
 from engine.etl.db import SCHEMA_PATH
+from engine.schema.indicator import INDICATOR_COLUMNS
 
 TICKER = "ZTST"
 
@@ -639,3 +640,185 @@ def test_adtv20_uses_raw_value_not_adjusted(live_conn: psycopg.Connection[Any]) 
         ratio = curr / prev
         assert ratio < 3, f"adtv20_idr jumped {ratio:.2f}x -- looks adjusted, not raw"
         assert ratio > 1 / 3, f"adtv20_idr dropped {ratio:.2f}x -- looks adjusted, not raw"
+
+
+# ---------------------------------------------------------------------------
+# Plan 04-06 Task 1: write_indicators and the CLI
+# ---------------------------------------------------------------------------
+
+WRITE_TICKER = "ZTST"
+OTHER_TICKER = "ZOTH"
+
+
+def _seed_full_ticker(
+    conn: psycopg.Connection[Any], *, ticker: str, dates: list[dt.date]
+) -> None:
+    """Seed ohlcv (with adj_factor=1) and the calendar oracle (index_daily) for `ticker`
+    across `dates`, so compute_indicators can run end-to-end."""
+    rows = [(ts, Decimal("100.0000") + Decimal(i)) for i, ts in enumerate(dates)]
+    _seed_ohlcv_with_adj_factor(conn, ticker=ticker, rows=rows)
+    _seed_index_daily(conn, dates)
+
+
+def test_writer_uses_upsert_many_not_raw_sql() -> None:
+    module_source = inspect.getsource(indicators)
+    assert "INSERT INTO" not in module_source
+    assert "db.upsert_many" in inspect.getsource(indicators.write_indicators)
+
+
+@pytest.mark.integration
+def test_write_indicators_inserts_one_row_per_trading_day(
+    pg_conn: psycopg.Connection[Any],
+) -> None:
+    dates = [dt.date(2024, 1, 2) + dt.timedelta(days=i) for i in range(30)]
+    _seed_full_ticker(pg_conn, ticker=WRITE_TICKER, dates=dates)
+
+    written = indicators.write_indicators(
+        pg_conn, ticker=WRITE_TICKER, start=dates[0], end=dates[-1]
+    )
+    assert written == len(dates)
+
+    count = pg_conn.execute(
+        "SELECT count(*) FROM indicators WHERE ticker = %(ticker)s", {"ticker": WRITE_TICKER}
+    ).fetchone()
+    assert count is not None
+    assert count[0] == len(dates)
+
+
+@pytest.mark.integration
+def test_write_indicators_every_row_has_engine_ver_and_source(
+    pg_conn: psycopg.Connection[Any],
+) -> None:
+    dates = [dt.date(2024, 1, 2) + dt.timedelta(days=i) for i in range(15)]
+    _seed_full_ticker(pg_conn, ticker=WRITE_TICKER, dates=dates)
+    indicators.write_indicators(pg_conn, ticker=WRITE_TICKER, start=dates[0], end=dates[-1])
+
+    rows = pg_conn.execute(
+        "SELECT DISTINCT engine_ver, source FROM indicators WHERE ticker = %(ticker)s",
+        {"ticker": WRITE_TICKER},
+    ).fetchall()
+    assert rows == [(ENGINE_VER, "COMPUTED")]
+
+
+@pytest.mark.integration
+def test_rerun_is_idempotent(pg_conn: psycopg.Connection[Any]) -> None:
+    dates = [dt.date(2024, 1, 2) + dt.timedelta(days=i) for i in range(20)]
+    _seed_full_ticker(pg_conn, ticker=WRITE_TICKER, dates=dates)
+
+    indicators.write_indicators(pg_conn, ticker=WRITE_TICKER, start=dates[0], end=dates[-1])
+    first_rows = pg_conn.execute(
+        f"SELECT {', '.join(INDICATOR_COLUMNS)} FROM indicators "
+        "WHERE ticker = %(ticker)s ORDER BY ts",
+        {"ticker": WRITE_TICKER},
+    ).fetchall()
+
+    indicators.write_indicators(pg_conn, ticker=WRITE_TICKER, start=dates[0], end=dates[-1])
+    second_rows = pg_conn.execute(
+        f"SELECT {', '.join(INDICATOR_COLUMNS)} FROM indicators "
+        "WHERE ticker = %(ticker)s ORDER BY ts",
+        {"ticker": WRITE_TICKER},
+    ).fetchall()
+
+    assert len(first_rows) == len(dates)
+    assert first_rows == second_rows
+
+
+@pytest.mark.integration
+def test_engine_ver_change_updates_in_place(
+    pg_conn: psycopg.Connection[Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dates = [dt.date(2024, 1, 2) + dt.timedelta(days=i) for i in range(20)]
+    _seed_full_ticker(pg_conn, ticker=WRITE_TICKER, dates=dates)
+
+    indicators.write_indicators(pg_conn, ticker=WRITE_TICKER, start=dates[0], end=dates[-1])
+    before_count = pg_conn.execute(
+        "SELECT count(*) FROM indicators WHERE ticker = %(ticker)s", {"ticker": WRITE_TICKER}
+    ).fetchone()
+    assert before_count is not None
+
+    monkeypatch.setattr(indicators, "ENGINE_VER", "9.9.9")
+    indicators.write_indicators(pg_conn, ticker=WRITE_TICKER, start=dates[0], end=dates[-1])
+
+    after_count = pg_conn.execute(
+        "SELECT count(*) FROM indicators WHERE ticker = %(ticker)s", {"ticker": WRITE_TICKER}
+    ).fetchone()
+    assert after_count is not None
+    assert after_count[0] == before_count[0]
+
+    versions = pg_conn.execute(
+        "SELECT DISTINCT engine_ver FROM indicators WHERE ticker = %(ticker)s",
+        {"ticker": WRITE_TICKER},
+    ).fetchall()
+    assert versions == [("9.9.9",)]
+
+
+@pytest.mark.integration
+def test_main_tickers_restricts_to_one_ticker(pg_conn: psycopg.Connection[Any]) -> None:
+    dsn = os.environ["IDX_POSTGRES_TEST_DSN"]
+    dates = [dt.date(2024, 1, 2) + dt.timedelta(days=i) for i in range(15)]
+    _seed_full_ticker(pg_conn, ticker=WRITE_TICKER, dates=dates)
+    _seed_full_ticker(pg_conn, ticker=OTHER_TICKER, dates=dates)
+
+    exit_code = indicators.main(
+        [
+            "prog",
+            "--tickers",
+            WRITE_TICKER,
+            "--dsn",
+            dsn,
+            "--start",
+            dates[0].isoformat(),
+            "--end",
+            dates[-1].isoformat(),
+        ]
+    )
+    assert exit_code == 0
+
+    written_count = pg_conn.execute(
+        "SELECT count(*) FROM indicators WHERE ticker = %(ticker)s", {"ticker": WRITE_TICKER}
+    ).fetchone()
+    other_count = pg_conn.execute(
+        "SELECT count(*) FROM indicators WHERE ticker = %(ticker)s", {"ticker": OTHER_TICKER}
+    ).fetchone()
+    assert written_count is not None and written_count[0] == len(dates)
+    assert other_count is not None and other_count[0] == 0
+
+
+@pytest.mark.integration
+def test_main_returns_1_when_a_ticker_raises_after_attempting_the_rest(
+    pg_conn: psycopg.Connection[Any],
+) -> None:
+    dsn = os.environ["IDX_POSTGRES_TEST_DSN"]
+    dates = [dt.date(2024, 1, 2) + dt.timedelta(days=i) for i in range(15)]
+
+    # WRITE_TICKER is fully seeded, then one of its ohlcv rows has adj_factor forced back
+    # to NULL -- adjust.adjusted_bars raises AdjustmentError on a NULL factor rather than
+    # defaulting it to 1.0 (see adjust.py's own docstring invariant), so this reproduces a
+    # real failure mode rather than a contrived one.
+    _seed_full_ticker(pg_conn, ticker=WRITE_TICKER, dates=dates)
+    pg_conn.execute(
+        "UPDATE ohlcv SET adj_factor = NULL WHERE ticker = %(ticker)s AND ts = %(ts)s",
+        {"ticker": WRITE_TICKER, "ts": dates[5]},
+    )
+    # OTHER_TICKER is fully seeded and must still succeed.
+    _seed_full_ticker(pg_conn, ticker=OTHER_TICKER, dates=dates)
+
+    exit_code = indicators.main(
+        [
+            "prog",
+            "--tickers",
+            f"{WRITE_TICKER},{OTHER_TICKER}",
+            "--dsn",
+            dsn,
+            "--start",
+            dates[0].isoformat(),
+            "--end",
+            dates[-1].isoformat(),
+        ]
+    )
+    assert exit_code == 1
+
+    other_count = pg_conn.execute(
+        "SELECT count(*) FROM indicators WHERE ticker = %(ticker)s", {"ticker": OTHER_TICKER}
+    ).fetchone()
+    assert other_count is not None and other_count[0] == len(dates)

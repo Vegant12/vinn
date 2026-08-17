@@ -111,12 +111,12 @@ Reaching IDX at all is the highest-risk engineering problem in this milestone.
 
 ### Risk
 
-- [ ] **RISK-01**: Single-position weight, sector weight, and top-five concentration are checked against IPS limits, scoped to `positions/` entries with `status: HOLDING` — a `SOLD` entry is excluded
+- [x] **RISK-01**: Single-position weight, sector weight, and top-five concentration are checked against IPS limits, scoped to `positions/` entries with `status: HOLDING` — a `SOLD` entry is excluded
 - [x] **RISK-02**: Liquidity is gated on average daily traded value, and the gate fails closed when the value is derived rather than reported
-- [ ] **RISK-03**: Any ticker flag blocks entry and forces review
+- [x] **RISK-03**: Any ticker flag blocks entry and forces review
 - [x] **RISK-04**: Grandfathered exceptions suppress the recurring warning for existing positions while still blocking increases
 - [ ] **RISK-05**: Correlated-cluster exposure is warned on
-- [ ] **RISK-06**: Risk checks fail with a verdict rather than producing an opinion
+- [x] **RISK-06**: Risk checks fail with a verdict rather than producing an opinion
 
 ### Daily Brief
 
@@ -354,12 +354,12 @@ Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phas
 | TRIG-05 | Phase 5 | Pending |
 | TRIG-06 | Phase 5 | Pending |
 | TRIG-07 | Phase 5 | Pending |
-| RISK-01 | Phase 5 | Pending |
+| RISK-01 | Phase 5 | Complete |
 | RISK-02 | Phase 5 | Complete |
-| RISK-03 | Phase 5 | Pending |
+| RISK-03 | Phase 5 | Complete |
 | RISK-04 | Phase 5 | Complete |
 | RISK-05 | Phase 5 | Pending |
-| RISK-06 | Phase 5 | Pending |
+| RISK-06 | Phase 5 | Complete |
 | BRIEF-01 | Phase 6 | Pending |
 | BRIEF-02 | Phase 6 | Pending |
 | BRIEF-03 | Phase 6 | Pending |

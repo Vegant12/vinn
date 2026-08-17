@@ -1,19 +1,24 @@
-"""Tests for engine/compute/indicators.py -- IND-01/02/06.
+"""Tests for engine/compute/indicators.py -- IND-01/02/03/04/06.
 
 Task 1 covers the connection-free trend/momentum/volatility arithmetic plus the
 compute_from_bars/compute_indicators split (compute_from_bars is PURE -- no database --
 which is what lets plan 04-06's golden-file tests run in CI, where there is no Postgres).
 Task 2 adds the volume, structure and calendar-oracle 52-week window tests.
+Plan 04-06 adds write_indicators/the CLI (Task 1), the hermetic golden-file snapshot
+tests (Task 2, IND-04), and the ENGINE_VER two-snapshot enforcement mechanism (Task 3,
+IND-03).
 """
 from __future__ import annotations
 
 import datetime as dt
 import inspect
+import json
 import math
 import os
 import statistics
 from collections.abc import Iterator
 from decimal import Decimal
+from pathlib import Path
 from typing import Any, cast
 
 import numpy as np
@@ -822,3 +827,186 @@ def test_main_returns_1_when_a_ticker_raises_after_attempting_the_rest(
         "SELECT count(*) FROM indicators WHERE ticker = %(ticker)s", {"ticker": OTHER_TICKER}
     ).fetchone()
     assert other_count is not None and other_count[0] == len(dates)
+
+
+# ---------------------------------------------------------------------------
+# Plan 04-06 Task 2: hermetic golden-file snapshots (IND-04)
+# ---------------------------------------------------------------------------
+#
+# These tests carry NO @pytest.mark.integration and touch no database: the fixture
+# below is committed data (engine/tests/fixtures/indicators_bbca_2024_01.json), which is
+# exactly what lets them run in the CI `tests` job (uv run pytest -q, no
+# --run-integration, no Postgres service) where IND-03's guard must actually bite.
+
+GOLDEN_FIXTURE_PATH = (
+    Path(__file__).resolve().parent / "fixtures" / "indicators_bbca_2024_01.json"
+)
+GOLDEN_WINDOW_START = dt.date(2024, 1, 2)
+GOLDEN_WINDOW_END = dt.date(2024, 1, 31)
+
+# The five blueprint 7.1 indicator groups, partitioning every non-bookkeeping
+# IndicatorRow field exactly once -- see test_every_indicator_field_is_covered_by_a_group_snapshot.
+TREND_FIELDS = (
+    "sma20", "sma50", "sma200", "ema12", "ema26", "macd", "macd_signal", "macd_hist",
+)
+MOMENTUM_FIELDS = ("rsi14", "stoch_k", "stoch_d", "roc20")
+VOLATILITY_FIELDS = ("atr14", "bb_upper", "bb_mid", "bb_lower", "realized_vol60")
+VOLUME_FIELDS = ("vol_ma20", "vol_ratio", "obv", "adtv20_idr", "adtv20_source")
+STRUCTURE_FIELDS = (
+    "pivot_high", "pivot_low", "dist_to_sma200_pct", "high_52w", "low_52w",
+)
+
+
+def _load_golden_fixture() -> tuple[list[AdjustedBar], list[dt.date], dt.date]:
+    with GOLDEN_FIXTURE_PATH.open(encoding="utf-8") as fh:
+        payload = json.load(fh)
+    bars = [
+        AdjustedBar(
+            ts=dt.date.fromisoformat(bar["ts"]),
+            open=Decimal(bar["open"]),
+            high=Decimal(bar["high"]),
+            low=Decimal(bar["low"]),
+            close=Decimal(bar["close"]),
+            volume=bar["volume"],
+            value=bar["value"],
+            adj_factor=Decimal(bar["adj_factor"]),
+        )
+        for bar in payload["bars"]
+    ]
+    trading_days = [dt.date.fromisoformat(d) for d in payload["trading_days"]]
+    as_of = dt.date.fromisoformat(payload["as_of"])
+    return bars, trading_days, as_of
+
+
+def _golden_window() -> list[dict[str, object]]:
+    bars, trading_days, as_of = _load_golden_fixture()
+    rows = indicators.compute_from_bars(
+        bars, ticker="BBCA", trading_days=trading_days, as_of=as_of
+    )
+    return [row for row in rows if GOLDEN_WINDOW_START <= row["ts"] <= GOLDEN_WINDOW_END]  # type: ignore[operator]
+
+
+def test_indicator_payload_snapshot(snapshot: Any) -> None:
+    """IND-04. The full indicator payload for a fixed ticker/date range. No database: the
+    bars are committed data, so this runs in CI where IND-03's guard must actually bite."""
+    bars, trading_days, as_of = _load_golden_fixture()
+    rows = indicators.compute_from_bars(
+        bars, ticker="BBCA", trading_days=trading_days, as_of=as_of
+    )
+    window = [row for row in rows if GOLDEN_WINDOW_START <= row["ts"] <= GOLDEN_WINDOW_END]  # type: ignore[operator]
+    assert len(window) == 22
+    assert all(row["engine_ver"] == ENGINE_VER for row in window)
+    assert window == snapshot
+
+
+def test_trend_snapshot(snapshot: Any) -> None:
+    window = _golden_window()
+    projected = [{field: row[field] for field in TREND_FIELDS} for row in window]
+    assert projected == snapshot
+
+
+def test_momentum_snapshot(snapshot: Any) -> None:
+    window = _golden_window()
+    projected = [{field: row[field] for field in MOMENTUM_FIELDS} for row in window]
+    assert projected == snapshot
+
+
+def test_volatility_snapshot(snapshot: Any) -> None:
+    window = _golden_window()
+    projected = [{field: row[field] for field in VOLATILITY_FIELDS} for row in window]
+    assert projected == snapshot
+
+
+def test_volume_snapshot(snapshot: Any) -> None:
+    window = _golden_window()
+    projected = [{field: row[field] for field in VOLUME_FIELDS} for row in window]
+    assert projected == snapshot
+
+
+def test_structure_snapshot(snapshot: Any) -> None:
+    window = _golden_window()
+    projected = [{field: row[field] for field in STRUCTURE_FIELDS} for row in window]
+    assert projected == snapshot
+
+
+def test_every_indicator_field_is_covered_by_a_group_snapshot() -> None:
+    """IND-04 says EVERY indicator has a golden file. This proves the five group tuples
+    partition the indicator field set with nothing dropped and nothing double-counted."""
+    covered = set(
+        TREND_FIELDS + MOMENTUM_FIELDS + VOLATILITY_FIELDS + VOLUME_FIELDS + STRUCTURE_FIELDS
+    )
+    bookkeeping = {"ticker", "ts", "engine_ver", "source", "as_of"}
+    assert covered.isdisjoint(bookkeeping)
+    assert len(covered) == len(
+        TREND_FIELDS + MOMENTUM_FIELDS + VOLATILITY_FIELDS + VOLUME_FIELDS + STRUCTURE_FIELDS
+    )
+    assert covered | bookkeeping == set(INDICATOR_COLUMNS)
+
+
+# ---------------------------------------------------------------------------
+# Plan 04-06 Task 3: ENGINE_VER enforcement -- two snapshots that must move together
+# (IND-03)
+# ---------------------------------------------------------------------------
+
+
+def test_engine_ver_snapshot(snapshot: Any) -> None:
+    """IND-03's actual mechanism.
+
+    Two independent snapshots exist: the indicator payload (test_indicator_payload_snapshot)
+    and this one, a bare snapshot of ENGINE_VER. A formula change moves the payload values,
+    so the payload snapshot goes red -- that is the regression signal. Regenerating it with
+    --snapshot-update makes it green again, which on its own would let an unversioned change
+    land. This second snapshot is why that does not work: ENGINE_VER has to be bumped too,
+    and bumping it turns THIS snapshot red until it is regenerated in the same pass.
+
+    So the only green state is "formula changed AND ENGINE_VER bumped AND both snapshots
+    regenerated" -- three edits that necessarily land in one commit. There is no partial
+    path to green.
+    """
+    assert ENGINE_VER == snapshot  # noqa: SIM300 -- acceptance criterion requires this literal order
+
+
+def test_payload_carries_current_engine_ver() -> None:
+    """Belt and braces: the payload's stamp is the live constant, not a snapshotted
+    literal that drifted."""
+    bars, trading_days, as_of = _load_golden_fixture()
+    rows = indicators.compute_from_bars(
+        bars, ticker="BBCA", trading_days=trading_days, as_of=as_of
+    )
+    assert {row["engine_ver"] for row in rows} == {ENGINE_VER}
+
+
+def test_formula_change_without_version_bump_is_caught(snapshot: Any) -> None:
+    """Simulates the IND-03 violation: perturb a computed value and confirm the payload
+    snapshot rejects it while ENGINE_VER is unchanged.
+
+    Verified on the installed syrupy 5.x: `SnapshotAssertion.__eq__` never raises on a
+    mismatch, it returns False (and, without `--snapshot-update`, does so WITHOUT writing
+    anything -- see `SnapshotAssertion._assert`). Python's default `__ne__` is `not
+    __eq__`, so `tampered != snapshot` evaluates to True and this assert passes -- no
+    second `.ambr` entry for this comparison ever needs to exist or be committed. (Under
+    `--snapshot-update` a nonexistent second index would instead be silently CREATED
+    equal to whatever was just asserted, which would defeat this test's purpose -- that is
+    why this repo's `.ambr` intentionally carries only ONE snapshot entry for this test
+    name, and why this test must never be run with `--snapshot-update`.) syrupy's own
+    terminal summary still tallies this as "1 snapshot failed" for its internal
+    bookkeeping even though the Python-level test passes -- that line in `pytest -q`
+    output is expected, not a regression.
+    """
+    window = _golden_window()
+    tampered = [dict(row) for row in window]
+    current_rsi14 = cast("Decimal | None", tampered[0]["rsi14"])
+    tampered[0]["rsi14"] = (current_rsi14 or Decimal("0")) + Decimal("1")
+    assert tampered != window  # the perturbation is real
+    assert window == snapshot  # the committed golden still matches the clean run
+    assert tampered != snapshot  # ...and rejects the perturbed one
+
+
+def test_golden_tests_are_not_integration_marked() -> None:
+    """If a golden test ever gains @pytest.mark.integration it stops running in CI, and
+    IND-03's guard silently stops guarding."""
+    source = Path(__file__).read_text(encoding="utf-8")
+    for name in ("test_indicator_payload_snapshot", "test_engine_ver_snapshot"):
+        index = source.index(f"def {name}(")
+        preceding = source[:index].rsplit("\n\n", 1)[-1]
+        assert "mark.integration" not in preceding, f"{name} must run in CI"

@@ -12,18 +12,21 @@ import pytest
 
 from engine.risk.book import BookSnapshot, FlagsSnapshot, TickerRisk
 from engine.risk.checks import (
+    check_correlated_cluster,
     check_liquidity,
     check_sector,
     check_single_position,
     check_ticker_flag,
     check_top5_concentration,
+    run_checks,
 )
 from engine.risk.grandfather import load_grandfathered
 from engine.risk.portfolio import PortfolioValue, position_value_idr
+from engine.risk.version import RISK_RULESET_VER
 from engine.schema.grandfathered import GrandfatheredFile
 from engine.schema.indicator import ADTV20_SOURCE
 from engine.schema.position import PositionHolding
-from engine.schema.risk_verdict import BOOK_SUBJECT
+from engine.schema.risk_verdict import BOOK_SUBJECT, RiskVerdictRowAdapter
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 GRANDFATHERED_PATH = REPO_ROOT / "policy" / "grandfathered_breaches.yml"
@@ -410,3 +413,87 @@ def test_check_ticker_flag_emits_one_row_per_ticker() -> None:
     assert len(rows) == 3
     assert all(r.verdict == "PASS" for r in rows)
     assert all(r.grandfathered is False for r in rows)
+
+
+# --- Task 3: run_checks, the RISK-06 assembler ------------------------------------------
+
+
+def _clean_book() -> BookSnapshot:
+    """One position, well inside every cap, healthy liquidity, no flags -- the fully
+    compliant book test_pass_is_recorded needs."""
+    position = _position(
+        ticker="AAAA",
+        sector="Energy",
+        conviction=4,
+        position_cap_pct=30.0,
+        current_weight_pct=5.0,
+    )
+    tr = _ticker_risk(position=position, adtv20_idr=5_000_000_000, flags=_flags())
+    return _book(tr)
+
+
+def test_pass_is_recorded() -> None:
+    """A clean book yields rows, not silence -- RISK-06's whole point. Exactly one row per
+    check: single_position + sector + top5_concentration + liquidity + ticker_flag = 5."""
+    rows = run_checks(_clean_book())
+    assert len(rows) == 5
+    assert all(r.verdict == "PASS" for r in rows)
+
+
+def test_run_checks_emits_one_row_per_check_and_subject() -> None:
+    rows = run_checks(_real_book())
+    pairs = [(r.check_id, r.subject) for r in rows]
+    assert len(pairs) == len(set(pairs))
+    assert {r.check_id for r in rows} == {
+        "single_position",
+        "sector",
+        "top5_concentration",
+        "liquidity",
+        "ticker_flag",
+    }
+
+
+def test_run_checks_omits_correlated_cluster_when_not_measured() -> None:
+    # clusters=None ("not measured") must not be silently treated as "measured, no cluster
+    # found" -- run_checks omits the correlated_cluster rows entirely rather than fabricating
+    # a PASS for a check that never ran.
+    rows = run_checks(_real_book())
+    assert not any(r.check_id == "correlated_cluster" for r in rows)
+
+
+def test_every_row_validates_against_the_schema() -> None:
+    rows = run_checks(_real_book())
+    assert len(rows) > 0
+    for row in rows:
+        RiskVerdictRowAdapter.validate_python(row.model_dump())
+
+
+def test_every_row_carries_the_ruleset_version() -> None:
+    rows = run_checks(_real_book())
+    assert all(r.ruleset_ver == RISK_RULESET_VER for r in rows)
+
+
+def test_grandfathered_rows_are_always_warn() -> None:
+    rows = run_checks(_real_book())
+    assert any(r.grandfathered for r in rows)  # the real book has grandfathered breaches
+    assert all(r.verdict == "WARN" for r in rows if r.grandfathered)
+
+
+def test_book_with_no_holdings_still_emits_book_level_rows() -> None:
+    rows = run_checks(_book())
+    assert len(rows) == 1
+    assert rows[0].check_id == "top5_concentration"
+    assert rows[0].subject == BOOK_SUBJECT
+    assert rows[0].verdict == "PASS"
+
+
+def test_check_correlated_cluster_raises_not_implemented() -> None:
+    with pytest.raises(NotImplementedError):
+        check_correlated_cluster(_real_book())
+
+
+def test_run_checks_calls_correlated_cluster_when_clusters_measured() -> None:
+    """`clusters=()` means "measured, no cluster found" -- run_checks would reach the
+    plan-05-08 placeholder in that case, so it raises rather than silently skipping."""
+    with pytest.raises(NotImplementedError):
+        run_checks(_real_book(clusters=()))

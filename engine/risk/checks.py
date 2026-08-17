@@ -11,6 +11,7 @@ Every function in this module is pure: no I/O, no database connection, mirroring
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from decimal import Decimal
 
 from engine.risk import limits
@@ -19,7 +20,7 @@ from engine.risk.grandfather import grandfather_for
 from engine.risk.portfolio import position_value_idr
 from engine.risk.version import RISK_RULESET_VER
 from engine.schema.indicator import ADTV20_SOURCE
-from engine.schema.risk_verdict import BOOK_SUBJECT, RiskVerdictRow, Verdict
+from engine.schema.risk_verdict import BOOK_SUBJECT, CheckId, RiskVerdictRow, Verdict
 
 
 def check_single_position(book: BookSnapshot) -> tuple[RiskVerdictRow, ...]:
@@ -377,4 +378,57 @@ def check_ticker_flag(book: BookSnapshot) -> tuple[RiskVerdictRow, ...]:
                 as_of=book.as_of,
             )
         )
+    return tuple(rows)
+
+
+CHECK_ORDER: tuple[CheckId, ...] = (
+    "single_position",
+    "sector",
+    "top5_concentration",
+    "liquidity",
+    "ticker_flag",
+    "correlated_cluster",
+)
+
+_CHECK_FUNCS: dict[CheckId, Callable[[BookSnapshot], tuple[RiskVerdictRow, ...]]] = {
+    "single_position": check_single_position,
+    "sector": check_sector,
+    "top5_concentration": check_top5_concentration,
+    "liquidity": check_liquidity,
+    "ticker_flag": check_ticker_flag,
+}
+
+
+def check_correlated_cluster(book: BookSnapshot) -> tuple[RiskVerdictRow, ...]:
+    """Placeholder for plan 05-08 (`engine/risk/correlation.py`). `run_checks` only ever
+    calls this when `book.clusters is not None`, so an unconditional `NotImplementedError`
+    is the correct contract until that plan lands -- `run_checks` itself skips the
+    `correlated_cluster` slot entirely (never calls this function) when `book.clusters is
+    None`, which is the normal case until plan 05-08 exists.
+    """
+    raise NotImplementedError(
+        "check_correlated_cluster is implemented by plan 05-08 "
+        "(engine/risk/correlation.py); run_checks() only reaches this call when "
+        "book.clusters is not None"
+    )
+
+
+def run_checks(book: BookSnapshot) -> tuple[RiskVerdictRow, ...]:
+    """RISK-06. Every check, every evaluated date, one row per (check_id, subject) -- PASS
+    included. `policy/IPS.md`'s limits are the only source of thresholds; the risk checker
+    returns a verdict, not an opinion, and an absent row is NOT a pass.
+
+    The correlated-cluster check is contributed by `engine/risk/correlation.py` (plan 05-08)
+    and reaches this function through `book.clusters`. When `book.clusters is None` the check
+    has not been run and NO `correlated_cluster` row is emitted -- a PASS would assert an
+    absence of correlation that was never measured. Callers that must emit a complete verdict
+    set pass `clusters=()` for "measured, no cluster found".
+    """
+    rows: list[RiskVerdictRow] = []
+    for check_id in CHECK_ORDER:
+        if check_id == "correlated_cluster":
+            if book.clusters is not None:
+                rows.extend(check_correlated_cluster(book))
+            continue
+        rows.extend(_CHECK_FUNCS[check_id](book))
     return tuple(rows)

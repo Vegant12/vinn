@@ -20,3 +20,17 @@ Not fixed here; listed for awareness only.
   `uv run pytest engine/tests/test_indicators.py -q -rf` reproduces it in isolation with exit
   code `0` and no files this plan touches are imported by `test_indicators.py`. Not fixed here;
   out of scope for TRIG-07.
+
+## 05-04
+
+- `uv run pytest -q --run-integration` (against the shared local `idx-postgres` container also
+  used by other parallel worktree agents) fails several pre-existing tests unrelated to any file
+  this plan touched: `engine/tests/test_indicators.py::test_window_52w_is_not_252[*]`,
+  `test_twenty_row_window_spans_more_than_twenty_weekdays`,
+  `test_lebaran_closure_has_no_trading_days` all fail with
+  `engine.etl.calendar.CalendarRangeError: no IHSG rows loaded -- trading_days is empty` -- a
+  data-seeding gap in the shared test database (the `trading_days`/`index_daily` tables were
+  empty at the time this plan ran its integration pass), not a code defect in
+  `engine/etl/calendar.py`. Not fixed here; out of scope for TRIG-04. This plan's own integration
+  tests (`engine/tests/test_trigger_floors.py`) do not depend on `trading_days` and pass cleanly
+  against the same container.

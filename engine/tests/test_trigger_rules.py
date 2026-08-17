@@ -1,0 +1,508 @@
+"""Tests for engine/triggers/rules.py -- TRIG-02/03/04.
+
+All offline: no network, no database. Builder helpers mirror
+test_auto_rejection.py::_symmetric_15pct_regime -- each test names only the fields it cares
+about.
+"""
+from __future__ import annotations
+
+import datetime as dt
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
+
+import pytest
+
+from engine.compute.adjust import AdjustedBar
+from engine.journal.frontmatter_io import read_thesis_file
+from engine.risk.portfolio import PortfolioValue
+from engine.schema.indicator import ADTV20_SOURCE, IndicatorRow
+from engine.schema.position import PositionAdapter, PositionHolding
+from engine.schema.trigger import ALWAYS_ESCALATING
+from engine.triggers import rules
+from engine.triggers.context import TickerFacts
+from engine.triggers.evidence import EVIDENCE_KEYS
+from engine.triggers.floors import Floors
+from engine.triggers.thresholds import MOVE_SIGMA_MULTIPLE
+
+TICKER = "TEST"
+DAY = dt.date(2026, 8, 17)
+PREV_DAY = dt.date(2026, 8, 14)
+
+
+# ---------------------------------------------------------------------------
+# Builder helpers
+# ---------------------------------------------------------------------------
+
+
+def _bar(
+    *, ts: dt.date = DAY, close: Decimal = Decimal("1000"), **overrides: object
+) -> AdjustedBar:
+    defaults: dict[str, object] = {
+        "ts": ts,
+        "open": close,
+        "high": close,
+        "low": close,
+        "close": close,
+        "volume": 1_000_000,
+        "value": 1_000_000_000,
+        "adj_factor": Decimal("1"),
+    }
+    defaults.update(overrides)
+    return AdjustedBar(**defaults)  # type: ignore[arg-type]
+
+
+def _indicators(*, ts: dt.date = DAY, **overrides: object) -> IndicatorRow:
+    defaults: dict[str, object] = {
+        "ticker": TICKER,
+        "ts": ts,
+        "engine_ver": "1.0.0",
+        "as_of": ts,
+    }
+    defaults.update(overrides)
+    return IndicatorRow.model_validate(defaults)
+
+
+def _position(**overrides: object) -> PositionHolding:
+    defaults: dict[str, object] = {
+        "ticker": TICKER,
+        "security_id": uuid4(),
+        "name": "Test Co",
+        "sector": "Financials",
+        "status": "HOLDING",
+        "first_covered": dt.date(2025, 1, 1),
+        "last_reviewed": dt.date(2026, 8, 1),
+        "model_version": "test",
+        "rating": "HOLD",
+        "conviction": 3,
+        "thesis_status": "INTACT",
+        "analyst_coverage": "THIN",
+        "horizon_days": 365,
+        "buy_zone": None,
+        "stop": None,
+        "targets": [],
+        "position_cap_pct": 15.0,
+        "current_weight_pct": 10.0,
+        "adtv20_idr": None,
+        "invalidators": ["placeholder invalidator"],
+    }
+    defaults.update(overrides)
+    holding = PositionAdapter.validate_python(defaults)
+    assert isinstance(holding, PositionHolding)
+    return holding
+
+
+def _floors(**overrides: object) -> Floors:
+    defaults: dict[str, object] = {
+        "ticker": TICKER,
+        "as_of": DAY,
+        "move_floor_idr": Decimal("0"),
+        "volume_floor_shares": 0,
+        "sample_rows": 60,
+        "percentile": Decimal("0.75"),
+    }
+    defaults.update(overrides)
+    return Floors(**defaults)  # type: ignore[arg-type]
+
+
+def _portfolio(**overrides: object) -> PortfolioValue:
+    defaults: dict[str, object] = {"total_equity_idr": 100_000_000, "as_of": DAY}
+    defaults.update(overrides)
+    return PortfolioValue(**defaults)  # type: ignore[arg-type]
+
+
+def _facts(**overrides: object) -> TickerFacts:
+    defaults: dict[str, object] = {
+        "ticker": TICKER,
+        "day": DAY,
+        "position": _position(),
+        "portfolio": _portfolio(),
+        "bar": _bar(ts=DAY, close=Decimal("1000")),
+        "prev_bar": _bar(ts=PREV_DAY, close=Decimal("1000")),
+        "indicators": _indicators(),
+        "prev_indicators": _indicators(ts=PREV_DAY, as_of=PREV_DAY),
+        "flags": None,
+        "prev_flags": None,
+        "floors": _floors(),
+        "new_announcements": (),
+        "new_filings": (),
+        "corporate_actions": (),
+        "macro": None,
+        "upcoming_trading_days": (),
+    }
+    defaults.update(overrides)
+    return TickerFacts(**defaults)  # type: ignore[arg-type]
+
+
+# ---------------------------------------------------------------------------
+# TRIG-04: the ratio-AND-floor proof
+# ---------------------------------------------------------------------------
+
+
+def test_move_volume_floor() -> None:
+    # t_move: ret_1d = 3.5% clears the sigma ratio (realized_vol60=0.3175 -> daily stdev ~2%,
+    # 1.5x -> ~3% threshold).
+    ratio_clearing_bar = _bar(ts=DAY, close=Decimal("1035"))  # move_idr = 35
+    indicators = _indicators(realized_vol60=Decimal("0.3175"))
+
+    # Below the floor -> QUIET even though the ratio clears.
+    below_floor = _facts(
+        bar=ratio_clearing_bar, indicators=indicators, floors=_floors(move_floor_idr=Decimal("50"))
+    )
+    assert rules.t_move(below_floor).status == "QUIET"
+
+    # At/above the floor -> FIRED.
+    at_floor = _facts(
+        bar=ratio_clearing_bar, indicators=indicators, floors=_floors(move_floor_idr=Decimal("30"))
+    )
+    assert rules.t_move(at_floor).status == "FIRED"
+
+    # At/above the floor but the ratio does NOT clear -> QUIET.
+    non_clearing_bar = _bar(ts=DAY, close=Decimal("1020"))  # ret_1d = 2%, move_idr = 20
+    ratio_not_cleared = _facts(
+        bar=non_clearing_bar, indicators=indicators, floors=_floors(move_floor_idr=Decimal("15"))
+    )
+    assert rules.t_move(ratio_not_cleared).status == "QUIET"
+
+    # t_volume: same three-way proof. vol_ma20 = 1,000,000; ratio multiple 2.5x.
+    indicators_vol = _indicators(vol_ma20=Decimal("1000000"))
+    ratio_clearing_volume_bar = _bar(ts=DAY, close=Decimal("1000"), volume=3_000_000)
+
+    below_volume_floor = _facts(
+        bar=ratio_clearing_volume_bar,
+        indicators=indicators_vol,
+        floors=_floors(volume_floor_shares=3_500_000),
+    )
+    assert rules.t_volume(below_volume_floor).status == "QUIET"
+
+    at_volume_floor = _facts(
+        bar=ratio_clearing_volume_bar,
+        indicators=indicators_vol,
+        floors=_floors(volume_floor_shares=2_800_000),
+    )
+    assert rules.t_volume(at_volume_floor).status == "FIRED"
+
+    non_clearing_volume_bar = _bar(ts=DAY, close=Decimal("1000"), volume=2_000_000)
+    volume_ratio_not_cleared = _facts(
+        bar=non_clearing_volume_bar,
+        indicators=indicators_vol,
+        floors=_floors(volume_floor_shares=1_500_000),
+    )
+    assert rules.t_volume(volume_ratio_not_cleared).status == "QUIET"
+
+
+def test_t_move_deannualization_boundary() -> None:
+    # realized_vol60 = 0.3175 (ANNUALIZED) implies a daily stdev of ~0.02; at
+    # MOVE_SIGMA_MULTIPLE = 1.5 the ratio threshold is ~0.03 (3%). A test that only checks
+    # "fires on a big move" would pass with the annualization step silently skipped (a
+    # factor-of-sqrt(252) ~= 15.87 bug).
+    assert Decimal("1.5") == MOVE_SIGMA_MULTIPLE
+    indicators = _indicators(realized_vol60=Decimal("0.3175"))
+    floor_never_blocks = _floors(move_floor_idr=Decimal("0"))
+
+    fires = _facts(
+        bar=_bar(ts=DAY, close=Decimal("1035")),  # +3.5%
+        indicators=indicators,
+        floors=floor_never_blocks,
+    )
+    assert rules.t_move(fires).status == "FIRED"
+
+    quiet = _facts(
+        bar=_bar(ts=DAY, close=Decimal("1025")),  # +2.5%
+        indicators=indicators,
+        floors=floor_never_blocks,
+    )
+    assert rules.t_move(quiet).status == "QUIET"
+
+
+# ---------------------------------------------------------------------------
+# t_gap
+# ---------------------------------------------------------------------------
+
+
+def test_t_gap_fires_above_threshold_quiet_below() -> None:
+    # prev_close 1000, open 1050 -> 5% gap
+    fires = _facts(
+        bar=AdjustedBar(
+            ts=DAY, open=Decimal("1050"), high=Decimal("1050"), low=Decimal("1050"),
+            close=Decimal("1050"), volume=1_000_000, value=1_000_000_000, adj_factor=Decimal("1"),
+        )
+    )
+    assert rules.t_gap(fires).status == "FIRED"
+
+    quiet = _facts(
+        bar=AdjustedBar(
+            ts=DAY, open=Decimal("1010"), high=Decimal("1010"), low=Decimal("1010"),
+            close=Decimal("1010"), volume=1_000_000, value=1_000_000_000, adj_factor=Decimal("1"),
+        )
+    )
+    assert rules.t_gap(quiet).status == "QUIET"
+
+
+def test_t_gap_unevaluable_without_prev_bar() -> None:
+    facts = _facts(prev_bar=None)
+    result = rules.t_gap(facts)
+    assert result.status == "UNEVALUABLE"
+    assert result.reason
+
+
+# ---------------------------------------------------------------------------
+# t_value_dry
+# ---------------------------------------------------------------------------
+
+
+def test_t_value_dry_reads_indicators_and_ignores_position_field() -> None:
+    portfolio = _portfolio(total_equity_idr=100_000_000)
+    position = _position(current_weight_pct=10.0, adtv20_idr=999_999_999)  # would predict FIRED
+    # if wrongly read from position (999,999,999 IS > threshold, so the wrong read would say
+    # QUIET here -- but indicators says the opposite).
+    indicators = _indicators(adtv20_idr=150_000_000, adtv20_source=ADTV20_SOURCE)  # position_value
+    # = 10,000,000; threshold = 10,000,000 * 20 = 200,000,000; 150,000,000 < 200,000,000 -> FIRED
+    facts = _facts(portfolio=portfolio, position=position, indicators=indicators)
+    result = rules.t_value_dry(facts)
+    assert result.status == "FIRED"
+    assert result.evidence["adtv20_idr"] == 150_000_000
+
+    # Reverse: position field would predict FIRED (tiny), indicators says ample -> QUIET.
+    position2 = _position(current_weight_pct=10.0, adtv20_idr=1)
+    indicators2 = _indicators(adtv20_idr=500_000_000, adtv20_source=ADTV20_SOURCE)
+    facts2 = _facts(portfolio=portfolio, position=position2, indicators=indicators2)
+    assert rules.t_value_dry(facts2).status == "QUIET"
+
+
+def test_t_value_dry_unevaluable_when_indicators_row_missing() -> None:
+    facts = _facts(indicators=None)
+    result = rules.t_value_dry(facts)
+    assert result.status == "UNEVALUABLE"
+    assert result.reason
+
+
+def test_t_value_dry_unevaluable_when_adtv20_missing() -> None:
+    indicators = _indicators(adtv20_idr=None, adtv20_source=None)
+    facts = _facts(indicators=indicators)
+    result = rules.t_value_dry(facts)
+    assert result.status == "UNEVALUABLE"
+    assert result.reason
+
+
+def test_t_value_dry_always_escalates() -> None:
+    assert "T_VALUE_DRY" in ALWAYS_ESCALATING
+
+
+# ---------------------------------------------------------------------------
+# t_zone_in
+# ---------------------------------------------------------------------------
+
+
+def test_t_zone_in_fires_on_entry_quiet_on_second_day_inside() -> None:
+    position = _position(buy_zone=[1000.0, 1100.0])
+
+    entry = _facts(
+        position=position,
+        bar=_bar(ts=DAY, close=Decimal("1050")),
+        prev_bar=_bar(ts=PREV_DAY, close=Decimal("900")),
+    )
+    assert rules.t_zone_in(entry).status == "FIRED"
+
+    still_inside = _facts(
+        position=position,
+        bar=_bar(ts=DAY, close=Decimal("1060")),
+        prev_bar=_bar(ts=PREV_DAY, close=Decimal("1050")),
+    )
+    assert rules.t_zone_in(still_inside).status == "QUIET"
+
+
+# ---------------------------------------------------------------------------
+# t_zone_in / t_stop / t_target: NOT_APPLICABLE for the real level-less BBCA position
+# ---------------------------------------------------------------------------
+
+_BBCA_PATH = Path(__file__).resolve().parents[2] / "positions" / "BBCA.md"
+
+
+def _load_bbca_holding() -> PositionHolding:
+    post = read_thesis_file(_BBCA_PATH)
+    position = PositionAdapter.validate_python(dict(post.metadata))
+    assert isinstance(position, PositionHolding)
+    return position
+
+
+def test_level_rules_not_applicable_for_real_bbca_position() -> None:
+    bbca = _load_bbca_holding()
+    assert bbca.buy_zone is None
+    assert bbca.stop is None
+    assert bbca.targets == []
+
+    facts = _facts(position=bbca)
+
+    zone_result = rules.t_zone_in(facts)
+    stop_result = rules.t_stop(facts)
+    target_result = rules.t_target(facts)
+
+    for result in (zone_result, stop_result, target_result):
+        assert result.status == "NOT_APPLICABLE"
+        assert result.reason
+
+
+# ---------------------------------------------------------------------------
+# t_stop / t_target basic behavior
+# ---------------------------------------------------------------------------
+
+
+def test_t_stop_fires_below_stop_quiet_above() -> None:
+    position = _position(stop=900.0, buy_zone=None)
+    fires = _facts(position=position, bar=_bar(ts=DAY, close=Decimal("850")))
+    assert rules.t_stop(fires).status == "FIRED"
+
+    quiet = _facts(position=position, bar=_bar(ts=DAY, close=Decimal("950")))
+    assert rules.t_stop(quiet).status == "QUIET"
+
+
+def test_t_stop_always_escalates() -> None:
+    assert "T_STOP" in ALWAYS_ESCALATING
+
+
+def test_t_target_reports_highest_target_reached() -> None:
+    position = _position(targets=[1100.0, 1200.0, 1300.0])
+    facts = _facts(position=position, bar=_bar(ts=DAY, close=Decimal("1250")))
+    result = rules.t_target(facts)
+    assert result.status == "FIRED"
+    assert result.evidence["target_index"] == 1
+    assert result.evidence["target_hit"] == 1200.0
+
+
+# ---------------------------------------------------------------------------
+# t_ma_cross
+# ---------------------------------------------------------------------------
+
+
+def test_t_ma_cross_golden_death_and_zero() -> None:
+    golden = _facts(
+        indicators=_indicators(sma50=Decimal("105"), sma200=Decimal("100")),
+        prev_indicators=_indicators(
+            ts=PREV_DAY, as_of=PREV_DAY, sma50=Decimal("95"), sma200=Decimal("100")
+        ),
+    )
+    golden_result = rules.t_ma_cross(golden)
+    assert golden_result.status == "FIRED"
+    assert golden_result.evidence["direction"] == "GOLDEN"
+
+    death = _facts(
+        indicators=_indicators(sma50=Decimal("95"), sma200=Decimal("100")),
+        prev_indicators=_indicators(
+            ts=PREV_DAY, as_of=PREV_DAY, sma50=Decimal("105"), sma200=Decimal("100")
+        ),
+    )
+    death_result = rules.t_ma_cross(death)
+    assert death_result.status == "FIRED"
+    assert death_result.evidence["direction"] == "DEATH"
+
+    at_zero = _facts(
+        indicators=_indicators(sma50=Decimal("100"), sma200=Decimal("100")),
+        prev_indicators=_indicators(
+            ts=PREV_DAY, as_of=PREV_DAY, sma50=Decimal("95"), sma200=Decimal("100")
+        ),
+    )
+    assert rules.t_ma_cross(at_zero).status == "QUIET"
+
+
+# ---------------------------------------------------------------------------
+# t_rsi
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("rsi14", "expected_status"),
+    [
+        (Decimal("70"), "QUIET"),
+        (Decimal("70.0001"), "FIRED"),
+        (Decimal("30"), "QUIET"),
+        (Decimal("29.9999"), "FIRED"),
+    ],
+)
+def test_t_rsi_boundary(rsi14: Decimal, expected_status: str) -> None:
+    facts = _facts(indicators=_indicators(rsi14=rsi14))
+    assert rules.t_rsi(facts).status == expected_status
+
+
+# ---------------------------------------------------------------------------
+# Cross-cutting: trigger_id / evidence keys / always-escalates
+# ---------------------------------------------------------------------------
+
+
+def _fired_facts_for(name: str) -> TickerFacts:
+    if name == "t_move":
+        return _facts(
+            bar=_bar(ts=DAY, close=Decimal("1035")),
+            indicators=_indicators(realized_vol60=Decimal("0.3175")),
+            floors=_floors(move_floor_idr=Decimal("0")),
+        )
+    if name == "t_gap":
+        return _facts(
+            bar=AdjustedBar(
+                ts=DAY, open=Decimal("1050"), high=Decimal("1050"), low=Decimal("1050"),
+                close=Decimal("1050"), volume=1_000_000, value=1_000_000_000,
+                adj_factor=Decimal("1"),
+            )
+        )
+    if name == "t_volume":
+        return _facts(
+            bar=_bar(ts=DAY, close=Decimal("1000"), volume=3_000_000),
+            indicators=_indicators(vol_ma20=Decimal("1000000")),
+            floors=_floors(volume_floor_shares=0),
+        )
+    if name == "t_value_dry":
+        return _facts(
+            portfolio=_portfolio(total_equity_idr=100_000_000),
+            position=_position(current_weight_pct=10.0),
+            indicators=_indicators(adtv20_idr=1, adtv20_source=ADTV20_SOURCE),
+        )
+    if name == "t_zone_in":
+        return _facts(
+            position=_position(buy_zone=[1000.0, 1100.0]),
+            bar=_bar(ts=DAY, close=Decimal("1050")),
+            prev_bar=_bar(ts=PREV_DAY, close=Decimal("900")),
+        )
+    if name == "t_stop":
+        return _facts(
+            position=_position(stop=900.0), bar=_bar(ts=DAY, close=Decimal("850"))
+        )
+    if name == "t_target":
+        return _facts(
+            position=_position(targets=[1100.0]), bar=_bar(ts=DAY, close=Decimal("1150"))
+        )
+    if name == "t_ma_cross":
+        return _facts(
+            indicators=_indicators(sma50=Decimal("105"), sma200=Decimal("100")),
+            prev_indicators=_indicators(
+                ts=PREV_DAY, as_of=PREV_DAY, sma50=Decimal("95"), sma200=Decimal("100")
+            ),
+        )
+    if name == "t_rsi":
+        return _facts(indicators=_indicators(rsi14=Decimal("75")))
+    raise ValueError(name)
+
+
+_RULE_NAMES = (
+    "t_move", "t_gap", "t_volume", "t_value_dry", "t_zone_in", "t_stop", "t_target",
+    "t_ma_cross", "t_rsi",
+)
+
+
+@pytest.mark.parametrize("name", _RULE_NAMES)
+def test_fired_evidence_keys_match_declared_contract(name: str) -> None:
+    rule_fn: Any = getattr(rules, name)
+    facts = _fired_facts_for(name)
+    result = rule_fn(facts)
+    msg = f"{name}: expected FIRED, got {result.status} ({result.reason})"
+    assert result.status == "FIRED", msg
+    assert set(result.evidence) == set(EVIDENCE_KEYS[result.trigger_id])
+
+
+@pytest.mark.parametrize("name", _RULE_NAMES)
+def test_always_escalates_denormalized(name: str) -> None:
+    rule_fn: Any = getattr(rules, name)
+    facts = _facts()
+    result = rule_fn(facts)
+    expected = result.trigger_id in ("T_VALUE_DRY", "T_STOP")
+    assert (result.trigger_id in ALWAYS_ESCALATING) == expected

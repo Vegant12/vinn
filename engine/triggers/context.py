@@ -143,3 +143,10 @@ class TickerFacts:
     macro: MacroSnapshot | None
     upcoming_trading_days: tuple[dt.date, ...]  # next CA_LOOKAHEAD_TRADING_DAYS from the
     # calendar oracle, for T_CA
+    # T_FILING: financials rows for this ticker whose filed_at is NULL and therefore cannot be
+    # dated to an evaluation day. A ticker with only undated filings makes T_FILING UNEVALUABLE
+    # rather than permanently QUIET.
+    undated_filings: int = 0
+    # T_ANNOUNCE: True when `day` precedes engine.etl.announcements.RETENTION_FLOOR, i.e. the
+    # feed provably has no rows for that date. Distinct from "no announcements that day".
+    announcements_below_retention: bool = False

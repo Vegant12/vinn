@@ -25,9 +25,11 @@ from engine.triggers.context import (
 from engine.triggers.evidence import evidence_payload
 from engine.triggers.thresholds import (
     GAP_THRESHOLD_PCT,
+    MACRO_FX_MOVE_PCT,
     MOVE_SIGMA_MULTIPLE,
     RSI_OVERBOUGHT,
     RSI_OVERSOLD,
+    STALE_REVIEW_DAYS,
     TRADING_DAYS_PER_YEAR,
     VALUE_DRY_MULTIPLE,
     VOLUME_RATIO_MULTIPLE,
@@ -286,3 +288,212 @@ def t_rsi(facts: TickerFacts) -> RuleResult:
             ),
         )
     return quiet("T_RSI")
+
+
+# ---------------------------------------------------------------------------------------
+# plan 05-05: Corporate / Risk / Macro / Hygiene rules
+# ---------------------------------------------------------------------------------------
+
+
+def t_announce(facts: TickerFacts) -> RuleResult:
+    """Contract: the orchestrator supplies `facts.new_announcements` already filtered to
+    `published_at::date == facts.day` -- the blueprint's "since last run" is ambiguous, and this
+    phase resolves it as per-evaluation-date, matching every other per-day rule in this module.
+
+    UNEVALUABLE (not QUIET) when `facts.day` precedes
+    `engine.etl.announcements.RETENTION_FLOOR` (2023-07-01): the feed provably has no rows for
+    that date, which is a data-retention gap, not "checked, found nothing" (T-05-24).
+    """
+    if facts.announcements_below_retention:
+        return unevaluable(
+            "T_ANNOUNCE", "announcements feed has no retention before 2023-07-01"
+        )
+    if facts.new_announcements:
+        # Capped at the first 10 for the evidence payload -- the full set stays queryable in
+        # the `announcements` table; this is a display/audit sample, not the record of truth.
+        titles = [announcement.title for announcement in facts.new_announcements[:10]]
+        categories = sorted(
+            {
+                announcement.category
+                for announcement in facts.new_announcements
+                if announcement.category
+            }
+        )
+        first_published_at = min(
+            announcement.published_at for announcement in facts.new_announcements
+        )
+        return fired(
+            "T_ANNOUNCE",
+            evidence_payload(
+                "T_ANNOUNCE",
+                count=len(facts.new_announcements),
+                titles=titles,
+                categories=categories,
+                first_published_at=first_published_at,
+            ),
+        )
+    return quiet("T_ANNOUNCE")
+
+
+def t_filing(facts: TickerFacts) -> RuleResult:
+    """UNEVALUABLE (not QUIET) when there are no dated new filings but at least one filing
+    exists with a NULL `filed_at` -- a filing this rule cannot date to an evaluation day is a
+    data gap, not evidence that nothing was filed."""
+    if not facts.new_filings and facts.undated_filings > 0:
+        return unevaluable(
+            "T_FILING",
+            f"{facts.undated_filings} filing(s) exist with no filed_at date to evaluate against",
+        )
+    if facts.new_filings:
+        return fired(
+            "T_FILING",
+            evidence_payload(
+                "T_FILING",
+                count=len(facts.new_filings),
+                periods=[filing.period for filing in facts.new_filings],
+                statements=[filing.statement for filing in facts.new_filings],
+            ),
+        )
+    return quiet("T_FILING")
+
+
+def t_ca(facts: TickerFacts) -> RuleResult:
+    """FIRED under either blueprint condition; `reason` records which. "new_action" -- a
+    corporate action whose `ex_date` or `cum_date` equals `facts.day` -- takes priority when
+    both hold, since a corporate action happening today is a stronger fact than one merely
+    approaching, and "new_action" is evaluable regardless of whether the lookahead window
+    resolved (it never reads `facts.upcoming_trading_days`).
+
+    "ex_date_upcoming" -- an `ex_date` falling within `facts.upcoming_trading_days`, which the
+    orchestrator populates with the next CA_LOOKAHEAD_TRADING_DAYS trading days from the
+    calendar oracle, never a weekday calculation (DATA-08).
+
+    UNEVALUABLE only when there is no same-day action AND `facts.upcoming_trading_days` is empty
+    -- the calendar oracle could not resolve the lookahead (e.g. the evaluation date sits at the
+    end of loaded history). A lookahead rule with no lookahead window is not the same as a
+    lookahead that found nothing.
+    """
+    same_day = [
+        ca for ca in facts.corporate_actions
+        if ca.ex_date == facts.day or ca.cum_date == facts.day
+    ]
+    if same_day:
+        return fired(
+            "T_CA",
+            evidence_payload(
+                "T_CA",
+                action_ids=[ca.id for ca in same_day],
+                action_types=[ca.action_type for ca in same_day],
+                ex_dates=[ca.ex_date for ca in same_day],
+                reason="new_action",
+                lookahead_trading_days=len(facts.upcoming_trading_days),
+            ),
+        )
+
+    if not facts.upcoming_trading_days:
+        return unevaluable(
+            "T_CA",
+            "calendar oracle returned no upcoming trading days -- lookahead window unresolved",
+        )
+
+    upcoming = [
+        ca for ca in facts.corporate_actions
+        if ca.ex_date is not None and ca.ex_date in facts.upcoming_trading_days
+    ]
+    if upcoming:
+        return fired(
+            "T_CA",
+            evidence_payload(
+                "T_CA",
+                action_ids=[ca.id for ca in upcoming],
+                action_types=[ca.action_type for ca in upcoming],
+                ex_dates=[ca.ex_date for ca in upcoming],
+                reason="ex_date_upcoming",
+                lookahead_trading_days=len(facts.upcoming_trading_days),
+            ),
+        )
+    return quiet("T_CA")
+
+
+def t_macro(facts: TickerFacts) -> RuleResult:
+    """T_MACRO is portfolio-wide, not per-ticker: `facts.macro` is populated identically for
+    every holding on a given evaluation day, so this rule fires for every position
+    simultaneously on a BI-rate change or FX move day. That is correct, and it is a known
+    contributor to the TRIG-06 quiet-day rate that plan 05-10's tuning loop must look at
+    explicitly.
+
+    UNEVALUABLE when `facts.macro is None`, or when neither the BI-rate pair nor the USD/IDR
+    pair is available to compare -- a macro rule with no macro data has not been checked. QUIET
+    when at least one pair was checkable and neither condition held; the unavailable pair's
+    values are left `None` in the evidence to record which pair was actually checkable.
+    """
+    if facts.macro is None:
+        return unevaluable("T_MACRO", "no macro snapshot available for this evaluation day")
+
+    macro = facts.macro
+    rate_checkable = macro.bi_rate is not None and macro.prev_bi_rate is not None
+    fx_checkable = macro.usdidr is not None and macro.usdidr_5d_ago is not None
+    if not rate_checkable and not fx_checkable:
+        return unevaluable(
+            "T_MACRO", "neither the BI-rate pair nor the USD/IDR pair is available to compare"
+        )
+
+    rate_fired = bool(rate_checkable and macro.bi_rate != macro.prev_bi_rate)
+
+    fx_move_pct: Decimal | None = None
+    fx_fired = False
+    if fx_checkable:
+        assert macro.usdidr is not None and macro.usdidr_5d_ago is not None
+        fx_move_pct = abs(macro.usdidr / macro.usdidr_5d_ago - 1) * 100
+        fx_fired = fx_move_pct > MACRO_FX_MOVE_PCT
+
+    if rate_fired and fx_fired:
+        trigger = "BOTH"
+    elif rate_fired:
+        trigger = "BI_RATE_CHANGE"
+    elif fx_fired:
+        trigger = "FX_MOVE"
+    else:
+        trigger = None
+
+    if trigger is None:
+        return quiet("T_MACRO")
+    return fired(
+        "T_MACRO",
+        evidence_payload(
+            "T_MACRO",
+            trigger=trigger,
+            bi_rate=macro.bi_rate,
+            prev_bi_rate=macro.prev_bi_rate,
+            usdidr=macro.usdidr,
+            usdidr_5d_ago=macro.usdidr_5d_ago,
+            fx_move_pct=fx_move_pct,
+            fx_threshold_pct=MACRO_FX_MOVE_PCT,
+        ),
+    )
+
+
+def t_stale(facts: TickerFacts) -> RuleResult:
+    """Calendar days, not trading days -- the blueprint says "older than 90 days" and this is a
+    hygiene rule about human attention, not about market sessions. Do not "correct" this to the
+    calendar oracle later.
+
+    Never UNEVALUABLE: `last_reviewed` is a required position field.
+
+    IMPORTANT for the TRIG-06 replay: under D-03 the replay projects today's `last_reviewed`
+    backward as a constant, which makes `days_since_review` NEGATIVE for every historical
+    evaluation date. This rule is therefore QUIET (not FIRED, not an error) for a negative
+    value -- a known artefact of the synthetic backtest, not a bug.
+    """
+    days_since_review = (facts.day - facts.position.last_reviewed).days
+    if days_since_review > STALE_REVIEW_DAYS:
+        return fired(
+            "T_STALE",
+            evidence_payload(
+                "T_STALE",
+                last_reviewed=facts.position.last_reviewed,
+                days_since_review=days_since_review,
+                threshold_days=STALE_REVIEW_DAYS,
+            ),
+        )
+    return quiet("T_STALE")

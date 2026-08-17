@@ -33,7 +33,17 @@ EVIDENCE_KEYS: Mapping[TriggerId, tuple[str, ...]] = {
     "T_TARGET": ("close", "target_hit", "target_index", "targets"),
     "T_MA_CROSS": ("sma50", "sma200", "prev_sma50", "prev_sma200", "direction"),
     "T_RSI": ("rsi14", "overbought", "oversold", "side"),
-    # plan 05-05 adds the remaining eight entries
+    "T_ANNOUNCE": ("count", "titles", "categories", "first_published_at"),
+    "T_FILING": ("count", "periods", "statements"),
+    "T_CA": ("action_ids", "action_types", "ex_dates", "reason", "lookahead_trading_days"),
+    "T_FLAG": ("changed_fields", "before", "after"),
+    "T_MACRO": (
+        "trigger", "bi_rate", "prev_bi_rate", "usdidr", "usdidr_5d_ago", "fx_move_pct",
+        "fx_threshold_pct",
+    ),
+    "T_COMMODITY": (),  # never fires in v1 -- see D-12 and engine.triggers.rules.t_commodity
+    "T_STALE": ("last_reviewed", "days_since_review", "threshold_days"),
+    "T_AUTO_REJECT": ("limit_hit", "close", "prev_close", "auto_rejection_regime"),
 }
 
 

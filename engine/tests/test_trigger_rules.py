@@ -21,10 +21,16 @@ from engine.schema.indicator import ADTV20_SOURCE, IndicatorRow
 from engine.schema.position import PositionAdapter, PositionHolding
 from engine.schema.trigger import ALWAYS_ESCALATING
 from engine.triggers import rules
-from engine.triggers.context import TickerFacts
+from engine.triggers.context import (
+    AnnouncementRef,
+    CorporateActionRef,
+    FilingRef,
+    MacroSnapshot,
+    TickerFacts,
+)
 from engine.triggers.evidence import EVIDENCE_KEYS
 from engine.triggers.floors import Floors
-from engine.triggers.thresholds import MOVE_SIGMA_MULTIPLE
+from engine.triggers.thresholds import MOVE_SIGMA_MULTIPLE, STALE_REVIEW_DAYS
 
 TICKER = "TEST"
 DAY = dt.date(2026, 8, 17)
@@ -506,3 +512,219 @@ def test_always_escalates_denormalized(name: str) -> None:
     result = rule_fn(facts)
     expected = result.trigger_id in ("T_VALUE_DRY", "T_STOP")
     assert (result.trigger_id in ALWAYS_ESCALATING) == expected
+
+
+# ---------------------------------------------------------------------------
+# t_announce
+# ---------------------------------------------------------------------------
+
+
+def _announcement(**overrides: object) -> AnnouncementRef:
+    defaults: dict[str, object] = {
+        "id": "ann-1",
+        "published_at": dt.datetime(2026, 8, 17, 9, 0, tzinfo=dt.timezone.utc),
+        "title": "Material announcement",
+        "category": "keterbukaan_informasi",
+    }
+    defaults.update(overrides)
+    return AnnouncementRef(**defaults)  # type: ignore[arg-type]
+
+
+def test_t_announce_unevaluable_below_retention_floor() -> None:
+    facts = _facts(announcements_below_retention=True, new_announcements=(_announcement(),))
+    result = rules.t_announce(facts)
+    assert result.status == "UNEVALUABLE"
+    assert result.reason
+
+
+def test_t_announce_fired_with_one_announcement() -> None:
+    facts = _facts(new_announcements=(_announcement(),))
+    result = rules.t_announce(facts)
+    assert result.status == "FIRED"
+    assert result.evidence["count"] == 1
+    assert result.evidence["titles"] == ["Material announcement"]
+
+
+def test_t_announce_quiet_with_none_above_floor() -> None:
+    facts = _facts(new_announcements=(), announcements_below_retention=False)
+    assert rules.t_announce(facts).status == "QUIET"
+
+
+# ---------------------------------------------------------------------------
+# t_filing
+# ---------------------------------------------------------------------------
+
+
+def _filing(**overrides: object) -> FilingRef:
+    defaults: dict[str, object] = {
+        "period": "2026Q2",
+        "statement": "IS",
+        "filed_at": dt.datetime(2026, 8, 17, tzinfo=dt.timezone.utc),
+    }
+    defaults.update(overrides)
+    return FilingRef(**defaults)  # type: ignore[arg-type]
+
+
+def test_t_filing_unevaluable_when_only_undated_filings_exist() -> None:
+    facts = _facts(new_filings=(), undated_filings=3)
+    result = rules.t_filing(facts)
+    assert result.status == "UNEVALUABLE"
+    assert result.reason and "3" in result.reason
+
+
+def test_t_filing_quiet_when_both_zero() -> None:
+    facts = _facts(new_filings=(), undated_filings=0)
+    assert rules.t_filing(facts).status == "QUIET"
+
+
+def test_t_filing_fired_with_one_new_filing() -> None:
+    facts = _facts(new_filings=(_filing(),))
+    result = rules.t_filing(facts)
+    assert result.status == "FIRED"
+    assert result.evidence["count"] == 1
+    assert result.evidence["periods"] == ["2026Q2"]
+
+
+# ---------------------------------------------------------------------------
+# t_ca
+# ---------------------------------------------------------------------------
+
+
+def _ca(**overrides: object) -> CorporateActionRef:
+    defaults: dict[str, object] = {
+        "id": "ca-1",
+        "action_type": "DIVIDEND",
+        "ex_date": None,
+        "cum_date": None,
+    }
+    defaults.update(overrides)
+    return CorporateActionRef(**defaults)  # type: ignore[arg-type]
+
+
+def _trading_days_from(start: dt.date, n: int) -> tuple[dt.date, ...]:
+    # Synthetic weekday-only calendar for test purposes -- t_ca never computes this itself.
+    days: list[dt.date] = []
+    current = start
+    while len(days) < n:
+        current += dt.timedelta(days=1)
+        if current.weekday() < 5:
+            days.append(current)
+    return tuple(days)
+
+
+def test_t_ca_fires_new_action_on_ex_date_match() -> None:
+    facts = _facts(
+        corporate_actions=(_ca(ex_date=DAY),),
+        upcoming_trading_days=_trading_days_from(DAY, 5),
+    )
+    result = rules.t_ca(facts)
+    assert result.status == "FIRED"
+    assert result.evidence["reason"] == "new_action"
+
+
+def test_t_ca_fires_ex_date_upcoming_within_lookahead() -> None:
+    upcoming = _trading_days_from(DAY, 5)
+    facts = _facts(
+        corporate_actions=(_ca(ex_date=upcoming[2]),),  # 3rd trading day out
+        upcoming_trading_days=upcoming,
+    )
+    result = rules.t_ca(facts)
+    assert result.status == "FIRED"
+    assert result.evidence["reason"] == "ex_date_upcoming"
+
+
+def test_t_ca_quiet_for_ex_date_beyond_lookahead() -> None:
+    upcoming = _trading_days_from(DAY, 5)
+    far_ex_date = _trading_days_from(DAY, 9)[-1]
+    facts = _facts(
+        corporate_actions=(_ca(ex_date=far_ex_date),),
+        upcoming_trading_days=upcoming,
+    )
+    assert rules.t_ca(facts).status == "QUIET"
+
+
+def test_t_ca_unevaluable_with_empty_upcoming_trading_days() -> None:
+    facts = _facts(corporate_actions=(), upcoming_trading_days=())
+    result = rules.t_ca(facts)
+    assert result.status == "UNEVALUABLE"
+    assert result.reason
+
+
+# ---------------------------------------------------------------------------
+# t_macro
+# ---------------------------------------------------------------------------
+
+
+def test_t_macro_fires_on_bi_rate_change_with_no_fx_data() -> None:
+    macro = MacroSnapshot(
+        bi_rate=Decimal("6.25"), prev_bi_rate=Decimal("6.00"), usdidr=None, usdidr_5d_ago=None
+    )
+    facts = _facts(macro=macro)
+    result = rules.t_macro(facts)
+    assert result.status == "FIRED"
+    assert result.evidence["trigger"] == "BI_RATE_CHANGE"
+
+
+def test_t_macro_fires_on_fx_move_with_no_bi_data() -> None:
+    macro = MacroSnapshot(
+        bi_rate=None, prev_bi_rate=None, usdidr=Decimal("16400"), usdidr_5d_ago=Decimal("16000")
+    )
+    facts = _facts(macro=macro)
+    result = rules.t_macro(facts)
+    assert result.status == "FIRED"
+    assert result.evidence["trigger"] == "FX_MOVE"
+
+
+def test_t_macro_quiet_on_small_fx_move() -> None:
+    macro = MacroSnapshot(
+        bi_rate=Decimal("6.00"), prev_bi_rate=Decimal("6.00"),
+        usdidr=Decimal("16240"), usdidr_5d_ago=Decimal("16000"),  # 1.5%
+    )
+    facts = _facts(macro=macro)
+    assert rules.t_macro(facts).status == "QUIET"
+
+
+def test_t_macro_trigger_both() -> None:
+    macro = MacroSnapshot(
+        bi_rate=Decimal("6.25"), prev_bi_rate=Decimal("6.00"),
+        usdidr=Decimal("16400"), usdidr_5d_ago=Decimal("16000"),
+    )
+    facts = _facts(macro=macro)
+    result = rules.t_macro(facts)
+    assert result.status == "FIRED"
+    assert result.evidence["trigger"] == "BOTH"
+
+
+def test_t_macro_unevaluable_with_no_macro_snapshot() -> None:
+    facts = _facts(macro=None)
+    result = rules.t_macro(facts)
+    assert result.status == "UNEVALUABLE"
+    assert result.reason
+
+
+# ---------------------------------------------------------------------------
+# t_stale
+# ---------------------------------------------------------------------------
+
+
+def test_t_stale_fires_at_91_days() -> None:
+    position = _position(last_reviewed=DAY - dt.timedelta(days=STALE_REVIEW_DAYS + 1))
+    facts = _facts(position=position)
+    result = rules.t_stale(facts)
+    assert result.status == "FIRED"
+    assert result.evidence["days_since_review"] == STALE_REVIEW_DAYS + 1
+
+
+def test_t_stale_quiet_at_exactly_90_days() -> None:
+    position = _position(last_reviewed=DAY - dt.timedelta(days=STALE_REVIEW_DAYS))
+    facts = _facts(position=position)
+    assert rules.t_stale(facts).status == "QUIET"
+
+
+def test_t_stale_quiet_for_negative_days_since_review() -> None:
+    # D-03 replay artefact: projecting today's last_reviewed backward as a constant makes
+    # days_since_review negative for every historical evaluation date. Must read QUIET, not
+    # FIRED and not an error.
+    position = _position(last_reviewed=DAY + dt.timedelta(days=200))
+    facts = _facts(position=position)
+    assert rules.t_stale(facts).status == "QUIET"

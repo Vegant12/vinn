@@ -35,3 +35,28 @@ current task's changes). Logged here, not fixed.
   `04-03-SUMMARY.md`, not a regression from any plan. Confirmed again here: the full
   offline suite (`uv run pytest -q`) is 100% green with `.env` absent and no DB env vars
   set; this plan's own changes do not touch `engine/config.py` or `Settings`.
+
+## From plan 04-07
+
+### `test_window_52w_is_not_252`, `test_twenty_row_window_spans_more_than_twenty_weekdays`,
+### `test_lebaran_closure_has_no_trading_days` fail under `--run-integration` because the
+### shared `idx_test` database's `index_daily` table is empty
+
+- **Found during:** Task 2 full-suite `--run-integration` verification (not part of this
+  plan's own `engine/tests/test_ca_replay.py` suite, which is 12/12 green, 0 skipped).
+- **What:** `SELECT count(*) FROM index_daily` against the shared `idx_test` Postgres
+  (`127.0.0.1:5433/idx_test`) returns 0. `engine/etl/calendar.loaded_range` raises
+  `CalendarRangeError("no IHSG rows loaded -- trading_days is empty")` for any test that
+  reads the calendar oracle's loaded range against this database.
+- **Why out of scope:** Reproduced in isolation (`pytest
+  engine/tests/test_indicators.py::test_window_52w_is_not_252 --run-integration`, this
+  plan's `test_ca_replay.py` not even collected) -- the failure is entirely a pre-existing
+  state of the shared `idx_test` instance (nobody has re-run the IHSG backfill against it
+  since some earlier truncation), not caused by any file this plan touches.
+  `engine/compute/adjust.py` and `engine/tests/test_ca_replay.py` never read
+  `index_daily`/`trading_days` at all -- `adjust.cum_close_before` deliberately uses ohlcv
+  row presence instead (see its own docstring), which is exactly why this plan's fixtures
+  and gate are unaffected.
+- **Fix (not applied here):** re-run the IHSG backfill against `idx_test`
+  (`uv run python -m engine.etl.ihsg --dsn "$IDX_POSTGRES_TEST_DSN"` or equivalent), out of
+  scope for a phase-gate plan that does not touch the calendar ETL.

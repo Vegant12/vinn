@@ -76,7 +76,7 @@ Reaching IDX at all is the highest-risk engineering problem in this milestone.
 - [ ] **DATA-04**: Monthly ownership data is ingested from KSEI
 - [x] **DATA-05**: Corporate actions are ingested with ratios parsed into structured integer pairs
 - [ ] **DATA-06**: Adjustment factors are computed and stored by this system, never copied from a source
-- [ ] **DATA-07**: Adjusted series are correct across rights issues, splits, reverse splits, and bonus shares
+- [x] **DATA-07**: Adjusted series are correct across rights issues, splits, reverse splits, and bonus shares
 - [ ] **DATA-08**: IHSG is ingested as a first-class series and serves as the trading-day oracle
 - [ ] **DATA-09**: Ticker flags — unusual market activity, suspension, special notation, full call auction — are stored daily with full history
 - [ ] **DATA-10**: Special notation is stored as a set of codes, not a single value or raw string
@@ -91,9 +91,9 @@ Reaching IDX at all is the highest-risk engineering problem in this milestone.
 
 ### Indicators
 
-- [ ] **IND-01**: Trend, momentum, volatility, volume, and structure indicators are computed daily per ticker
-- [ ] **IND-02**: Twenty-day average daily traded value is computed as a median and marked with its provenance
-- [ ] **IND-03**: Indicator output is versioned, and a formula change without a version bump fails CI
+- [x] **IND-01**: Trend, momentum, volatility, volume, and structure indicators are computed daily per ticker
+- [x] **IND-02**: Twenty-day average daily traded value is computed as a median and marked with its provenance
+- [x] **IND-03**: Indicator output is versioned, and a formula change without a version bump fails CI
 - [ ] **IND-04**: Golden-file tests cover every indicator
 - [ ] **IND-05**: A corporate-action replay test runs on every engine change and asserts that adjusted turnover equals raw turnover across at least three real historical rights issues
 - [ ] **IND-06**: Rolling windows count trading days from the calendar oracle, never weekdays
@@ -328,7 +328,7 @@ Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phas
 | DATA-04 | Phase 3 | Pending |
 | DATA-05 | Phase 3 | Complete |
 | DATA-06 | Phase 4 | Pending |
-| DATA-07 | Phase 4 | Pending |
+| DATA-07 | Phase 4 | Complete |
 | DATA-08 | Phase 3 | Pending |
 | DATA-09 | Phase 3 | Pending |
 | DATA-10 | Phase 3 | Pending |
@@ -340,9 +340,9 @@ Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phas
 | DATA-16 | Phase 3 | Complete |
 | DATA-17 | Phase 3 | Complete |
 | DATA-18 | Phase 3 | Pending |
-| IND-01 | Phase 4 | Pending |
-| IND-02 | Phase 4 | Pending |
-| IND-03 | Phase 4 | Pending |
+| IND-01 | Phase 4 | Complete |
+| IND-02 | Phase 4 | Complete |
+| IND-03 | Phase 4 | Complete |
 | IND-04 | Phase 4 | Pending |
 | IND-05 | Phase 4 | Pending |
 | IND-06 | Phase 4 | Pending |

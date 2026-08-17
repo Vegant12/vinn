@@ -1,0 +1,29 @@
+# TRIG-07 / D-08. Operator-authored list of trigger suppressions.
+#
+# A mute is a POLICY decision, not derived data (D-08) -- it lives here in git, beside
+# policy/auto_rejection_regimes.yml, rather than in a database table, so the diff history on this
+# file carries who muted what and why. Each entry names exactly one (ticker, trigger_id) pair
+# (D-09) -- never a whole ticker -- and MUST carry an `expiry` after `added`; a mute with no
+# expiry, or with expiry <= added, fails to load (engine/schema/mute.py::Mute._coherent). There
+# is no such thing as a permanent mute in this system.
+#
+# T_VALUE_DRY, T_STOP, T_FLAG and T_AUTO_REJECT are the always-escalating rules (blueprint 7.2
+# HARD RULE, engine/schema/trigger.py::ALWAYS_ESCALATING) and are rejected at load time if named
+# here -- they bypass any suppression logic by design and cannot be muted under any
+# circumstances.
+#
+# A fired-but-muted trigger is still recorded in the `triggers` table with `muted = TRUE` -- a
+# mute suppresses the *action* a downstream surface takes, not the *record* that the rule fired.
+#
+# STATUS: no mutes in force as of 2026-08-17. Adding one is a one-line diff; the reason field is
+# mandatory and is the record of why, since a mute is the one place this system deliberately
+# stops looking at something.
+#
+# Example of the required shape (keep commented until a real mute is needed):
+#   - ticker: CBDK
+#     trigger_id: T_RSI
+#     added: 2026-08-17
+#     expiry: 2026-11-17
+#     reason: "CBDK's thin float produces RSI whipsaw on <5 trades/day -- muted pending review"
+schema_version: 1
+mutes: []

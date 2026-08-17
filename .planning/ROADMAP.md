@@ -135,8 +135,8 @@ Plans:
 **Plans:** 7 plans
 
 Plans:
-- [ ] 04-01-PLAN.md — ta-lib/syrupy deps, the typed-column `indicators` DDL (D-06), `corporate_actions.subscription_price`, and the `IndicatorRow` contract
-- [ ] 04-02-PLAN.md — IDX lot/tick-size utilities (IND-07) and the pure-function prediction grader (LEDGER-03, D-04/D-05)
+- [x] 04-01-PLAN.md — ta-lib/syrupy deps, the typed-column `indicators` DDL (D-06), `corporate_actions.subscription_price`, and the `IndicatorRow` contract
+- [x] 04-02-PLAN.md — IDX lot/tick-size utilities (IND-07) and the pure-function prediction grader (LEDGER-03, D-04/D-05)
 - [ ] 04-03-PLAN.md — `CorporateAction.subscription_price`, the BBRI/PANI subscription-price backfill, and the manual-ledger → Postgres import that Phase 3 never built
 - [ ] 04-04-PLAN.md — `engine/compute/adjust.py`: TERP, share-ratio and compounding factors, plus the live `ohlcv.adj_factor` backfill
 - [ ] 04-05-PLAN.md — `engine/compute/indicators.py`: the blueprint §7.1 set on the adjusted series, `adtv20_idr`, and calendar-oracle window sizing (IND-06)

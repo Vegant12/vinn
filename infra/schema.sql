@@ -96,6 +96,10 @@ CREATE TABLE IF NOT EXISTS corporate_actions (
     ratio_old_shares INTEGER CHECK (ratio_old_shares > 0),
     ratio_new_shares INTEGER CHECK (ratio_new_shares > 0),
     cash_amount   NUMERIC(18,4),
+    -- Phase 4 / DATA-07: the rights subscription price. TERP = (P_cum*N + PR*M)/(N+M) is
+    -- uncomputable without it, and a ratio-only fallback is systematically wrong for every
+    -- real rights issue (04-RESEARCH Pitfall 1). RIGHTS-only, mirroring cash_amount/DIVIDEND.
+    subscription_price NUMERIC(18,4),
     ratio_confidence TEXT CHECK (ratio_confidence IN ('high','medium','manual')),
     evidence      TEXT,              -- matched snippet or operator note (D-07/D-08)
     raw           JSONB,
@@ -106,7 +110,9 @@ CREATE TABLE IF NOT EXISTS corporate_actions (
         CHECK ((ratio_old_shares IS NULL) = (ratio_new_shares IS NULL)),
     CONSTRAINT ratio_required_for_share_actions
         CHECK (action_type NOT IN ('SPLIT','REVERSE_SPLIT','RIGHTS','BONUS')
-               OR (ratio_old_shares IS NOT NULL AND ratio_new_shares IS NOT NULL))
+               OR (ratio_old_shares IS NOT NULL AND ratio_new_shares IS NOT NULL)),
+    CONSTRAINT subscription_price_required_for_rights
+        CHECK (action_type <> 'RIGHTS' OR subscription_price IS NOT NULL)
 );
 
 CREATE TABLE IF NOT EXISTS financials (
@@ -174,6 +180,65 @@ CREATE TABLE IF NOT EXISTS price_reconciliation (
     PRIMARY KEY (ticker, ts, alt_source)
 );
 
+-- Phase 4 / IND-01..04. DERIVED, not ingested -- but it follows the same fact-table
+-- conventions as every Phase 3 table (source/as_of NOT NULL, composite natural-key PK,
+-- BRIN on ts) so one set of rules covers the whole schema.
+-- D-06: TYPED COLUMNS, not the blueprint's JSONB payload. 7 tickers x ~1,250 trading days
+-- is ~8,750 rows; typed columns give Phase 5's trigger engine `WHERE rsi14 > 70` instead
+-- of JSONB key extraction on every trigger evaluation.
+CREATE TABLE IF NOT EXISTS indicators (
+    ticker      TEXT NOT NULL,
+    ts          DATE NOT NULL,
+    -- IND-03: the compute-plane version that produced this row. NOT NULL with no default --
+    -- an unversioned indicator row is indistinguishable from a stale one.
+    engine_ver  TEXT NOT NULL,
+    -- trend (blueprint 7.1)
+    sma20       NUMERIC(18,4),
+    sma50       NUMERIC(18,4),
+    sma200      NUMERIC(18,4),
+    ema12       NUMERIC(18,4),
+    ema26       NUMERIC(18,4),
+    macd        NUMERIC(18,4),
+    macd_signal NUMERIC(18,4),
+    macd_hist   NUMERIC(18,4),
+    -- momentum
+    rsi14       NUMERIC(12,6),
+    stoch_k     NUMERIC(12,6),
+    stoch_d     NUMERIC(12,6),
+    roc20       NUMERIC(12,6),
+    -- volatility
+    atr14           NUMERIC(18,4),
+    bb_upper        NUMERIC(18,4),
+    bb_mid          NUMERIC(18,4),
+    bb_lower        NUMERIC(18,4),
+    realized_vol60  NUMERIC(12,6),   -- annualized stdev of daily log returns, 60 trading days
+    -- volume
+    vol_ma20    NUMERIC(20,2),
+    vol_ratio   NUMERIC(12,6),
+    obv         BIGINT,
+    -- IND-02: MEDIAN of IDX-REPORTED turnover over 20 trading days. Never close*volume
+    -- (CLAUDE.md §0 finding 1), and never the adjusted series -- turnover is already
+    -- cash-denominated and invariant under a share-count adjustment.
+    adtv20_idr      BIGINT,
+    -- D-07: fixed, source-tagged provenance constant rather than a per-row provenance
+    -- column. Exactly one computation path exists; a per-row column would imply a branch
+    -- that does not. Add one the day a fallback path is introduced, not before.
+    adtv20_source   TEXT,
+    -- structure
+    pivot_high          NUMERIC(18,4),   -- Williams fractal k=2; NULL when this bar is not a pivot
+    pivot_low           NUMERIC(18,4),
+    dist_to_sma200_pct  NUMERIC(12,6),
+    high_52w            NUMERIC(18,4),
+    low_52w             NUMERIC(18,4),
+    source      TEXT NOT NULL,
+    as_of       DATE NOT NULL,
+    ingested_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (ticker, ts),
+    CONSTRAINT adtv20_provenance_complete CHECK ((adtv20_idr IS NULL) = (adtv20_source IS NULL)),
+    CONSTRAINT adtv20_source_known CHECK (adtv20_source IS NULL OR adtv20_source = 'MEDIAN_OF_IDX_REPORTED_VALUE')
+);
+CREATE INDEX IF NOT EXISTS indicators_ts_brin ON indicators USING BRIN (ts);
+
 -- CLAUDE.md §4: the TimescaleDB upgrade path stays one SQL statement away, behind an
 -- extension check. This block intentionally converts nothing.
 DO $$
@@ -198,3 +263,19 @@ END $$;
 --   corporate_actions               -> 03-12
 --   price_reconciliation             -> 03-13
 --   etl_run_log                       -> 03-04
+--   indicators                        -> 04-05/06
+
+-- Phase 4 additive migrations. infra/schema.sql is re-applied idempotently on every run
+-- (engine/etl/db.apply_schema), and CREATE TABLE IF NOT EXISTS is a no-op against a table
+-- that already exists -- so a column added to a table body above never reaches a database
+-- created before this phase. These statements are how it actually lands. They are written
+-- to be safe to run any number of times.
+ALTER TABLE corporate_actions ADD COLUMN IF NOT EXISTS subscription_price NUMERIC(18,4);
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'subscription_price_required_for_rights') THEN
+        ALTER TABLE corporate_actions
+            ADD CONSTRAINT subscription_price_required_for_rights
+            CHECK (action_type <> 'RIGHTS' OR subscription_price IS NOT NULL);
+    END IF;
+END $$;

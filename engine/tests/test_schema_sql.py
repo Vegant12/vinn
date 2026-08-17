@@ -24,6 +24,7 @@ FACT_TABLES_REQUIRING_SOURCE_AS_OF = (
     "financials",
     "ownership",
     "macro",
+    "indicators",
 )
 
 FACT_TABLES_WITH_PRIMARY_KEY = FACT_TABLES_REQUIRING_SOURCE_AS_OF
@@ -72,6 +73,31 @@ def test_etl_run_log_is_keyed_by_source_and_run_key() -> None:
 
 def test_blueprint_run_log_is_not_created_here() -> None:
     assert "CREATE TABLE IF NOT EXISTS run_log" not in SCHEMA_TEXT
+
+
+def test_indicators_engine_ver_is_not_null() -> None:
+    assert re.search(r"\bengine_ver\s+TEXT NOT NULL\b", table_body("indicators"))
+
+
+def test_indicators_has_every_blueprint_7_1_field() -> None:
+    fields = (
+        "sma20", "sma50", "sma200", "ema12", "ema26", "macd", "macd_signal", "macd_hist",
+        "rsi14", "stoch_k", "stoch_d", "roc20",
+        "atr14", "bb_upper", "bb_mid", "bb_lower", "realized_vol60",
+        "vol_ma20", "vol_ratio", "obv", "adtv20_idr",
+        "pivot_high", "pivot_low", "dist_to_sma200_pct", "high_52w", "low_52w",
+    )
+    body = table_body("indicators")
+    for field in fields:
+        assert field in body, f"{field} missing from indicators DDL"
+
+
+def test_corporate_actions_subscription_price_is_rights_only() -> None:
+    assert "subscription_price_required_for_rights" in SCHEMA_TEXT
+    assert (
+        "ALTER TABLE corporate_actions ADD COLUMN IF NOT EXISTS subscription_price"
+        in SCHEMA_TEXT
+    )
 
 
 @pytest.mark.integration

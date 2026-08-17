@@ -63,6 +63,10 @@ CA_COLUMNS = (
     "ratio_old_shares",
     "ratio_new_shares",
     "cash_amount",
+    # Phase 4 / DATA-07: RIGHTS-only. Added here (not just to the Pydantic model) so it
+    # actually reaches Postgres -- see import_manual_ledger's docstring for why this column
+    # was silently dropped between validation and storage before this plan.
+    "subscription_price",
     "ratio_confidence",
     "evidence",
     "raw",
@@ -585,6 +589,49 @@ def backfill(
     return outcomes
 
 
+# ---------------------------------------------------------------------------
+# Task 3 (04-03): import the git-authoritative manual ledger into Postgres
+# ---------------------------------------------------------------------------
+
+MANUAL_LEDGER_PATH = Path("ledger") / "manual_corporate_actions.jsonl"
+
+
+def import_manual_ledger(
+    conn: psycopg.Connection[Any], *, path: Path | None = None
+) -> int:
+    """Load the git-authoritative manual corporate-action ledger into `corporate_actions`.
+
+    ledger/manual_corporate_actions.jsonl is where actions no automation can discover live
+    (pre-retention rights issues, ratios engine/ingest/ca_ratio.py refused to guess). Until
+    Phase 4 nothing imported it, so BBRI's 2021 HMETD and PANI's 2022 HMETD existed in git
+    and nowhere the compute plane could see them -- which would have made every adjusted
+    price series across both ex-dates silently wrong.
+
+    Idempotent: rows are keyed on CorporateAction.action_id() =
+    sha256(ticker|action_type|ex_date|source), so a rerun updates in place rather than
+    duplicating. Returns the number of rows submitted.
+    """
+    resolved_path = path if path is not None else MANUAL_LEDGER_PATH
+    if not resolved_path.exists():
+        raise FileNotFoundError(f"manual ledger not found: {resolved_path}")
+
+    rows: list[dict[str, object]] = []
+    for line_no, line in enumerate(
+        resolved_path.read_text(encoding="utf-8").splitlines(), start=1
+    ):
+        if not line.strip():
+            continue
+        try:
+            action = CorporateActionAdapter.validate_json(line)
+        except Exception as exc:
+            raise ValueError(
+                f"{resolved_path}:{line_no}: invalid manual corporate action -- {exc}"
+            ) from exc
+        rows.append(_for_db(_action_row(action)))
+
+    return _upsert_actions(conn, rows)
+
+
 def _default_fetcher_factory(settings: Settings) -> Fetcher:
     return CurlCffiFetcher(base_url=settings.base_url)
 
@@ -611,10 +658,27 @@ def main(argv: list[str]) -> int:
     parser.add_argument(
         "--tickers", default=None, help="comma-separated, e.g. BBCA,BBRI (default: tracked.yml)"
     )
-    parser.add_argument("--start", required=True, help="YYYY-MM-DD")
-    parser.add_argument("--end", required=True, help="YYYY-MM-DD")
+    parser.add_argument("--start", default=None, help="YYYY-MM-DD")
+    parser.add_argument("--end", default=None, help="YYYY-MM-DD")
     parser.add_argument("--force", action="store_true")
+    parser.add_argument(
+        "--import-manual-ledger",
+        action="store_true",
+        help=(
+            "Load ledger/manual_corporate_actions.jsonl into corporate_actions and exit "
+            "(Phase 4 / DATA-07) instead of running the yfinance/announcement backfill"
+        ),
+    )
     args = parser.parse_args(argv[1:])
+
+    if args.import_manual_ledger:
+        with db.connect() as conn:
+            imported = import_manual_ledger(conn)
+        print(f"manual ledger: {imported} row(s) submitted")
+        return 0
+
+    if args.start is None or args.end is None:
+        parser.error("--start and --end are required unless --import-manual-ledger is given")
 
     tickers = _parse_csv(args.tickers) if args.tickers else list(load_tracked_universe().codes())
     start = dt.date.fromisoformat(args.start)

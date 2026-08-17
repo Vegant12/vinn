@@ -23,6 +23,7 @@ from engine.etl.corporate_actions import (
     RunOutcome,
     backfill,
     cross_check,
+    import_manual_ledger,
     main,
     rights_shaped_announcements,
     run_for_ticker,
@@ -658,3 +659,121 @@ def test_corporate_action_import_sanity() -> None:
         }
     )
     assert isinstance(action, CorporateAction)
+
+
+# ---------------------------------------------------------------------------
+# Task 3 (04-03): import_manual_ledger -- git-authoritative JSONL -> Postgres
+# ---------------------------------------------------------------------------
+
+_LEDGER_LINES = (
+    '{"schema_version":1,"ticker":"BBRI","action_type":"RIGHTS","ex_date":"2021-09-08",'
+    '"cum_date":null,"record_date":null,"payment_date":null,"ratio_old_shares":5523,'
+    '"ratio_new_shares":1271,"cash_amount":null,"subscription_price":"3400",'
+    '"ratio_confidence":"manual","evidence":"BBRI test fixture row","source":"MANUAL",'
+    '"as_of":"2026-08-17"}',
+    '{"schema_version":1,"ticker":"PANI","action_type":"RIGHTS","ex_date":"2022-08-09",'
+    '"cum_date":null,"record_date":null,"payment_date":null,"ratio_old_shares":1,'
+    '"ratio_new_shares":32,"cash_amount":null,"subscription_price":"500",'
+    '"ratio_confidence":"manual","evidence":"PANI test fixture row","source":"MANUAL",'
+    '"as_of":"2026-08-17"}',
+)
+
+
+def _write_ledger(path: Path, lines: Sequence[str] = _LEDGER_LINES) -> Path:
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+    return path
+
+
+def test_import_manual_ledger_writes_no_ad_hoc_sql() -> None:
+    import inspect
+
+    source = inspect.getsource(import_manual_ledger)
+    assert "INSERT INTO" not in source
+    assert "UPDATE corporate_actions" not in source
+
+
+def test_import_manual_ledger_missing_file_raises(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError):
+        import_manual_ledger(cast("Any", object()), path=tmp_path / "does_not_exist.jsonl")
+
+
+def test_import_manual_ledger_malformed_line_names_line_number(tmp_path: Path) -> None:
+    bad_line = (
+        '{"schema_version":1,"ticker":"BBRI","action_type":"RIGHTS","ex_date":"2021-09-08",'
+        '"cum_date":null,"record_date":null,"payment_date":null,"ratio_old_shares":5523,'
+        '"ratio_new_shares":1271,"cash_amount":null,"ratio_confidence":"manual",'
+        '"evidence":"missing subscription_price","source":"MANUAL","as_of":"2026-08-17"}'
+    )
+    path = _write_ledger(tmp_path / "ledger.jsonl", (_LEDGER_LINES[0], bad_line))
+
+    with pytest.raises(ValueError, match=r"subscription_price") as exc_info:
+        import_manual_ledger(cast("Any", object()), path=path)
+    assert ":2:" in str(exc_info.value)
+
+
+@pytest.mark.integration
+def test_import_manual_ledger_writes_two_rows(pg_conn, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    path = _write_ledger(tmp_path / "ledger.jsonl")
+
+    written = import_manual_ledger(pg_conn, path=path)
+
+    assert written == 2
+    with pg_conn.cursor(row_factory=psycopg.rows.dict_row) as cur:
+        cur.execute("SELECT count(*) AS n FROM corporate_actions")
+        assert cur.fetchone()["n"] == 2
+
+
+@pytest.mark.integration
+def test_import_manual_ledger_is_idempotent(pg_conn, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    path = _write_ledger(tmp_path / "ledger.jsonl")
+
+    import_manual_ledger(pg_conn, path=path)
+    second_written = import_manual_ledger(pg_conn, path=path)
+
+    assert second_written == 2
+    with pg_conn.cursor(row_factory=psycopg.rows.dict_row) as cur:
+        cur.execute("SELECT count(*) AS n FROM corporate_actions")
+        assert cur.fetchone()["n"] == 2
+
+
+@pytest.mark.integration
+def test_import_manual_ledger_rows_round_trip_source_and_confidence(  # type: ignore[no-untyped-def]
+    pg_conn, tmp_path: Path
+) -> None:
+    path = _write_ledger(tmp_path / "ledger.jsonl")
+
+    import_manual_ledger(pg_conn, path=path)
+
+    with pg_conn.cursor(row_factory=psycopg.rows.dict_row) as cur:
+        cur.execute(
+            "SELECT ticker, source, ratio_confidence FROM corporate_actions ORDER BY ticker"
+        )
+        rows = cur.fetchall()
+    assert [r["ticker"] for r in rows] == ["BBRI", "PANI"]
+    for r in rows:
+        assert r["source"] == "MANUAL"
+        assert r["ratio_confidence"] == "manual"
+
+
+@pytest.mark.integration
+def test_import_manual_ledger_bbri_and_pani_subscription_price_and_ratio(  # type: ignore[no-untyped-def]
+    pg_conn, tmp_path: Path
+) -> None:
+    path = _write_ledger(tmp_path / "ledger.jsonl")
+
+    import_manual_ledger(pg_conn, path=path)
+
+    with pg_conn.cursor(row_factory=psycopg.rows.dict_row) as cur:
+        cur.execute(
+            "SELECT ticker, ratio_old_shares, ratio_new_shares, subscription_price "
+            "FROM corporate_actions ORDER BY ticker"
+        )
+        by_ticker = {r["ticker"]: r for r in cur.fetchall()}
+
+    assert by_ticker["BBRI"]["ratio_old_shares"] == 5523
+    assert by_ticker["BBRI"]["ratio_new_shares"] == 1271
+    assert by_ticker["BBRI"]["subscription_price"] == Decimal("3400.0000")
+
+    assert by_ticker["PANI"]["ratio_old_shares"] == 1
+    assert by_ticker["PANI"]["ratio_new_shares"] == 32
+    assert by_ticker["PANI"]["subscription_price"] == Decimal("500.0000")

@@ -193,7 +193,19 @@ full original integers preserved verbatim in `evidence` so no precision is lost 
 trail even though the structured columns cannot hold a value over 10,000. See
 `03-13-SUMMARY.md` for the worked BBRI example.
 
-Phase 3's `corporate_actions` table ingestion will import these rows the same way
-`manual_disclosures.jsonl` and `predictions.jsonl` are imported — see the `\copy` pattern above —
-at which point Postgres becomes authoritative and this file becomes an immutable historical
-artifact, per the project's no-dual-write rule.
+**Schema backfill carve-out (added 2026-08-17, Phase 4).** The append-only rule governs
+*facts*: a corporate action is never restated, superseded, or deleted. It does not govern
+*fields* — when a later phase adds a column the schema always needed (Phase 4 added
+`subscription_price`, without which TERP is uncomputable), the existing rows are enriched
+in place in a single dedicated commit whose message says so, with the new value's
+provenance appended to `evidence`. The git diff is the audit trail; a superseding-row
+convention would instead require every reader to implement supersession logic to answer
+"what is the ratio for this action", which is a worse outcome than a legible one-field diff.
+
+This file is imported into `corporate_actions` by `engine.etl.corporate_actions.import_manual_ledger`
+(`uv run python -m engine.etl.corporate_actions --import-manual-ledger`), the same
+`db.upsert_many`-only path every other Phase 3 ETL job writes through. At that point Postgres
+becomes authoritative and this file becomes an immutable historical artifact, per the project's
+no-dual-write rule. The import is idempotent — rows are keyed on `CorporateAction.action_id()`,
+so a rerun after a schema-backfill edit like this one updates the existing row in place rather
+than duplicating it.

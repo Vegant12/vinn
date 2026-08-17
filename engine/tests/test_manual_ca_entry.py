@@ -47,11 +47,23 @@ def _prepare_store(scratch_repo: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def test_rights_entry_appends_jsonl_with_integer_ratio(tmp_path: Path) -> None:
     store = tmp_path / "manual_corporate_actions.jsonl"
-    answers = ["bbri", "RIGHTS", "2026-09-01", "", "", "", "1", "5", "Disclosure PDF page 3"]
+    answers = [
+        "bbri",
+        "RIGHTS",
+        "2026-09-01",
+        "",
+        "",
+        "",
+        "1",
+        "5",
+        "3400",
+        "Disclosure PDF page 3",
+    ]
     entry = mce.prompt_entry(reader(answers), now=FIXED_NOW)
 
     assert entry.ticker == "BBRI"
     assert entry.ratio_confidence == "manual"
+    assert entry.subscription_price == Decimal("3400")
 
     mce.append_entry(entry, store)
     line = json.loads(store.read_text(encoding="utf-8").splitlines()[0])
@@ -60,6 +72,7 @@ def test_rights_entry_appends_jsonl_with_integer_ratio(tmp_path: Path) -> None:
     assert isinstance(line["ratio_old_shares"], int)
     assert isinstance(line["ratio_new_shares"], int)
     assert line["ratio_confidence"] == "manual"
+    assert line["subscription_price"] == "3400"
 
 
 # --- 2. DIVIDEND entry with cash amount and no ratio validates ---
@@ -79,7 +92,7 @@ def test_dividend_entry_with_cash_and_no_ratio_validates() -> None:
 
 
 def test_prompt_entry_blank_ratio_raises_validation_error() -> None:
-    answers = ["bbri", "RIGHTS", "2026-09-01", "", "", "", "", "5", "incomplete ratio"]
+    answers = ["bbri", "RIGHTS", "2026-09-01", "", "", "", "", "5", "3400", "incomplete ratio"]
     with pytest.raises(ValidationError):
         mce.prompt_entry(reader(answers), now=FIXED_NOW)
 
@@ -88,7 +101,7 @@ def test_main_blank_ratio_returns_1_without_writing(
     scratch_repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     store = _prepare_store(scratch_repo, monkeypatch)
-    answers = ["bbri", "RIGHTS", "2026-09-01", "", "", "", "", "5", "incomplete ratio"]
+    answers = ["bbri", "RIGHTS", "2026-09-01", "", "", "", "", "5", "3400", "incomplete ratio"]
 
     result = mce.main(["manual_ca_entry.py"], read=reader(answers))
 
@@ -100,7 +113,7 @@ def test_main_blank_ratio_returns_1_without_writing(
 
 
 def test_prompt_entry_zero_ratio_raises_validation_error() -> None:
-    answers = ["bbri", "RIGHTS", "2026-09-01", "", "", "", "0", "5", "zero ratio typo"]
+    answers = ["bbri", "RIGHTS", "2026-09-01", "", "", "", "0", "5", "3400", "zero ratio typo"]
     with pytest.raises(ValidationError):
         mce.prompt_entry(reader(answers), now=FIXED_NOW)
 
@@ -110,7 +123,7 @@ def test_prompt_entry_zero_ratio_raises_validation_error() -> None:
 
 def test_is_duplicate_true_for_matching_triple(tmp_path: Path) -> None:
     store = tmp_path / "manual_corporate_actions.jsonl"
-    answers = ["bbri", "RIGHTS", "2026-09-01", "", "", "", "1", "5", "first"]
+    answers = ["bbri", "RIGHTS", "2026-09-01", "", "", "", "1", "5", "3400", "first"]
     entry = mce.prompt_entry(reader(answers), now=FIXED_NOW)
     mce.append_entry(entry, store)
 
@@ -122,11 +135,11 @@ def test_main_refuses_duplicate_and_returns_1(
 ) -> None:
     _prepare_store(scratch_repo, monkeypatch)
 
-    answers1 = ["bbri", "RIGHTS", "2026-09-01", "", "", "", "1", "5", "first entry"]
+    answers1 = ["bbri", "RIGHTS", "2026-09-01", "", "", "", "1", "5", "3400", "first entry"]
     first_result = mce.main(["manual_ca_entry.py"], read=reader(answers1))
     assert first_result == 0
 
-    answers2 = ["bbri", "RIGHTS", "2026-09-01", "", "", "", "1", "5", "duplicate attempt"]
+    answers2 = ["bbri", "RIGHTS", "2026-09-01", "", "", "", "1", "5", "3400", "duplicate attempt"]
     second_result = mce.main(["manual_ca_entry.py"], read=reader(answers2))
     assert second_result == 1
 
@@ -144,7 +157,18 @@ def test_evidence_file_printed_before_result(
         "candidate A: 1:5\ncandidate B: 1:10 -- ambiguous, could not choose\n",
         encoding="utf-8",
     )
-    answers = ["bbri", "RIGHTS", "2026-09-01", "", "", "", "1", "5", "picked from evidence"]
+    answers = [
+        "bbri",
+        "RIGHTS",
+        "2026-09-01",
+        "",
+        "",
+        "",
+        "1",
+        "5",
+        "3400",
+        "picked from evidence",
+    ]
 
     result = mce.main(
         ["manual_ca_entry.py", "--evidence-file", str(evidence_file)], read=reader(answers)
@@ -167,7 +191,7 @@ def test_commit_entry_message_prefix_and_ticker(scratch_repo: Path) -> None:
     store = scratch_repo / "ledger" / "manual_corporate_actions.jsonl"
     store.write_text("", encoding="utf-8", newline="\n")
 
-    answers = ["bbri", "RIGHTS", "2026-09-01", "", "", "", "1", "5", "PDF page 4"]
+    answers = ["bbri", "RIGHTS", "2026-09-01", "", "", "", "1", "5", "3400", "PDF page 4"]
     entry = mce.prompt_entry(reader(answers), now=FIXED_NOW)
     mce.append_entry(entry, store)
 
@@ -189,3 +213,48 @@ def test_main_help_returns_0_without_prompting(capsys: pytest.CaptureFixture[str
     assert result == 0
     captured = capsys.readouterr()
     assert "--evidence-file" in captured.out
+
+
+# --- 8. subscription_price prompt (Phase 4 / DATA-07) ------------------------------
+
+
+def test_rights_entry_prompts_for_subscription_price() -> None:
+    answers = ["pani", "RIGHTS", "2022-08-09", "", "", "", "1", "32", "500", "PMHMETD I pricing"]
+    entry = mce.prompt_entry(reader(answers), now=FIXED_NOW)
+
+    assert entry.subscription_price == Decimal("500")
+
+
+def test_rights_entry_without_subscription_price_is_rejected(
+    scratch_repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    store = _prepare_store(scratch_repo, monkeypatch)
+    answers = ["pani", "RIGHTS", "2022-08-09", "", "", "", "1", "32", "", "no price given"]
+
+    result = mce.main(["manual_ca_entry.py"], read=reader(answers))
+
+    assert result == 1
+    assert not store.exists()
+    out = capsys.readouterr().out
+    assert "subscription_price" in out
+
+
+def test_split_entry_is_not_asked_for_subscription_price() -> None:
+    prompts: list[str] = []
+
+    def recording_reader(answers: list[str]) -> Callable[[str], str]:
+        it = iter(answers)
+
+        def _read(prompt: str) -> str:
+            prompts.append(prompt)
+            return next(it)
+
+        return _read
+
+    answers = ["bbca", "SPLIT", "2026-09-01", "", "", "", "1", "5", "1:5 split announced"]
+    entry = mce.prompt_entry(recording_reader(answers), now=FIXED_NOW)
+
+    assert entry.subscription_price is None
+    assert not any("Subscription price" in p for p in prompts)

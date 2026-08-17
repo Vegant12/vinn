@@ -85,9 +85,14 @@ def prompt_entry(
     ratio_old_raw = ""
     ratio_new_raw = ""
     cash_raw = ""
+    subscription_raw = ""
     if action_type in SHARE_RATIO_ACTIONS:
         ratio_old_raw = ask("Ratio -- OLD shares (integer): ", "old")
         ratio_new_raw = ask("Ratio -- NEW shares (integer): ", "new")
+        if action_type == "RIGHTS":
+            subscription_raw = read(
+                "Subscription price / harga pelaksanaan (IDR per new share): "
+            ).strip()
     elif action_type == "DIVIDEND":
         cash_raw = read("Cash amount per share (IDR): ").strip()
 
@@ -105,6 +110,7 @@ def prompt_entry(
             "ratio_old_shares": int(ratio_old_raw) if ratio_old_raw else None,
             "ratio_new_shares": int(ratio_new_raw) if ratio_new_raw else None,
             "cash_amount": Decimal(cash_raw) if cash_raw else None,
+            "subscription_price": Decimal(subscription_raw) if subscription_raw else None,
             "ratio_confidence": "manual",
             "evidence": evidence,
             "source": "MANUAL",

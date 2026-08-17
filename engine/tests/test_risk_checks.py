@@ -487,13 +487,27 @@ def test_book_with_no_holdings_still_emits_book_level_rows() -> None:
     assert rows[0].verdict == "PASS"
 
 
-def test_check_correlated_cluster_raises_not_implemented() -> None:
-    with pytest.raises(NotImplementedError):
-        check_correlated_cluster(_real_book())
+def test_check_correlated_cluster_passes_when_no_cluster_measured() -> None:
+    """`clusters=()` means "measured, no cluster found" -- a real plan-05-08 PASS row, not
+    the plan-05-07-era placeholder's NotImplementedError."""
+    row = check_correlated_cluster(_real_book(clusters=()))[0]
+    assert row.verdict == "PASS"
+    assert row.subject == BOOK_SUBJECT
+    assert row.grandfathered is False
+
+
+def test_check_correlated_cluster_warns_when_a_cluster_is_present() -> None:
+    clusters = (("AAAA", "BBBB", "CCCC"),)
+    row = check_correlated_cluster(_real_book(clusters=clusters))[0]
+    assert row.verdict == "WARN"
+    assert row.evidence["clusters"] == [["AAAA", "BBBB", "CCCC"]]
 
 
 def test_run_checks_calls_correlated_cluster_when_clusters_measured() -> None:
-    """`clusters=()` means "measured, no cluster found" -- run_checks would reach the
-    plan-05-08 placeholder in that case, so it raises rather than silently skipping."""
-    with pytest.raises(NotImplementedError):
-        run_checks(_real_book(clusters=()))
+    """`clusters=()` means "measured, no cluster found" -- run_checks reaches
+    check_correlated_cluster in that case and gets a written PASS row, rather than silently
+    skipping the check the way it does when book.clusters is None."""
+    rows = run_checks(_real_book(clusters=()))
+    correlated = [r for r in rows if r.check_id == "correlated_cluster"]
+    assert len(correlated) == 1
+    assert correlated[0].verdict == "PASS"

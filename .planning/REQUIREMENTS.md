@@ -94,7 +94,7 @@ Reaching IDX at all is the highest-risk engineering problem in this milestone.
 - [x] **IND-01**: Trend, momentum, volatility, volume, and structure indicators are computed daily per ticker
 - [x] **IND-02**: Twenty-day average daily traded value is computed as a median and marked with its provenance
 - [x] **IND-03**: Indicator output is versioned, and a formula change without a version bump fails CI
-- [ ] **IND-04**: Golden-file tests cover every indicator
+- [x] **IND-04**: Golden-file tests cover every indicator
 - [ ] **IND-05**: A corporate-action replay test runs on every engine change and asserts that adjusted turnover equals raw turnover across at least three real historical rights issues
 - [x] **IND-06**: Rolling windows count trading days from the calendar oracle, never weekdays
 - [ ] **IND-07**: Lot and tick-size utilities exist with golden tests
@@ -343,7 +343,7 @@ Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phas
 | IND-01 | Phase 4 | Complete |
 | IND-02 | Phase 4 | Complete |
 | IND-03 | Phase 4 | Complete |
-| IND-04 | Phase 4 | Pending |
+| IND-04 | Phase 4 | Complete |
 | IND-05 | Phase 4 | Pending |
 | IND-06 | Phase 4 | Complete |
 | IND-07 | Phase 4 | Pending |

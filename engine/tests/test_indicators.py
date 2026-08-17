@@ -372,3 +372,263 @@ def test_warmup_rows_are_loaded_before_start(live_conn: psycopg.Connection[Any])
     )
     assert rows
     assert all(row["sma200"] is not None for row in rows)
+
+
+# ---------------------------------------------------------------------------
+# Task 2: adtv20_idr (pure)
+# ---------------------------------------------------------------------------
+
+
+def test_adtv20_idr_odd_window_is_median() -> None:
+    assert indicators.adtv20_idr(list(range(1, 21))) == 10
+
+
+def test_adtv20_idr_even_window_is_mean_of_two_middle_floored() -> None:
+    assert indicators.adtv20_idr([10, 20, 30, 40]) == 25
+    assert indicators.adtv20_idr([10, 21, 30, 40]) == 25  # 25.5 floored, not rounded up
+
+
+def test_adtv20_idr_is_never_the_mean() -> None:
+    values = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1_000_000]
+    assert indicators.adtv20_idr(values) == 1  # a single block trade must not move it
+
+
+# ---------------------------------------------------------------------------
+# Task 2: adtv20_idr / adtv20_source wired into compute_from_bars
+# ---------------------------------------------------------------------------
+
+
+def test_adtv20_and_source_are_none_before_warmup() -> None:
+    bars = _ramp_series(indicators.ADTV_WINDOW - 1)
+    rows = indicators.compute_from_bars(
+        bars, ticker=TICKER, trading_days=_trading_days_for(bars), as_of=bars[-1].ts
+    )
+    for row in rows:
+        assert row["adtv20_idr"] is None
+        assert row["adtv20_source"] is None
+
+
+def test_adtv20_and_source_are_set_together_once_warmed_up() -> None:
+    bars = _ramp_series(indicators.ADTV_WINDOW + 5)
+    rows = indicators.compute_from_bars(
+        bars, ticker=TICKER, trading_days=_trading_days_for(bars), as_of=bars[-1].ts
+    )
+    warmed = rows[indicators.ADTV_WINDOW - 1 :]
+    assert warmed
+    for row in warmed:
+        assert row["adtv20_idr"] is not None
+        assert row["adtv20_source"] == "MEDIAN_OF_IDX_REPORTED_VALUE"
+
+
+def test_adtv20_idr_wired_value_matches_pure_function() -> None:
+    values = [1_000_000_000 + i * 7 for i in range(30)]
+    bars = [
+        _bar(dt.date(2020, 1, 1) + dt.timedelta(days=i), Decimal("100"), value=values[i])
+        for i in range(30)
+    ]
+    rows = indicators.compute_from_bars(
+        bars, ticker=TICKER, trading_days=_trading_days_for(bars), as_of=bars[-1].ts
+    )
+    i = indicators.ADTV_WINDOW - 1
+    expected = indicators.adtv20_idr(values[i - indicators.ADTV_WINDOW + 1 : i + 1])
+    assert rows[i]["adtv20_idr"] == expected
+
+
+# ---------------------------------------------------------------------------
+# Task 2: volume block (vol_ma20, vol_ratio, obv)
+# ---------------------------------------------------------------------------
+
+
+def test_vol_ratio_equals_volume_over_vol_ma20_on_warmed_rows() -> None:
+    bars = [
+        _bar(dt.date(2020, 1, 1) + dt.timedelta(days=i), Decimal("100"), volume=1_000_000 + i * 100)
+        for i in range(30)
+    ]
+    rows = indicators.compute_from_bars(
+        bars, ticker=TICKER, trading_days=_trading_days_for(bars), as_of=bars[-1].ts
+    )
+    warmed = [row for row in rows if row["vol_ma20"] is not None]
+    assert warmed
+    for row, bar in zip(rows, bars, strict=True):
+        if row["vol_ma20"] is None:
+            continue
+        vol_ma20 = cast(Decimal, row["vol_ma20"])
+        vol_ratio = cast(Decimal, row["vol_ratio"])
+        expected = Decimal(bar.volume) / vol_ma20
+        assert abs(vol_ratio - expected) < Decimal("0.0001")
+
+
+def test_obv_is_present_as_int() -> None:
+    bars = _ramp_series(10)
+    rows = indicators.compute_from_bars(
+        bars, ticker=TICKER, trading_days=_trading_days_for(bars), as_of=bars[-1].ts
+    )
+    for row in rows:
+        assert isinstance(row["obv"], int)
+
+
+# ---------------------------------------------------------------------------
+# Task 2: fractal_pivots (pure) and wiring
+# ---------------------------------------------------------------------------
+
+
+def test_fractal_pivot_high_requires_strict_greater_than_neighbors() -> None:
+    high = np.array([1, 2, 3, 5, 3, 2, 1], dtype=np.float64)
+    low = high.copy()
+    pivot_high, _ = indicators.fractal_pivots(high, low, k=2)
+    assert pivot_high[3] == 5
+    assert math.isnan(pivot_high[2])
+    assert math.isnan(pivot_high[4])
+
+
+def test_fractal_pivot_high_rejects_a_tie() -> None:
+    high = np.array([1, 2, 5, 3, 5, 2, 1], dtype=np.float64)
+    low = high.copy()
+    pivot_high, _ = indicators.fractal_pivots(high, low, k=2)
+    assert math.isnan(pivot_high[2])
+    assert math.isnan(pivot_high[4])
+
+
+def test_fractal_pivot_low_requires_strict_less_than_neighbors() -> None:
+    low = np.array([5, 4, 3, 1, 3, 4, 5], dtype=np.float64)
+    high = low.copy()
+    _, pivot_low = indicators.fractal_pivots(high, low, k=2)
+    assert pivot_low[3] == 1
+    assert math.isnan(pivot_low[2])
+
+
+def test_fractal_last_two_rows_are_none_via_compute_from_bars() -> None:
+    bars = _ramp_series(30)
+    rows = indicators.compute_from_bars(
+        bars, ticker=TICKER, trading_days=_trading_days_for(bars), as_of=bars[-1].ts
+    )
+    for row in rows[-2:]:
+        assert row["pivot_high"] is None
+        assert row["pivot_low"] is None
+
+
+# ---------------------------------------------------------------------------
+# Task 2: dist_to_sma200_pct
+# ---------------------------------------------------------------------------
+
+
+def test_dist_to_sma200_pct_formula_on_warmed_rows() -> None:
+    bars = _ramp_series(220)
+    rows = indicators.compute_from_bars(
+        bars, ticker=TICKER, trading_days=_trading_days_for(bars), as_of=bars[-1].ts
+    )
+    warmed = [row for row in rows if row["sma200"] is not None]
+    assert warmed
+    for row, bar in zip(rows, bars, strict=True):
+        if row["sma200"] is None:
+            continue
+        sma200 = cast(Decimal, row["sma200"])
+        expected = (bar.close / sma200 - 1) * 100
+        actual = cast(Decimal, row["dist_to_sma200_pct"])
+        assert abs(actual - expected) < Decimal("0.01")
+
+
+# ---------------------------------------------------------------------------
+# Task 2: window_52w (pure)
+# ---------------------------------------------------------------------------
+
+
+def test_window_52w_empty_trading_days_returns_none() -> None:
+    assert indicators.window_52w(dt.date(2024, 1, 31), []) == None  # noqa: E711
+
+
+def test_window_52w_ts_outside_range_returns_none() -> None:
+    trading_days = [dt.date(2024, 1, 2), dt.date(2024, 1, 3), dt.date(2024, 1, 4)]
+    assert indicators.window_52w(dt.date(2023, 1, 1), trading_days) is None
+    assert indicators.window_52w(dt.date(2025, 1, 1), trading_days) is None
+
+
+def test_window_52w_partial_span_returns_none() -> None:
+    # only ~10 calendar days of history loaded -- nowhere near a full 52-week span
+    trading_days = [dt.date(2024, 1, 2) + dt.timedelta(days=i) for i in range(10)]
+    assert indicators.window_52w(trading_days[-1], trading_days) is None
+
+
+# ---------------------------------------------------------------------------
+# Task 2: live-data IND-06 tests against the calendar oracle
+# ---------------------------------------------------------------------------
+
+
+WINDOW_52W_FIXTURES = [
+    (dt.date(2024, 1, 31), 239),
+    (dt.date(2025, 6, 30), 235),
+    (dt.date(2026, 7, 31), 238),
+]
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("end_date,expected_count", WINDOW_52W_FIXTURES)
+def test_window_52w_is_not_252(
+    live_conn: psycopg.Connection[Any], end_date: dt.date, expected_count: int
+) -> None:
+    loaded_start, loaded_end = calendar.loaded_range(live_conn)
+    trading_days = calendar.trading_days_between(live_conn, loaded_start, loaded_end)
+    result = indicators.window_52w(end_date, trading_days)
+    assert result == expected_count
+    assert result != 252
+
+
+@pytest.mark.integration
+def test_twenty_row_window_spans_more_than_twenty_weekdays(
+    live_conn: psycopg.Connection[Any],
+) -> None:
+    loaded_start, loaded_end = calendar.loaded_range(live_conn)
+    trading_days = calendar.trading_days_between(live_conn, loaded_start, loaded_end)
+    end = dt.date(2025, 4, 11)
+    idx = trading_days.index(end)
+    window = trading_days[idx - 19 : idx + 1]
+    assert len(window) == 20
+    assert window[0] == dt.date(2025, 3, 6)
+    span_days = (window[-1] - window[0]).days
+    assert span_days == 36
+    assert span_days > 28
+
+
+@pytest.mark.integration
+def test_lebaran_closure_has_no_trading_days(live_conn: psycopg.Connection[Any]) -> None:
+    assert calendar.trading_days_between(
+        live_conn, dt.date(2025, 3, 28), dt.date(2025, 4, 7)
+    ) == []
+
+
+@pytest.mark.integration
+def test_high_52w_none_outside_oracle_range(live_conn: psycopg.Connection[Any]) -> None:
+    _skip_if_ohlcv_empty(live_conn)
+    # 2022-06-01 is within a year of the oracle's 2021-12-01 loaded start, so its 52-week
+    # span reaches back before what's loaded.
+    rows = indicators.compute_indicators(
+        live_conn, ticker="BBCA", start=dt.date(2022, 6, 1), end=dt.date(2022, 6, 1)
+    )
+    assert rows
+    assert rows[0]["high_52w"] is None
+    assert rows[0]["low_52w"] is None
+
+
+@pytest.mark.integration
+def test_adtv20_uses_raw_value_not_adjusted(live_conn: psycopg.Connection[Any]) -> None:
+    """PTRO's 2025-01-03 10:1 split (adjust.SPLIT_FIXTURES) must not create a factor-of-10
+    discontinuity in adtv20_idr, because turnover is cash-denominated and computed from the
+    RAW value column, never the adjusted series."""
+    _skip_if_ohlcv_empty(live_conn)
+    ex_date = dt.date(2025, 1, 3)
+    rows = indicators.compute_indicators(
+        live_conn,
+        ticker="PTRO",
+        start=ex_date - dt.timedelta(days=30),
+        end=ex_date + dt.timedelta(days=30),
+    )
+    adtv_values = [
+        cast(int, row["adtv20_idr"]) for row in rows if row["adtv20_idr"] is not None
+    ]
+    assert len(adtv_values) >= 2
+    for prev, curr in zip(adtv_values, adtv_values[1:], strict=True):
+        if prev == 0:
+            continue
+        ratio = curr / prev
+        assert ratio < 3, f"adtv20_idr jumped {ratio:.2f}x -- looks adjusted, not raw"
+        assert ratio > 1 / 3, f"adtv20_idr dropped {ratio:.2f}x -- looks adjusted, not raw"

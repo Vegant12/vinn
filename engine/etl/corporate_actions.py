@@ -390,10 +390,18 @@ def _resolve_rights_announcement(
     raw_dir: Path,
     fetcher: Fetcher,
 ) -> tuple[CorporateAction | None, bool]:
-    """Returns `(action, queued)`. `action` is a validated RIGHTS `CorporateAction` when
-    `ca_ratio.resolve()` produced a confident candidate; otherwise `action` is `None` and the
-    announcement (with every candidate `find_ratio_candidates` saw, or the explicit fact
-    there were none) is queued to `PENDING_MANUAL_PATH` -- never guessed."""
+    """Returns `(action, queued)`. `action` is always `None` and `queued` is always `True` --
+    the announcement (with every candidate `find_ratio_candidates` saw, the resolved ratio if
+    `ca_ratio.resolve()` was confident, or the explicit fact there were none) is queued to
+    `PENDING_MANUAL_PATH` -- never guessed.
+
+    Phase 4 / DATA-07: `CorporateAction` now requires `subscription_price` for every RIGHTS
+    row, and `ca_ratio.py` extracts only the share ratio from disclosure text, never a price
+    (no narrative or regex pattern for it exists). This function therefore can NEVER produce a
+    schema-valid RIGHTS `CorporateAction` on its own, regardless of ratio confidence -- auto-
+    writing was removed rather than left to raise `ValidationError` uncaught mid-ETL-run. Every
+    rights-shaped announcement this cross-check finds routes to `scripts/manual_ca_entry.py`,
+    which prompts for the subscription price alongside the ratio."""
     attachments = row.get("attachments")
     url = attachments[0] if isinstance(attachments, list) and attachments else None
     ann_id = row.get("id")
@@ -409,23 +417,6 @@ def _resolve_rights_announcement(
             candidates = find_ratio_candidates(text)
             resolved = resolve(text)
 
-    if resolved is not None and ann_date is not None:
-        action = CorporateActionAdapter.validate_python(
-            {
-                "schema_version": 1,
-                "ticker": ticker,
-                "action_type": "RIGHTS",
-                "ex_date": ann_date,
-                "ratio_old_shares": resolved.old_shares,
-                "ratio_new_shares": resolved.new_shares,
-                "ratio_confidence": resolved.confidence,
-                "evidence": resolved.evidence,
-                "source": SOURCE_ANN,
-                "as_of": as_of,
-            }
-        )
-        return action, False
-
     entry_date = ann_date.isoformat() if ann_date else None
     entry: dict[str, object] = {
         "ticker": ticker,
@@ -434,6 +425,16 @@ def _resolve_rights_announcement(
         "title": title,
         "url": url,
         "date": entry_date,
+        "resolved_ratio": (
+            {
+                "old_shares": resolved.old_shares,
+                "new_shares": resolved.new_shares,
+                "confidence": resolved.confidence,
+                "evidence": resolved.evidence,
+            }
+            if resolved is not None
+            else None
+        ),
         "candidates": [
             {
                 "old_shares": c.old_shares,
@@ -443,6 +444,7 @@ def _resolve_rights_announcement(
             }
             for c in candidates
         ],
+        "reason": "subscription_price required for RIGHTS but not extractable from disclosure text",
     }
     _queue_pending(entry)
     _print_manual_entry_required(ticker, entry_date, title)

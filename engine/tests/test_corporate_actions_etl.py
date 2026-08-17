@@ -358,9 +358,12 @@ def _isolated_pending_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> P
     return path
 
 
-def test_resolvable_rights_announcement_upserts_one_rights_action(
+def test_resolvable_rights_announcement_queues_pending_with_resolved_ratio(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Phase 4 / DATA-07: RIGHTS now requires `subscription_price`, which `ca_ratio.py` never
+    extracts. Even a confidently-resolved ratio can no longer be auto-written -- it is queued
+    for `scripts/manual_ca_entry.py` with the resolved ratio carried along as a hint."""
     monkeypatch.setattr(ca, "YF_FETCHER", lambda ticker, *, start, end: _empty_frame())
     monkeypatch.setattr(
         ca, "_download_attachment", lambda fetcher, url, **kwargs: tmp_path / "evidence.pdf"
@@ -380,18 +383,18 @@ def test_resolvable_rights_announcement_upserts_one_rights_action(
         raw_dir=tmp_path,
     )
 
-    assert outcome.announcement_actions_written == 1
-    assert outcome.pending_manual_queued == 0
-    assert len(fake.upsert_batches) == 1
-    _sql, rows = fake.upsert_batches[0]
-    assert len(rows) == 1
-    row = rows[0]
-    assert row["action_type"] == "RIGHTS"
-    assert row["source"] == "IDX_ANNOUNCEMENT"
-    assert row["ratio_old_shares"] == 5
-    assert row["ratio_new_shares"] == 1
-    assert row["ratio_confidence"] == "high"
-    assert row["evidence"]
+    assert outcome.announcement_actions_written == 0
+    assert outcome.pending_manual_queued == 1
+    assert fake.upsert_batches == []
+
+    lines = ca.PENDING_MANUAL_PATH.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 1
+    entry = json.loads(lines[0])
+    assert entry["kind"] == "rights_announcement"
+    assert entry["resolved_ratio"]["old_shares"] == 5
+    assert entry["resolved_ratio"]["new_shares"] == 1
+    assert entry["resolved_ratio"]["confidence"] == "high"
+    assert "subscription_price" in entry["reason"]
 
 
 def test_unresolvable_rights_announcement_writes_zero_actions_and_queues_one_pending_line(

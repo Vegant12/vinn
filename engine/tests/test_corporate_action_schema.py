@@ -46,6 +46,24 @@ def _dividend_kwargs(**overrides: object) -> dict[str, object]:
     return kwargs
 
 
+def _rights_kwargs(**overrides: object) -> dict[str, object]:
+    kwargs: dict[str, object] = dict(
+        schema_version=1,
+        ticker="BBRI",
+        action_type="RIGHTS",
+        ex_date=dt.date(2021, 9, 8),
+        ratio_old_shares=5523,
+        ratio_new_shares=1271,
+        subscription_price=Decimal("3400"),
+        ratio_confidence="manual",
+        evidence="BBRI September 2021 HMETD, subscription price Rp3,400",
+        source="MANUAL",
+        as_of=dt.date(2026, 8, 17),
+    )
+    kwargs.update(overrides)
+    return kwargs
+
+
 # --- Positive -------------------------------------------------------------------
 
 
@@ -53,6 +71,13 @@ def test_split_with_complete_ratio_validates() -> None:
     action = CorporateActionAdapter.validate_python(_split_kwargs())
     assert action.ratio_old_shares == 1
     assert action.ratio_new_shares == 5
+
+
+def test_rights_with_subscription_price_validates() -> None:
+    action = CorporateActionAdapter.validate_python(_rights_kwargs())
+    assert action.subscription_price == Decimal("3400")
+    assert action.ratio_old_shares == 5523
+    assert action.ratio_new_shares == 1271
 
 
 def test_action_id_stable_and_differs_by_source() -> None:
@@ -120,3 +145,40 @@ def test_ex_date_required() -> None:
     del kwargs["ex_date"]
     with pytest.raises(ValidationError, match="missing"):
         CorporateActionAdapter.validate_python(kwargs)
+
+
+# --- subscription_price (Phase 4 / DATA-07) ----------------------------------------
+
+
+def test_rights_without_subscription_price_raises() -> None:
+    with pytest.raises(ValidationError, match="RIGHTS requires subscription_price"):
+        CorporateActionAdapter.validate_python(_rights_kwargs(subscription_price=None))
+
+
+def test_split_with_subscription_price_raises() -> None:
+    with pytest.raises(ValidationError, match="must not carry subscription_price"):
+        CorporateActionAdapter.validate_python(_split_kwargs(subscription_price=Decimal("100")))
+
+
+def test_dividend_with_subscription_price_raises() -> None:
+    with pytest.raises(ValidationError, match="must not carry subscription_price"):
+        CorporateActionAdapter.validate_python(
+            _dividend_kwargs(subscription_price=Decimal("100"))
+        )
+
+
+def test_subscription_price_zero_raises() -> None:
+    with pytest.raises(ValidationError, match="greater_than"):
+        CorporateActionAdapter.validate_python(_rights_kwargs(subscription_price=Decimal("0")))
+
+
+def test_subscription_price_negative_raises() -> None:
+    with pytest.raises(ValidationError, match="greater_than"):
+        CorporateActionAdapter.validate_python(_rights_kwargs(subscription_price=Decimal("-1")))
+
+
+def test_subscription_price_does_not_change_action_id() -> None:
+    with_price = CorporateActionAdapter.validate_python(_rights_kwargs())
+    same_id_kwargs = _rights_kwargs(subscription_price=Decimal("9999"))
+    other_price = CorporateActionAdapter.validate_python(same_id_kwargs)
+    assert with_price.action_id() == other_price.action_id()

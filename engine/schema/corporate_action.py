@@ -38,6 +38,12 @@ class CorporateAction(BaseModel):
     ratio_old_shares: Annotated[int, Field(gt=0, le=MAX_RATIO_SIDE)] | None = None
     ratio_new_shares: Annotated[int, Field(gt=0, le=MAX_RATIO_SIDE)] | None = None
     cash_amount: Annotated[Decimal, Field(gt=0)] | None = None
+    # Phase 4 / DATA-07. The rights subscription price (harga pelaksanaan). TERP =
+    # (P_cum*N + PR*M)/(N+M) is uncomputable without PR, and the ratio-only fallback
+    # (treating RIGHTS like BONUS) is systematically wrong for every real rights issue,
+    # where the subscription price sits below the market price by construction.
+    # RIGHTS-only, exactly as cash_amount is DIVIDEND-only.
+    subscription_price: Annotated[Decimal, Field(gt=0)] | None = None
     ratio_confidence: RatioConfidence | None = None
     evidence: str | None = None          # matched snippet (D-07) or operator note (D-08)
     source: Literal["YFINANCE", "IDX_ANNOUNCEMENT", "MANUAL"]
@@ -65,6 +71,13 @@ class CorporateAction(BaseModel):
             raise ValueError("DIVIDEND requires cash_amount")
         if self.action_type != "DIVIDEND" and self.cash_amount is not None:
             raise ValueError(f"{self.action_type} must not carry cash_amount; only DIVIDEND does")
+
+        if self.action_type == "RIGHTS" and self.subscription_price is None:
+            raise ValueError("RIGHTS requires subscription_price")
+        if self.action_type != "RIGHTS" and self.subscription_price is not None:
+            raise ValueError(
+                f"{self.action_type} must not carry subscription_price; only RIGHTS does"
+            )
 
         if self.ratio_confidence == "manual" and not self.evidence:
             raise ValueError("ratio_confidence='manual' requires non-empty evidence")

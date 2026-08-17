@@ -207,6 +207,43 @@ def window_52w(
     return hi - lo
 
 
+def window_52w_bounds(
+    ts: dt.date, trading_days: Sequence[dt.date], bar_dates: Sequence[dt.date]
+) -> tuple[int, int] | None:
+    """Row bounds `[lo, hi)` into THIS TICKER's own `bar_dates` for the 52 calendar weeks
+    ending `ts` -- immune to gaps in this ticker's own history (e.g. a suspension) versus
+    the market calendar.
+
+    `window_52w` counts trading days across the ENTIRE MARKET; using that count directly as
+    a row offset into a single ticker's own `bars` array is only correct when the ticker has
+    exactly one bar for every market trading day in the span. `adjust.py::cum_close_before`
+    documents that this is not always true -- "a suspended ticker has no bar" -- and
+    `ticker_flags.suspended` exists precisely to track that state. When a tracked ticker is
+    missing bars for some market trading days inside the window, row-counting with the
+    market-wide tally under-shoots `start_idx` and silently widens the resulting high/low to
+    MORE than 52 calendar weeks of the ticker's own history.
+
+    This function sidesteps that by bisecting `bar_dates` -- the ticker's OWN bar
+    timestamps -- directly for the row bounds, while still using `trading_days` (the
+    calendar oracle's full market list) purely as the provenance guard: whether the MARKET
+    itself has 52 full calendar weeks of history loaded before `ts`. Returns None (not a
+    shortened window) whenever that guard fails or the ticker has no bars covering the span,
+    matching `window_52w`'s existing "never substitute a derived value for a measurement"
+    contract."""
+    if not trading_days or not bar_dates:
+        return None
+    if ts < trading_days[0] or ts > trading_days[-1]:
+        return None
+    span_start = ts - dt.timedelta(days=WINDOW_52W_CALENDAR_DAYS - 1)
+    if span_start < trading_days[0]:
+        return None
+    lo = bisect_left(bar_dates, span_start)
+    hi = bisect_right(bar_dates, ts)
+    if lo >= hi:
+        return None
+    return lo, hi
+
+
 def compute_from_bars(
     bars: Sequence[AdjustedBar],
     *,
@@ -266,16 +303,17 @@ def compute_from_bars(
         dist_to_sma200 = (close / sma200 - 1.0) * 100.0
 
     raw_values = [bar.value for bar in bars]
+    bar_dates = [bar.ts for bar in bars]
 
     rows: list[dict[str, object]] = []
     for i, bar in enumerate(bars):
-        window_n = window_52w(bar.ts, trading_days)
+        bounds = window_52w_bounds(bar.ts, trading_days, bar_dates)
         high_52w_val: Decimal | None = None
         low_52w_val: Decimal | None = None
-        if window_n is not None and i - window_n + 1 >= 0:
-            start_idx = i - window_n + 1
-            high_52w_val = _dec(float(prices.high[start_idx : i + 1].max()), PRICE_QUANT)
-            low_52w_val = _dec(float(prices.low[start_idx : i + 1].min()), PRICE_QUANT)
+        if bounds is not None:
+            start_idx, end_idx = bounds
+            high_52w_val = _dec(float(prices.high[start_idx:end_idx].max()), PRICE_QUANT)
+            low_52w_val = _dec(float(prices.low[start_idx:end_idx].min()), PRICE_QUANT)
 
         adtv_val: int | None = None
         adtv_source: str | None = None

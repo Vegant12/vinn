@@ -101,10 +101,10 @@ Reaching IDX at all is the highest-risk engineering problem in this milestone.
 
 ### Triggers
 
-- [ ] **TRIG-01**: All sixteen blueprint trigger rules are implemented, each carrying its evidence payload
+- [x] **TRIG-01**: All sixteen blueprint trigger rules are implemented, each carrying its evidence payload
 - [ ] **TRIG-02**: An auto-rejection trigger fires when a stock closes at a price limit, distinct from a large-move trigger
-- [ ] **TRIG-03**: Always-escalating triggers appear in the daily brief even when the LLM tier fails
-- [ ] **TRIG-04**: Move and volume triggers apply absolute floors alongside their ratio thresholds, so thin names do not produce hair-trigger firing
+- [x] **TRIG-03**: Always-escalating triggers appear in the daily brief even when the LLM tier fails
+- [x] **TRIG-04**: Move and volume triggers apply absolute floors alongside their ratio thresholds, so thin names do not produce hair-trigger firing
 - [ ] **TRIG-05**: The trigger engine reads position files directly from git without depending on the journal service, filtered to `positions/` entries with `status: HOLDING` — `watchlist/` is never read by the trigger engine in v1
 - [ ] **TRIG-06**: Trigger thresholds are calibrated against replayed history until the quiet-day rate exceeds eighty percent, before any LLM tier is wired
 - [ ] **TRIG-07**: A trigger can be muted for a named ticker with an expiry, never permanently
@@ -347,10 +347,10 @@ Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phas
 | IND-05 | Phase 4 | Complete |
 | IND-06 | Phase 4 | Complete |
 | IND-07 | Phase 4 | Pending |
-| TRIG-01 | Phase 5 | Pending |
+| TRIG-01 | Phase 5 | Complete |
 | TRIG-02 | Phase 5 | Pending |
-| TRIG-03 | Phase 5 | Pending |
-| TRIG-04 | Phase 5 | Pending |
+| TRIG-03 | Phase 5 | Complete |
+| TRIG-04 | Phase 5 | Complete |
 | TRIG-05 | Phase 5 | Pending |
 | TRIG-06 | Phase 5 | Pending |
 | TRIG-07 | Phase 5 | Pending |

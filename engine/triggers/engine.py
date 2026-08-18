@@ -517,3 +517,84 @@ def write_date(
     )
 
     return outcome
+
+
+# ---------------------------------------------------------------------------
+# CLI
+# ---------------------------------------------------------------------------
+
+
+def _parse_args(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="python -m engine.triggers.engine",
+        description="TRIG-01..07: evaluate every HOLDING position against all seventeen "
+        "trigger rules for a date (or a range of trading dates) and persist "
+        "trigger_runs/triggers.",
+    )
+    parser.add_argument("--date", type=str, default=None, help="YYYY-MM-DD, a single date")
+    parser.add_argument(
+        "--start", type=str, default=None, help="YYYY-MM-DD, start of a date range"
+    )
+    parser.add_argument("--end", type=str, default=None, help="YYYY-MM-DD, end of a date range")
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="evaluate and print a per-date summary, writing nothing",
+    )
+    parser.add_argument(
+        "--dsn", type=str, default=None, help="Postgres DSN, default: IDX_POSTGRES_DSN"
+    )
+    return parser.parse_args(argv)
+
+
+def _summarize(day: dt.date, outcome: TriggerRunOutcome) -> str:
+    return (
+        f"{day.isoformat()} tickers={outcome.tickers_evaluated} "
+        f"fired={outcome.run.trigger_count} muted={outcome.run.muted_count} "
+        f"unevaluable={outcome.run.unevaluable_count}"
+    )
+
+
+def main(argv: list[str]) -> int:
+    """One line per evaluated date:
+    `{date} tickers={n} fired={n} muted={n} unevaluable={n}`.
+
+    Returns 1 if any date raised, after attempting every other date -- one bad date must not
+    silently abort the rest of the run, mirroring engine/compute/indicators.py::main and
+    engine/risk/engine.py::main's own per-item try/except loops.
+
+    The connection is opened once, via the ETL package's db.connect() helper (passing
+    `args.dsn`, which falls back to IDX_POSTGRES_DSN when unset), and reused across every date
+    in the run -- build_facts/evaluate_date/write_date all receive an already-open `conn`,
+    matching every other orchestrator in this repo.
+    """
+    args = _parse_args(argv[1:])
+
+    if not args.date and not (args.start and args.end):
+        print("one of --date or --start/--end is required")
+        return 1
+
+    had_error = False
+    with db.connect(args.dsn) as conn:
+        if args.date:
+            dates = [dt.date.fromisoformat(args.date)]
+        else:
+            start = dt.date.fromisoformat(args.start)
+            end = dt.date.fromisoformat(args.end)
+            dates = calendar.trading_days_between(conn, start, end)
+
+        for day in dates:
+            try:
+                outcome = (
+                    evaluate_date(conn, day=day) if args.dry_run else write_date(conn, day=day)
+                )
+                print(_summarize(day, outcome))
+            except Exception as exc:  # noqa: BLE001 -- one bad date must not abort the rest
+                print(f"{day.isoformat()}: ERROR {exc}")
+                had_error = True
+
+    return 1 if had_error else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))

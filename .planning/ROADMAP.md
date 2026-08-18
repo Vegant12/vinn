@@ -187,7 +187,7 @@ Plans:
 - [x] 05-03-PLAN.md — `policy/muted_triggers.yml`, the `Mute` schema rejecting always-escalating rules, and `is_muted` (TRIG-07, D-08/D-09)
 - [x] 05-04-PLAN.md — `TickerFacts`/`RuleResult`/`thresholds.py`, per-ticker absolute floors (D-01/D-02), and the nine price/volume/liquidity/level/technical rules
 - [x] 05-05-PLAN.md — the eight corporate/risk/macro/hygiene rules incl. `T_AUTO_REJECT` (TRIG-02) and the `T_COMMODITY` stub (D-12), plus `ALL_RULES`
-- [ ] 05-06-PLAN.md — `load_holdings` from a shallow clone with no journal service (TRIG-05) and the trigger orchestrator writing `trigger_runs`/`triggers`
+- [x] 05-06-PLAN.md — `load_holdings` from a shallow clone with no journal service (TRIG-05) and the trigger orchestrator writing `trigger_runs`/`triggers`
 - [x] 05-07-PLAN.md — the five pure risk checks and `run_checks`, PASS rows included (RISK-01/02/03/04/06)
 - [x] 05-08-PLAN.md — correlated-cluster detection over the adjusted series (RISK-05) and the risk orchestrator writing `risk_verdicts`
 - [ ] 05-09-PLAN.md — a 252-day replay fixture capture, the `replay_range` harness, and the TRIG-06 gate with its negative control

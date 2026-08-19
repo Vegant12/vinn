@@ -1,0 +1,1523 @@
+{
+  "table": "announcements",
+  "tickers": [
+    "BBCA",
+    "BBRI",
+    "CBDK"
+  ],
+  "columns": [
+    "id",
+    "ticker",
+    "published_at",
+    "title",
+    "url",
+    "category",
+    "attachments",
+    "raw",
+    "source",
+    "as_of"
+  ],
+  "rows": [
+    [
+      "3a5b3bbe7d80385a1c6a0f9fd6db901cb6cf0d00d1fe3766fb715be9bdf27c3b",
+      "BBCA",
+      "2025-08-15T11:00:19+00:00",
+      "Ownership Report or Any Changes in Ownership of Public Company Shares",
+      "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202508/396b6116b6_04c98fed5a.pdf",
+      "STOCK",
+      [
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202508/396b6116b6_04c98fed5a.pdf",
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202508/761f8c7804_2121bbbd88.pdf"
+      ],
+      {
+        "pengumuman": {
+          "Id": 0,
+          "Id2": "20250815180019-0191/ESG/2025_en-us",
+          "Divisi": "",
+          "FinalId": null,
+          "Form_Id": "11000",
+          "KodeDivisi": "",
+          "OldFinalId": 0,
+          "CreatedDate": "2025-08-15T18:03:51",
+          "JMSXGroupID": "f-31933321-0",
+          "JenisEmiten": null,
+          "Kode_Emiten": "BBCA                                                                                                ",
+          "NoPengumuman": "0191/ESG/2025",
+          "TglPengumuman": "2025-08-15T18:00:19",
+          "EfekEmiten_EBA": false,
+          "EfekEmiten_ETF": false,
+          "EfekEmiten_DIRE": false,
+          "EfekEmiten_SPEI": false,
+          "JenisPengumuman": "STOCK",
+          "JudulPengumuman": "Ownership Report or Any Changes in Ownership of Public Company Shares",
+          "EfekEmiten_Saham": true,
+          "EfekEmiten_DINFRA": false,
+          "PerihalPengumuman": "Ownership Report or Any Change",
+          "EfekEmiten_Obligasi": true
+        },
+        "attachments": [
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "396b6116b6_04c98fed5a.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202508/396b6116b6_04c98fed5a.pdf",
+            "IsAttachment": false,
+            "CorrelationID": null,
+            "OriginalFilename": "20250815_BBCA_Laporan Kepemilikan atau Setiap Perubahan Kepemilikan Saham Perusahaan Terbuka_31933321.pdf"
+          },
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "761f8c7804_2121bbbd88.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202508/761f8c7804_2121bbbd88.pdf",
+            "IsAttachment": true,
+            "CorrelationID": null,
+            "OriginalFilename": "20250815_BBCA_Laporan Kepemilikan atau Setiap Perubahan Kepemilikan Saham Perusahaan Terbuka_31933321_lamp1.pdf"
+          }
+        ]
+      },
+      "IDX_GETANNOUNCEMENT",
+      "2026-08-18"
+    ],
+    [
+      "4752b0713843cd8ca6c59d699cc9237590f530b1bbaa2037cc39aed5b98d58fb",
+      "CBDK",
+      "2025-08-19T04:59:16+00:00",
+      "CBDK Keeps Up Growth Momentum, Revenue Rises to IDR 1.2 Trillion",
+      "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202508/88e0f82ee6_48d0c689ed.pdf",
+      "STOCK",
+      [
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202508/88e0f82ee6_48d0c689ed.pdf",
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202508/3e22721de0_453cec42ab.pdf"
+      ],
+      {
+        "pengumuman": {
+          "Id": 0,
+          "Id2": "20250819115916-099/PIK2-CBDK/SPE/CORSEC/VIII/2025_en-us",
+          "Divisi": "",
+          "FinalId": null,
+          "Form_Id": "10000",
+          "KodeDivisi": "",
+          "OldFinalId": 0,
+          "CreatedDate": "2025-08-19T12:07:06",
+          "JMSXGroupID": "f-31933595-0",
+          "JenisEmiten": null,
+          "Kode_Emiten": "CBDK                                                                                                ",
+          "NoPengumuman": "099/PIK2-CBDK/SPE/CORSEC/VIII/2025",
+          "TglPengumuman": "2025-08-19T11:59:16",
+          "EfekEmiten_EBA": false,
+          "EfekEmiten_ETF": false,
+          "EfekEmiten_DIRE": false,
+          "EfekEmiten_SPEI": false,
+          "JenisPengumuman": "STOCK",
+          "JudulPengumuman": "CBDK Keeps Up Growth Momentum,  Revenue Rises to IDR 1.2 Trillion",
+          "EfekEmiten_Saham": true,
+          "EfekEmiten_DINFRA": false,
+          "PerihalPengumuman": "CBDK Keeps Up Growth Momentum,",
+          "EfekEmiten_Obligasi": false
+        },
+        "attachments": [
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "88e0f82ee6_48d0c689ed.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202508/88e0f82ee6_48d0c689ed.pdf",
+            "IsAttachment": false,
+            "CorrelationID": null,
+            "OriginalFilename": "20250819_CBDK_Laporan Informasi dan Fakta Material_31933595.pdf"
+          },
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "3e22721de0_453cec42ab.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202508/3e22721de0_453cec42ab.pdf",
+            "IsAttachment": true,
+            "CorrelationID": null,
+            "OriginalFilename": "20250819_CBDK_Laporan Informasi dan Fakta Material_31933595_lamp1.pdf"
+          }
+        ]
+      },
+      "IDX_GETANNOUNCEMENT",
+      "2026-08-18"
+    ],
+    [
+      "84745fd1c8daf0e0d992d6a7716b78a0380065e7615073f1b6376a57e4389686",
+      "CBDK",
+      "2025-09-16T07:58:26+00:00",
+      "Public Expose Report Disclosure - Annual",
+      "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202509/61aa11eeb5_1e99f10133.pdf",
+      "STOCK",
+      [
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202509/61aa11eeb5_1e99f10133.pdf",
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202509/7e5cbda18a_240da57c6e.pdf",
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202509/e8e76e75d0_89594a2359.pdf"
+      ],
+      {
+        "pengumuman": {
+          "Id": 0,
+          "Id2": "20250916145826-104/PIK2-CBDK/SPE/CORSEC/IX/2025_en-us",
+          "Divisi": "",
+          "FinalId": null,
+          "Form_Id": "10000",
+          "KodeDivisi": "",
+          "OldFinalId": 0,
+          "CreatedDate": "2025-09-16T15:02:18",
+          "JMSXGroupID": "f-31950291-0",
+          "JenisEmiten": null,
+          "Kode_Emiten": "CBDK                                                                                                ",
+          "NoPengumuman": "104/PIK2-CBDK/SPE/CORSEC/IX/2025",
+          "TglPengumuman": "2025-09-16T14:58:26",
+          "EfekEmiten_EBA": false,
+          "EfekEmiten_ETF": false,
+          "EfekEmiten_DIRE": false,
+          "EfekEmiten_SPEI": false,
+          "JenisPengumuman": "STOCK",
+          "JudulPengumuman": "Public Expose Report Disclosure - Annual",
+          "EfekEmiten_Saham": true,
+          "EfekEmiten_DINFRA": false,
+          "PerihalPengumuman": "Public Expose Report Disclosur",
+          "EfekEmiten_Obligasi": false
+        },
+        "attachments": [
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "61aa11eeb5_1e99f10133.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202509/61aa11eeb5_1e99f10133.pdf",
+            "IsAttachment": false,
+            "CorrelationID": null,
+            "OriginalFilename": "20250916_CBDK_Public Expose_31950291.pdf"
+          },
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "7e5cbda18a_240da57c6e.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202509/7e5cbda18a_240da57c6e.pdf",
+            "IsAttachment": true,
+            "CorrelationID": null,
+            "OriginalFilename": "20250916_CBDK_Public Expose_31950291_lamp1.pdf"
+          },
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "e8e76e75d0_89594a2359.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202509/e8e76e75d0_89594a2359.pdf",
+            "IsAttachment": true,
+            "CorrelationID": null,
+            "OriginalFilename": "20250916_CBDK_Public Expose_31950291_lamp2.pdf"
+          }
+        ]
+      },
+      "IDX_GETANNOUNCEMENT",
+      "2026-08-18"
+    ],
+    [
+      "c919f4dc798a860e29c58d59298ac9ff4402f8e926421d112ef81cb9f6400f62",
+      "BBCA",
+      "2025-09-16T11:26:15+00:00",
+      "Public Expose Report Disclosure - Annual",
+      "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202509/d62ec7ff33_5f892ec550.pdf",
+      "STOCK",
+      [
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202509/d62ec7ff33_5f892ec550.pdf",
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202509/1cd4a2ce71_26e10377c4.pdf",
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202509/7a67ae82e8_ea45e3a02d.pdf",
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202509/a5f90d3195_31e7f3747c.pdf"
+      ],
+      {
+        "pengumuman": {
+          "Id": 0,
+          "Id2": "20250916182615-0214/ESG/2025_en-us",
+          "Divisi": "",
+          "FinalId": null,
+          "Form_Id": "11000",
+          "KodeDivisi": "",
+          "OldFinalId": 0,
+          "CreatedDate": "2025-09-16T18:30:13",
+          "JMSXGroupID": "f-31950391-0",
+          "JenisEmiten": null,
+          "Kode_Emiten": "BBCA                                                                                                ",
+          "NoPengumuman": "0214/ESG/2025",
+          "TglPengumuman": "2025-09-16T18:26:15",
+          "EfekEmiten_EBA": false,
+          "EfekEmiten_ETF": false,
+          "EfekEmiten_DIRE": false,
+          "EfekEmiten_SPEI": false,
+          "JenisPengumuman": "STOCK",
+          "JudulPengumuman": "Public Expose Report Disclosure - Annual",
+          "EfekEmiten_Saham": true,
+          "EfekEmiten_DINFRA": false,
+          "PerihalPengumuman": "Public Expose Report Disclosur",
+          "EfekEmiten_Obligasi": true
+        },
+        "attachments": [
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "d62ec7ff33_5f892ec550.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202509/d62ec7ff33_5f892ec550.pdf",
+            "IsAttachment": false,
+            "CorrelationID": null,
+            "OriginalFilename": "20250916_BBCA_Public Expose_31950391.pdf"
+          },
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "1cd4a2ce71_26e10377c4.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202509/1cd4a2ce71_26e10377c4.pdf",
+            "IsAttachment": true,
+            "CorrelationID": null,
+            "OriginalFilename": "20250916_BBCA_Public Expose_31950391_lamp4.pdf"
+          },
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "7a67ae82e8_ea45e3a02d.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202509/7a67ae82e8_ea45e3a02d.pdf",
+            "IsAttachment": true,
+            "CorrelationID": null,
+            "OriginalFilename": "20250916_BBCA_Public Expose_31950391_lamp1.pdf"
+          },
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "a5f90d3195_31e7f3747c.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202509/a5f90d3195_31e7f3747c.pdf",
+            "IsAttachment": true,
+            "CorrelationID": null,
+            "OriginalFilename": "20250916_BBCA_Public Expose_31950391_lamp3.pdf"
+          }
+        ]
+      },
+      "IDX_GETANNOUNCEMENT",
+      "2026-08-18"
+    ],
+    [
+      "1cddda0b7736d3dfca9600a027f3efb63de21ca35ad704d416f87311b4af020f",
+      "CBDK",
+      "2025-12-16T10:35:25+00:00",
+      "Information Disclosure or Material Facts regarding the Establishment of Subsidiary",
+      "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202512/c6c4ad3cc3_45f6906307.pdf",
+      "STOCK",
+      [
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202512/c6c4ad3cc3_45f6906307.pdf",
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202512/485268bb3b_a5880804fe.pdf"
+      ],
+      {
+        "pengumuman": {
+          "Id": 0,
+          "Id2": "20251216173525-128/PIK2-CBDK/SPE/CORSEC/XII/2025_en-us",
+          "Divisi": "",
+          "FinalId": null,
+          "Form_Id": "10000",
+          "KodeDivisi": "",
+          "OldFinalId": 0,
+          "CreatedDate": "2025-12-16T17:41:57",
+          "JMSXGroupID": "f-32013271-0",
+          "JenisEmiten": null,
+          "Kode_Emiten": "CBDK                                                                                                ",
+          "NoPengumuman": "128/PIK2-CBDK/SPE/CORSEC/XII/2025",
+          "TglPengumuman": "2025-12-16T17:35:25",
+          "EfekEmiten_EBA": false,
+          "EfekEmiten_ETF": false,
+          "EfekEmiten_DIRE": false,
+          "EfekEmiten_SPEI": false,
+          "JenisPengumuman": "STOCK",
+          "JudulPengumuman": "Information Disclosure or Material Facts regarding the Establishment of Subsidiary",
+          "EfekEmiten_Saham": true,
+          "EfekEmiten_DINFRA": false,
+          "PerihalPengumuman": "Information Disclosure or Mate",
+          "EfekEmiten_Obligasi": false
+        },
+        "attachments": [
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "c6c4ad3cc3_45f6906307.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202512/c6c4ad3cc3_45f6906307.pdf",
+            "IsAttachment": false,
+            "CorrelationID": null,
+            "OriginalFilename": "20251215_CBDK_Laporan Informasi dan Fakta Material_32013271.pdf"
+          },
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "485268bb3b_a5880804fe.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202512/485268bb3b_a5880804fe.pdf",
+            "IsAttachment": true,
+            "CorrelationID": null,
+            "OriginalFilename": "20251215_CBDK_Laporan Informasi dan Fakta Material_32013271_lamp1.pdf"
+          }
+        ]
+      },
+      "IDX_GETANNOUNCEMENT",
+      "2026-08-18"
+    ],
+    [
+      "835048ea8c0b5406aa060910931786d66cc0678c80ab82f1f98ae1b67eafef57",
+      "BBRI",
+      "2025-12-17T01:51:06+00:00",
+      "Schedule of Corporate Action",
+      "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202512/27d7037855_e77bb9ef57.pdf",
+      "STOCK",
+      [
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202512/27d7037855_e77bb9ef57.pdf",
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202512/a115bd6112_1865b1f49e.pdf",
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202512/db398e235f_6776799e2f.pdf"
+      ],
+      {
+        "pengumuman": {
+          "Id": 0,
+          "Id2": "20251217085106-B-6115-DIR/PPM/12/2025_en-us",
+          "Divisi": "",
+          "FinalId": null,
+          "Form_Id": "11000",
+          "KodeDivisi": "",
+          "OldFinalId": 0,
+          "CreatedDate": "2025-12-17T08:57:35",
+          "JMSXGroupID": "f-32013487-0",
+          "JenisEmiten": null,
+          "Kode_Emiten": "BBRI                                                                                                ",
+          "NoPengumuman": "B-6115-DIR/PPM/12/2025",
+          "TglPengumuman": "2025-12-17T08:51:06",
+          "EfekEmiten_EBA": false,
+          "EfekEmiten_ETF": false,
+          "EfekEmiten_DIRE": false,
+          "EfekEmiten_SPEI": false,
+          "JenisPengumuman": "STOCK",
+          "JudulPengumuman": "Schedule of Corporate Action",
+          "EfekEmiten_Saham": true,
+          "EfekEmiten_DINFRA": false,
+          "PerihalPengumuman": "Schedule of Corporate Action",
+          "EfekEmiten_Obligasi": true
+        },
+        "attachments": [
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "27d7037855_e77bb9ef57.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202512/27d7037855_e77bb9ef57.pdf",
+            "IsAttachment": false,
+            "CorrelationID": null,
+            "OriginalFilename": "20251216_BBRI_Jadwal Aksi Korporasi (Khusus Penyampaian Dividen Interim)_32013487.pdf"
+          },
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "a115bd6112_1865b1f49e.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202512/a115bd6112_1865b1f49e.pdf",
+            "IsAttachment": true,
+            "CorrelationID": null,
+            "OriginalFilename": "20251216_BBRI_Jadwal Aksi Korporasi (Khusus Penyampaian Dividen Interim)_32013487_lamp1.pdf"
+          },
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "db398e235f_6776799e2f.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202512/db398e235f_6776799e2f.pdf",
+            "IsAttachment": true,
+            "CorrelationID": null,
+            "OriginalFilename": "20251216_BBRI_Jadwal Aksi Korporasi (Khusus Penyampaian Dividen Interim)_32013487_lamp2.pdf"
+          }
+        ]
+      },
+      "IDX_GETANNOUNCEMENT",
+      "2026-08-18"
+    ],
+    [
+      "0b9552ccc06363afc8d8ca60d1c7984bc272758db54a3fbc434d1f9fa8daa7a0",
+      "BBRI",
+      "2026-02-10T10:34:09+00:00",
+      "Change of Shareholders Structure",
+      "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202602/0a304c17c5_c8b1b67f65.pdf",
+      "STOCK",
+      [
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202602/0a304c17c5_c8b1b67f65.pdf",
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202602/a1466c57fe_420c202b2d.pdf",
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202602/ac9c062c0e_8c4da5f73c.pdf"
+      ],
+      {
+        "pengumuman": {
+          "Id": 0,
+          "Id2": "20260210173409-B.43.e-CSC/CSM/CGC/02/2026_en-us",
+          "Divisi": "",
+          "FinalId": null,
+          "Form_Id": "11000",
+          "KodeDivisi": "",
+          "OldFinalId": 0,
+          "CreatedDate": "2026-02-10T17:45:50",
+          "JMSXGroupID": "f-32026720-0",
+          "JenisEmiten": null,
+          "Kode_Emiten": "BBRI                                                                                                ",
+          "NoPengumuman": "B.43.e-CSC/CSM/CGC/02/2026",
+          "TglPengumuman": "2026-02-10T17:34:09",
+          "EfekEmiten_EBA": false,
+          "EfekEmiten_ETF": false,
+          "EfekEmiten_DIRE": false,
+          "EfekEmiten_SPEI": false,
+          "JenisPengumuman": "STOCK",
+          "JudulPengumuman": "Change of Shareholders Structure",
+          "EfekEmiten_Saham": true,
+          "EfekEmiten_DINFRA": false,
+          "PerihalPengumuman": "Change of Shareholders Structu",
+          "EfekEmiten_Obligasi": true
+        },
+        "attachments": [
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "0a304c17c5_c8b1b67f65.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202602/0a304c17c5_c8b1b67f65.pdf",
+            "IsAttachment": false,
+            "CorrelationID": null,
+            "OriginalFilename": "20260210_BBRI_Laporan Bulanan Registrasi Pemegang Efek//Perubahan Struktur Pemegang Saham_32026720.pdf"
+          },
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "a1466c57fe_420c202b2d.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202602/a1466c57fe_420c202b2d.pdf",
+            "IsAttachment": true,
+            "CorrelationID": null,
+            "OriginalFilename": "20260210_BBRI_Laporan Bulanan Registrasi Pemegang Efek//Perubahan Struktur Pemegang Saham_32026720_lamp1.pdf"
+          },
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "ac9c062c0e_8c4da5f73c.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202602/ac9c062c0e_8c4da5f73c.pdf",
+            "IsAttachment": true,
+            "CorrelationID": null,
+            "OriginalFilename": "20260210_BBRI_Laporan Bulanan Registrasi Pemegang Efek//Perubahan Struktur Pemegang Saham_32026720_lamp2.pdf"
+          }
+        ]
+      },
+      "IDX_GETANNOUNCEMENT",
+      "2026-08-18"
+    ],
+    [
+      "d19d5575cf50fd9f934ff03e1303f8d8542f0d37c6996d808e94cd30832af1b3",
+      "BBCA",
+      "2026-02-11T03:20:15+00:00",
+      "Monthly Report of Securities Holders Registration (CORRECTION)",
+      "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202602/e80c02034e_bf1acbefde.pdf",
+      "STOCK",
+      [
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202602/e80c02034e_bf1acbefde.pdf"
+      ],
+      {
+        "pengumuman": {
+          "Id": 0,
+          "Id2": "20260211102015-00022/ESG/2026_en-us",
+          "Divisi": "",
+          "FinalId": null,
+          "Form_Id": "11000",
+          "KodeDivisi": "",
+          "OldFinalId": 0,
+          "CreatedDate": "2026-02-11T10:31:54",
+          "JMSXGroupID": "f-32026859-0",
+          "JenisEmiten": null,
+          "Kode_Emiten": "BBCA                                                                                                ",
+          "NoPengumuman": "00022/ESG/2026",
+          "TglPengumuman": "2026-02-11T10:20:15",
+          "EfekEmiten_EBA": false,
+          "EfekEmiten_ETF": false,
+          "EfekEmiten_DIRE": false,
+          "EfekEmiten_SPEI": false,
+          "JenisPengumuman": "STOCK",
+          "JudulPengumuman": "Monthly Report of Securities Holders Registration (CORRECTION)",
+          "EfekEmiten_Saham": true,
+          "EfekEmiten_DINFRA": false,
+          "PerihalPengumuman": "Monthly Report of Securities H",
+          "EfekEmiten_Obligasi": true
+        },
+        "attachments": [
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "e80c02034e_bf1acbefde.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202602/e80c02034e_bf1acbefde.pdf",
+            "IsAttachment": false,
+            "CorrelationID": null,
+            "OriginalFilename": "20260211_BBCA_Laporan Bulanan Registrasi Pemegang Efek//Perubahan Struktur Pemegang Saham_32026859.pdf"
+          }
+        ]
+      },
+      "IDX_GETANNOUNCEMENT",
+      "2026-08-18"
+    ],
+    [
+      "4e2eaa5bc2fc02e0fa53988d4596f06fc364be3704135909fc7d67d463c4a075",
+      "BBCA",
+      "2026-02-12T10:19:23+00:00",
+      "Submission of Annual And Sustainability Report",
+      "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202602/dd56d513e8_c7e52e7520.pdf",
+      "STOCK",
+      [
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202602/dd56d513e8_c7e52e7520.pdf",
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202602/2454984817_0af2863c6b.pdf",
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202602/43b5623f53_a1bae8a891.pdf",
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202602/56855d79b3_df1710a166.pdf",
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202602/6557a2fbd4_200be02d20.pdf",
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202602/eb9424f3e9_a071aedbc5.pdf"
+      ],
+      {
+        "pengumuman": {
+          "Id": 0,
+          "Id2": "20260212171923-0009/CVG/2026_en-us",
+          "Divisi": "",
+          "FinalId": null,
+          "Form_Id": "11000",
+          "KodeDivisi": "",
+          "OldFinalId": 0,
+          "CreatedDate": "2026-02-12T17:24:59",
+          "JMSXGroupID": "f-32025226-0",
+          "JenisEmiten": null,
+          "Kode_Emiten": "BBCA                                                                                                ",
+          "NoPengumuman": "0009/CVG/2026",
+          "TglPengumuman": "2026-02-12T17:19:23",
+          "EfekEmiten_EBA": false,
+          "EfekEmiten_ETF": false,
+          "EfekEmiten_DIRE": false,
+          "EfekEmiten_SPEI": false,
+          "JenisPengumuman": "STOCK",
+          "JudulPengumuman": "Submission of Annual And Sustainability Report",
+          "EfekEmiten_Saham": true,
+          "EfekEmiten_DINFRA": false,
+          "PerihalPengumuman": "Submission of Annual And Susta",
+          "EfekEmiten_Obligasi": true
+        },
+        "attachments": [
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "dd56d513e8_c7e52e7520.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202602/dd56d513e8_c7e52e7520.pdf",
+            "IsAttachment": false,
+            "CorrelationID": null,
+            "OriginalFilename": "ESG2025-BBCA.pdf"
+          },
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "2454984817_0af2863c6b.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202602/2454984817_0af2863c6b.pdf",
+            "IsAttachment": true,
+            "CorrelationID": null,
+            "OriginalFilename": "AnnualReport2025-BBCA-att3.pdf"
+          },
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "43b5623f53_a1bae8a891.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202602/43b5623f53_a1bae8a891.pdf",
+            "IsAttachment": true,
+            "CorrelationID": null,
+            "OriginalFilename": "AnnualReport2025-BBCA-att5.pdf"
+          },
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "56855d79b3_df1710a166.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202602/56855d79b3_df1710a166.pdf",
+            "IsAttachment": true,
+            "CorrelationID": null,
+            "OriginalFilename": "AnnualReport2025-BBCA-att1.pdf"
+          },
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "6557a2fbd4_200be02d20.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202602/6557a2fbd4_200be02d20.pdf",
+            "IsAttachment": true,
+            "CorrelationID": null,
+            "OriginalFilename": "AnnualReport2025-BBCA-att2.pdf"
+          },
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "eb9424f3e9_a071aedbc5.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202602/eb9424f3e9_a071aedbc5.pdf",
+            "IsAttachment": true,
+            "CorrelationID": null,
+            "OriginalFilename": "AnnualReport2025-BBCA-att4.pdf"
+          }
+        ]
+      },
+      "IDX_GETANNOUNCEMENT",
+      "2026-08-18"
+    ],
+    [
+      "fc1cff3c3ee5d84f92d2a06e4aadfbcab25d6cb3d3b61c06357a344edcebdde3",
+      "BBCA",
+      "2026-02-12T10:21:07+00:00",
+      "Submission of Annual And Sustainability Report (CORRECTION)",
+      "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202602/e5c6eded36_804ca65e4a.pdf",
+      "STOCK",
+      [
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202602/e5c6eded36_804ca65e4a.pdf",
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202602/1cc442887e_4957cefaee.pdf",
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202602/7d015150a4_175ac26412.pdf",
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202602/800169c2c9_3806046f97.pdf",
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202602/eb8dde4f46_079e39977d.pdf"
+      ],
+      {
+        "pengumuman": {
+          "Id": 0,
+          "Id2": "20260212172107-000014/ESG/2025_en-us",
+          "Divisi": "",
+          "FinalId": null,
+          "Form_Id": "11000",
+          "KodeDivisi": "",
+          "OldFinalId": 0,
+          "CreatedDate": "2026-02-12T17:26:45",
+          "JMSXGroupID": "f-32026952-0",
+          "JenisEmiten": null,
+          "Kode_Emiten": "BBCA                                                                                                ",
+          "NoPengumuman": "000014/ESG/2025",
+          "TglPengumuman": "2026-02-12T17:21:07",
+          "EfekEmiten_EBA": false,
+          "EfekEmiten_ETF": false,
+          "EfekEmiten_DIRE": false,
+          "EfekEmiten_SPEI": false,
+          "JenisPengumuman": "STOCK",
+          "JudulPengumuman": "Submission of Annual And Sustainability Report (CORRECTION)",
+          "EfekEmiten_Saham": true,
+          "EfekEmiten_DINFRA": false,
+          "PerihalPengumuman": "Submission of Annual And Susta",
+          "EfekEmiten_Obligasi": true
+        },
+        "attachments": [
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "e5c6eded36_804ca65e4a.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202602/e5c6eded36_804ca65e4a.pdf",
+            "IsAttachment": false,
+            "CorrelationID": null,
+            "OriginalFilename": "ESG2024-BBCA.pdf"
+          },
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "1cc442887e_4957cefaee.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202602/1cc442887e_4957cefaee.pdf",
+            "IsAttachment": true,
+            "CorrelationID": null,
+            "OriginalFilename": "AnnualReport2024-BBCA-att1.pdf"
+          },
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "7d015150a4_175ac26412.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202602/7d015150a4_175ac26412.pdf",
+            "IsAttachment": true,
+            "CorrelationID": null,
+            "OriginalFilename": "AnnualReport2024-BBCA-att4.pdf"
+          },
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "800169c2c9_3806046f97.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202602/800169c2c9_3806046f97.pdf",
+            "IsAttachment": true,
+            "CorrelationID": null,
+            "OriginalFilename": "AnnualReport2024-BBCA-att3.pdf"
+          },
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "eb8dde4f46_079e39977d.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202602/eb8dde4f46_079e39977d.pdf",
+            "IsAttachment": true,
+            "CorrelationID": null,
+            "OriginalFilename": "AnnualReport2024-BBCA-att2.pdf"
+          }
+        ]
+      },
+      "IDX_GETANNOUNCEMENT",
+      "2026-08-18"
+    ],
+    [
+      "31469101456e908c47265c25db5457a0e162c44fb311ddd80bc0710fc14dcbda",
+      "BBCA",
+      "2026-02-12T14:02:38+00:00",
+      "Invitation of Annual General Meeting of Shareholders",
+      "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202602/9a81cf7856_236c62437d.pdf",
+      "STOCK",
+      [
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202602/9a81cf7856_236c62437d.pdf",
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202602/47225e1976_845be05f08.pdf",
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202602/89e0bed81c_dc93490f47.pdf"
+      ],
+      {
+        "pengumuman": {
+          "Id": 0,
+          "Id2": "20260212210238-0024/ESG/2026_en-us",
+          "Divisi": "",
+          "FinalId": null,
+          "Form_Id": "11000",
+          "KodeDivisi": "",
+          "OldFinalId": 0,
+          "CreatedDate": "2026-02-12T21:07:53",
+          "JMSXGroupID": "f-32025219-0",
+          "JenisEmiten": null,
+          "Kode_Emiten": "BBCA                                                                                                ",
+          "NoPengumuman": "0024/ESG/2026",
+          "TglPengumuman": "2026-02-12T21:02:38",
+          "EfekEmiten_EBA": false,
+          "EfekEmiten_ETF": false,
+          "EfekEmiten_DIRE": false,
+          "EfekEmiten_SPEI": false,
+          "JenisPengumuman": "STOCK",
+          "JudulPengumuman": "Invitation of Annual General Meeting of Shareholders",
+          "EfekEmiten_Saham": true,
+          "EfekEmiten_DINFRA": false,
+          "PerihalPengumuman": "Invitation of Annual General M",
+          "EfekEmiten_Obligasi": true
+        },
+        "attachments": [
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "9a81cf7856_236c62437d.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202602/9a81cf7856_236c62437d.pdf",
+            "IsAttachment": false,
+            "CorrelationID": null,
+            "OriginalFilename": "20260206_BBCA_Pemanggilan RUPS_32025219.pdf"
+          },
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "47225e1976_845be05f08.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202602/47225e1976_845be05f08.pdf",
+            "IsAttachment": true,
+            "CorrelationID": null,
+            "OriginalFilename": "20260206_BBCA_Pemanggilan RUPS_32025219_lamp2.pdf"
+          },
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "89e0bed81c_dc93490f47.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202602/89e0bed81c_dc93490f47.pdf",
+            "IsAttachment": true,
+            "CorrelationID": null,
+            "OriginalFilename": "20260206_BBCA_Pemanggilan RUPS_32025219_lamp1.pdf"
+          }
+        ]
+      },
+      "IDX_GETANNOUNCEMENT",
+      "2026-08-18"
+    ],
+    [
+      "752083ab2f627f02a87d8ff396aad55c50427eff40ec3531b94271b9caa823e2",
+      "BBCA",
+      "2026-03-13T11:29:22+00:00",
+      "Treatise Summary/Treatise General Meeting of Shareholder's",
+      "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202603/65bfb71bca_4f016d15f7.pdf",
+      "STOCK",
+      [
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202603/65bfb71bca_4f016d15f7.pdf",
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202603/0812cc6136_29c05b2ff8.pdf",
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202603/1b3d7252fe_dc0d563f65.pdf",
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202603/c5a6f8943e_d1710577d0.pdf"
+      ],
+      {
+        "pengumuman": {
+          "Id": 0,
+          "Id2": "20260313182922-0032/ESG/2026_en-us",
+          "Divisi": "",
+          "FinalId": null,
+          "Form_Id": "11000",
+          "KodeDivisi": "",
+          "OldFinalId": 0,
+          "CreatedDate": "2026-03-13T18:35:49",
+          "JMSXGroupID": "f-32053796-0",
+          "JenisEmiten": null,
+          "Kode_Emiten": "BBCA                                                                                                ",
+          "NoPengumuman": "0032/ESG/2026",
+          "TglPengumuman": "2026-03-13T18:29:22",
+          "EfekEmiten_EBA": false,
+          "EfekEmiten_ETF": false,
+          "EfekEmiten_DIRE": false,
+          "EfekEmiten_SPEI": false,
+          "JenisPengumuman": "STOCK",
+          "JudulPengumuman": "Treatise Summary/Treatise General Meeting of Shareholder's",
+          "EfekEmiten_Saham": true,
+          "EfekEmiten_DINFRA": false,
+          "PerihalPengumuman": "Treatise Summary/Treatise Gene",
+          "EfekEmiten_Obligasi": true
+        },
+        "attachments": [
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "65bfb71bca_4f016d15f7.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202603/65bfb71bca_4f016d15f7.pdf",
+            "IsAttachment": false,
+            "CorrelationID": null,
+            "OriginalFilename": "20260313_BBCA_Ringkasan Risalah//Risalah RUPS_32053796.pdf"
+          },
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "0812cc6136_29c05b2ff8.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202603/0812cc6136_29c05b2ff8.pdf",
+            "IsAttachment": true,
+            "CorrelationID": null,
+            "OriginalFilename": "20260313_BBCA_Ringkasan Risalah//Risalah RUPS_32053796_lamp2.pdf"
+          },
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "1b3d7252fe_dc0d563f65.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202603/1b3d7252fe_dc0d563f65.pdf",
+            "IsAttachment": true,
+            "CorrelationID": null,
+            "OriginalFilename": "20260313_BBCA_Ringkasan Risalah//Risalah RUPS_32053796_lamp1.pdf"
+          },
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "c5a6f8943e_d1710577d0.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202603/c5a6f8943e_d1710577d0.pdf",
+            "IsAttachment": true,
+            "CorrelationID": null,
+            "OriginalFilename": "20260313_BBCA_Ringkasan Risalah//Risalah RUPS_32053796_lamp3.pdf"
+          }
+        ]
+      },
+      "IDX_GETANNOUNCEMENT",
+      "2026-08-18"
+    ],
+    [
+      "982b9eca80839911d84fd21a34e26c14ddded9eb4e8701b3b9149274d0379a43",
+      "BBCA",
+      "2026-03-13T12:40:39+00:00",
+      "Keterbukaan Informasi terkait Aksi Korporasi",
+      "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202603/cb18ca25c2_58eae08e06.pdf",
+      "STOCK",
+      [
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202603/cb18ca25c2_58eae08e06.pdf",
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202603/362ecd4fe3_a11753d0cb.pdf",
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202603/69ce458df0_0c9ed1738d.pdf"
+      ],
+      {
+        "pengumuman": {
+          "Id": 0,
+          "Id2": "20260313194039-0033/ESG/2026_en-us",
+          "Divisi": "",
+          "FinalId": null,
+          "Form_Id": "11000",
+          "KodeDivisi": "",
+          "OldFinalId": 0,
+          "CreatedDate": "2026-03-14T09:30:29",
+          "JMSXGroupID": "f-32053909-0",
+          "JenisEmiten": null,
+          "Kode_Emiten": "BBCA                                                                                                ",
+          "NoPengumuman": "0033/ESG/2026",
+          "TglPengumuman": "2026-03-13T19:40:39",
+          "EfekEmiten_EBA": false,
+          "EfekEmiten_ETF": false,
+          "EfekEmiten_DIRE": false,
+          "EfekEmiten_SPEI": false,
+          "JenisPengumuman": "STOCK",
+          "JudulPengumuman": "Keterbukaan Informasi terkait Aksi Korporasi",
+          "EfekEmiten_Saham": true,
+          "EfekEmiten_DINFRA": false,
+          "PerihalPengumuman": "Keterbukaan Informasi terkait ",
+          "EfekEmiten_Obligasi": true
+        },
+        "attachments": [
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "cb18ca25c2_58eae08e06.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202603/cb18ca25c2_58eae08e06.pdf",
+            "IsAttachment": false,
+            "CorrelationID": null,
+            "OriginalFilename": "20260313_BBCA_Keterbukaan Informasi terkait Aksi Korporasi_32053909.pdf"
+          },
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "362ecd4fe3_a11753d0cb.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202603/362ecd4fe3_a11753d0cb.pdf",
+            "IsAttachment": true,
+            "CorrelationID": null,
+            "OriginalFilename": "20260313_BBCA_Keterbukaan Informasi terkait Aksi Korporasi_32053909_lamp1.pdf"
+          },
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "69ce458df0_0c9ed1738d.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202603/69ce458df0_0c9ed1738d.pdf",
+            "IsAttachment": true,
+            "CorrelationID": null,
+            "OriginalFilename": "20260313_BBCA_Keterbukaan Informasi terkait Aksi Korporasi_32053909_lamp2.pdf"
+          }
+        ]
+      },
+      "IDX_GETANNOUNCEMENT",
+      "2026-08-18"
+    ],
+    [
+      "4edcc69ca69439ded08ccae247d7b1295e86b4c2d8251ed7eb1880051a7f51c4",
+      "CBDK",
+      "2026-03-13T12:47:31+00:00",
+      "PIK2 CBD Shines Brighter as 2025 Profit Surges 48%",
+      "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202603/8340e7bf20_42d76f9607.pdf",
+      "STOCK",
+      [
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202603/8340e7bf20_42d76f9607.pdf",
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202603/f07b71b008_8af734eb70.pdf"
+      ],
+      {
+        "pengumuman": {
+          "Id": 0,
+          "Id2": "20260313194731-031/PIK2-CBDK/SPE/CORSEC/III/2026_en-us",
+          "Divisi": "",
+          "FinalId": null,
+          "Form_Id": "10000",
+          "KodeDivisi": "",
+          "OldFinalId": 0,
+          "CreatedDate": "2026-03-13T20:00:00",
+          "JMSXGroupID": "f-32053911-0",
+          "JenisEmiten": null,
+          "Kode_Emiten": "CBDK                                                                                                ",
+          "NoPengumuman": "031/PIK2-CBDK/SPE/CORSEC/III/2026",
+          "TglPengumuman": "2026-03-13T19:47:31",
+          "EfekEmiten_EBA": false,
+          "EfekEmiten_ETF": false,
+          "EfekEmiten_DIRE": false,
+          "EfekEmiten_SPEI": false,
+          "JenisPengumuman": "STOCK",
+          "JudulPengumuman": "PIK2 CBD Shines Brighter as 2025 Profit Surges 48%",
+          "EfekEmiten_Saham": true,
+          "EfekEmiten_DINFRA": false,
+          "PerihalPengumuman": "PIK2 CBD Shines Brighter as 20",
+          "EfekEmiten_Obligasi": false
+        },
+        "attachments": [
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "8340e7bf20_42d76f9607.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202603/8340e7bf20_42d76f9607.pdf",
+            "IsAttachment": false,
+            "CorrelationID": null,
+            "OriginalFilename": "20260313_CBDK_Laporan Informasi dan Fakta Material_32053911.pdf"
+          },
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "f07b71b008_8af734eb70.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202603/f07b71b008_8af734eb70.pdf",
+            "IsAttachment": true,
+            "CorrelationID": null,
+            "OriginalFilename": "20260313_CBDK_Laporan Informasi dan Fakta Material_32053911_lamp1.pdf"
+          }
+        ]
+      },
+      "IDX_GETANNOUNCEMENT",
+      "2026-08-18"
+    ],
+    [
+      "b112987748349898d04e41797975cf859710a8ed70e52e3392212da8efd61daa",
+      "BBRI",
+      "2026-03-13T12:53:24+00:00",
+      "Invitation of Annual General Meeting of Shareholders",
+      "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202603/a764699098_4365d89519.pdf",
+      "STOCK",
+      [
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202603/a764699098_4365d89519.pdf",
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202603/030edcc15b_93fc5c86b7.pdf",
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202603/63bcc7bdf3_22fc335347.pdf",
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202603/886d2d792a_eca7eaae03.pdf"
+      ],
+      {
+        "pengumuman": {
+          "Id": 0,
+          "Id2": "20260313195324-B.74.e-CSC/CSM/CGC/03/2026_en-us",
+          "Divisi": "",
+          "FinalId": null,
+          "Form_Id": "11000",
+          "KodeDivisi": "",
+          "OldFinalId": 0,
+          "CreatedDate": "2026-03-13T19:59:18",
+          "JMSXGroupID": "f-32053901-0",
+          "JenisEmiten": null,
+          "Kode_Emiten": "BBRI                                                                                                ",
+          "NoPengumuman": "B.74.e-CSC/CSM/CGC/03/2026",
+          "TglPengumuman": "2026-03-13T19:53:24",
+          "EfekEmiten_EBA": false,
+          "EfekEmiten_ETF": false,
+          "EfekEmiten_DIRE": false,
+          "EfekEmiten_SPEI": false,
+          "JenisPengumuman": "STOCK",
+          "JudulPengumuman": "Invitation of Annual General Meeting of Shareholders",
+          "EfekEmiten_Saham": true,
+          "EfekEmiten_DINFRA": false,
+          "PerihalPengumuman": "Invitation of Annual General M",
+          "EfekEmiten_Obligasi": true
+        },
+        "attachments": [
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "a764699098_4365d89519.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202603/a764699098_4365d89519.pdf",
+            "IsAttachment": false,
+            "CorrelationID": null,
+            "OriginalFilename": "20260313_BBRI_Pemanggilan RUPS_32053901.pdf"
+          },
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "030edcc15b_93fc5c86b7.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202603/030edcc15b_93fc5c86b7.pdf",
+            "IsAttachment": true,
+            "CorrelationID": null,
+            "OriginalFilename": "20260313_BBRI_Pemanggilan RUPS_32053901_lamp2.pdf"
+          },
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "63bcc7bdf3_22fc335347.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202603/63bcc7bdf3_22fc335347.pdf",
+            "IsAttachment": true,
+            "CorrelationID": null,
+            "OriginalFilename": "20260313_BBRI_Pemanggilan RUPS_32053901_lamp3.pdf"
+          },
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "886d2d792a_eca7eaae03.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202603/886d2d792a_eca7eaae03.pdf",
+            "IsAttachment": true,
+            "CorrelationID": null,
+            "OriginalFilename": "20260313_BBRI_Pemanggilan RUPS_32053901_lamp1.pdf"
+          }
+        ]
+      },
+      "IDX_GETANNOUNCEMENT",
+      "2026-08-18"
+    ],
+    [
+      "04e6edd387410d8024925dabe89b7dd813093f3c0ef7d6b58e6a4c53e7164771",
+      "CBDK",
+      "2026-04-16T03:52:37+00:00",
+      "CBDK Aims to Monetize PIK2 CBD, Accelerates IDR 563 Billion in Marketing Sales in 2026",
+      "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202604/96c00af2c1_d49d87f9d4.pdf",
+      "STOCK",
+      [
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202604/96c00af2c1_d49d87f9d4.pdf",
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202604/e492bdc8ce_96c8376c36.pdf"
+      ],
+      {
+        "pengumuman": {
+          "Id": 0,
+          "Id2": "20260416105237-047/PIK2-CBDK/SPE/CORSEC/IV/2026_en-us",
+          "Divisi": "",
+          "FinalId": null,
+          "Form_Id": "10000",
+          "KodeDivisi": "",
+          "OldFinalId": 0,
+          "CreatedDate": "2026-04-16T10:53:06",
+          "JMSXGroupID": "f-32070949-0",
+          "JenisEmiten": null,
+          "Kode_Emiten": "CBDK                                                                                                ",
+          "NoPengumuman": "047/PIK2-CBDK/SPE/CORSEC/IV/2026",
+          "TglPengumuman": "2026-04-16T10:52:37",
+          "EfekEmiten_EBA": false,
+          "EfekEmiten_ETF": false,
+          "EfekEmiten_DIRE": false,
+          "EfekEmiten_SPEI": false,
+          "JenisPengumuman": "STOCK",
+          "JudulPengumuman": "CBDK Aims to Monetize PIK2 CBD, Accelerates IDR 563 Billion in Marketing Sales in 2026",
+          "EfekEmiten_Saham": true,
+          "EfekEmiten_DINFRA": false,
+          "PerihalPengumuman": "CBDK Aims to Monetize PIK2 CBD",
+          "EfekEmiten_Obligasi": false
+        },
+        "attachments": [
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "96c00af2c1_d49d87f9d4.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202604/96c00af2c1_d49d87f9d4.pdf",
+            "IsAttachment": false,
+            "CorrelationID": null,
+            "OriginalFilename": "20260415_CBDK_Laporan Informasi dan Fakta Material_32070949.pdf"
+          },
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "e492bdc8ce_96c8376c36.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202604/e492bdc8ce_96c8376c36.pdf",
+            "IsAttachment": true,
+            "CorrelationID": null,
+            "OriginalFilename": "20260415_CBDK_Laporan Informasi dan Fakta Material_32070949_lamp1.pdf"
+          }
+        ]
+      },
+      "IDX_GETANNOUNCEMENT",
+      "2026-08-18"
+    ],
+    [
+      "0bcab3945ca1869d20fde2100842125223d385a344e990d457132d884e8f8991",
+      "CBDK",
+      "2026-05-19T12:08:12+00:00",
+      "The Company Share Buyback Plan in Significantly Fluctuating Market Conditions (Share Buyback)",
+      "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202605/06d7b2b389_49d091e9d8.pdf",
+      "STOCK",
+      [
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202605/06d7b2b389_49d091e9d8.pdf",
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202605/7eb6aa8d90_b292bd3cd3.pdf",
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202605/c5c8914337_4fd2325dde.pdf"
+      ],
+      {
+        "pengumuman": {
+          "Id": 0,
+          "Id2": "20260519190812-067/PIK2-CBDK/BEI/CORSEC/V/2026_en-us",
+          "Divisi": "",
+          "FinalId": null,
+          "Form_Id": "10000",
+          "KodeDivisi": "",
+          "OldFinalId": 0,
+          "CreatedDate": "2026-05-19T19:10:00",
+          "JMSXGroupID": "f-32091860-0",
+          "JenisEmiten": null,
+          "Kode_Emiten": "CBDK                                                                                                ",
+          "NoPengumuman": "067/PIK2-CBDK/BEI/CORSEC/V/2026",
+          "TglPengumuman": "2026-05-19T19:08:12",
+          "EfekEmiten_EBA": false,
+          "EfekEmiten_ETF": false,
+          "EfekEmiten_DIRE": false,
+          "EfekEmiten_SPEI": false,
+          "JenisPengumuman": "STOCK",
+          "JudulPengumuman": "The Company Share Buyback Plan in Significantly Fluctuating Market Conditions (Share Buyback)",
+          "EfekEmiten_Saham": true,
+          "EfekEmiten_DINFRA": false,
+          "PerihalPengumuman": "The Company Share Buyback Plan",
+          "EfekEmiten_Obligasi": false
+        },
+        "attachments": [
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "06d7b2b389_49d091e9d8.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202605/06d7b2b389_49d091e9d8.pdf",
+            "IsAttachment": false,
+            "CorrelationID": null,
+            "OriginalFilename": "20260518_CBDK_Laporan Informasi dan Fakta Material_32091860.pdf"
+          },
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "7eb6aa8d90_b292bd3cd3.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202605/7eb6aa8d90_b292bd3cd3.pdf",
+            "IsAttachment": true,
+            "CorrelationID": null,
+            "OriginalFilename": "20260518_CBDK_Laporan Informasi dan Fakta Material_32091860_lamp1.pdf"
+          },
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "c5c8914337_4fd2325dde.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202605/c5c8914337_4fd2325dde.pdf",
+            "IsAttachment": true,
+            "CorrelationID": null,
+            "OriginalFilename": "20260518_CBDK_Laporan Informasi dan Fakta Material_32091860_lamp2.pdf"
+          }
+        ]
+      },
+      "IDX_GETANNOUNCEMENT",
+      "2026-08-18"
+    ],
+    [
+      "06bb0536906e27599836b82d76da60374de9f5c56c48068e6ff01c0b71a337c6",
+      "BBRI",
+      "2026-06-17T11:13:57+00:00",
+      "Advertisement Submission",
+      "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202606/dbdc17d5de_3b8ebad49f.pdf",
+      "STOCK",
+      [
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202606/dbdc17d5de_3b8ebad49f.pdf",
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202606/d651a941de_66dc4c8a62.pdf",
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202606/f24de7878c_d0600e5f73.pdf"
+      ],
+      {
+        "pengumuman": {
+          "Id": 0,
+          "Id2": "20260617181357-B.147.e-CSC/CSM/CGC/06/2026_en-us",
+          "Divisi": "",
+          "FinalId": null,
+          "Form_Id": "11000",
+          "KodeDivisi": "",
+          "OldFinalId": 0,
+          "CreatedDate": "2026-06-17T18:20:01",
+          "JMSXGroupID": "f-32101872-0",
+          "JenisEmiten": null,
+          "Kode_Emiten": "BBRI                                                                                                ",
+          "NoPengumuman": "B.147.e-CSC/CSM/CGC/06/2026",
+          "TglPengumuman": "2026-06-17T18:13:57",
+          "EfekEmiten_EBA": false,
+          "EfekEmiten_ETF": false,
+          "EfekEmiten_DIRE": false,
+          "EfekEmiten_SPEI": false,
+          "JenisPengumuman": "STOCK",
+          "JudulPengumuman": "Advertisement Submission",
+          "EfekEmiten_Saham": true,
+          "EfekEmiten_DINFRA": false,
+          "PerihalPengumuman": "Advertisement Submission",
+          "EfekEmiten_Obligasi": true
+        },
+        "attachments": [
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "dbdc17d5de_3b8ebad49f.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202606/dbdc17d5de_3b8ebad49f.pdf",
+            "IsAttachment": false,
+            "CorrelationID": null,
+            "OriginalFilename": "20260617_BBRI_Penyampaian Bukti Iklan_32101872.pdf"
+          },
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "d651a941de_66dc4c8a62.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202606/d651a941de_66dc4c8a62.pdf",
+            "IsAttachment": true,
+            "CorrelationID": null,
+            "OriginalFilename": "20260617_BBRI_Penyampaian Bukti Iklan_32101872_lamp2.pdf"
+          },
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "f24de7878c_d0600e5f73.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202606/f24de7878c_d0600e5f73.pdf",
+            "IsAttachment": true,
+            "CorrelationID": null,
+            "OriginalFilename": "20260617_BBRI_Penyampaian Bukti Iklan_32101872_lamp1.pdf"
+          }
+        ]
+      },
+      "IDX_GETANNOUNCEMENT",
+      "2026-08-18"
+    ],
+    [
+      "a5c590e1122a5308f9d26d97e84d9226683c0a8a1b6446415226ebf1b47d7fa2",
+      "BBRI",
+      "2026-07-15T08:39:51+00:00",
+      "Report of Shares Transfer From Shares Buy Back",
+      "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202607/b6d1385b22_63fb5687e1.pdf",
+      "STOCK",
+      [
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202607/b6d1385b22_63fb5687e1.pdf",
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202607/11c9b943ee_f61ab958d5.pdf",
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202607/d0b8fd2e82_9f3c345e54.pdf"
+      ],
+      {
+        "pengumuman": {
+          "Id": 0,
+          "Id2": "20260715153951-R.49.e-CSC/CSM/CGC/07/2026_en-us",
+          "Divisi": "",
+          "FinalId": null,
+          "Form_Id": "11000",
+          "KodeDivisi": "",
+          "OldFinalId": 0,
+          "CreatedDate": "2026-07-15T15:45:01",
+          "JMSXGroupID": "f-32111111-0",
+          "JenisEmiten": null,
+          "Kode_Emiten": "BBRI                                                                                                ",
+          "NoPengumuman": "R.49.e-CSC/CSM/CGC/07/2026",
+          "TglPengumuman": "2026-07-15T15:39:51",
+          "EfekEmiten_EBA": false,
+          "EfekEmiten_ETF": false,
+          "EfekEmiten_DIRE": false,
+          "EfekEmiten_SPEI": false,
+          "JenisPengumuman": "STOCK",
+          "JudulPengumuman": "Report of Shares Transfer From Shares Buy Back",
+          "EfekEmiten_Saham": true,
+          "EfekEmiten_DINFRA": false,
+          "PerihalPengumuman": "Report of Shares Transfer From",
+          "EfekEmiten_Obligasi": true
+        },
+        "attachments": [
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "b6d1385b22_63fb5687e1.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202607/b6d1385b22_63fb5687e1.pdf",
+            "IsAttachment": false,
+            "CorrelationID": null,
+            "OriginalFilename": "20260713_BBRI_Laporan Pengalihan Saham Hasil Buy Back_32111111.pdf"
+          },
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "11c9b943ee_f61ab958d5.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202607/11c9b943ee_f61ab958d5.pdf",
+            "IsAttachment": true,
+            "CorrelationID": null,
+            "OriginalFilename": "20260713_BBRI_Laporan Pengalihan Saham Hasil Buy Back_32111111_lamp2.pdf"
+          },
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "d0b8fd2e82_9f3c345e54.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202607/d0b8fd2e82_9f3c345e54.pdf",
+            "IsAttachment": true,
+            "CorrelationID": null,
+            "OriginalFilename": "20260713_BBRI_Laporan Pengalihan Saham Hasil Buy Back_32111111_lamp1.pdf"
+          }
+        ]
+      },
+      "IDX_GETANNOUNCEMENT",
+      "2026-08-18"
+    ],
+    [
+      "8bb0bee93b692503d53a9282fd1c486a2109512136715691e9812c4d684bc59e",
+      "BBRI",
+      "2026-07-15T08:42:00+00:00",
+      "Report of Shares Transfer From Shares Buy Back",
+      "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202607/9853d112c5_28e928cb75.pdf",
+      "STOCK",
+      [
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202607/9853d112c5_28e928cb75.pdf",
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202607/2f824c7629_4dc14f6a2b.pdf",
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202607/c94c95ef6a_635799efb3.pdf"
+      ],
+      {
+        "pengumuman": {
+          "Id": 0,
+          "Id2": "20260715154200-R.49.e-CSC/CSM/CGC/07/2026a_en-us",
+          "Divisi": "",
+          "FinalId": null,
+          "Form_Id": "11000",
+          "KodeDivisi": "",
+          "OldFinalId": 0,
+          "CreatedDate": "2026-07-15T15:45:01",
+          "JMSXGroupID": "f-32111132-0",
+          "JenisEmiten": null,
+          "Kode_Emiten": "BBRI                                                                                                ",
+          "NoPengumuman": "R.49.e-CSC/CSM/CGC/07/2026a",
+          "TglPengumuman": "2026-07-15T15:42:00",
+          "EfekEmiten_EBA": false,
+          "EfekEmiten_ETF": false,
+          "EfekEmiten_DIRE": false,
+          "EfekEmiten_SPEI": false,
+          "JenisPengumuman": "STOCK",
+          "JudulPengumuman": "Report of Shares Transfer From Shares Buy Back",
+          "EfekEmiten_Saham": true,
+          "EfekEmiten_DINFRA": false,
+          "PerihalPengumuman": "Report of Shares Transfer From",
+          "EfekEmiten_Obligasi": true
+        },
+        "attachments": [
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "9853d112c5_28e928cb75.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202607/9853d112c5_28e928cb75.pdf",
+            "IsAttachment": false,
+            "CorrelationID": null,
+            "OriginalFilename": "20260713_BBRI_Laporan Pengalihan Saham Hasil Buy Back_32111132.pdf"
+          },
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "2f824c7629_4dc14f6a2b.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202607/2f824c7629_4dc14f6a2b.pdf",
+            "IsAttachment": true,
+            "CorrelationID": null,
+            "OriginalFilename": "20260713_BBRI_Laporan Pengalihan Saham Hasil Buy Back_32111132_lamp1.pdf"
+          },
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "c94c95ef6a_635799efb3.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202607/c94c95ef6a_635799efb3.pdf",
+            "IsAttachment": true,
+            "CorrelationID": null,
+            "OriginalFilename": "20260713_BBRI_Laporan Pengalihan Saham Hasil Buy Back_32111132_lamp2.pdf"
+          }
+        ]
+      },
+      "IDX_GETANNOUNCEMENT",
+      "2026-08-18"
+    ],
+    [
+      "ba98ca22ded6b245463dd9dc1b9c5e7605fe1f81cc15795860513771bcb18846",
+      "BBRI",
+      "2026-07-15T08:44:47+00:00",
+      "Report of Shares Transfer From Shares Buy Back",
+      "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202607/9ffaf90d9a_073db8ea9e.pdf",
+      "STOCK",
+      [
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202607/9ffaf90d9a_073db8ea9e.pdf",
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202607/a0dee9125e_d640defbb1.pdf",
+        "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202607/aa940fea8a_0a1d8449f8.pdf"
+      ],
+      {
+        "pengumuman": {
+          "Id": 0,
+          "Id2": "20260715154447-R.49.e-CSC/CSM/CGC/07/2026b_en-us",
+          "Divisi": "",
+          "FinalId": null,
+          "Form_Id": "11000",
+          "KodeDivisi": "",
+          "OldFinalId": 0,
+          "CreatedDate": "2026-07-15T15:50:00",
+          "JMSXGroupID": "f-32111133-0",
+          "JenisEmiten": null,
+          "Kode_Emiten": "BBRI                                                                                                ",
+          "NoPengumuman": "R.49.e-CSC/CSM/CGC/07/2026b",
+          "TglPengumuman": "2026-07-15T15:44:47",
+          "EfekEmiten_EBA": false,
+          "EfekEmiten_ETF": false,
+          "EfekEmiten_DIRE": false,
+          "EfekEmiten_SPEI": false,
+          "JenisPengumuman": "STOCK",
+          "JudulPengumuman": "Report of Shares Transfer From Shares Buy Back",
+          "EfekEmiten_Saham": true,
+          "EfekEmiten_DINFRA": false,
+          "PerihalPengumuman": "Report of Shares Transfer From",
+          "EfekEmiten_Obligasi": true
+        },
+        "attachments": [
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "9ffaf90d9a_073db8ea9e.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202607/9ffaf90d9a_073db8ea9e.pdf",
+            "IsAttachment": false,
+            "CorrelationID": null,
+            "OriginalFilename": "20260713_BBRI_Laporan Pengalihan Saham Hasil Buy Back_32111133.pdf"
+          },
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "a0dee9125e_d640defbb1.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202607/a0dee9125e_d640defbb1.pdf",
+            "IsAttachment": true,
+            "CorrelationID": null,
+            "OriginalFilename": "20260713_BBRI_Laporan Pengalihan Saham Hasil Buy Back_32111133_lamp2.pdf"
+          },
+          {
+            "Id": 0,
+            "JMSXGroupID": null,
+            "PDFFilename": "aa940fea8a_0a1d8449f8.pdf",
+            "FullSavePath": "https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/From_EREP/202607/aa940fea8a_0a1d8449f8.pdf",
+            "IsAttachment": true,
+            "CorrelationID": null,
+            "OriginalFilename": "20260713_BBRI_Laporan Pengalihan Saham Hasil Buy Back_32111133_lamp1.pdf"
+          }
+        ]
+      },
+      "IDX_GETANNOUNCEMENT",
+      "2026-08-18"
+    ]
+  ]
+}

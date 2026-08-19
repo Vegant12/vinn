@@ -18,9 +18,12 @@ versioned independently even though they share this module's docstring shape.
 To change a trigger threshold or constant:
   1. make the code change
   2. bump TRIGGER_RULESET_VER in this file
-  3. uv run pytest engine/tests/test_ruleset_ver.py --snapshot-update
+  3. append a new entry to engine/triggers/ruleset_lock.json with the digest printed by
+     `uv run python -m engine.checks.ruleset_lock` (plan 05-10's append-only lock, mirroring
+     engine/checks/event_log.py's STATE-07 mechanism -- NOT a syrupy snapshot: a snapshot can be
+     regenerated without a version bump, which is exactly the hole the lock closes)
 and commit all three together.
 """
 from __future__ import annotations
 
-TRIGGER_RULESET_VER = "1.0.0"
+TRIGGER_RULESET_VER = "1.1.0"

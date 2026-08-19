@@ -148,14 +148,14 @@ def _facts(**overrides: object) -> TickerFacts:
 
 
 def test_move_volume_floor() -> None:
-    # t_move: ret_1d = 3.5% clears the sigma ratio (realized_vol60=0.3175 -> daily stdev ~2%,
-    # 1.5x -> ~3% threshold).
-    ratio_clearing_bar = _bar(ts=DAY, close=Decimal("1035"))  # move_idr = 35
+    # t_move: ret_1d = 4.5% clears the sigma ratio (realized_vol60=0.3175 -> daily stdev ~2%,
+    # MOVE_SIGMA_MULTIPLE 2.0x [plan 05-10's D-04 tuning, was 1.5x] -> ~4% threshold).
+    ratio_clearing_bar = _bar(ts=DAY, close=Decimal("1045"))  # move_idr = 45
     indicators = _indicators(realized_vol60=Decimal("0.3175"))
 
     # Below the floor -> QUIET even though the ratio clears.
     below_floor = _facts(
-        bar=ratio_clearing_bar, indicators=indicators, floors=_floors(move_floor_idr=Decimal("50"))
+        bar=ratio_clearing_bar, indicators=indicators, floors=_floors(move_floor_idr=Decimal("60"))
     )
     assert rules.t_move(below_floor).status == "QUIET"
 
@@ -172,21 +172,22 @@ def test_move_volume_floor() -> None:
     )
     assert rules.t_move(ratio_not_cleared).status == "QUIET"
 
-    # t_volume: same three-way proof. vol_ma20 = 1,000,000; ratio multiple 2.5x.
+    # t_volume: same three-way proof. vol_ma20 = 1,000,000; ratio multiple 3.0x [plan 05-10's
+    # D-04 tuning, was 2.5x].
     indicators_vol = _indicators(vol_ma20=Decimal("1000000"))
-    ratio_clearing_volume_bar = _bar(ts=DAY, close=Decimal("1000"), volume=3_000_000)
+    ratio_clearing_volume_bar = _bar(ts=DAY, close=Decimal("1000"), volume=3_600_000)
 
     below_volume_floor = _facts(
         bar=ratio_clearing_volume_bar,
         indicators=indicators_vol,
-        floors=_floors(volume_floor_shares=3_500_000),
+        floors=_floors(volume_floor_shares=3_800_000),
     )
     assert rules.t_volume(below_volume_floor).status == "QUIET"
 
     at_volume_floor = _facts(
         bar=ratio_clearing_volume_bar,
         indicators=indicators_vol,
-        floors=_floors(volume_floor_shares=2_800_000),
+        floors=_floors(volume_floor_shares=3_000_000),
     )
     assert rules.t_volume(at_volume_floor).status == "FIRED"
 
@@ -201,15 +202,15 @@ def test_move_volume_floor() -> None:
 
 def test_t_move_deannualization_boundary() -> None:
     # realized_vol60 = 0.3175 (ANNUALIZED) implies a daily stdev of ~0.02; at
-    # MOVE_SIGMA_MULTIPLE = 1.5 the ratio threshold is ~0.03 (3%). A test that only checks
-    # "fires on a big move" would pass with the annualization step silently skipped (a
-    # factor-of-sqrt(252) ~= 15.87 bug).
-    assert Decimal("1.5") == MOVE_SIGMA_MULTIPLE
+    # MOVE_SIGMA_MULTIPLE = 2.0 (plan 05-10's D-04 tuning, was 1.5) the ratio threshold is ~0.04
+    # (4%). A test that only checks "fires on a big move" would pass with the annualization step
+    # silently skipped (a factor-of-sqrt(252) ~= 15.87 bug).
+    assert Decimal("2.0") == MOVE_SIGMA_MULTIPLE
     indicators = _indicators(realized_vol60=Decimal("0.3175"))
     floor_never_blocks = _floors(move_floor_idr=Decimal("0"))
 
     fires = _facts(
-        bar=_bar(ts=DAY, close=Decimal("1035")),  # +3.5%
+        bar=_bar(ts=DAY, close=Decimal("1045")),  # +4.5%
         indicators=indicators,
         floors=floor_never_blocks,
     )
@@ -229,11 +230,12 @@ def test_t_move_deannualization_boundary() -> None:
 
 
 def test_t_gap_fires_above_threshold_quiet_below() -> None:
-    # prev_close 1000, open 1050 -> 5% gap
+    # prev_close 1000, open 1060 -> 6% gap, above GAP_THRESHOLD_PCT = 5% (plan 05-10's D-04
+    # tuning, was 3%).
     fires = _facts(
         bar=AdjustedBar(
-            ts=DAY, open=Decimal("1050"), high=Decimal("1050"), low=Decimal("1050"),
-            close=Decimal("1050"), volume=1_000_000, value=1_000_000_000, adj_factor=Decimal("1"),
+            ts=DAY, open=Decimal("1060"), high=Decimal("1060"), low=Decimal("1060"),
+            close=Decimal("1060"), volume=1_000_000, value=1_000_000_000, adj_factor=Decimal("1"),
         )
     )
     assert rules.t_gap(fires).status == "FIRED"
@@ -421,10 +423,11 @@ def test_t_ma_cross_golden_death_and_zero() -> None:
 @pytest.mark.parametrize(
     ("rsi14", "expected_status"),
     [
-        (Decimal("70"), "QUIET"),
-        (Decimal("70.0001"), "FIRED"),
-        (Decimal("30"), "QUIET"),
-        (Decimal("29.9999"), "FIRED"),
+        # RSI_OVERBOUGHT/RSI_OVERSOLD = 75/25 (plan 05-10's D-04 tuning, was 70/30).
+        (Decimal("75"), "QUIET"),
+        (Decimal("75.0001"), "FIRED"),
+        (Decimal("25"), "QUIET"),
+        (Decimal("24.9999"), "FIRED"),
     ],
 )
 def test_t_rsi_boundary(rsi14: Decimal, expected_status: str) -> None:
@@ -438,23 +441,25 @@ def test_t_rsi_boundary(rsi14: Decimal, expected_status: str) -> None:
 
 
 def _fired_facts_for(name: str) -> TickerFacts:
+    # t_move/t_gap/t_volume fixtures below clear MOVE_SIGMA_MULTIPLE=2.0 / GAP_THRESHOLD_PCT=5
+    # / VOLUME_RATIO_MULTIPLE=3.0 -- plan 05-10's D-04 tuning (was 1.5 / 3 / 2.5).
     if name == "t_move":
         return _facts(
-            bar=_bar(ts=DAY, close=Decimal("1035")),
+            bar=_bar(ts=DAY, close=Decimal("1045")),
             indicators=_indicators(realized_vol60=Decimal("0.3175")),
             floors=_floors(move_floor_idr=Decimal("0")),
         )
     if name == "t_gap":
         return _facts(
             bar=AdjustedBar(
-                ts=DAY, open=Decimal("1050"), high=Decimal("1050"), low=Decimal("1050"),
-                close=Decimal("1050"), volume=1_000_000, value=1_000_000_000,
+                ts=DAY, open=Decimal("1060"), high=Decimal("1060"), low=Decimal("1060"),
+                close=Decimal("1060"), volume=1_000_000, value=1_000_000_000,
                 adj_factor=Decimal("1"),
             )
         )
     if name == "t_volume":
         return _facts(
-            bar=_bar(ts=DAY, close=Decimal("1000"), volume=3_000_000),
+            bar=_bar(ts=DAY, close=Decimal("1000"), volume=3_600_000),
             indicators=_indicators(vol_ma20=Decimal("1000000")),
             floors=_floors(volume_floor_shares=0),
         )
@@ -486,7 +491,8 @@ def _fired_facts_for(name: str) -> TickerFacts:
             ),
         )
     if name == "t_rsi":
-        return _facts(indicators=_indicators(rsi14=Decimal("75")))
+        # RSI_OVERBOUGHT = 75 (plan 05-10's D-04 tuning, was 70) -- 80 clears it.
+        return _facts(indicators=_indicators(rsi14=Decimal("80")))
     raise ValueError(name)
 
 

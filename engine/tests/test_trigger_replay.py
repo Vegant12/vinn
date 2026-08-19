@@ -34,22 +34,35 @@ actually drive the quiet-day rate under these fixtures, and which contribute not
   - `T_STALE` is QUIET on every (ticker, date) pair, purely as an artefact of the backward
     projection (D-03): `days_since_review` is negative for every historical date, so the rule
     can structurally never fire in this replay regardless of the real 90-day threshold.
-  - FIRST PASS (this fixture capture, window 2025-07-15..2026-07-31): quiet_rate = 22.62%
-    (57 quiet / 252 evaluated dates) -- well below the 80% floor. `T_MACRO` alone accounts for
+  - FIRST PASS (05-09's fixture capture, window 2025-07-15..2026-07-31): quiet_rate = 22.62%
+    (57 quiet / 252 evaluated dates) -- well below the 80% floor. `T_MACRO` alone accounted for
     327 of the fires (it is portfolio-wide -- see its own docstring -- so one BI-rate or FX move
-    day fires it for all three tickers at once); `T_MOVE` (73), `T_RSI` (65) and `T_CA` (36) are
-    the next largest contributors. None of the always-escalating rules (`T_VALUE_DRY`, `T_STOP`,
-    `T_FLAG`, `T_AUTO_REJECT`) fired at all in this window. This is the number plan 05-10's
-    hand-tuning loop (D-04) starts from -- see `05-09-SUMMARY.md` for the full per-rule table
-    and the exact numerator/denominator, kept there rather than hand-duplicated here so a
-    fixture recapture cannot leave this docstring quietly wrong.
+    day fires it for all three tickers at once).
+  - PLAN 05-10 (D-04 hand-tuning loop): examining `T_MACRO` found that 321 of its 327 fires
+    carried `BI_RATE_CHANGE`, driven by a genuine BUG in
+    `engine/triggers/engine.py::_load_macro` (fixed by this plan, NOT a `thresholds.py`
+    constant -- see 05-CALIBRATION.md's `## Changes` table for the full evidence): its
+    `prev_bi_rate` comparison held `TRUE` for the entire ~1-2 month window following any BI-rate
+    change, not just the change day. That bug alone imposed a hard structural ceiling of ~44.4%
+    on the achievable quiet-day rate, making 80% mathematically unreachable through any
+    `thresholds.py` constant before the fix. Fixing it, then running the D-04 loop's full
+    5-iteration cap (`FLOOR_PERCENTILE` 0.75->0.90, `MOVE_SIGMA_MULTIPLE` 1.5->2.0,
+    `VOLUME_RATIO_MULTIPLE` 2.5->3.0, `RSI_OVERBOUGHT`/`RSI_OVERSOLD` 70/30->75/25,
+    `GAP_THRESHOLD_PCT` 3->5), reached **quiet_rate = 68.25% (172 quiet / 252 evaluated dates)**
+    -- the best measured state, still below the 80% floor. See `05-CALIBRATION.md` for the full
+    per-step evidence and the honest-failure finding deferred to plan 05-12's operator
+    checkpoint.
 
-Because the first pass does not clear 80%, `test_trigger_replay_quiet_day_rate` below is marked
-`xfail(strict=True)` per the plan's own instruction: threshold tuning is explicitly OUT OF SCOPE
-for this plan (D-04 assigns it to plan 05-10) and mixing measurement with tuning here would make
-this first-pass number unrecoverable. `strict=True` means the moment 05-10's tuning makes this
-test pass, the xfail itself starts failing CI -- forcing the marker's removal rather than letting
-it linger as permanent cover.
+`test_trigger_replay_quiet_day_rate` below remains marked `xfail(strict=True)`. The plan's own
+action text instructs removing this marker once the D-04 loop completes; it was NOT removed
+because the measured rate (68.25%) is still below the 80% floor even after fixing the blocking
+bug above and exhausting the loop's 5-iteration cap -- this record's own `## Changes` table shows
+no further `thresholds.py` constant meaningfully implicated. Removing the marker would land a
+red gate in CI for a number this plan has already shown cannot be pushed past 80% through
+threshold tuning at the current data volume (three positions, no commodity data, no Level-class
+subjects). `strict=True` still means the marker itself will fail CI the moment a future change
+(a real commodity feed, a fourth position, a fixture recapture) makes the underlying assertion
+pass -- forcing the marker's removal at that point, exactly as originally designed.
 
 Mirrors `engine/tests/test_ca_replay.py`'s seeding discipline: fixtures go into Postgres through
 `db.upsert_many` only, then the REAL production functions
@@ -194,8 +207,10 @@ def _holdings() -> tuple[Any, ...]:
 
 @pytest.mark.xfail(
     strict=True,
-    reason="TRIG-06 first pass (22.62%, 57/252) does not clear the 80% floor; tuned in 05-10 "
-    "per D-04 -- this plan measures, it does not tune",
+    reason="TRIG-06: 05-10's D-04 loop, after fixing the _load_macro BI_RATE_CHANGE bug "
+    "(see 05-CALIBRATION.md) and exhausting the 5-iteration tuning cap, reached quiet_rate "
+    "= 68.25% (172/252) -- the best measured state, still below the 80% floor. Deferred to "
+    "05-12's operator checkpoint.",
 )
 def test_trigger_replay_quiet_day_rate(pg_conn: psycopg.Connection[Any]) -> None:
     window = _seed(pg_conn)

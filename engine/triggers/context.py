@@ -124,7 +124,10 @@ class CorporateActionRef:
 @dataclass(frozen=True)
 class MacroSnapshot:
     bi_rate: Decimal | None
-    prev_bi_rate: Decimal | None  # previous stored BI_RATE observation, any date
+    prev_bi_rate: Decimal | None  # BI_RATE known as of the PREVIOUS TRADING DAY (plan 05-10
+    # Rule 1 fix: NOT "the observation before the current one", which stayed constant for a
+    # whole inter-meeting window and made T_MACRO's rate condition fire on every day of that
+    # window instead of only the day a new rate first became known -- see engine.py::_load_macro)
     usdidr: Decimal | None  # today's USDIDR_SELL
     usdidr_5d_ago: Decimal | None  # USDIDR_SELL 5 trading days back
 

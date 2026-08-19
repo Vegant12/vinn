@@ -57,10 +57,14 @@ def _linear_move_bars(n: int, *, start: dt.date = dt.date(2024, 1, 1)) -> list[A
 
 
 # Hand/statistics-module-computed once and pinned here (61 bars -> 60 moves [1..60],
-# P75 via statistics.quantiles(n=100, method="inclusive") = 45.25; same computation for the
-# paired volume sample [1_001_000..1_060_000] = 1_045_250).
-EXPECTED_MOVE_FLOOR_60 = Decimal("45.25")
-EXPECTED_VOLUME_FLOOR_60 = 1_045_250
+# P90 via statistics.quantiles(n=100, method="inclusive") = 54.1; same computation for the
+# paired volume sample [1_001_000..1_060_000] = 1_054_100). Was P75 = 45.25 / 1_045_250 before
+# plan 05-10's D-04 hand-tuning loop moved FLOOR_PERCENTILE 0.75 -> 0.90
+# (engine/triggers/thresholds.py) -- recomputed here, not merely re-asserted, since these
+# fixtures test floors_from_bars's own percentile arithmetic against FLOOR_PERCENTILE, whatever
+# its current value is.
+EXPECTED_MOVE_FLOOR_60 = Decimal("54.1")
+EXPECTED_VOLUME_FLOOR_60 = 1_054_100
 
 
 # ---------------------------------------------------------------------------

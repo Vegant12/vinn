@@ -211,17 +211,6 @@ def _latest_macro_at_or_before(
     return (row[0], row[1]) if row is not None else None
 
 
-def _latest_macro_strictly_before(
-    conn: psycopg.Connection[Any], *, series_id: str, ts: dt.date
-) -> Any | None:
-    row = conn.execute(
-        "SELECT value FROM macro WHERE series_id = %(series_id)s AND ts < %(ts)s "
-        "ORDER BY ts DESC LIMIT 1",
-        {"series_id": series_id, "ts": ts},
-    ).fetchone()
-    return row[0] if row is not None else None
-
-
 def _load_macro(conn: psycopg.Connection[Any], *, day: dt.date) -> MacroSnapshot | None:
     bi_rate_row = _latest_macro_at_or_before(conn, series_id="BI_RATE", day=day)
     usdidr_row = _latest_macro_at_or_before(conn, series_id="USDIDR_SELL", day=day)
@@ -232,11 +221,30 @@ def _load_macro(conn: psycopg.Connection[Any], *, day: dt.date) -> MacroSnapshot
         return None
 
     bi_rate = bi_rate_row[0] if bi_rate_row is not None else None
-    prev_bi_rate = (
-        _latest_macro_strictly_before(conn, series_id="BI_RATE", ts=bi_rate_row[1])
-        if bi_rate_row is not None
-        else None
-    )
+    # [Rule 1 fix, plan 05-10] `prev_bi_rate` must be the rate KNOWN AS OF THE PREVIOUS TRADING
+    # DAY, not "the observation immediately preceding the current one's own ts"
+    # (`_latest_macro_strictly_before(ts=bi_rate_row[1])`, the prior implementation). RDG
+    # meetings publish a new BI_RATE row roughly monthly; comparing against the observation
+    # two meetings back means `bi_rate != prev_bi_rate` stays TRUE for every trading day across
+    # the WHOLE inter-meeting window following any rate change, not just the day the change
+    # takes effect -- t_macro's own docstring says this rule fires "on a BI-rate change ... day"
+    # (singular), and the TRIG-06 replay showed the old comparison firing T_MACRO's
+    # BI_RATE_CHANGE branch on 321 of 327 fires, effectively every trading day for ~1-2 months
+    # after each of the six real rate changes in the replay window -- a logic bug, not the
+    # rule's intended "did the rate change today" semantics. Comparing to the previous trading
+    # day's own `_latest_macro_at_or_before` result fires the condition only on the specific
+    # day a newly-published rate first becomes "at or before" today.
+    prev_bi_rate = None
+    if bi_rate_row is not None:
+        prev_trading_day_row = conn.execute(
+            "SELECT ts FROM trading_days WHERE ts < %(day)s ORDER BY ts DESC LIMIT 1",
+            {"day": day},
+        ).fetchone()
+        if prev_trading_day_row is not None:
+            prev_bi_rate_row = _latest_macro_at_or_before(
+                conn, series_id="BI_RATE", day=prev_trading_day_row[0]
+            )
+            prev_bi_rate = prev_bi_rate_row[0] if prev_bi_rate_row is not None else None
     usdidr = usdidr_row[0] if usdidr_row is not None else None
 
     usdidr_5d_ago = None

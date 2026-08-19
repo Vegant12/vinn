@@ -190,7 +190,7 @@ Plans:
 - [x] 05-06-PLAN.md — `load_holdings` from a shallow clone with no journal service (TRIG-05) and the trigger orchestrator writing `trigger_runs`/`triggers`
 - [x] 05-07-PLAN.md — the five pure risk checks and `run_checks`, PASS rows included (RISK-01/02/03/04/06)
 - [x] 05-08-PLAN.md — correlated-cluster detection over the adjusted series (RISK-05) and the risk orchestrator writing `risk_verdicts`
-- [ ] 05-09-PLAN.md — a 252-day replay fixture capture, the `replay_range` harness, and the TRIG-06 gate with its negative control
+- [x] 05-09-PLAN.md — a 252-day replay fixture capture, the `replay_range` harness, and the TRIG-06 gate with its negative control
 - [ ] 05-10-PLAN.md — the D-04 hand-tuning loop, the calibration record, and the append-only ruleset lock (Pitfall 8)
 - [ ] 05-11-PLAN.md — the `trigger-replay` and `trig05-no-journal` CI jobs (D-05), RUNBOOK procedures and known-limits register, phase coverage tests
 - [ ] 05-12-PLAN.md — operator sign-off on the calibrated thresholds and this phase's three judgement calls *(blocks on operator)*

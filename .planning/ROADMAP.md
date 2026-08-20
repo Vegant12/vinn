@@ -192,7 +192,7 @@ Plans:
 - [x] 05-08-PLAN.md — correlated-cluster detection over the adjusted series (RISK-05) and the risk orchestrator writing `risk_verdicts`
 - [x] 05-09-PLAN.md — a 252-day replay fixture capture, the `replay_range` harness, and the TRIG-06 gate with its negative control
 - [x] 05-10-PLAN.md — the D-04 hand-tuning loop, the calibration record, and the append-only ruleset lock (Pitfall 8)
-- [ ] 05-11-PLAN.md — the `trigger-replay` and `trig05-no-journal` CI jobs (D-05), RUNBOOK procedures and known-limits register, phase coverage tests
+- [x] 05-11-PLAN.md — the `trigger-replay` and `trig05-no-journal` CI jobs (D-05), RUNBOOK procedures and known-limits register, phase coverage tests
 - [ ] 05-12-PLAN.md — operator sign-off on the calibrated thresholds and this phase's three judgement calls *(blocks on operator)*
 
 **Waves:** 1 = {01, 02} · 2 = {03, 04, 07} · 3 = {05, 08} · 4 = {06} · 5 = {09} · 6 = {10} · 7 = {11} · 8 = {12}

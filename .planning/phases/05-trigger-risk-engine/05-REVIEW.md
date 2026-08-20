@@ -64,8 +64,12 @@ record the same three exceptions with no automated parity check. None of these b
 
 ## Warnings
 
-### WR-01: Ruleset-lock append-only CI check has no push/pull_request guard
+### WR-01: Ruleset-lock append-only CI check has no push/pull_request guard — FIXED
 **File:** `.github/workflows/ci.yml:75`
+**Status:** Fixed 2026-08-20 — added the same `if: github.event_name == 'push' &&
+!github.event.created && !github.event.forced` guard already used by the STATE-07 event-log step
+immediately above it. The check now skips (visibly, as `skipped` in the CI UI) on `pull_request`
+events instead of silently comparing the file to itself.
 **Issue:** The new "TRIG-06 ruleset lock is append-only" step passes `github.event.before` to
 `engine/checks/ruleset_lock.py` unguarded, unlike the STATE-07 event-log step immediately above it
 (`if: github.event_name == 'push' && !github.event.created && !github.event.forced`). On a

@@ -73,6 +73,7 @@ jobs:
       # Lives here rather than in `tests` because this form needs an ancestor commit, and this
       # job already carries fetch-depth: 0 -- the 01-11 lesson recorded in STATE.md.
       - name: TRIG-06 ruleset lock is append-only
+        if: github.event_name == 'push' && !github.event.created && !github.event.forced
         run: uv run python -m engine.checks.ruleset_lock "${{ github.event.before }}" "${{ github.sha }}"
 
   history-integrity:

@@ -395,6 +395,85 @@ the 1 MiB cap alone would reject a real dump of this size regardless):
 pg_dump "$IDX_POSTGRES_DSN" -Fc -f ~/idx-backups/idx-$(date +%Y%m%d).dump
 ```
 
+## Phase 5 — the trigger and risk engine
+
+**Running it.**
+
+```bash
+# Trigger engine, one date or a range:
+uv run python -m engine.triggers.engine --date 2026-08-17
+uv run python -m engine.triggers.engine --start 2026-08-01 --end 2026-08-17
+uv run python -m engine.triggers.engine --date 2026-08-17 --dry-run   # evaluate and print, write nothing
+
+# Risk engine, one date or a range:
+uv run python -m engine.risk.engine --date 2026-08-17
+uv run python -m engine.risk.engine --start 2026-08-01 --end 2026-08-17
+uv run python -m engine.risk.engine --date 2026-08-17 --dry-run       # evaluate and print, write nothing
+```
+
+Both engines require `IDX_POSTGRES_DSN` (or `--dsn`) and read positions straight from
+`positions/*.md` via TRIG-05's `load_holdings()` — no journal service is involved. Both refuse a
+non-trading date by design: pass a date the `trading_days` oracle recognises, or use `--start`/
+`--end` and let the engine walk the trading-day range itself.
+
+**What gets written.** `engine.triggers.engine` writes exactly one `trigger_runs` row per
+evaluated date, always — even when nothing fired (D-07). That row's one-line reason
+(`tickers_evaluated`/`trigger_count`/`muted_count`/`unevaluable_count`) is how "ran and found
+nothing" stays distinguishable from "never ran," which both OPS-03 and OPS-04 need. Zero or more
+`triggers` rows accompany it, one per fired rule per ticker. `engine.risk.engine` writes one
+`risk_verdicts` row per `(check_id, subject)` per date — PASS rows included (RISK-06): a PASS is
+itself a written fact, not the absence of a row.
+
+**Muting a trigger (TRIG-07).** Add an entry to `policy/muted_triggers.yml` naming exactly one
+`ticker` and one `trigger_id`, with `added`, a mandatory future `expiry`, and a mandatory
+non-empty `reason`. Commit it; the engine picks it up on the next run with no restart —
+`engine.triggers.mutes.load_mutes()` reads the file fresh every call. `T_VALUE_DRY`, `T_STOP`,
+`T_FLAG` and `T_AUTO_REJECT` (`engine.schema.trigger.ALWAYS_ESCALATING`) are rejected at load
+time if named in a mute, and the run fails loudly — they bypass any suppression logic by design
+(blueprint 7.2 HARD RULE / D-09). A muted trigger is still recorded in `triggers` with
+`muted = TRUE`: a mute suppresses the *action*, never the *record*. There is no such thing as a
+permanent mute — `expiry` has no default and must be strictly after `added`.
+
+**Updating the portfolio value.** Edit `## Portfolio Value` in `policy/IPS.md`, keeping the two
+bold lines (`**Total equity portfolio value:**` / `**As of:**`) in their exact existing format —
+the parser fails loudly on any other shape. This figure feeds `T_VALUE_DRY` and the RISK-02
+liquidity gate; a stale figure silently mis-sizes both, so refresh it whenever position weights
+are refreshed.
+
+**Changing a threshold.** A three-step discipline, all three in ONE commit, or CI fails:
+
+1. Change the constant in `engine/triggers/thresholds.py`.
+2. Bump `TRIGGER_RULESET_VER` in `engine/triggers/version.py`.
+3. Append a lock entry with the digest printed by `uv run python -m engine.checks.ruleset_lock`
+   to `engine/triggers/ruleset_lock.json`.
+
+After landing the change, re-run the TRIG-06 gate
+(`uv run pytest engine/tests/test_trigger_replay.py -q --run-integration`) and update
+`.planning/phases/05-trigger-risk-engine/05-CALIBRATION.md` with the new numbers — the record is
+only useful if it stays current with what is actually deployed.
+
+**Recapturing the replay fixtures.**
+
+```bash
+uv run python scripts/capture_replay_fixtures.py            # write the fixtures
+uv run python scripts/capture_replay_fixtures.py --verify   # confirm the capture is internally consistent
+uv run pytest engine/tests/test_trigger_replay.py -q --run-integration   # re-run the gate
+```
+
+`scripts/capture_replay_fixtures.py` enforces GOV-02's 1 MiB per-file limit itself and fails
+rather than committing an oversized fixture file.
+
+## Known limits (Phase 5)
+
+| Limit | Cause | Consequence | Closed by |
+|---|---|---|---|
+| `T_COMMODITY` never evaluates | No coal/nickel price series is ingested anywhere in this phase (D-12) | One of seventeen rules contributes nothing on every evaluated date and shows up in `unevaluable_count` for every (ticker, date) pair | Commodity ingestion — a DATA-15-shaped backlog item, not Phase 5 scope |
+| The Level-class rules (`T_ZONE_IN`, `T_STOP`, `T_TARGET`) report NOT_APPLICABLE for all three current positions | `buy_zone`, `stop` and `targets` are null on BBCA/BBRI/CBDK by explicit operator choice (01-CONTEXT.md D-06) | `T_STOP`, an always-escalating rule, has no subject today — the escalation hard rule is documented but not currently exercised by any live position | The operator setting levels on a position |
+| The TRIG-06 quiet-day rate is a synthetic backtest | D-03: today's rules and today's position levels are held constant and projected backward over 252 real trading days | The measured rate is not a claim about historical behaviour — see `engine/tests/test_trigger_replay.py`'s module docstring and `format_report`'s own "synthetic backtest" wording | Only accumulating real forward coverage closes this; it cannot be closed by more tuning |
+| `position_cap_pct` has no automated coupling to `conviction` | JRNL-04 (Phase 8) has not landed | The risk checker flags a mismatch between the two but does not block on it | JRNL-04 |
+| `T_VALUE_DRY`'s multiple (blueprint §7.2) and RISK-02's liquidity multiple (`policy/IPS.md`) are deliberately different numbers | Both were implemented exactly as written in their respective source documents, with no attempt made to reconcile them | An operator reading both surfaces sees two different liquidity multiples for what looks like the same concept | Any harmonisation is an operator decision, recorded in `policy/IPS.md` if made |
+| `## Grandfathered Breaches`' `deepening_tolerance_pp` (5.0 percentage points) is a judgement call | How far a grandfathered breach may drift on price alone before it counts as a new breach is not derivable from any formula | A breach that deepens by price alone stays grandfathered (WARN) until it crosses this tolerance, then blocks like a new breach | Operator-tunable in one line of `policy/grandfathered_breaches.yml` |
+
 ## Known data gaps (Phases 3-4)
 
 `Tier` is `structural` (permanent — will never be filled by this system) or `degraded`

@@ -197,3 +197,39 @@ report, rather than either (a) forcing the test green through further indefensib
 loosening with no real detection value, or (b) landing a red gate in CI. This is the same
 "an honest failure is a finding" contingency the plan's own action text designs for; plan
 05-12's operator checkpoint is where it is to be resolved, per that same text.
+
+## Operator sign-off
+
+- **Date:** 2026-08-20
+- **Decision:** `approved` — no changes requested
+- **`TRIGGER_RULESET_VER` in force:** 1.1.0
+- **Quiet-day rate:** 68.25% (172 quiet / 252 evaluated dates)
+- **Verification note:** Docker was unavailable in the environment this checkpoint ran in, so the
+  live-DB steps in the plan's `<how-to-verify>` (dry-run engine calls, `test_trigger_replay.py
+  --run-integration`) could not be executed at sign-off time. `uv run python -m
+  engine.checks.ruleset_lock` and `uv run python -m engine.checks.validate_positions` both exited
+  0. `uv run pytest -q` passes (one pre-existing, environment-local failure in
+  `test_settings.py::test_postgres_and_raw_data_settings_default_safely`, caused by a real
+  `IDX_POSTGRES_DSN` in the operator's local `.env` — unrelated to Phase 5). This sign-off is based
+  on the committed calibration record above, not a fresh live-DB run.
+
+**The three judgement calls:**
+
+1. **`FLOOR_PERCENTILE` = 0.90** (`engine/triggers/thresholds.py`) — accepted as calibrated. Measured
+   absolute daily move at this value: CBDK P25/50/75/90 = 50/100/224/450 IDR; BBCA = 25/75/150/225
+   IDR.
+2. **`deepening_tolerance_pp` = 5.0** (`policy/grandfathered_breaches.yml`) — accepted as calibrated.
+   BBRI may drift 5.0 percentage points above its recorded 42.2% breach before RISK-04 escalates the
+   grandfathered WARN to a BLOCK.
+3. **Inactive rules today** (`T_COMMODITY` — no commodity series ingested, DATA-15 backlog;
+   `T_ZONE_IN`/`T_STOP`/`T_TARGET` — NOT_APPLICABLE, no `buy_zone`/`stop`/`targets` set on
+   BBCA/BBRI/CBDK) — accepted as shipping dormant into Phases 6-7. No position levels were set as
+   part of this sign-off.
+
+**On the 68.25% rate being below the TRIG-06 80% floor:** acknowledged and accepted. Per this
+document's own finding, 80% could not be reached through any `thresholds.py` constant at the
+current data volume (3 positions, no commodity data, no Level-class subjects). The gate stays an
+honest `xfail(strict=True)` rather than forced green. This does not block Phases 6-7 (the
+deterministic daily brief). It does block Phase 9 (LLM tier) per STATE.md's TRIG-06 gate rule,
+until revisited — expected triggers for revisiting: a position gaining `buy_zone`/`stop`/`targets`
+values, commodity data landing (DATA-15), or the book growing past three positions.

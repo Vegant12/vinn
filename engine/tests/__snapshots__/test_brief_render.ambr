@@ -1,0 +1,112 @@
+# serializer version: 1
+# name: test_action_day_golden
+  '''
+  ---
+  model_version: deterministic
+  generated_at: 2026-08-21T17:15:00+07:00
+  pipeline: daily-brief
+  ---
+  # Daily Brief — 2026-08-21
+  
+  ## ACTION REQUIRED — 2 decision(s)
+  
+  ## Market
+  
+  | Metric | Value |
+  |---|---|
+  | IHSG close | 7300.50 (+0.70%) |
+  | USD/IDR | 16150 (as of 2026-08-21) |
+  | Tracked-universe foreign net (7 tickers) | Rp -12,400,000,000 |
+  
+  ## Decisions needed
+  
+  ### BBRI — T_STOP (Level)
+  - Evidence: close=2650, stop=2700
+  - Always escalates: yes
+  - See `## Data gaps` — a RATING CHANGE REFUSED block is recorded for this ticker.
+  
+  ## Triggered — no action
+  
+  - BBCA T_RSI: rsi14=78.2 (muted)
+  
+  ## Risk
+  
+  | Check | Subject | Verdict | Observed | Limit |
+  |---|---|---|---|---|
+  | single_position | BBRI | BLOCK | 18.2% | 15% |
+  | sector | BBCA | PASS | 20% | 35% |
+  
+  PASS: 1 of 2 checks.
+  
+  ## Corporate actions (next 10 trading days)
+  
+  | Ticker | Action | Cum | Ex | Detail |
+  |---|---|---|---|---|
+  | BBRI | RIGHTS | 2026-08-28 | 2026-08-29 | 1:5 |
+  
+  ## Predictions matured
+  
+  | Ticker | Made | Matured | Rating | Conv | Raw | Bench | Alpha | Hit |
+  |---|---|---|---|---|---|---|---|---|
+  | BBCA | 2025-12-19 | 2026-12-19 | HOLD | 3 | +11.80% | +5.00% | +6.80% | n/a (HOLD) |
+  
+  - CBDK matured 2027-03-02 but was NOT graded: ohlcv.close for CBDK on or before 2027-03-02 (searched back 10 days)
+  
+  ## Data gaps
+  
+  ### Degraded
+  
+  - ⚠ CBDK indicators.rsi14 — indicators row or rsi14 missing
+  
+  ### RATING CHANGE REFUSED
+  
+  - **BBRI**: T_STOP fired, but `ohlcv.close` is unevaluable or stale for this date — rating change refused (BRIEF-09).
+    - T_STOP fired on evidence whose field ohlcv.close is unevaluable or stale for this date; a rating change driven by this trigger is refused (BRIEF-09)
+  
+  '''
+# ---
+# name: test_quiet_day_golden
+  '''
+  ---
+  model_version: deterministic
+  generated_at: 2026-08-21T17:15:00+07:00
+  pipeline: daily-brief
+  ---
+  # Daily Brief — 2026-08-21
+  
+  ## NO CHANGE
+  
+  ## Market
+  
+  | Metric | Value |
+  |---|---|
+  | IHSG close | 7300.50 (+0.70%) |
+  | USD/IDR | 16150 (as of 2026-08-21) |
+  | Tracked-universe foreign net (7 tickers) | Rp -12,400,000,000 |
+  
+  ## Decisions needed
+  
+  _None._
+  
+  ## Triggered — no action
+  
+  _None._
+  
+  ## Risk
+  
+  _None._
+  
+  ## Corporate actions
+  
+  _None._
+  
+  ## Predictions matured
+  
+  _None._
+  
+  ## Data gaps
+  
+  _None._
+  
+  '''
+# ---

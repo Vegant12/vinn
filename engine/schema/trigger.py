@@ -30,6 +30,14 @@ ALWAYS_ESCALATING: frozenset[str] = frozenset(
     {"T_VALUE_DRY", "T_STOP", "T_FLAG", "T_AUTO_REJECT"}
 )
 
+# Triggers whose evaluation is portfolio-wide rather than per-ticker: `facts.macro` is
+# populated identically for every ticker on a given day (engine/triggers/rules.py::t_macro),
+# and engine/brief/gaps.py records their gaps against the "BOOK" sentinel. A whole-book
+# override of one of these is therefore legitimately subject="BOOK".
+# engine/schema/override.py imports this rather than re-declaring it, so a third portfolio-wide
+# trigger added here can never silently drift out of sync there.
+PORTFOLIO_WIDE_TRIGGERS: frozenset[str] = frozenset({"T_MACRO", "T_COMMODITY"})
+
 # Blueprint 7.2's Class column, verbatim. T_AUTO_REJECT is the 17th rule (TRIG-02) and is not in
 # the blueprint table -- it is classed 'Risk' alongside T_FLAG.
 TRIGGER_CLASS: Mapping[TriggerId, TriggerClass] = {

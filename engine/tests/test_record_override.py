@@ -168,6 +168,114 @@ def test_book_subject_with_top5_concentration_validates() -> None:
     assert entry.subject == "BOOK"
 
 
+# --- 11a. sector check with free-text subject validates (WA-01 case 1) ---
+
+
+def test_sector_check_with_free_text_subject_validates() -> None:
+    entry = OverrideEntryAdapter.validate_python(
+        _base(check_id="sector", subject="Financials")
+    )
+    assert entry.subject == "Financials"
+
+
+# --- 11b. sector check with multiword subject validates ---
+
+
+def test_sector_check_with_multiword_subject_validates() -> None:
+    entry = OverrideEntryAdapter.validate_python(
+        _base(check_id="sector", subject="Basic Materials")
+    )
+    assert entry.subject == "Basic Materials"
+
+
+# --- 11c. sector check with BOOK subject raises ---
+
+
+def test_sector_check_with_book_subject_raises() -> None:
+    with pytest.raises(ValidationError):
+        OverrideEntryAdapter.validate_python(_base(check_id="sector", subject="BOOK"))
+
+
+# --- 11d. portfolio-wide trigger MATERIALITY with BOOK subject validates (WA-01 case 2) ---
+
+
+def test_portfolio_wide_trigger_materiality_with_book_subject_validates() -> None:
+    entry = OverrideEntryAdapter.validate_python(
+        _base(
+            category="MATERIALITY",
+            check_id=None,
+            trigger_id="T_MACRO",
+            subject="BOOK",
+            engine_verdict="always_escalates=False",
+        )
+    )
+    assert entry.subject == "BOOK"
+
+
+# --- 11e. portfolio-wide trigger GAP_REFUSAL with BOOK subject validates ---
+
+
+def test_portfolio_wide_trigger_gap_refusal_with_book_subject_validates() -> None:
+    entry = OverrideEntryAdapter.validate_python(
+        _base(
+            category="GAP_REFUSAL",
+            check_id=None,
+            trigger_id="T_COMMODITY",
+            subject="BOOK",
+            blocked_field="macro.bi_rate",
+            engine_verdict="REFUSED",
+            operator_decision="FORCE_RATING_CHANGE",
+        )
+    )
+    assert entry.subject == "BOOK"
+
+
+# --- 11f. portfolio-wide trigger MATERIALITY with ticker subject still validates ---
+
+
+def test_portfolio_wide_trigger_materiality_with_ticker_subject_still_validates() -> None:
+    entry = OverrideEntryAdapter.validate_python(
+        _base(
+            category="MATERIALITY",
+            check_id=None,
+            trigger_id="T_MACRO",
+            subject="BBCA",
+            engine_verdict="always_escalates=False",
+        )
+    )
+    assert entry.subject == "BBCA"
+
+
+# --- 11g. per-ticker trigger MATERIALITY with BOOK subject still raises ---
+
+
+def test_per_ticker_trigger_materiality_with_book_subject_raises() -> None:
+    with pytest.raises(ValidationError):
+        OverrideEntryAdapter.validate_python(
+            _base(
+                category="MATERIALITY",
+                check_id=None,
+                trigger_id="T_RSI",
+                subject="BOOK",
+                engine_verdict="always_escalates=False",
+            )
+        )
+
+
+# --- 11h. PORTFOLIO_WIDE_TRIGGERS is imported, not re-declared ---
+
+
+def test_portfolio_wide_triggers_is_imported_not_redeclared() -> None:
+    import engine.schema.override as override_module
+    import engine.schema.trigger as trigger_module
+
+    source = Path(override_module.__file__).read_text(encoding="utf-8")
+    assert 'frozenset({"T_MACRO"' not in source
+    assert (
+        override_module.PORTFOLIO_WIDE_TRIGGERS is trigger_module.PORTFOLIO_WIDE_TRIGGERS
+    )
+
+
 # --- 12. lowercase subject raises ---
 
 

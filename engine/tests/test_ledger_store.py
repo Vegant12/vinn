@@ -243,4 +243,4 @@ def test_graded_fields_constant_is_exactly_six_fields() -> None:
 
 
 def test_prediction_columns_matches_model_fields() -> None:
-    assert PREDICTION_COLUMNS == tuple(PredictionRow.model_fields)
+    assert tuple(PredictionRow.model_fields) == PREDICTION_COLUMNS

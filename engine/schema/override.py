@@ -19,7 +19,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
-from engine.schema.risk_verdict import BOOK_SUBJECT, CheckId
+from engine.schema.risk_verdict import BOOK_SUBJECT, BOOK_SUBJECT_CHECKS, CheckId
 from engine.schema.trigger import TriggerId
 
 OverrideCategory = Literal["RISK_BLOCK", "MATERIALITY", "GAP_REFUSAL"]
@@ -31,10 +31,10 @@ OPERATOR_DECISIONS: tuple[OperatorDecision, ...] = get_args(OperatorDecision)
 
 _SUBJECT_PATTERN = re.compile(r"^[A-Z]{4}$")
 
-# Checks whose subject is always the BOOK_SUBJECT sentinel. Source of truth is
-# engine/schema/risk_verdict.py::_BOOK_SUBJECT_CHECKS (private there); re-derived here because
-# that name is private and this module must not import a private symbol.
-BOOK_CHECKS = frozenset({"top5_concentration", "correlated_cluster"})
+# Checks whose subject is always the BOOK_SUBJECT sentinel. Sourced from
+# engine/schema/risk_verdict.py's own public export so a third whole-book check added there can
+# never silently drift out of sync here.
+BOOK_CHECKS = BOOK_SUBJECT_CHECKS
 
 
 class OverrideEntry(BaseModel):

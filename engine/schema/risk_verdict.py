@@ -31,6 +31,9 @@ RISK_VERDICT_SOURCE = "COMPUTED"
 _TICKER_SUBJECT_CHECKS = frozenset({"single_position", "liquidity", "ticker_flag"})
 # Checks whose subject is always the BOOK_SUBJECT sentinel.
 _BOOK_SUBJECT_CHECKS = frozenset({"top5_concentration", "correlated_cluster"})
+# Public export -- engine/schema/override.py imports this instead of re-declaring the set by
+# hand, so a third whole-book check added here can never silently drift out of sync there.
+BOOK_SUBJECT_CHECKS = _BOOK_SUBJECT_CHECKS
 _TICKER_PATTERN = re.compile(r"^[A-Z]{4}$")
 
 

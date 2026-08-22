@@ -382,3 +382,23 @@ def test_main_success_commits_and_leaves_clean_tree(
 def test_script_source_never_writes_to_muted_triggers() -> None:
     source = SCRIPT.read_text(encoding="utf-8")
     assert source.count("muted_triggers.yml") == 1
+
+
+# --- 9. recorded_at uses the Jakarta local calendar date, not UTC ---
+
+
+def test_recorded_at_uses_jakarta_local_date_not_utc() -> None:
+    # 00:30 WIB on 2026-08-21 == 17:30 UTC on 2026-08-20. A UTC-derived recorded_at would land
+    # on 2026-08-20 -- one day behind the operator's actual local date, and OverrideEntry's own
+    # ts-after-recorded_at check would then spuriously reject a same-local-day override.
+    now = dt.datetime(2026, 8, 21, 0, 30, tzinfo=rov.JAKARTA_TZ)
+    entry = rov.prompt_entry(reader(RISK_BLOCK_ANSWERS), now=now)
+    assert entry.recorded_at == dt.date(2026, 8, 21)
+
+
+def test_main_uses_jakarta_local_time_not_utc() -> None:
+    import inspect
+
+    source = inspect.getsource(rov.main)
+    assert "JAKARTA_TZ" in source
+    assert "dt.UTC" not in source

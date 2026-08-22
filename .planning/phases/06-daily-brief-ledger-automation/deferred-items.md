@@ -38,3 +38,12 @@ paths). Confirmed this pollutes the real worktree when run outside a fully isola
 Flagged here rather than fixed — a CLI `--repo-root` flag or dependency-injection fix belongs to
 a future plan; this plan intentionally avoided running that specific test to prevent further
 repo pollution during verification.
+
+## 06-10: test_non_trading_date_is_a_clean_skip (pre-existing failure, order-dependent)
+
+Also fails identically on the post-Task-1 base commit with `outcome.skipped == False` instead
+of `True` for `2026-01-01` when run as part of the full `--run-integration` suite (passes in
+isolation via `-k dry_run`). Likely `calendar.is_trading_day`'s cache or the shared `pg_conn`
+picking up state from an earlier test in the same session/transaction. Not caused by plan
+06-10's changes -- reproduces with `git stash` against the unmodified Task-1 commit. Out of
+scope per the deviation rules' scope boundary; left unfixed.

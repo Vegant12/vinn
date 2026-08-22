@@ -181,24 +181,32 @@ def run_date(
 
     rule_results = trigger_outcome.results if trigger_outcome is not None else None
 
-    inputs = load_brief_inputs(
-        conn,
-        day=day,
-        generated_at=resolved_generated_at,
-        grading=grading_outcome,
-        rule_results=rule_results,
+    inputs = step(
+        "load_brief_inputs",
+        lambda: load_brief_inputs(
+            conn,
+            day=day,
+            generated_at=resolved_generated_at,
+            grading=grading_outcome,
+            rule_results=rule_results,
+        ),
     )
+    brief_md = step("render_brief", lambda: render_brief(inputs)) if inputs is not None else None
+    if brief_md is None:
+        brief_md = _degraded_brief_markdown(day, generated_at=resolved_generated_at, errors=errors)
 
-    brief_md = render_brief(inputs)
-    scorecard_md = render_scorecard(
-        compute_scorecard(rows=ledger_rows, scale=store.load_conviction_scale()),
-        generated_at=resolved_generated_at,
-    )
+    scorecard_md = step(
+        "scorecard",
+        lambda: render_scorecard(
+            compute_scorecard(rows=ledger_rows, scale=store.load_conviction_scale()),
+            generated_at=resolved_generated_at,
+        ),
+    ) or ""
 
     graded_count = len(grading_outcome.graded) if grading_outcome is not None else 0
     skipped_grades = len(grading_outcome.skipped) if grading_outcome is not None else 0
-    quiet = inputs.is_quiet
-    decisions = len(inputs.decisions_needed) + len(inputs.breaches)
+    quiet = inputs.is_quiet if inputs is not None else False
+    decisions = (len(inputs.decisions_needed) + len(inputs.breaches)) if inputs is not None else 0
 
     if dry_run:
         return DailyRunOutcome(
@@ -223,11 +231,14 @@ def run_date(
         fh.write(brief_md)
 
     scorecard_path = repo_root / "reports" / "scorecard.md"
-    scorecard_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(scorecard_path, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(scorecard_md)
+    if scorecard_md:
+        scorecard_path.parent.mkdir(parents=True, exist_ok=True)
+        with open(scorecard_path, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(scorecard_md)
 
-    add_paths = [str(brief_path.relative_to(repo_root)), str(scorecard_path.relative_to(repo_root))]
+    add_paths = [str(brief_path.relative_to(repo_root))]
+    if scorecard_md and scorecard_path.exists():
+        add_paths.append(str(scorecard_path.relative_to(repo_root)))
     if ledger_path.exists():
         add_paths.append(str(ledger_path.relative_to(repo_root)))
 

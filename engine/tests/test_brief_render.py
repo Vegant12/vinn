@@ -26,6 +26,7 @@ from engine.brief.render import (
     MODEL_VERSION,
     NO_CHANGE_HEADLINE,
     PIPELINE,
+    _CONTRIBUTOR_KEYS,
     render_brief,
 )
 from engine.etl.announcements import JAKARTA_TZ
@@ -330,6 +331,64 @@ def test_book_subject_breach_no_contributing_data() -> None:
     r1 = _risk(check_id="correlated_cluster", subject="BOOK", verdict="WARN", evidence={})
     out = render_brief(_quiet_inputs(risk=(r1,)))
     assert "  - Contributing: not recorded in evidence" in out
+
+
+def test_correlated_cluster_breach_lists_cluster_members() -> None:
+    # WA-02 (06-REVIEW.md): check_correlated_cluster's literal evidence payload shape --
+    # a list of clusters, each a list of ticker strings.
+    r1 = _risk(
+        check_id="correlated_cluster", subject="BOOK", verdict="WARN",
+        evidence={
+            "clusters": [["BBRI", "BBCA"], ["ANTM", "INCO"]],
+            "threshold": 0.8,
+            "window_days": 60,
+            "min_cluster_size": 2,
+            "book_size": 5,
+        },
+    )
+    out = render_brief(_quiet_inputs(risk=(r1,)))
+    assert "  - Contributing: ANTM, BBCA, BBRI, INCO" in out
+    assert "not recorded in evidence" not in out
+
+
+def test_correlated_cluster_single_cluster_lists_its_members() -> None:
+    r1 = _risk(
+        check_id="correlated_cluster", subject="BOOK", verdict="WARN",
+        evidence={"clusters": [["BBCA", "BBRI"]]},
+    )
+    out = render_brief(_quiet_inputs(risk=(r1,)))
+    assert "  - Contributing: BBCA, BBRI" in out
+
+
+def test_cluster_members_are_deduplicated_across_overlapping_clusters() -> None:
+    r1 = _risk(
+        check_id="correlated_cluster", subject="BOOK", verdict="WARN",
+        evidence={"clusters": [["BBCA", "BBRI"], ["BBRI", "BMRI"]]},
+    )
+    out = render_brief(_quiet_inputs(risk=(r1,)))
+    assert "  - Contributing: BBCA, BBRI, BMRI" in out
+
+
+def test_empty_cluster_list_falls_through_to_not_recorded() -> None:
+    r1 = _risk(
+        check_id="correlated_cluster", subject="BOOK", verdict="WARN",
+        evidence={"clusters": []},
+    )
+    out = render_brief(_quiet_inputs(risk=(r1,)))
+    assert "  - Contributing: not recorded in evidence" in out
+
+
+def test_flat_contributor_list_still_renders() -> None:
+    r1 = _risk(
+        check_id="top5_concentration", subject="BOOK", verdict="WARN",
+        evidence={"contributors": ["BBRI", "BBCA"]},
+    )
+    out = render_brief(_quiet_inputs(risk=(r1,)))
+    assert "  - Contributing: BBCA, BBRI" in out
+
+
+def test_clusters_is_a_known_contributor_key() -> None:
+    assert "clusters" in _CONTRIBUTOR_KEYS
 
 
 def test_pass_summary_line_always_renders_when_risk_rows_present() -> None:

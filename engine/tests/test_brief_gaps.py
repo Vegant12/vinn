@@ -130,13 +130,15 @@ def test_move_and_volume_do_not_cross_block_each_other() -> None:
         fired("T_MOVE", {"move": 0.05}),
         unevaluable("T_VOLUME", "indicators row or vol_ma20 missing"),
     ]
-    assert [i for i in classify_gaps(ticker="BBRI", results=results_a) if i.tier == "BLOCKING"] == []
+    items_a = classify_gaps(ticker="BBRI", results=results_a)
+    assert [i for i in items_a if i.tier == "BLOCKING"] == []
 
     results_b = [
         fired("T_VOLUME", {"volume": 1000}),
         unevaluable("T_MOVE", "indicators row or realized_vol60 missing"),
     ]
-    assert [i for i in classify_gaps(ticker="BBRI", results=results_b) if i.tier == "BLOCKING"] == []
+    items_b = classify_gaps(ticker="BBRI", results=results_b)
+    assert [i for i in items_b if i.tier == "BLOCKING"] == []
 
 
 def test_ma_cross_and_rsi_do_not_cross_block_but_rsi_self_blocks() -> None:
@@ -144,7 +146,8 @@ def test_ma_cross_and_rsi_do_not_cross_block_but_rsi_self_blocks() -> None:
         fired("T_MA_CROSS", {"sma50": 100, "sma200": 90}),
         unevaluable("T_RSI", "indicators row or rsi14 missing"),
     ]
-    assert [i for i in classify_gaps(ticker="BBRI", results=results_a) if i.tier == "BLOCKING"] == []
+    items_a = classify_gaps(ticker="BBRI", results=results_a)
+    assert [i for i in items_a if i.tier == "BLOCKING"] == []
 
     results_b = [fired("T_RSI", {"rsi14": 80})]
     items = classify_gaps(ticker="BBRI", results=results_b, stale_feeds={"indicators"})

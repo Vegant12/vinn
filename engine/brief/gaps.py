@@ -25,10 +25,12 @@ precisely the false alarm BRIEF-08 exists to prevent.
 """
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from typing import Literal
 
 from engine.schema.trigger import TriggerId
+from engine.triggers.context import RuleResult
 
 GapTier = Literal["STRUCTURAL", "DEGRADED", "BLOCKING"]
 
@@ -101,3 +103,170 @@ FEED_TO_NAMESPACES: Mapping[str, tuple[str, ...]] = {
 # Namespaces that are NOT fed by an ETL job -- they come from git-committed position files or
 # policy/IPS.md and therefore can never be "stale" in the STALE_DATA sense.
 NON_FEED_NAMESPACES: frozenset[str] = frozenset({"position", "portfolio"})
+
+
+@dataclass(frozen=True)
+class GapItem:
+    ticker: str                    # or "BOOK" for portfolio-wide feeds (macro, index_daily)
+    tier: GapTier
+    field: str                     # "indicators.rsi14" | "ohlcv.*" for a whole stale namespace
+    trigger_id: TriggerId | None   # the trigger this gap blocks (BLOCKING) or came from
+    reason: str                    # verbatim from RuleResult.reason, or the STALE_DATA text
+
+
+@dataclass(frozen=True)
+class GapReport:
+    items: tuple[GapItem, ...]
+
+    @property
+    def visible(self) -> tuple[GapItem, ...]:
+        """D-04: STRUCTURAL gaps are never rendered. This is the only accessor the renderer
+        may use for the '## Data gaps' section."""
+        return tuple(i for i in self.items if i.tier != "STRUCTURAL")
+
+    @property
+    def degraded(self) -> tuple[GapItem, ...]:
+        return tuple(i for i in self.items if i.tier == "DEGRADED")
+
+    @property
+    def blocking(self) -> tuple[GapItem, ...]:
+        return tuple(i for i in self.items if i.tier == "BLOCKING")
+
+    def blocking_for(self, ticker: str) -> tuple[GapItem, ...]:
+        return tuple(i for i in self.blocking if i.ticker == ticker)
+
+    def rating_change_refused(self, ticker: str) -> bool:
+        return bool(self.blocking_for(ticker))
+
+
+def _stale_namespaces(stale_feeds: Collection[str]) -> frozenset[str]:
+    """Map etl_run_log.source values to field namespaces. An unknown source is passed through
+    as its own namespace rather than dropped -- a feed nobody mapped is still a real gap."""
+    out: set[str] = set()
+    for feed in stale_feeds:
+        out.update(FEED_TO_NAMESPACES.get(feed, (feed,)))
+    return frozenset(out)
+
+
+def _is_structural(trigger_id: TriggerId, fields: tuple[str, ...]) -> bool:
+    if trigger_id in STRUCTURAL_TRIGGERS:
+        return True
+    if not fields:                       # no data source declared at all
+        return True
+    return all(f.startswith(STRUCTURAL_FIELD_PREFIXES) for f in fields)
+
+
+def classify_gaps(
+    *,
+    ticker: str,
+    results: Sequence[RuleResult],
+    stale_feeds: Collection[str] = (),
+) -> tuple[GapItem, ...]:
+    """Classify one ticker's rule results (plus this date's stale ETL feeds) into the three-tier
+    gap taxonomy. See the module docstring for the D-01..D-04 definitions and the algorithm
+    breakdown in 06-03-PLAN.md Task 2."""
+    stale_ns = _stale_namespaces(stale_feeds)
+    items: list[GapItem] = []
+    structural_trigger_ids: set[TriggerId] = set()
+
+    # 1. Structural pass.
+    for r in results:
+        if r.status != "UNEVALUABLE":
+            continue
+        fields = TRIGGER_REQUIRED_FIELDS[r.trigger_id]
+        if _is_structural(r.trigger_id, fields):
+            structural_trigger_ids.add(r.trigger_id)
+            field = fields[0] if fields else f"{r.trigger_id.lower()}.*"
+            items.append(
+                GapItem(
+                    ticker=ticker,
+                    tier="STRUCTURAL",
+                    field=field,
+                    trigger_id=r.trigger_id,
+                    reason=r.reason or "",
+                )
+            )
+
+    # 2. QUIET / NOT_APPLICABLE produce nothing -- handled implicitly by only ever looking at
+    #    UNEVALUABLE and FIRED results below.
+
+    # 4. Unevaluable-field set (excludes structural triggers/fields).
+    unevaluable_fields: set[str] = set()
+    for r in results:
+        if r.status != "UNEVALUABLE" or r.trigger_id in structural_trigger_ids:
+            continue
+        for f in TRIGGER_REQUIRED_FIELDS[r.trigger_id]:
+            if not f.startswith(STRUCTURAL_FIELD_PREFIXES):
+                unevaluable_fields.add(f)
+
+    # 5. Degraded pass: one DEGRADED GapItem per required field of each non-structural
+    #    UNEVALUABLE result.
+    for r in results:
+        if r.status != "UNEVALUABLE" or r.trigger_id in structural_trigger_ids:
+            continue
+        for f in TRIGGER_REQUIRED_FIELDS[r.trigger_id]:
+            if f.startswith(STRUCTURAL_FIELD_PREFIXES):
+                continue
+            items.append(
+                GapItem(
+                    ticker=ticker,
+                    tier="DEGRADED",
+                    field=f,
+                    trigger_id=r.trigger_id,
+                    reason=r.reason or "",
+                )
+            )
+
+    # 6. Stale-feed pass.
+    for ns in stale_ns:
+        if ns in NON_FEED_NAMESPACES:
+            continue
+        tier: GapTier = "STRUCTURAL" if f"{ns}." in STRUCTURAL_FIELD_PREFIXES else "DEGRADED"
+        items.append(
+            GapItem(
+                ticker=ticker,
+                tier=tier,
+                field=f"{ns}.*",
+                trigger_id=None,
+                reason=f"STALE_DATA: the {ns} feed did not refresh for this date",
+            )
+        )
+
+    # 7. Blocking pass (BRIEF-09).
+    for r in results:
+        if r.status != "FIRED":
+            continue
+        required = TRIGGER_REQUIRED_FIELDS[r.trigger_id]
+        for f in required:
+            if f.startswith(STRUCTURAL_FIELD_PREFIXES):
+                continue
+            namespace = f.split(".", 1)[0]
+            if f in unevaluable_fields or namespace in stale_ns:
+                items.append(
+                    GapItem(
+                        ticker=ticker,
+                        tier="BLOCKING",
+                        field=f,
+                        trigger_id=r.trigger_id,
+                        reason=(
+                            f"{r.trigger_id} fired on evidence whose field {f} is unevaluable "
+                            "or stale for this date; a rating change driven by this trigger is "
+                            "refused (BRIEF-09)"
+                        ),
+                    )
+                )
+
+    # 8. Sort + dedupe.
+    deduped = sorted(
+        set(items),
+        key=lambda i: (i.ticker, i.tier, i.field, i.trigger_id or ""),
+    )
+    return tuple(deduped)
+
+
+def merge(reports: Iterable[Sequence[GapItem]]) -> GapReport:
+    """Combine per-ticker classifications into the single GapReport the brief renders."""
+    all_items: list[GapItem] = []
+    for report in reports:
+        all_items.extend(report)
+    return GapReport(items=tuple(all_items))

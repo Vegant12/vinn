@@ -510,3 +510,71 @@ def test_main_uses_jakarta_local_time_not_utc() -> None:
     source = inspect.getsource(rov.main)
     assert "JAKARTA_TZ" in source
     assert "dt.UTC" not in source
+
+
+# --- 10. prompt_entry preserves sector-name case (WA-01 case 1, end-to-end via the CLI) ---
+
+
+SECTOR_ANSWERS = [
+    "2026-08-20",
+    "RISK_BLOCK",
+    "Financials",
+    "sector",
+    "BLOCK",
+    "PROCEED",
+    "Sector-wide block disagreed with, single position sized conservatively",
+]
+
+
+def test_prompt_entry_preserves_sector_name_case() -> None:
+    now = dt.datetime(2026, 8, 21, 0, 30, tzinfo=rov.JAKARTA_TZ)
+    entry = rov.prompt_entry(reader(SECTOR_ANSWERS), now=now)
+    assert entry.subject == "Financials"
+
+
+# --- 11. prompt_entry still uppercases a lowercase ticker ---
+
+
+def test_prompt_entry_still_uppercases_a_lowercase_ticker() -> None:
+    answers = RISK_BLOCK_ANSWERS.copy()
+    answers[2] = "bbri"  # subject
+    now = dt.datetime(2026, 8, 21, 0, 30, tzinfo=rov.JAKARTA_TZ)
+    entry = rov.prompt_entry(reader(answers), now=now)
+    assert entry.subject == "BBRI"
+
+
+# --- 12. prompt_entry still uppercases the BOOK sentinel ---
+
+
+def test_prompt_entry_still_uppercases_the_book_sentinel() -> None:
+    answers = [
+        "2026-08-20",
+        "RISK_BLOCK",
+        "book",
+        "top5_concentration",
+        "BLOCK",
+        "PROCEED",
+        "Concentration accepted this cycle, rebalancing next week",
+    ]
+    now = dt.datetime(2026, 8, 21, 0, 30, tzinfo=rov.JAKARTA_TZ)
+    entry = rov.prompt_entry(reader(answers), now=now)
+    assert entry.subject == "BOOK"
+
+
+# --- 13. portfolio-wide trigger BOOK override round-trips through the CLI ---
+
+
+def test_prompt_entry_portfolio_wide_trigger_book_override_roundtrips() -> None:
+    answers = [
+        "2026-08-20",
+        "MATERIALITY",
+        "book",
+        "T_MACRO",
+        "always_escalates=False",
+        "DOWNGRADE_TO_NO_ACTION",
+        "Macro trigger was noise for this book on this date",
+    ]
+    now = dt.datetime(2026, 8, 21, 0, 30, tzinfo=rov.JAKARTA_TZ)
+    entry = rov.prompt_entry(reader(answers), now=now)
+    assert entry.subject == "BOOK"
+    assert entry.trigger_id == "T_MACRO"

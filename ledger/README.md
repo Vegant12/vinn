@@ -209,3 +209,34 @@ becomes authoritative and this file becomes an immutable historical artifact, pe
 no-dual-write rule. The import is idempotent — rows are keyed on `CorporateAction.action_id()`,
 so a rerun after a schema-backfill edit like this one updates the existing row in place rather
 than duplicating it.
+
+## overrides.jsonl (OVR-01..03)
+
+**Writer.** `overrides.jsonl` is written only by `scripts/record_override.py`. Nothing else in
+the codebase appends to it, and no Postgres table mirrors it (D-07: git-only JSONL is
+authoritative for v1 — a Postgres mirror would be exactly the dual-write CLAUDE.md forbids).
+
+**Schema.** Rows validate against `engine/schema/override.py::OverrideEntry`. Key order in each
+line matches the model's declaration order, same rule as `predictions.jsonl` above.
+
+**Immutability.** Append-only with **no mutation carve-out at all** — unlike `predictions.jsonl`,
+which permits the six graded fields (`graded_at`, `outcome_px`, `raw_return`, `bench_return`,
+`alpha`, `hit`) to be filled in later, an override row is a one-time dated event and is never
+edited after it is written. A mistaken override gets a new row with a correcting `reason`, never
+a rewrite.
+
+**Not validated by `validate_ledger.py`.** That module is scoped to `predictions.jsonl` by exact
+path (`DEFAULT_LEDGER_PATH`), the same carve-out `manual_disclosures.jsonl` already has.
+
+**Not a mute (D-09).** An override and a mute solve different problems and are never unified:
+
+| | `policy/muted_triggers.yml` | `ledger/overrides.jsonl` |
+|---|---|---|
+| Nature | standing policy edit | one-time dated event |
+| Effect | suppresses a trigger going forward | changes nothing; records disagreement |
+| Scope | (ticker, trigger_id) pair, until expiry | one brief date, one engine output |
+| Always-escalating rules | forbidden (`Mute._coherent`) | permitted — this is what OVR-01 is for |
+
+**Why the reason is free text (OVR-02).** `reason` has a minimum length and deliberately no
+Literal/enum constraint. A dropdown would let the operator answer without thinking, and OVR-03's
+whole value is that the reason text is readable evidence when the thresholds are retuned later.

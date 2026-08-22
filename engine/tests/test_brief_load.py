@@ -250,14 +250,103 @@ def test_market_context_no_flow_rows_is_none_not_zero(pg_conn: psycopg.Connectio
 
 @pytest.mark.integration
 def test_load_stale_feeds_excludes_ok_runs(pg_conn: psycopg.Connection[Any]) -> None:
+    # Only the seeded run_key SHAPES change from a naive day.isoformat() to each source's real
+    # convention -- the expected outcome is unchanged, which is the point: the old fixture
+    # happened to produce the right answer by seeding a shape production code never writes.
     _seed_etl_run_log(pg_conn, source="ohlcv_flow", run_key=DAY.isoformat(), status="STALE")
-    _seed_etl_run_log(pg_conn, source="macro", run_key=DAY.isoformat(), status="FAILED")
-    _seed_etl_run_log(pg_conn, source="ihsg", run_key=DAY.isoformat(), status="PARTIAL")
-    _seed_etl_run_log(pg_conn, source="announcements", run_key=DAY.isoformat(), status="OK")
+    _seed_etl_run_log(
+        pg_conn, source="macro", run_key=f"bi_rate:{DAY.isoformat()}", status="FAILED"
+    )
+    _seed_etl_run_log(
+        pg_conn, source="ihsg", run_key=f"{DAY.year:04d}-{DAY.month:02d}", status="PARTIAL"
+    )
+    _seed_etl_run_log(
+        pg_conn, source="announcements",
+        run_key=f"{DAY.isoformat()}..{DAY.isoformat()}", status="OK",
+    )
 
     stale = load.load_stale_feeds(pg_conn, day=DAY)
 
     assert stale == frozenset({"ohlcv_flow", "macro", "ihsg"})
+
+
+@pytest.mark.integration
+def test_load_stale_feeds_matches_ihsg_chart_shape(pg_conn: psycopg.Connection[Any]) -> None:
+    _seed_etl_run_log(
+        pg_conn, source="ihsg", run_key=f"chart:{DAY.isoformat()}", status="STALE"
+    )
+
+    assert load.load_stale_feeds(pg_conn, day=DAY) == frozenset({"ihsg"})
+
+
+@pytest.mark.integration
+def test_load_stale_feeds_matches_macro_usdidr_range(pg_conn: psycopg.Connection[Any]) -> None:
+    start = DAY - dt.timedelta(days=5)
+    end = DAY + dt.timedelta(days=5)
+    _seed_etl_run_log(
+        pg_conn, source="macro",
+        run_key=f"usdidr:{start.isoformat()}..{end.isoformat()}", status="FAILED",
+    )
+
+    assert load.load_stale_feeds(pg_conn, day=DAY) == frozenset({"macro"})
+
+
+@pytest.mark.integration
+def test_load_stale_feeds_matches_announcements_range(pg_conn: psycopg.Connection[Any]) -> None:
+    start = DAY - dt.timedelta(days=30)
+    _seed_etl_run_log(
+        pg_conn, source="announcements",
+        run_key=f"{start.isoformat()}..{DAY.isoformat()}", status="STALE",
+    )
+
+    assert load.load_stale_feeds(pg_conn, day=DAY) == frozenset({"announcements"})
+
+
+@pytest.mark.integration
+def test_load_stale_feeds_matches_corporate_actions_ticker_range(
+    pg_conn: psycopg.Connection[Any],
+) -> None:
+    start = DAY - dt.timedelta(days=10)
+    end = DAY + dt.timedelta(days=10)
+    _seed_etl_run_log(
+        pg_conn, source="corporate_actions",
+        run_key=f"BBCA:{start.isoformat()}..{end.isoformat()}", status="PARTIAL",
+    )
+
+    assert load.load_stale_feeds(pg_conn, day=DAY) == frozenset({"corporate_actions"})
+
+
+@pytest.mark.integration
+def test_load_stale_feeds_matches_ownership_month(pg_conn: psycopg.Connection[Any]) -> None:
+    _seed_etl_run_log(
+        pg_conn, source="ownership",
+        run_key=f"{DAY.year:04d}-{DAY.month:02d}", status="STALE",
+    )
+
+    assert load.load_stale_feeds(pg_conn, day=DAY) == frozenset({"ownership"})
+
+
+@pytest.mark.integration
+def test_load_stale_feeds_matches_financials_year(pg_conn: psycopg.Connection[Any]) -> None:
+    _seed_etl_run_log(
+        pg_conn, source="financials", run_key=f"BBCA:{DAY.year}:audit", status="FAILED"
+    )
+
+    assert load.load_stale_feeds(pg_conn, day=DAY) == frozenset({"financials"})
+
+
+@pytest.mark.integration
+def test_load_stale_feeds_out_of_range_row_does_not_match(
+    pg_conn: psycopg.Connection[Any],
+) -> None:
+    start = DAY + dt.timedelta(days=400)
+    end = DAY + dt.timedelta(days=410)
+    _seed_etl_run_log(
+        pg_conn, source="macro",
+        run_key=f"usdidr:{start.isoformat()}..{end.isoformat()}", status="STALE",
+    )
+
+    assert load.load_stale_feeds(pg_conn, day=DAY) == frozenset()
 
 
 @pytest.mark.integration

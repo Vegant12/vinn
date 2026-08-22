@@ -309,6 +309,24 @@ def test_dry_run_writes_nothing_and_returns_markdown(
 
 
 @pytest.mark.integration
+def test_dry_run_writes_no_trigger_or_risk_rows_to_postgres(
+    daily_repo: Path, pg_conn: psycopg.Connection[Any]
+) -> None:
+    """The documented `--dry-run` contract ('writes nothing') must hold at the database, not
+    just at the filesystem -- WR-02 / 06-VERIFICATION.md gap #2."""
+    outcome = de.run_date(pg_conn, day=DAY, repo_root=daily_repo, dry_run=True)
+    assert outcome.committed is False
+
+    with pg_conn.cursor() as cur:
+        cur.execute("SELECT count(*) FROM triggers WHERE ts = %s", (DAY,))
+        assert cur.fetchone()[0] == 0
+        cur.execute("SELECT count(*) FROM trigger_runs WHERE ts = %s", (DAY,))
+        assert cur.fetchone()[0] == 0
+        cur.execute("SELECT count(*) FROM risk_verdicts WHERE ts = %s", (DAY,))
+        assert cur.fetchone()[0] == 0
+
+
+@pytest.mark.integration
 def test_non_trading_date_is_a_clean_skip(
     daily_repo: Path, pg_conn: psycopg.Connection[Any]
 ) -> None:

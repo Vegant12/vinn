@@ -38,13 +38,15 @@ from typing import Any, TypeVar
 import psycopg
 
 from engine.brief.load import load_brief_inputs
-from engine.brief.render import render_brief
+from engine.brief.render import MODEL_VERSION, render_brief
 from engine.brief.scorecard import compute_scorecard, render_scorecard
 from engine.etl import calendar, db
 from engine.etl.announcements import JAKARTA_TZ
 from engine.ledger import grading, store
+from engine.risk.engine import evaluate_date as evaluate_risk
 from engine.risk.engine import write_date as write_risk
 from engine.triggers.engine import TriggerRunOutcome
+from engine.triggers.engine import evaluate_date as evaluate_triggers
 from engine.triggers.engine import write_date as write_triggers
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -98,6 +100,31 @@ def _commit_subject(day: dt.date, *, quiet: bool, decisions: int) -> str:
     return f"brief(BRIEF-01): {day.isoformat()} {state}"
 
 
+def _degraded_brief_markdown(
+    day: dt.date, *, generated_at: dt.datetime, errors: Sequence[str]
+) -> str:
+    """The floor every trading day must clear: a committed file exists even when everything
+    downstream of trigger/risk evaluation failed. BRIEF-01 has no exception for 'rendering
+    itself broke'."""
+    lines = [
+        "---",
+        f"model_version: {MODEL_VERSION}",
+        f"generated_at: {generated_at.isoformat(timespec='seconds')}",
+        "pipeline: daily-brief",
+        "---",
+        "",
+        f"# {day.isoformat()} — BRIEF UNAVAILABLE",
+        "",
+        "This day's brief could not be assembled. Trigger and risk evaluation for this date "
+        "may still have succeeded and be readable directly in Postgres — only the rendering "
+        "step failed. Errors recorded for this run:",
+        "",
+    ]
+    lines.extend(f"- {e}" for e in errors) if errors else lines.append("- (no error recorded)")
+    lines.append("")
+    return "\n".join(lines)
+
+
 def run_date(
     conn: psycopg.Connection[Any],
     *,
@@ -128,9 +155,15 @@ def run_date(
             return None
 
     trigger_outcome: TriggerRunOutcome | None = step(
-        "triggers", lambda: write_triggers(conn, day=day)
+        "triggers",
+        lambda: evaluate_triggers(conn, day=day) if dry_run else write_triggers(conn, day=day),
     )
-    step("risk", lambda: write_risk(conn, day=day))
+    step(
+        "risk",
+        lambda: evaluate_risk(conn, day=day) if dry_run else write_risk(conn, day=day),
+    )
+
+    ledger_path = repo_root / store.LEDGER_PATH
 
     ledger_rows = store.read_predictions()
     grading_outcome = step(
@@ -140,7 +173,7 @@ def run_date(
         step(
             "ledger-write",
             lambda: store.write_graded_fields(
-                store.LEDGER_PATH,
+                ledger_path,
                 {g.prediction.id: g.patch() for g in grading_outcome.graded},
             ),
         )
@@ -193,8 +226,6 @@ def run_date(
     scorecard_path.parent.mkdir(parents=True, exist_ok=True)
     with open(scorecard_path, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(scorecard_md)
-
-    ledger_path = repo_root / store.LEDGER_PATH
 
     add_paths = [str(brief_path.relative_to(repo_root)), str(scorecard_path.relative_to(repo_root))]
     if ledger_path.exists():

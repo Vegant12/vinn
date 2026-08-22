@@ -213,7 +213,7 @@ Plans:
 3. Data gaps render in three tiers — structural, degraded, blocking — so a permanently unavailable feed reads as structural rather than as an alarm; a blocking gap touching the triggering evidence refuses a rating change outright.
 4. A matured prediction surfaces in the brief, is graded automatically by the daily engine, and `reports/scorecard.md` regenerates daily with raw counts and no interpretation, under an UNCALIBRATED banner until the declared graded-prediction threshold is passed. CI warns when a HELD position has no open prediction.
 5. Any assessment, materiality judgment, or risk block can be overridden with a mandatory free-text reason — never a menu selection — and every override is logged as labelled data for later threshold retuning.
-**Plans:** 8 plans
+**Plans:** 13 plans (8 original + 3 gap-closure + 2 gap-closure round 2)
 
 Plans:
 
@@ -225,8 +225,13 @@ Plans:
 - [x] 06-06-PLAN.md — `engine/brief/contracts.py` + `render.py`: the pure renderer, evidence-verbatim rendering (D-05/D-06), and two golden snapshots
 - [x] 06-07-PLAN.md — `engine/brief/load.py`: the single Postgres read path, tracked-universe market context (D-14), schema-derived column lists
 - [x] 06-08-PLAN.md — `scripts/daily_engine.py`, the phase-6 coverage suite, the `daily-engine` CI job and the RUNBOOK procedures
+- [x] 06-09-PLAN.md — gap closure: per-source `_SOURCE_MATCHERS` in `engine/brief/load.py::load_stale_feeds` so a STALE_DATA feed classifies DEGRADED for all 8 ETL sources (BRIEF-08)
+- [x] 06-10-PLAN.md — gap closure: `--dry-run` write gate (zero DB writes) and `step()`-wrapped load/render/scorecard with a committed `BRIEF UNAVAILABLE` fallback (BRIEF-01)
+- [x] 06-11-PLAN.md — gap closure: Jakarta-local `recorded_at`, `BOOK_SUBJECT_CHECKS` imported not hand-copied, typed `record_override.py` (OVR-01/02/03)
+- [ ] 06-12-PLAN.md — gap closure (WA-01): scoped whole-book carve-out in `OverrideEntry._coherent` for `sector` free-text subjects and portfolio-wide `T_MACRO`/`T_COMMODITY` overrides (OVR-01)
+- [ ] 06-13-PLAN.md — gap closure (WA-02): `_CONTRIBUTOR_KEYS` gains `'clusters'` plus nesting-aware flattening so a `correlated_cluster` breach names its member tickers (BRIEF-05)
 
-**Waves:** 1 = {01, 02, 03} · 2 = {04, 05, 06} · 3 = {07} · 4 = {08}
+**Waves:** 1 = {01, 02, 03} · 2 = {04, 05, 06} · 3 = {07} · 4 = {08} · gap-closure round 1 = {09, 10, 11} · gap-closure round 2 = {12, 13} (parallel, no file overlap)
 
 **UI**: none (committed markdown is the interface)
 

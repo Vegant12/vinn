@@ -41,7 +41,10 @@ A single committed markdown file per trading day that a human reads in thirty se
   1. Overall hit rate (excluding HOLD/null per Phase 4 D-05) + graded-prediction count vs the UNCALIBRATED threshold.
   2. Breakdown by rating type (BUY/STRONG_BUY vs SELL/STRONG_SELL hit rates, separately).
   3. Breakdown by conviction level (1–5), cross-referencing `policy/conviction-scale.md`'s probability mapping against actual hit rate per bucket.
-- **D-13:** The UNCALIBRATED threshold (graded-prediction count) is declared in `policy/IPS.md` as a new dated value, matching the existing convention of dated, operator-declared policy numbers (portfolio value, grandfathered breaches) — not hardcoded in generation code.
+- **D-13 (revised 2026-08-22, during plan-phase research):** `policy/conviction-scale.md` already declares the UNCALIBRATED threshold ("20 graded (matured) predictions", Phase 1/POL-03). No new value is added to `policy/IPS.md` — `reports/scorecard.md` generation code reads the existing `conviction-scale.md`/`.yml` value as the single canonical source, avoiding the two-source drift risk `test_conviction_prose_matches_yaml` already guards against for the probability mapping. The original D-13 (new dated value in IPS.md) is superseded.
+
+### Market Context Scope (BRIEF-03)
+- **D-14 (added 2026-08-22, during plan-phase research):** `ohlcv`/`flow` are ingested only for `universe/tracked.yml`'s tracked tickers, not IDX's full ~963-ticker exchange. BRIEF-03's "market-wide foreign net" is computed and labelled as **tracked-universe** foreign net (e.g. "Tracked-universe foreign net", not "Market-wide") — the data that actually exists. A true exchange-wide figure would require new ETL scope and is explicitly out of this phase's boundary.
 
 ### Claude's Discretion
 - Exact markdown structure/section ordering of the brief beyond what BRIEF-03..09 and Appendix A.1/A.2 already specify.

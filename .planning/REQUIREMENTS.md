@@ -124,12 +124,12 @@ The deterministic minimum viable product. This works with no MCP server and no L
 
 - [ ] **BRIEF-01**: A brief is written and committed for every trading day
 - [ ] **BRIEF-02**: The quiet-day format is the primary format, and a quiet day costs nothing in tokens
-- [ ] **BRIEF-03**: The brief renders market context — index level, currency, market-wide foreign net
+- [x] **BRIEF-03**: The brief renders market context — index level, currency, market-wide foreign net
 - [ ] **BRIEF-04**: Triggered tickers are separated into those needing a decision and those needing none
-- [ ] **BRIEF-05**: Risk breaches render with their contributing positions
-- [ ] **BRIEF-06**: Upcoming corporate-action dates render as a standing section
-- [ ] **BRIEF-07**: Matured predictions surface for grading
-- [ ] **BRIEF-08**: Data gaps render in three tiers — structural, degraded, and blocking — so a permanent gap never reads as an alarm
+- [x] **BRIEF-05**: Risk breaches render with their contributing positions
+- [x] **BRIEF-06**: Upcoming corporate-action dates render as a standing section
+- [x] **BRIEF-07**: Matured predictions surface for grading
+- [x] **BRIEF-08**: Data gaps render in three tiers — structural, degraded, and blocking — so a permanent gap never reads as an alarm
 - [ ] **BRIEF-09**: A rating change is refused when a blocking gap touches the triggering evidence
 
 ### Scheduling and Operations
@@ -362,12 +362,12 @@ Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phas
 | RISK-06 | Phase 5 | Complete |
 | BRIEF-01 | Phase 6 | Pending |
 | BRIEF-02 | Phase 6 | Pending |
-| BRIEF-03 | Phase 6 | Pending |
+| BRIEF-03 | Phase 6 | Complete |
 | BRIEF-04 | Phase 6 | Pending |
-| BRIEF-05 | Phase 6 | Pending |
-| BRIEF-06 | Phase 6 | Pending |
-| BRIEF-07 | Phase 6 | Pending |
-| BRIEF-08 | Phase 6 | Pending |
+| BRIEF-05 | Phase 6 | Complete |
+| BRIEF-06 | Phase 6 | Complete |
+| BRIEF-07 | Phase 6 | Complete |
+| BRIEF-08 | Phase 6 | Complete |
 | BRIEF-09 | Phase 6 | Pending |
 | OPS-01 | Phase 7 | Pending |
 | OPS-02 | Phase 7 | Pending |

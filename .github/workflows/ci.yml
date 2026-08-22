@@ -52,6 +52,11 @@ jobs:
         run: uv run python -m engine.checks.validate_watchlist
       - name: LEDGER-02 prediction ledger schema
         run: uv run python -m engine.checks.validate_ledger
+      # LEDGER-07 warns rather than fails: there is a legitimate window between buying a name and
+      # writing its first prediction row. The `::warning` annotation surfaces in the PR/commit
+      # checks UI without turning the job red. Promote to a gate later with --strict.
+      - name: LEDGER-07 HELD positions have an open prediction
+        run: uv run python -m engine.checks.ledger_coverage
 
   event-log:
     runs-on: ubuntu-latest

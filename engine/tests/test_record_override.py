@@ -6,14 +6,23 @@ scripts/record_override.py (Task 2).
 from __future__ import annotations
 
 import datetime as dt
+import importlib.util
+import json
 import typing
 import uuid
+from collections.abc import Callable
+from pathlib import Path
 from typing import Literal
 
 import pytest
 from pydantic import ValidationError
 
-from engine.schema.override import OVERRIDE_COLUMNS, OverrideEntry, OverrideEntryAdapter
+from engine.schema.override import (
+    OVERRIDE_COLUMNS,
+    OverrideEntry,
+    OverrideEntryAdapter,
+)
+from engine.tests.conftest import git as scratch_git
 
 FIXED_DATE = dt.date(2026, 8, 20)
 FIXED_RECORDED = dt.date(2026, 8, 21)
@@ -179,7 +188,7 @@ def test_extra_key_raises() -> None:
 
 
 def test_override_columns_matches_declaration_order() -> None:
-    assert OVERRIDE_COLUMNS == tuple(OverrideEntry.model_fields)
+    assert tuple(OverrideEntry.model_fields) == OVERRIDE_COLUMNS
     assert OVERRIDE_COLUMNS[0] == "schema_version"
 
 
@@ -189,3 +198,187 @@ def test_override_columns_matches_declaration_order() -> None:
 def test_reason_field_has_no_literal_constraint() -> None:
     annotation = OverrideEntry.model_fields["reason"].annotation
     assert typing.get_origin(annotation) is not Literal
+
+
+# ==========================================================================================
+# CLI tests -- scripts/record_override.py (Task 2)
+# ==========================================================================================
+
+# scripts/ is intentionally not a package (no __init__.py) -- load the module by file
+# location, matching engine/tests/test_manual_ca_entry.py's loader.
+SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "record_override.py"
+_spec = importlib.util.spec_from_file_location("record_override", SCRIPT)
+assert _spec and _spec.loader
+rov = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(rov)
+
+
+def reader(answers: list[str]) -> Callable[[str], str]:
+    it = iter(answers)
+    return lambda _prompt: next(it)
+
+
+def _prepare_store(scratch_repo: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    (scratch_repo / "ledger").mkdir()
+    store = scratch_repo / "ledger" / "overrides.jsonl"
+    monkeypatch.setattr(rov, "REPO_ROOT", scratch_repo)
+    monkeypatch.setattr(rov, "STORE_PATH", store)
+    return store
+
+
+RISK_BLOCK_ANSWERS = [
+    "2026-08-20",
+    "RISK_BLOCK",
+    "BBRI",
+    "single_position",
+    "BLOCK",
+    "PROCEED",
+    "Sizing agreed with broker, exiting over 3 sessions",
+]
+
+MATERIALITY_ANSWERS = [
+    "2026-08-20",
+    "MATERIALITY",
+    "CBDK",
+    "T_RSI",
+    "always_escalates=False",
+    "DOWNGRADE_TO_NO_ACTION",
+    "RSI spike is a known one-off, not materially predictive here",
+]
+
+GAP_REFUSAL_ANSWERS = [
+    "2026-08-20",
+    "GAP_REFUSAL",
+    "BBRI",
+    "T_STOP",
+    "indicators.rsi14",
+    "REFUSED",
+    "FORCE_RATING_CHANGE",
+    "Stale RSI feed, manually verified price action against broker terminal",
+]
+
+
+# --- 1. RISK_BLOCK answer set appends exactly one line that round-trips ---
+
+
+def test_main_risk_block_appends_one_roundtripping_line(
+    scratch_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = _prepare_store(scratch_repo, monkeypatch)
+
+    result = rov.main(["record_override.py"], read=reader(RISK_BLOCK_ANSWERS))
+
+    assert result == 0
+    lines = store.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 1
+    OverrideEntryAdapter.validate_python(json.loads(lines[0]))
+
+
+# --- 2. appended file ends with exactly one "\n" and no "\r" ---
+
+
+def test_appended_file_has_lf_only_and_single_trailing_newline(
+    scratch_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = _prepare_store(scratch_repo, monkeypatch)
+
+    rov.main(["record_override.py"], read=reader(RISK_BLOCK_ANSWERS))
+
+    raw = store.read_bytes()
+    assert b"\r" not in raw
+    assert raw.endswith(b"\n")
+    assert not raw.endswith(b"\n\n")
+
+
+# --- 3. MATERIALITY and GAP_REFUSAL answer sets each append successfully ---
+
+
+def test_main_materiality_appends_successfully(
+    scratch_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = _prepare_store(scratch_repo, monkeypatch)
+
+    result = rov.main(["record_override.py"], read=reader(MATERIALITY_ANSWERS))
+
+    assert result == 0
+    assert len(store.read_text(encoding="utf-8").splitlines()) == 1
+
+
+def test_main_gap_refusal_appends_successfully(
+    scratch_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = _prepare_store(scratch_repo, monkeypatch)
+
+    result = rov.main(["record_override.py"], read=reader(GAP_REFUSAL_ANSWERS))
+
+    assert result == 0
+    assert len(store.read_text(encoding="utf-8").splitlines()) == 1
+
+
+# --- 4. blank reason returns 1 and writes nothing ---
+
+
+def test_main_blank_reason_returns_1_without_writing(
+    scratch_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = _prepare_store(scratch_repo, monkeypatch)
+    answers = RISK_BLOCK_ANSWERS[:-1] + [""]
+
+    result = rov.main(["record_override.py"], read=reader(answers))
+
+    assert result == 1
+    assert not store.exists()
+
+
+# --- 5. duplicate answer set on second call returns 1, mentions "duplicate" ---
+
+
+def test_main_refuses_duplicate_and_returns_1(
+    scratch_repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    store = _prepare_store(scratch_repo, monkeypatch)
+
+    first = rov.main(["record_override.py"], read=reader(RISK_BLOCK_ANSWERS))
+    assert first == 0
+
+    second = rov.main(["record_override.py"], read=reader(RISK_BLOCK_ANSWERS))
+    assert second == 1
+    out = capsys.readouterr().out
+    assert "duplicate" in out
+    assert len(store.read_text(encoding="utf-8").splitlines()) == 1
+
+
+# --- 6. --help returns 0 and prints docstring without prompting ---
+
+
+def test_main_help_returns_0_without_prompting(capsys: pytest.CaptureFixture[str]) -> None:
+    result = rov.main(["record_override.py", "--help"])
+
+    assert result == 0
+    captured = capsys.readouterr()
+    assert "OVR-01/02/03" in captured.out
+
+
+# --- 7. successful record commits and leaves a clean working tree ---
+
+
+def test_main_success_commits_and_leaves_clean_tree(
+    scratch_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _prepare_store(scratch_repo, monkeypatch)
+
+    result = rov.main(["record_override.py"], read=reader(RISK_BLOCK_ANSWERS))
+
+    assert result == 0
+    subject = scratch_git(scratch_repo, "log", "-1", "--pretty=%s")
+    assert subject.strip().startswith("ovr(OVR-01):")
+    status = scratch_git(scratch_repo, "status", "--porcelain")
+    assert status.strip() == ""
+
+
+# --- 8. module source never references muted_triggers outside the docstring ---
+
+
+def test_script_source_never_writes_to_muted_triggers() -> None:
+    source = SCRIPT.read_text(encoding="utf-8")
+    assert source.count("muted_triggers.yml") == 1

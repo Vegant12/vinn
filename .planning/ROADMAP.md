@@ -217,9 +217,9 @@ Plans:
 
 Plans:
 
-- [ ] 06-01-PLAN.md — `OverrideEntry` schema, `scripts/record_override.py`, the append-only `ledger/overrides.jsonl` (OVR-01/02/03, D-07/D-08/D-09)
-- [ ] 06-02-PLAN.md — `engine/ledger/store.py` (graded-fields-only rewrite, canonical conviction scale) and `grading.py`'s LEDGER-04 maturity scan + `grade()` wiring (D-10/D-11)
-- [ ] 06-03-PLAN.md — `engine/brief/gaps.py`: the three-tier gap taxonomy, `TRIGGER_REQUIRED_FIELDS`, and the BRIEF-09 refusal trace (D-01..D-04)
+- [x] 06-01-PLAN.md — `OverrideEntry` schema, `scripts/record_override.py`, the append-only `ledger/overrides.jsonl` (OVR-01/02/03, D-07/D-08/D-09)
+- [x] 06-02-PLAN.md — `engine/ledger/store.py` (graded-fields-only rewrite, canonical conviction scale) and `grading.py`'s LEDGER-04 maturity scan + `grade()` wiring (D-10/D-11)
+- [x] 06-03-PLAN.md — `engine/brief/gaps.py`: the three-tier gap taxonomy, `TRIGGER_REQUIRED_FIELDS`, and the BRIEF-09 refusal trace (D-01..D-04)
 - [ ] 06-04-PLAN.md — `engine/brief/scorecard.py` and the first committed `reports/scorecard.md`, reading the existing `conviction-scale.yml` threshold (D-12, D-13 revised)
 - [ ] 06-05-PLAN.md — `engine/checks/ledger_coverage.py` (LEDGER-07) matched on `security_id`, wired into the `schema` CI job
 - [ ] 06-06-PLAN.md — `engine/brief/contracts.py` + `render.py`: the pure renderer, evidence-verbatim rendering (D-05/D-06), and two golden snapshots

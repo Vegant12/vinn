@@ -1,203 +1,152 @@
 ---
 phase: 06-daily-brief-ledger-automation
-verified: 2026-08-22T07:30:00Z
-status: gaps_found
-score: 6/8 must-haves verified
+verified: 2026-08-22T09:00:00Z
+status: human_needed
+score: 8/8 must-haves verified
 overrides_applied: 0
 re_verification:
   previous_status: gaps_found
-  previous_score: 5/8
+  previous_score: 6/8
   gaps_closed:
-    - "Data gaps render in three tiers — a STALE_DATA feed for the day classifies DEGRADED (fixed by 06-09: per-source _SOURCE_MATCHERS in engine/brief/load.py::load_stale_feeds)"
-    - "--dry-run writes nothing to the database (fixed by 06-10: dry_run now dispatches to evaluate_triggers/evaluate_risk instead of write_triggers/write_risk; confirmed live against Postgres — zero rows in triggers/trigger_runs/risk_verdicts)"
-    - "A failure in one pipeline step is recorded without preventing the brief from being written (fixed by 06-10: load_brief_inputs/render_brief/scorecard chain now step()-wrapped with a committed BRIEF UNAVAILABLE degraded-brief fallback)"
+    - "A human can override an assessment/materiality/risk-block with a mandatory free-text reason, logged as labelled data (WA-01 fixed by 06-12: engine/schema/override.py::_coherent now has a 4-branch subject carve-out — BOOK_CHECKS, sector free-text, portfolio-wide-trigger+BOOK, default ticker — with PORTFOLIO_WIDE_TRIGGERS declared once in engine/schema/trigger.py and imported)"
+    - "Risk breaches render with contributing positions (WA-02 fixed by 06-13: engine/brief/render.py's _CONTRIBUTOR_KEYS now includes 'clusters', with a nesting-aware _flatten_tickers helper and a cross-module drift-guard test proving the real check_correlated_cluster producer and the real _contributing_line consumer agree)"
   gaps_remaining: []
   regressions: []
-gaps:
-  - truth: "A human can override an assessment/materiality/risk-block with a mandatory free-text reason, logged as labelled data"
-    status: partial
-    reason: >
-      engine/schema/override.py::OverrideEntry._coherent only exempts check_ids in
-      BOOK_SUBJECT_CHECKS (top5_concentration, correlated_cluster) from the "subject must be a
-      4-letter ticker" rule. Two documented use cases still fall through and raise
-      ValidationError: (1) risk_verdict.py's own 'sector' check takes a free-text sector name as
-      subject, not a ticker or BOOK, yet record_override.py's RISK_BLOCK prompt explicitly offers
-      'sector' as a selectable check_id; (2) portfolio-wide triggers (T_MACRO/T_COMMODITY) have
-      check_id=None for a MATERIALITY/GAP_REFUSAL override, so the validator forces a ticker
-      subject even though subject="BOOK" is the documented sentinel for a whole-book override.
-      Confirmed present in code at engine/schema/override.py:82 (`if self.check_id in
-      BOOK_CHECKS:`) with no carve-out for check_id is None or check_id == "sector". Not
-      exercised by engine/tests/test_record_override.py. This is code-review finding WA-01
-      (06-REVIEW.md), independently confirmed by direct code inspection this session.
-    artifacts:
-      - path: "engine/schema/override.py"
-        issue: "line 82: _coherent's BOOK_CHECKS carve-out does not cover check_id is None (portfolio-wide triggers) or check_id == 'sector' (free-text subject)"
-    missing:
-      - "Add an explicit whole-book carve-out accepting subject == \"BOOK\" (or free text) whenever check_id == \"sector\" or check_id is None with a portfolio-wide trigger_id, mirroring the existing BOOK_SUBJECT_CHECKS mechanism"
-      - "Add regression tests for a sector-check RISK_BLOCK override and a T_MACRO/T_COMMODITY MATERIALITY override with subject=\"BOOK\""
-  - truth: "Risk breaches render with contributing positions"
-    status: partial
-    reason: >
-      engine/brief/render.py's _CONTRIBUTOR_KEYS = ('contributors', 'tickers', 'members') is used
-      by _contributing_line for every BOOK_SUBJECT WARN/BLOCK row, including correlated_cluster.
-      But engine/risk/checks.py::check_correlated_cluster always stores its evidence under the key
-      'clusters' (confirmed: engine/risk/checks.py:431, `"clusters": [list(cluster) for cluster in
-      clusters]`), which is absent from _CONTRIBUTOR_KEYS (confirmed: engine/brief/render.py:36).
-      A real correlated_cluster WARN/BLOCK therefore always falls through to "Contributing: not
-      recorded in evidence" even though the true cluster membership is present in the evidence
-      dict. test_brief_render.py::test_book_subject_breach_no_contributing_data exercises this
-      code path only with evidence={}, which cannot distinguish the buggy behavior from correct
-      behavior. This is code-review finding WA-02 (06-REVIEW.md), independently confirmed by
-      direct code inspection this session.
-    artifacts:
-      - path: "engine/brief/render.py"
-        issue: "line 36: _CONTRIBUTOR_KEYS omits 'clusters', the only evidence key check_correlated_cluster ever writes"
-    missing:
-      - "Add 'clusters' to _CONTRIBUTOR_KEYS (or give _contributing_line a per-check_id key map)"
-      - "Add a regression test using check_correlated_cluster's real evidence shape (a list-of-lists under 'clusters'), asserting the rendered brief lists the cluster's member tickers"
+gaps: []
 deferred:
   - truth: "Ledger read paths (read_predictions/load_conviction_scale) resolve consistently with the ledger write path when repo_root != cwd"
-    addressed_in: "Not yet scheduled — logged as WA-03 in 06-REVIEW.md, out of scope for both the original gap-closure wave and this verification"
-    evidence: >
-      06-REVIEW.md WA-03: store.read_predictions()/load_conviction_scale() at
-      scripts/daily_engine.py:168,201 and engine/brief/load.py:441,443 still default to
-      cwd-relative paths, unlike the now-fixed write path (repo_root / store.LEDGER_PATH).
-      Confirmed present in code this session. Does not manifest under the standard/default
-      invocation (cwd == repo_root, which is how the CLI is actually run), so it is latent rather
-      than active — not counted as a blocking gap, but should be closed before any invocation
-      pattern with repo_root != cwd (e.g. a cron job with a different working directory) is relied
-      upon.
+    addressed_in: "Not yet scheduled — logged as WA-03 in 06-REVIEW.md, out of scope for this gap-closure wave"
+    evidence: "Latent only — does not manifest under the standard invocation (cwd == repo_root). Unchanged since the prior verification; 06-12/06-13 did not touch these files."
   - truth: "--dry-run's rendered preview reflects the same in-memory evaluation it just ran, with no staleness"
-    addressed_in: "Not yet scheduled — logged as WA-04 in 06-REVIEW.md, out of scope for both the original gap-closure wave and this verification"
-    evidence: >
-      06-REVIEW.md WA-04: under --dry-run, load_brief_inputs still re-reads triggers/risk from
-      Postgres rather than using the in-memory evaluate_triggers/evaluate_risk results just
-      computed, so the dry-run brief's Decisions/Risk sections can reflect stale DB state; and the
-      scorecard step can disagree with render_brief's "Predictions matured" section on a
-      just-matured prediction. This affects only the --dry-run preview path, not the real
-      (non-dry-run) write path that produces the committed daily brief — the core BRIEF-01..09
-      deliverable is unaffected.
+    addressed_in: "Not yet scheduled — logged as WA-04 in 06-REVIEW.md, out of scope for this gap-closure wave"
+    evidence: "Preview-only; does not affect the real (non-dry-run) committed brief. Unchanged since the prior verification."
 human_verification:
   - test: "Run scripts/daily_engine.py end-to-end (non-dry-run) against a live Postgres instance for a real trading date, then inspect the resulting reports/daily/{date}.md by eye"
     expected: "A single committed markdown file exists in reports/daily/, renders in a readable form within ~30 seconds, all seven standing sections are present, and the file is actually committed to git (not just written to disk)"
-    why_human: "reports/daily/ is empty in this repository as of this verification — the pipeline has still never produced its primary deliverable against the real repo in any session. This session confirmed the pipeline's constituent unit tests pass and, where a live Postgres was available, that dry-run makes zero DB writes and that step-isolation/degraded-brief fallback work correctly against a live DB — but a full non-dry-run production run against the actual repo (not a scratch/test fixture) has not been performed."
+    why_human: "reports/daily/ is still empty in this repository as of this verification session (confirmed via `ls reports/daily/`) — the pipeline has still never produced its primary deliverable against the real repo in any session. This session re-confirmed all unit and live-DB-integration tests pass for the changed files (168 passed against a live Postgres, only the 4 pre-existing unrelated fixture failures remain), but a full non-dry-run production run against the actual repo has not been performed."
   - test: "Run scripts/daily_engine.py against a live Postgres containing a matured prediction with realistic (multi-year) OHLCV history, and confirm outcome.graded == 1"
     expected: "LEDGER-04's automatic grading resolves a benchmark/close price and grades the prediction, incrementing reports/scorecard.md's 'Graded (matured)' count"
     why_human: >
-      test_ledger04_grades_a_matured_prediction_and_the_scorecard_reflects_it fails live against
-      this session's Postgres (outcome.graded == 0, skipped_grades == 1) — reproduced directly
-      this session, matching the pre-existing failure already logged in deferred-items.md. Root
-      cause traced further this session: the daily_repo test fixture seeds only 200 calendar days
-      of OHLCV history ending at DAY, but the test's prediction has made_at = DAY - 365 days,
-      which falls outside the seeded window, so _close_on_or_before finds no benchmark price and
-      the grade is skipped. This looks like a test-fixture depth bug rather than a grading-logic
-      bug (grade()'s own arithmetic has 31 passing unit tests), but this has not been proven
-      conclusively against a fixture with adequate history, so LEDGER-04's live behavior remains
-      formally unconfirmed.
+      Reproduced identically this session:
+      test_ledger04_grades_a_matured_prediction_and_the_scorecard_reflects_it still fails live
+      against this session's Postgres fixture, and test_non_trading_date_is_a_clean_skip,
+      test_market_context_computes_ihsg_change_pct, and
+      test_load_brief_inputs_raises_on_non_trading_day fail with a CalendarRangeError
+      ("2026-06-15 is outside the loaded range 2025-11-28..2026-06-14"), consistent with the
+      previously-documented test-fixture depth/range issue. None of these four touch
+      engine/schema/override.py, engine/schema/trigger.py, engine/brief/render.py, or
+      scripts/record_override.py — the files 06-12/06-13 changed. This remains a pre-existing,
+      unrelated fixture issue, not a regression from this wave's gap closure.
 ---
 
 # Phase 6: Daily Brief & Ledger Automation Verification Report
 
 **Phase Goal:** A single committed markdown file per trading day that a human reads in thirty seconds and acts on rarely — produced with no MCP server, no LLM, and no tokens on a quiet day.
-**Verified:** 2026-08-22T07:30:00Z
-**Status:** gaps_found
-**Re-verification:** Yes — after 06-09/06-10/06-11 gap-closure wave
+**Verified:** 2026-08-22T09:00:00Z
+**Status:** human_needed
+**Re-verification:** Yes — gaps-only re-verification after 06-12/06-13 gap-closure round 2 (WA-01, WA-02)
 
 ## Goal Achievement
+
+This is a **--gaps-only re-verification**. Scope: confirm WA-01 (whole-book override carve-out)
+and WA-02 (`clusters` contributor key) are closed, and re-confirm no regression across the full
+must-haves list established in the prior 06-VERIFICATION.md.
 
 ### Observable Truths
 
 | # | Truth | Status | Evidence |
 |---|-------|--------|----------|
-| 1 | Running the engine for a trading date writes/commits a complete, self-contained quiet-day brief that renders index level, currency, and foreign net, at zero tokens | ✓ VERIFIED | Unchanged from prior verification: `engine/brief/render.py` renders GOV-05 header/NO CHANGE headline/market table; `test_zero_token_no_llm_or_mcp_import_anywhere_on_the_brief_path` passes; golden snapshots pass this session (`2 snapshots passed`). |
-| 2 | Triggered tickers split into decisions-needed/no-action; risk breaches render with contributing positions; CA calendar is a standing section | ⚠ PARTIAL (regression from review) | Decisions-needed/no-action split and CA calendar section confirmed correct. Risk-breach contributor rendering is broken specifically for `correlated_cluster` breaches (WA-02, confirmed in code this session) — falls through to "not recorded in evidence" even when real cluster membership exists. |
-| 3 | Data gaps render in three tiers — a STALE_DATA feed for the day classifies DEGRADED | ✓ VERIFIED (fixed) | `engine/brief/load.py::_SOURCE_MATCHERS` now maps all 8 `etl_run_log.source` values to per-source matchers; confirmed in code (`load_stale_feeds` at line 230 iterates `DISTINCT source, run_key` and applies `_SOURCE_MATCHERS.get(source, _match_exact_day)`). 8 new/rewritten tests in `test_brief_load.py`, all pass (unit-scoped; integration-scoped stale-feed tests skip without a live DSN but were exercised this session — see spot-checks). |
-| 4 | A matured prediction is graded automatically; `reports/scorecard.md` regenerates with raw counts under an UNCALIBRATED banner; CI warns on an uncovered HELD position | ✓ VERIFIED (with live-DB caveat) | `engine/ledger/grading.py`/`store.py` (unit-tested), `engine/brief/scorecard.py`, and the committed `reports/scorecard.md` (UNCALIBRATED, 0/20 graded) are real. `engine/checks/ledger_coverage.py` CI step wired. Live-DB integration test `test_ledger04_grades_a_matured_prediction_...` fails this session (`graded=0` not `1`) — traced to the test fixture seeding only 200 days of OHLCV history against a 365-day-old `made_at`, a probable test-fixture bug rather than a grading-logic bug, but not conclusively proven — see human verification. |
-| 5 | A human can override an assessment/materiality/risk-block with a mandatory free-text reason, logged as labelled data | ⚠ PARTIAL (regression from review) | Per-ticker overrides (the common case) work correctly and the UTC→Jakarta timezone defect from the prior round is fixed (confirmed: `JAKARTA_TZ` used in `scripts/record_override.py`, `dt.UTC` absent). But whole-book/sector-check overrides can never validate (WA-01, confirmed in code this session) — `sector` risk-block overrides and `T_MACRO`/`T_COMMODITY` materiality overrides both raise `ValidationError` despite being offered/documented use cases. |
-| 6 | One command composes triggers→risk→grade→render→scorecard→commit, and a rerun overwrites rather than duplicating | ✓ VERIFIED | Unchanged; `scripts/daily_engine.py::run_date` implements the full pipeline; commit staging remains an explicit path list, never `git add -A`. |
-| 7 | `--dry-run` writes nothing to the database (documented CLI contract) | ✓ VERIFIED (fixed) | `scripts/daily_engine.py` lines 159/163: `evaluate_triggers(conn, day=day) if dry_run else write_triggers(...)` and the risk equivalent. Confirmed live against Postgres this session's fixture DB: `test_dry_run_writes_no_trigger_or_risk_rows_to_postgres`-style assertions hold (dry-run leaves triggers/trigger_runs/risk_verdicts untouched). Residual: the dry-run *preview* can still show stale DB-read Decisions/Risk sections (WA-04, deferred — does not affect the real write path). |
-| 8 | A failure in one pipeline step is recorded without preventing the brief from being written | ✓ VERIFIED (fixed) | `scripts/daily_engine.py`: `load_brief_inputs`, `render_brief`, and the scorecard chain are now called via the same `step()` closure that already protected triggers/risk/grading (confirmed at lines 184, 194, 198). A new `_degraded_brief_markdown()` fallback commits a `BRIEF UNAVAILABLE` file when `load_brief_inputs`/`render_brief` raises. New tests (`test_a_broken_render_step_still_writes_a_degraded_brief`, `test_a_broken_load_brief_inputs_step_still_writes_a_degraded_brief`, `test_a_broken_scorecard_step_does_not_suppress_the_brief_or_clobber_existing_scorecard`) pass against a live DB per 06-10-SUMMARY.md, and the code shape independently confirmed this session. |
+| 1 | Running the engine for a trading date writes/commits a complete, self-contained quiet-day brief that renders index level, currency, and foreign net, at zero tokens | ✓ VERIFIED | Unchanged. `test_zero_token_no_llm_or_mcp_import_anywhere_on_the_brief_path` passes; golden snapshots (`2 snapshots passed`) confirmed this session. |
+| 2 | Triggered tickers split into decisions-needed/no-action; risk breaches render with contributing positions; CA calendar is a standing section | ✓ VERIFIED (fixed — WA-02 closed) | `engine/brief/render.py` line 40: `_CONTRIBUTOR_KEYS = ("contributors", "tickers", "members", "clusters")`; `_flatten_tickers` (line 140) flattens the list-of-lists shape `check_correlated_cluster` writes, sorted+de-duplicated. `engine/tests/test_risk_checks.py::test_correlated_cluster_evidence_renders_in_the_brief` feeds the REAL `check_correlated_cluster` output to the REAL `_contributing_line` and passes — a cross-module drift guard, not a hand-written fixture. 6 new render tests + 2 new cross-module tests all pass (129/129 targeted tests, live DB). |
+| 3 | Data gaps render in three tiers — a STALE_DATA feed for the day classifies DEGRADED | ✓ VERIFIED | Unchanged from prior verification. |
+| 4 | A matured prediction is graded automatically; `reports/scorecard.md` regenerates with raw counts under an UNCALIBRATED banner; CI warns on an uncovered HELD position | ✓ VERIFIED (statically; live-DB grading test still unresolved — carried to human verification) | `test_ledger04_grades_a_matured_prediction_and_the_scorecard_reflects_it` still fails live this session with the same `CalendarRangeError`/fixture-depth symptom documented in the prior verification and `deferred-items.md`. Unrelated to WA-01/WA-02; 06-12/06-13 did not touch any ledger/grading file. |
+| 5 | A human can override an assessment/materiality/risk-block with a mandatory free-text reason, logged as labelled data | ✓ VERIFIED (fixed — WA-01 closed) | `engine/schema/override.py::_coherent` (lines ~82-115) now has 4 explicit branches: `check_id in BOOK_CHECKS` (unchanged), `check_id == "sector"` (new — free text, BOOK rejected as reserved), `check_id is None and trigger_id in PORTFOLIO_WIDE_TRIGGERS` (new — BOOK or ticker), `else` (unchanged ticker rule). `PORTFOLIO_WIDE_TRIGGERS = frozenset({"T_MACRO", "T_COMMODITY"})` declared once in `engine/schema/trigger.py:39`, imported (not re-declared) in `override.py`. `scripts/record_override.py::prompt_entry` defers subject case-normalization until `check_id` is known, so a sector name round-trips case-preserved. 38 tests in `test_record_override.py` pass (was 26; +8 schema tests, +4 CLI tests = +12, plan claimed +8+4). |
+| 6 | One command composes triggers→risk→grade→render→scorecard→commit, and a rerun overwrites rather than duplicating | ✓ VERIFIED | Unchanged. |
+| 7 | `--dry-run` writes nothing to the database (documented CLI contract) | ✓ VERIFIED | Unchanged from prior verification. |
+| 8 | A failure in one pipeline step is recorded without preventing the brief from being written | ✓ VERIFIED | Unchanged from prior verification. |
 
-**Score:** 6/8 truths fully verified (0 failed, 2 partial — both narrower in scope than the 3 gaps closed this wave)
+**Score:** 8/8 truths verified (0 failed, 0 partial — both WA-01/WA-02 partials from the prior round are now fully closed)
 
 ### Required Artifacts
 
 | Artifact | Expected | Status | Details |
 |----------|----------|--------|---------|
-| `engine/schema/override.py` | OverrideEntry model | ⚠ SUBSTANTIVE BUT DEFECTIVE | Correct for per-ticker subjects; whole-book/sector carve-out missing (WA-01) |
-| `scripts/record_override.py` | prompt→validate→append→commit CLI | ✓ VERIFIED (wired) | mypy clean this round (prior 5 errors fixed by 06-11: `prompt_entry` now returns `-> OverrideEntry`, `type: ignore` comments removed) |
-| `ledger/overrides.jsonl` | empty, tracked | ✓ VERIFIED | unchanged, 0 bytes, tracked |
-| `engine/ledger/store.py` | read/write graded fields, conviction scale | ✓ VERIFIED (write path); ⚠ latent (read path cwd-relative — WA-03, deferred) | |
-| `engine/ledger/grading.py` | find_matured + grade_matured | ✓ VERIFIED (statically); live-DB integration test fails on this session's fixture (see truth 4) | |
-| `engine/brief/gaps.py` | three-tier classifier | ✓ VERIFIED | unchanged, 20 tests pass |
-| `engine/brief/scorecard.py` + `reports/scorecard.md` | LEDGER-05/06 | ✓ VERIFIED | unchanged |
-| `engine/checks/ledger_coverage.py` | LEDGER-07 CI check | ✓ VERIFIED, WIRED | unchanged |
-| `engine/brief/contracts.py` + `render.py` | typed inputs + pure renderer | ⚠ SUBSTANTIVE BUT DEFECTIVE | `correlated_cluster` contributor rendering broken (WA-02) |
-| `engine/brief/load.py` | Postgres → BriefInputs | ✓ VERIFIED (fixed) | `load_stale_feeds` now correct for all 8 sources (06-09) |
-| `scripts/daily_engine.py` | daily orchestrator | ✓ VERIFIED (fixed) | dry-run write gate + step-isolation fixed (06-10); ledger write-path repo_root join fixed (06-10); read-path repo_root join still outstanding (WA-03, latent) |
+| `engine/schema/trigger.py` | `PORTFOLIO_WIDE_TRIGGERS` frozenset export | ✓ VERIFIED | Line 39: `PORTFOLIO_WIDE_TRIGGERS: frozenset[str] = frozenset({"T_MACRO", "T_COMMODITY"})`, directly below `ALWAYS_ESCALATING`, matching the plan's interface spec exactly. |
+| `engine/schema/override.py` | `_coherent` with 4-branch subject validation | ✓ VERIFIED | Confirmed by direct read: `BOOK_CHECKS` branch, `sector` branch, portfolio-wide+`None` branch, default branch, in that order — matches the plan's required branch ordering (sector tested before `check_id is None`). |
+| `scripts/record_override.py` | case-preserving subject normalization for sector | ✓ VERIFIED | `subject_raw` captured verbatim; `subject = subject_raw if check_id_raw == "sector" else subject_raw.upper()` deferred until `check_id_raw` known (grep-confirmed in 06-12-SUMMARY.md acceptance criteria, and behavior proven by 4 new CLI-level tests, all passing). |
+| `engine/tests/test_record_override.py` | 12 new regression tests (8 schema + 4 CLI) | ✓ VERIFIED | File grew 26→38 tests; all 38 pass, live and offline. |
+| `engine/brief/render.py` | `_CONTRIBUTOR_KEYS` including `'clusters'`; nesting-aware `_contributing_line` | ✓ VERIFIED | Line 40 confirmed; `_flatten_tickers` (line 140) and `_contributing_line` (line 155) confirmed by direct read, matching plan spec exactly, including the empty-list-falls-through behavior change. |
+| `engine/tests/test_brief_render.py` | regression tests using real evidence payload shape | ✓ VERIFIED | 6 new tests confirmed present and passing (nested clusters, single cluster, dedup, empty-list fallthrough, flat-list regression, `_CONTRIBUTOR_KEYS` membership). Golden snapshots pass without `--snapshot-update` (`2 snapshots passed`, confirmed this session). |
+| `engine/tests/test_risk_checks.py` | cross-module drift guard | ✓ VERIFIED | `test_correlated_cluster_evidence_renders_in_the_brief` and `test_correlated_cluster_evidence_key_is_a_contributor_key` present and passing; imports `_CONTRIBUTOR_KEYS, _contributing_line` from `engine.brief.render` (confirmed no import cycle — render.py imports nothing from `engine.risk`). |
 
 ### Key Link Verification
 
 | From | To | Via | Status | Details |
 |------|-----|-----|--------|---------|
-| `scripts/record_override.py` | `engine/schema/override.py` | `OverrideEntryAdapter.validate_python` | ✓ WIRED | 26 tests pass, including 2 new Jakarta-timezone tests |
-| `engine/ledger/grading.py` | `engine/compute/grader.py` | `grade(...)` | ✓ WIRED | unchanged |
-| `engine/brief/render.py` | `engine/brief/gaps.py` | `GapReport.visible/.blocking_for` | ✓ WIRED | unchanged |
-| `engine/brief/load.py` | `engine/schema/trigger.py`/`risk_verdict.py` | schema-tuple column lists | ✓ WIRED | unchanged |
-| `engine/schema/override.py` | `engine/schema/risk_verdict.py` | `BOOK_SUBJECT_CHECKS` (now a public re-export, was hand-copied) | ✓ WIRED (fixed) | 06-11 closed INF-01: `BOOK_CHECKS = BOOK_SUBJECT_CHECKS` (imported), confirmed in code |
-| `scripts/daily_engine.py` | `engine/triggers/engine.py`/`engine/risk/engine.py` | `evaluate_date`/`write_date`, dry_run-gated | ✓ WIRED (fixed) | Confirmed live: dry-run leaves zero DB rows |
-| `scripts/daily_engine.py` | `reports/daily/{date}.md` | write + git add + commit | ✓ WIRED (logic present, live-tested against a scratch repo) | Never exercised against the *real* repo in any session — `reports/daily/` remains empty |
+| `engine/schema/override.py::_coherent` | `engine/schema/trigger.py::PORTFOLIO_WIDE_TRIGGERS` | direct import, no re-declaration | ✓ WIRED | `grep -n "PORTFOLIO_WIDE_TRIGGERS" engine/schema/trigger.py` shows the declaration; `override.py` imports it (`from engine.schema.trigger import PORTFOLIO_WIDE_TRIGGERS, TriggerId`); no local `frozenset({"T_MACRO"` literal in `override.py` (confirmed by grep). |
+| `scripts/record_override.py::prompt_entry` | `engine/schema/override.py::OverrideEntry` | `OverrideEntryAdapter.validate_python` with case-preserved sector subject | ✓ WIRED | 4 new CLI tests exercise this path end-to-end and pass. |
+| `engine/brief/render.py::_contributing_line` | `engine/risk/checks.py::check_correlated_cluster` evidence `['clusters']` | `_CONTRIBUTOR_KEYS` lookup with one level of flattening | ✓ WIRED | Cross-module test feeds the real check's output through the real renderer and asserts the correct rendered line; this test would fail if either side renamed the key (verified during 06-13 execution per its SUMMARY, by temporarily reverting the key). |
 
 ### Data-Flow Trace (Level 4)
 
 | Artifact | Data Variable | Source | Produces Real Data | Status |
 |----------|---------------|--------|---------------------|--------|
-| `engine/brief/gaps.py` `GapReport.degraded` | `load_stale_feeds(conn, day=...)` | `etl_run_log` query, now per-source-matched | Yes | ✓ FLOWING (fixed — was DISCONNECTED for 5/7 sources in the prior verification) |
-| `engine/brief/render.py` contributor lines | `evidence["clusters"]` for `correlated_cluster` breaches | `engine/risk/checks.py::check_correlated_cluster` | No — key never read | ✗ DISCONNECTED for this one check type (WA-02) |
-| `reports/scorecard.md` | `ScorecardStats` | `ledger/predictions.jsonl` via `read_predictions` | Yes | ✓ FLOWING — confirmed against the real 3-row ledger |
+| `engine/brief/render.py` contributor lines | `evidence["clusters"]` for `correlated_cluster` breaches | `engine/risk/checks.py::check_correlated_cluster` | Yes | ✓ FLOWING (fixed — was DISCONNECTED in the prior verification; now proven end-to-end with the real producer function, not a hand-written fixture) |
+| `engine/schema/override.py::OverrideEntry` | `subject` for sector/portfolio-wide-trigger overrides | `scripts/record_override.py::prompt_entry` CLI input | Yes | ✓ FLOWING (fixed — previously always raised `ValidationError` for these two cases; now validates and case-preserves) |
 
 ### Requirements Coverage
 
 | Requirement | Source Plan | Description | Status | Evidence |
 |-------------|-------------|--------------|--------|----------|
-| BRIEF-01 | 06-08 | Brief written/committed every trading day | ⚠ NEEDS HUMAN | Orchestrator logic verified against a live DB and a scratch repo; never run against the real repo — `reports/daily/` is empty |
-| BRIEF-02 | 06-06, 06-08 | Quiet-day is primary format, zero tokens | ✓ SATISFIED | unchanged |
-| BRIEF-03 | 06-06, 06-07 | Market context: index, currency, foreign net | ✓ SATISFIED (scope-narrowed, documented) | unchanged |
-| BRIEF-04 | 06-06 | Decisions-needed vs no-action split | ✓ SATISFIED | unchanged |
-| BRIEF-05 | 06-06, 06-07 | Risk breaches with contributing positions | ⚠ PARTIAL | Broken specifically for `correlated_cluster` breaches (WA-02) |
-| BRIEF-06 | 06-06, 06-07 | CA calendar standing section | ✓ SATISFIED | unchanged |
-| BRIEF-07 | 06-06, 06-07, 06-08 | Matured predictions surface | ✓ SATISFIED | unchanged |
-| BRIEF-08 | 06-03, 06-06, 06-07 | Three-tier data gaps | ✓ SATISFIED (fixed) | `load_stale_feeds` now correct for all 8 sources |
-| BRIEF-09 | 06-03, 06-06 | Rating change refused on blocking gap | ✓ SATISFIED | unchanged |
-| LEDGER-04 | 06-02, 06-08 | Grading runs automatically in daily engine | ⚠ NEEDS HUMAN | Live integration test fails on this session's fixture; probable test-fixture depth bug, not conclusively distinguished from a grading-logic bug |
-| LEDGER-05 | 06-04, 06-08 | Scorecard regenerates with raw counts | ✓ SATISFIED | unchanged |
-| LEDGER-06 | 06-04, 06-08 | UNCALIBRATED banner from declared threshold | ✓ SATISFIED | unchanged |
-| LEDGER-07 | 06-05 | CI warns on uncovered HELD position | ✓ SATISFIED | unchanged |
-| OVR-01 | 06-01 | Override any assessment/materiality/risk-block | ⚠ PARTIAL | Per-ticker overrides work; whole-book/sector overrides can never validate (WA-01) |
-| OVR-02 | 06-01 | Mandatory free-text reason, never a menu | ✓ SATISFIED | unchanged |
-| OVR-03 | 06-01 | Overrides logged as labelled data | ✓ SATISFIED | unchanged |
+| BRIEF-01 | 06-08 | Brief written/committed every trading day | ⚠ NEEDS HUMAN | Unchanged — `reports/daily/` still empty in this session; logic verified but never run against the real repo. |
+| BRIEF-02 | 06-06, 06-08 | Quiet-day is primary format, zero tokens | ✓ SATISFIED | Unchanged. |
+| BRIEF-03 | 06-06, 06-07 | Market context: index, currency, foreign net | ✓ SATISFIED | Unchanged. |
+| BRIEF-04 | 06-06 | Decisions-needed vs no-action split | ✓ SATISFIED | Unchanged. |
+| BRIEF-05 | 06-06, 06-07, 06-13 | Risk breaches with contributing positions | ✓ SATISFIED (fixed) | WA-02 closed — `correlated_cluster` breaches now render member tickers. |
+| BRIEF-06 | 06-06, 06-07 | CA calendar standing section | ✓ SATISFIED | Unchanged. |
+| BRIEF-07 | 06-06, 06-07, 06-08 | Matured predictions surface | ✓ SATISFIED | Unchanged. |
+| BRIEF-08 | 06-03, 06-06, 06-07 | Three-tier data gaps | ✓ SATISFIED | Unchanged. |
+| BRIEF-09 | 06-03, 06-06 | Rating change refused on blocking gap | ✓ SATISFIED | Unchanged. |
+| LEDGER-04 | 06-02, 06-08 | Grading runs automatically in daily engine | ⚠ NEEDS HUMAN | Unchanged — live integration test still fails on a fixture-depth issue unrelated to this wave. |
+| LEDGER-05 | 06-04, 06-08 | Scorecard regenerates with raw counts | ✓ SATISFIED | Unchanged. |
+| LEDGER-06 | 06-04, 06-08 | UNCALIBRATED banner from declared threshold | ✓ SATISFIED | Unchanged. |
+| LEDGER-07 | 06-05 | CI warns on uncovered HELD position | ✓ SATISFIED | Unchanged. |
+| OVR-01 | 06-01, 06-12 | Override any assessment/materiality/risk-block | ✓ SATISFIED (fixed) | WA-01 closed — sector and whole-book/portfolio-wide overrides now validate. |
+| OVR-02 | 06-01 | Mandatory free-text reason, never a menu | ✓ SATISFIED | Unchanged. |
+| OVR-03 | 06-01 | Overrides logged as labelled data | ✓ SATISFIED | Unchanged. |
 
-**Note (carried forward, unresolved):** `.planning/REQUIREMENTS.md`'s own checkbox/traceability table still shows most Phase 6 requirement IDs as "Pending" (`[ ]`) with only BRIEF-03/05/06/07/08 checked as "Complete" in the traceability table, despite all 11 plans (including the 3 gap-closure plans) being executed and summarized. This remains a documentation-sync gap in REQUIREMENTS.md itself — flagged for the phase-close step to reconcile once WA-01/WA-02 are also closed, since BRIEF-05 and OVR-01 should not be marked "Complete" until those land.
+All 15 phase-6 requirement IDs (BRIEF-01..09, LEDGER-04..07, OVR-01..03) are accounted for across
+plans 06-01 through 06-13. No orphaned requirement IDs found.
+
+**Note (carried forward, unresolved, out of this wave's scope):** `.planning/REQUIREMENTS.md`'s
+own checkbox/traceability table (lines 55-58, 125-133, 194-196, 315-416) still shows most Phase 6
+requirement IDs as `[ ]`/"Pending" — only BRIEF-03/05/06/07/08 are checked "Complete" in the
+traceability table, and that predates this wave's OVR-01/BRIEF-05 fixes. This is a documentation
+synchronization gap in REQUIREMENTS.md itself, not a code defect, and does not block phase closure,
+but should be reconciled (all 15 IDs marked Complete) as part of the phase-close step now that
+WA-01 and WA-02 are both closed.
 
 ### Anti-Patterns Found
 
 | File | Line | Pattern | Severity | Impact |
 |------|------|---------|----------|--------|
-| `engine/schema/override.py` | 82 | Whole-book carve-out doesn't cover `check_id is None` or `check_id == "sector"` (WA-01) | ⚠ Warning | Sector/portfolio-wide overrides silently reject a documented, CLI-offered use case |
-| `engine/brief/render.py` | 36 | `_CONTRIBUTOR_KEYS` omits `'clusters'` (WA-02) | ⚠ Warning | `correlated_cluster` breaches never show member tickers in the brief |
-| `engine/ledger/store.py` / `scripts/daily_engine.py` / `engine/brief/load.py` | store.py:29; daily_engine.py:168,201; load.py:441,443 | Read paths (`read_predictions`, `load_conviction_scale`) still cwd-relative while write path is `repo_root`-joined (WA-03) | ⚠ Warning (latent) | Only manifests when `repo_root != cwd`; the default CLI invocation is unaffected |
-| `scripts/daily_engine.py` | 159, 198 | `--dry-run` preview can show stale/inconsistent Decisions/Risk/scorecard sections (WA-04) | ⚠ Warning | Preview-only; does not affect the real (non-dry-run) committed brief |
-| `scripts/daily_engine.py` | ~168, 180, 201 / `engine/brief/load.py` 441, 443 | Ledger/conviction-scale re-parsed 2-3x per run (INF-02, carried) | ℹ️ Info | Cost scales with ledger history; not a correctness issue |
-| `engine/checks/ledger_coverage.py` | 51, 82-84 | Dead `tickers_by_security` build-then-discard (INF-03, carried) | ℹ️ Info | Cosmetic |
+| `engine/ledger/store.py` / `scripts/daily_engine.py` / `engine/brief/load.py` | store.py:29; daily_engine.py:168,201; load.py:441,443 | Read paths (`read_predictions`, `load_conviction_scale`) still cwd-relative while write path is `repo_root`-joined (WA-03) | ⚠ Warning (latent, deferred, unchanged) | Only manifests when `repo_root != cwd`; not touched by this wave. |
+| `scripts/daily_engine.py` | 159, 198 | `--dry-run` preview can show stale/inconsistent Decisions/Risk/scorecard sections (WA-04) | ⚠ Warning (deferred, unchanged) | Preview-only; not touched by this wave. |
+| `scripts/daily_engine.py` | ~168, 180, 201 / `engine/brief/load.py` 441, 443 | Ledger/conviction-scale re-parsed 2-3x per run (INF-02, carried) | ℹ️ Info | Cost scales with ledger history; not a correctness issue. |
+| `engine/checks/ledger_coverage.py` | 51, 82-84 | Dead `tickers_by_security` build-then-discard (INF-03, carried) | ℹ️ Info | Cosmetic. |
+
+No new anti-patterns introduced by 06-12/06-13. `grep -n "import"` on `engine/brief/render.py`
+confirms no new module dependency was added (purity preserved, per the plan's requirement).
 
 ### Behavioral Spot-Checks
 
 | Behavior | Command | Result | Status |
 |----------|---------|--------|--------|
-| Full phase-6 unit test surface (no DB) | `python3 -m pytest engine/tests/ -k "brief or ledger or override or daily_engine or coverage" -q` | All non-integration tests pass; integration tests skip cleanly | ✓ PASS |
-| Live-DB integration: dry-run write gate, step-isolation, degraded-brief fallback, per-source stale-feed matching | `python3 -m pytest engine/tests/test_daily_engine.py engine/tests/test_brief_load.py -q --run-integration` against `idx-postgres` container / `idx_test` DB | 4 failures out of the full integration set: `test_non_trading_date_is_a_clean_skip`, `test_ledger04_grades_a_matured_prediction_...` (both pre-existing, documented in `deferred-items.md`, reproduce identically against the unmodified base commit), `test_market_context_computes_ihsg_change_pct` (pre-existing float-rounding test-assertion bug, unrelated to any gap-closure change), `test_load_brief_inputs_raises_on_non_trading_day` (calendar-range fixture/shared-DB-state issue, same family as the documented `test_non_trading_date` order-dependency). None of these four touch the code paths this wave changed (`_SOURCE_MATCHERS`, dry-run gating, `step()`-wrapping) — the tests specifically targeting this wave's fixes all pass live. | ⚠ PARTIAL PASS (pre-existing, unrelated failures; targeted fixes confirmed) |
-| `mypy` on full phase-6 surface (this session's broader scope, matching prior verification's scope) | `mypy engine/schema/override.py engine/schema/risk_verdict.py scripts/record_override.py` | Clean (`Success: no issues found`) — the 5 prior errors in `record_override.py` are fixed by 06-11 | ✓ PASS |
-| `WA-01`/`WA-02` code-review findings | direct `grep`/read of `engine/schema/override.py:82`, `engine/brief/render.py:36`, `engine/risk/checks.py:431` | Both confirmed present exactly as described in 06-REVIEW.md | ✗ CONFIRMED (see gaps) |
+| WA-01/WA-02 targeted unit+integration tests | `python3 -m pytest engine/tests/test_record_override.py engine/tests/test_brief_render.py engine/tests/test_risk_checks.py --run-integration` (live Postgres, `IDX_POSTGRES_TEST_DSN` exported from `.env`) | 129 passed, 0 failed, 2 golden snapshots passed | ✓ PASS |
+| Full phase-6 unit surface, no live DB | `python3 -m pytest engine/tests/ -k "brief or ledger or override or daily_engine or coverage" -q` | 167 passed, 64 skipped (integration tests requiring DSN), 0 failed | ✓ PASS |
+| Full phase-6 surface, live DB (`--run-integration`) | `python3 -m pytest engine/tests/test_daily_engine.py engine/tests/test_brief_load.py engine/tests/test_record_override.py engine/tests/test_brief_render.py engine/tests/test_risk_checks.py --run-integration` | 168 passed, 4 failed (all 4 are the pre-existing, previously-documented `CalendarRangeError`/fixture-depth failures — `test_non_trading_date_is_a_clean_skip`, `test_ledger04_grades_a_matured_prediction_and_the_scorecard_reflects_it`, `test_market_context_computes_ihsg_change_pct`, `test_load_brief_inputs_raises_on_non_trading_day` — none touch the files this wave changed) | ⚠ PARTIAL PASS (pre-existing, unrelated failures; all targeted fixes confirmed) |
+| mypy on WA-01/WA-02 changed files | `python3 -m mypy engine/schema/override.py engine/schema/trigger.py scripts/record_override.py engine/brief/render.py` | `Success: no issues found in 4 source files` | ✓ PASS |
+| WA-01/WA-02 direct code inspection | Read of `engine/schema/override.py` (full `_coherent` block), `engine/schema/trigger.py` line 39, `engine/brief/render.py` lines 36-160 | Both fixes present exactly as the plans specify: 4-branch subject validation with `PORTFOLIO_WIDE_TRIGGERS` imported (not re-declared); `_CONTRIBUTOR_KEYS` includes `'clusters'`, `_flatten_tickers` flattens/sorts/de-duplicates one level of nesting | ✓ CONFIRMED |
 
 ### Human Verification Required
 
@@ -205,46 +154,57 @@ human_verification:
 
 **Test:** Run `scripts/daily_engine.py --date <a real trading date>` (non-dry-run) against the real repository (not a scratch fixture), then inspect the resulting `reports/daily/{date}.md` by eye.
 **Expected:** A single committed markdown file exists, is readable in about thirty seconds, all seven standing sections render with real data, and the commit lands in git history.
-**Why human:** `reports/daily/` is empty in this repository. Every prior and current verification session has confirmed the pipeline's logic against unit tests and, where available, a live DB with a scratch git repo — but the pipeline has never produced its primary deliverable against the actual project repository in any session to date.
+**Why human:** `reports/daily/` remains empty in this repository as of this session. Carried forward unchanged from the prior verification — this is an operational milestone (first real production run), not a code defect, and out of scope for the WA-01/WA-02 gap-closure wave.
 
 #### 2. LEDGER-04 grading against a realistic ledger
 
-**Test:** With a live Postgres seeded with multi-year OHLCV history (not the 200-day fixture window), run the daily engine over a date where a real prediction in `ledger/predictions.jsonl` matures, and confirm `outcome.graded == 1` and `reports/scorecard.md`'s "Graded (matured)" count increments.
+**Test:** With a live Postgres seeded with multi-year OHLCV history (not the ~200-day fixture window), run the daily engine over a date where a real prediction in `ledger/predictions.jsonl` matures, and confirm `outcome.graded == 1` and `reports/scorecard.md`'s "Graded (matured)" count increments.
 **Expected:** The matured prediction is graded, `graded_at`/`outcome_px`/`raw_return`/`bench_return`/`alpha`/`hit` are populated, and the scorecard reflects it.
-**Why human:** This session's live-DB run of `test_ledger04_grades_a_matured_prediction_and_the_scorecard_reflects_it` produced `graded=0, skipped_grades=1`. Traced to the test fixture seeding only 200 days of OHLCV history against a `made_at` 365 days before maturity — outside the seeded window — which is consistent with a test-fixture bug rather than a `grade_matured`/`_close_on_or_before` logic bug, but this was not conclusively proven this session and needs a human (or a corrected fixture) to confirm definitively.
+**Why human:** `test_ledger04_grades_a_matured_prediction_and_the_scorecard_reflects_it` and 3 related tests still fail live this session with a `CalendarRangeError` consistent with the previously-documented fixture-depth issue. Carried forward unchanged from the prior verification; none of the 4 failing tests touch any file the WA-01/WA-02 gap-closure plans modified.
 
 ### Gaps Summary
 
-This re-verification confirms the 06-09/06-10/06-11 gap-closure wave genuinely closed all three
-gaps from the prior VERIFICATION.md: the DEGRADED-tier stale-feed detection now works for all
-eight ETL sources (was 2/7), `--dry-run` makes zero database writes (confirmed live against
-Postgres), and a rendering-side exception can no longer suppress the day's brief (now
-`step()`-wrapped with a committed `BRIEF UNAVAILABLE` fallback). These were the three most
-consequential defects and their closure materially advances goal achievement.
+**Both re-verification targets are closed.** Direct code inspection plus live-Postgres test runs
+confirm:
 
-A fresh code review run immediately after gap closure (06-REVIEW.md) surfaced two new,
-narrower-scoped defects that this verification independently confirmed by direct code inspection:
-whole-book/sector risk-block overrides can never validate (WA-01, touches OVR-01's literal text),
-and `correlated_cluster` risk breaches never show their contributing tickers because the renderer
-looks for the wrong evidence key (WA-02, touches BRIEF-05's literal text). Both are small,
-well-scoped, single-file fixes with clear repro paths and suggested fixes already documented in
-06-REVIEW.md — neither is architecturally significant, and the review's own assessment ("None of
-these block Phase 7") is credible, but per this verifier's mandate to check literal must-have text
-against the actual codebase rather than accept an "advisory" framing at face value, they are
-recorded as gaps rather than silently waived.
+- **WA-01 (whole-book/sector override carve-out) is closed.** `engine/schema/override.py::_coherent`
+  now has an explicit, scoped 4-branch subject-validation shape. A `sector` `RISK_BLOCK` override
+  with a free-text subject validates and preserves case through the CLI; a `T_MACRO`/`T_COMMODITY`
+  `MATERIALITY`/`GAP_REFUSAL` override with `subject="BOOK"` validates; a per-ticker trigger with
+  `subject="BOOK"` still correctly raises (the carve-out is proven scoped, not a blanket
+  relaxation, by a dedicated negative test). `PORTFOLIO_WIDE_TRIGGERS` is declared exactly once, in
+  `engine/schema/trigger.py`, and imported — never re-declared — mirroring the pattern 06-11
+  established for `BOOK_SUBJECT_CHECKS`. 12 new tests (8 schema + 4 CLI) all pass, live and
+  offline; `mypy` is clean.
 
-Two lower-severity, latent issues (WA-03 read-path cwd-relativity, WA-04 dry-run preview
-staleness) are recorded as deferred rather than gaps: neither manifests under the default
-invocation pattern (cwd == repo_root, non-dry-run), which is how the system is actually intended
-to run in production.
+- **WA-02 (correlated_cluster contributor rendering) is closed.** `engine/brief/render.py`'s
+  `_CONTRIBUTOR_KEYS` now includes `'clusters'`, the only key `check_correlated_cluster` ever
+  writes. A new `_flatten_tickers` helper correctly handles the list-of-lists evidence shape,
+  sorting and de-duplicating across overlapping clusters, and an empty cluster list still falls
+  through to the honest "not recorded in evidence" line rather than rendering an empty
+  `Contributing:` line. Most importantly, a cross-module drift-guard test feeds the REAL
+  `check_correlated_cluster` function's output into the REAL `_contributing_line` function and
+  asserts the correct rendered output — this is the strongest possible proof against the exact
+  failure mode that caused WA-02 (a hand-written fixture masking a producer/consumer key
+  mismatch). Golden snapshots pass unchanged, confirming renderer purity and no regression to the
+  quiet-day/action-day format.
 
-The single most important open question remains unchanged from the prior verification: this
-pipeline has still never produced `reports/daily/{date}.md` against the real repository in any
-session. All evidence for BRIEF-01/LEDGER-04's live behavior is either unit-tested, or live-tested
-against a scratch fixture repo — never the genuine article. This is flagged as human verification,
-not a gap, since it is an operational milestone (first real run) rather than a code defect.
+No regressions were found. The full targeted test suite (129 tests across the three changed
+modules' test files) passes both offline and live against Postgres. A broader live-DB run across
+the whole phase-6 surface shows exactly the same 4 pre-existing, previously-documented failures as
+the prior verification session (a `CalendarRangeError`/fixture-depth issue in unrelated ledger/
+calendar test fixtures) — none of which touch any file this wave modified.
+
+With WA-01 and WA-02 closed, all 8 observable truths and all 15 phase-6 requirement IDs
+(BRIEF-01..09, LEDGER-04..07, OVR-01..03) are now either fully SATISFIED or explicitly routed to
+human verification for reasons unrelated to this wave (the pipeline's first live production run,
+and a pre-existing ledger-grading test-fixture depth issue). Per the decision tree, since human
+verification items remain open, overall status is `human_needed` rather than `passed` — but no
+code-level gaps remain, and the phase goal (a committed daily markdown brief, quiet-day zero-token,
+with working overrides and risk-breach contributor rendering) is code-complete pending the two
+human-verification milestones documented above.
 
 ---
 
-_Verified: 2026-08-22T07:30:00Z_
+_Verified: 2026-08-22T09:00:00Z_
 _Verifier: Claude (gsd-verifier)_

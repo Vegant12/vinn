@@ -28,7 +28,8 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from engine.schema.override import OverrideEntryAdapter
+from engine.etl.announcements import JAKARTA_TZ
+from engine.schema.override import OverrideEntry, OverrideEntryAdapter
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 STORE_PATH = REPO_ROOT / "ledger" / "overrides.jsonl"
@@ -49,7 +50,7 @@ def prompt_entry(
     *,
     now: dt.datetime,
     prefill: dict[str, str] | None = None,
-) -> object:
+) -> OverrideEntry:
     prefill = prefill or {}
 
     def ask(prompt: str, key: str | None = None) -> str:
@@ -106,7 +107,7 @@ def prompt_entry(
     )
 
 
-def is_duplicate(entry, store: Path) -> bool:  # type: ignore[no-untyped-def]
+def is_duplicate(entry: OverrideEntry, store: Path) -> bool:
     """Operator-typo guard on (ts, category, subject, check_id, trigger_id) -- NOT content dedup."""
     if not store.exists():
         return False
@@ -125,13 +126,13 @@ def is_duplicate(entry, store: Path) -> bool:  # type: ignore[no-untyped-def]
     return False
 
 
-def append_entry(entry, store: Path) -> None:  # type: ignore[no-untyped-def]
+def append_entry(entry: OverrideEntry, store: Path) -> None:
     store.parent.mkdir(parents=True, exist_ok=True)
     with open(store, "a", encoding="utf-8", newline="\n") as f:
         f.write(entry.model_dump_json() + "\n")
 
 
-def _commit_subject(entry) -> str:  # type: ignore[no-untyped-def]
+def _commit_subject(entry: OverrideEntry) -> str:
     what = entry.check_id or entry.trigger_id or "?"
     return (
         f"ovr(OVR-01): {entry.subject} {entry.category} {what} on {entry.ts.isoformat()} "
@@ -139,7 +140,7 @@ def _commit_subject(entry) -> str:  # type: ignore[no-untyped-def]
     )
 
 
-def commit_entry(entry, *, repo_root: Path, store: Path) -> str:  # type: ignore[no-untyped-def]
+def commit_entry(entry: OverrideEntry, *, repo_root: Path, store: Path) -> str:
     rel_store = store.relative_to(repo_root)
     subprocess.run(
         ["git", "add", str(rel_store)], cwd=repo_root, check=True, capture_output=True, text=True
@@ -177,7 +178,7 @@ def main(argv: list[str], *, read: Callable[[str], str] | None = None) -> int:
     prefill = _parse_argv(argv)
 
     try:
-        entry = prompt_entry(reader, now=dt.datetime.now(dt.UTC), prefill=prefill)
+        entry = prompt_entry(reader, now=dt.datetime.now(JAKARTA_TZ), prefill=prefill)
     except (ValidationError, ValueError) as exc:
         print(exc)
         return 1

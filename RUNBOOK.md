@@ -496,6 +496,99 @@ register is directly reusable there rather than being re-derived.
 | `index_daily` (the calendar oracle) is narrower than `ohlcv` at both ends | IND-06 | The oracle spans 2021-12-01 → 2026-07-31 while `ohlcv` spans 2021-08-18 → 2026-08-14 (verified 2026-08-17). A 52-week window needs both bounds inside the oracle's loaded range — 1,688 of 6,668 live `indicators` rows (25%) carry a NULL `high_52w`/`low_52w` for exactly this reason (verified 2026-08-17) | `window_52w` returns `None` — and `high_52w`/`low_52w` are stored NULL — rather than computing a partial-year high. `engine/compute/adjust.py::cum_close_before` deliberately uses ohlcv row presence, not `previous_trading_day`, so BBRI's 2021-09-08 ex-date is still adjustable | degraded |
 | BONUS-share ratio semantics are assumed, not verified | DATA-07 | No real BONUS corporate action exists in `corporate_actions` (all share-ratio rows are SPLIT or RIGHTS as of 2026-08-17), so the additive convention — `old/(old+new)` — is unit-tested only (04-RESEARCH Assumption A3) | The assumption is flagged inline in `engine/compute/adjust.py::ratio_factor` with a pointer to A3 and an instruction to re-verify the source's convention before trusting an adjusted series across a real bonus issue | degraded |
 
+## Phase 6 — the daily brief
+
+**1. Produce today's brief.**
+
+```bash
+uv run python scripts/daily_engine.py --date 2026-08-21
+```
+
+This composes the trigger engine, the risk engine, LEDGER-04's maturity/grading scan and the
+brief/scorecard render into one run, and prints one summary line:
+
+```
+2026-08-21 quiet=True decisions=0 graded=0 skipped_grades=0 committed=True errors=0
+```
+
+`quiet` is `False` when the brief carries at least one decision or risk breach; `decisions`
+counts them. `graded`/`skipped_grades` are LEDGER-04's maturity scan for this date — a matured
+prediction that could not be priced is `skipped`, not silently dropped. `committed` is `False`
+only when a rerun produced byte-identical content (no empty commits). `errors` counts steps
+that failed but did not prevent the brief from being written (T-06-36) — a nonzero count means
+read the printed detail and the brief's own sections before trusting the day's numbers. The
+script writes `reports/daily/{date}.md` and `reports/scorecard.md` and makes exactly one git
+commit covering both files (and `ledger/predictions.jsonl` when a grade landed that day).
+
+**2. Backfill a range of briefs.**
+
+```bash
+uv run python scripts/daily_engine.py --start 2026-08-01 --end 2026-08-21
+```
+
+Dates are resolved through the `trading_days` oracle, exactly like the Phase 5 engines — weekends
+and exchange holidays are skipped automatically, never approximated from the calendar.
+
+**3. Preview without writing.**
+
+```bash
+uv run python scripts/daily_engine.py --date 2026-08-21 --dry-run
+```
+
+Evaluates every step and returns the rendered markdown in the outcome, but writes no file, writes
+no ledger update, and makes no commit.
+
+**4. Reruns are safe.** Running the same `--date` again overwrites `reports/daily/{date}.md` in
+place — there is no `-2` suffix and `reports/daily/` never holds more than one file per date
+(OPS-03). If the rerun's content is byte-identical to what is already committed, the run makes no
+commit at all (T-06-39): `git diff --cached --quiet` gates the commit before it happens.
+
+**5. Record an override.**
+
+```bash
+uv run python scripts/record_override.py --date 2026-08-21
+```
+
+Three categories: `RISK_BLOCK` (proceeding past a risk_verdicts BLOCK anyway), `MATERIALITY`
+(reclassifying a fired trigger's escalation call for this one instance), `GAP_REFUSAL` (forcing a
+rating change through a BRIEF-09 blocking-data-gap refusal). The reason is free text and
+mandatory — the schema rejects a blank one. This is **NOT** how to suppress a recurring trigger:
+that is a standing policy edit to `policy/muted_triggers.yml`, not an override. An override is a
+one-time, dated, reasoned record of disagreeing with the engine on one occasion; a mute is a
+standing suppression of a specific (ticker, trigger_id) pair going forward. Never use one to do
+the other's job.
+
+**6. Respond to a LEDGER-07 warning.** The warning means a HOLDING position has no open
+prediction — the CI `schema` job's `LEDGER-07 HELD positions have an open prediction` step will
+print it. The fix is to write a prediction row (via `scripts/build_ledger.py`, or the Phase 8
+journal once it exists), not to silence the check or add an exception. This is a warning, not a
+gate, because there is a legitimate window between buying a name and writing its first prediction
+row — but a `HOLDING` position without a prediction is invisible to the scorecard forever, so
+close the gap promptly.
+
+**7. Respond to a `RATING CHANGE REFUSED` block.** This means BRIEF-09 refused to let a fired
+trigger drive a rating change because the field its evidence depends on is unevaluable or stale
+for this date. Steps:
+1. Read the named field in the block (`## Data gaps` names the exact field and trigger id).
+2. Check whether the feed recovered — query `etl_run_log` for that date's `run_key` and the
+   relevant `source`.
+3. Rerun `scripts/daily_engine.py --date {date}` once the feed is fresh; the refusal clears
+   automatically the next time that trigger's required fields are evaluable.
+4. If the block is legitimate but you are overriding it anyway (you have independent evidence the
+   rating change is warranted), record a `GAP_REFUSAL` override naming the trigger id and the
+   blocked field — never edit the brief by hand.
+
+## Known limits (Phase 6)
+
+| Limit | Cause | Consequence | Closed by |
+|---|---|---|---|
+| The foreign-net figure covers `universe/tracked.yml`'s 7 tickers, not IDX's ~963-ticker exchange | D-14: `ohlcv`/`flow` are ingested for the tracked set only | The `## Market` section is labelled "Tracked-universe foreign net" and carries the tickers-contributed count precisely so it can never be misread as an exchange-wide statistic | New ETL scope to ingest `flow` for the full exchange — out of Phase 6 |
+| `T_COMMODITY` never renders | Phase 5 D-12: no coal/nickel price series is ingested; the rule is classified STRUCTURAL and STRUCTURAL gaps are never shown (D-04) | `T_COMMODITY`'s absence from every brief is by design, not a missing-data bug | Commodity ingestion (a DATA-15-shaped backlog item) |
+| The Level-class triggers (`T_ZONE_IN`, `T_STOP`, `T_TARGET`) have no subject | `buy_zone`/`stop`/`targets` are null on all three current positions by explicit operator choice | Those rules return NOT_APPLICABLE, which is a legitimate quiet outcome, deliberately not a data gap | The operator setting levels on a position |
+| The scorecard reads UNCALIBRATED for well over a year | `policy/conviction-scale.yml`'s `uncalibrated_until_graded` threshold is 20 graded predictions, and the three current predictions mature in December 2026 and 2027 | `reports/scorecard.md` carries the UNCALIBRATED banner on every run until the 20th grade lands — this is the honest state of the data, not a defect in the scorecard generator | Time and more predictions maturing; cannot be closed by code |
+| A longer market closure can leave a matured prediction ungraded | `grade_matured` resolves prices to the greatest `ohlcv.ts`/`index_daily.ts` on or before the target date within `MAX_PRICE_LOOKBACK_DAYS` (10 calendar days) | A prediction maturing inside a closure longer than the lookback window is reported as skipped (with the exact missing lookup named) rather than graded against a stale price | Increasing `MAX_PRICE_LOOKBACK_DAYS` is an operator decision if a real closure this long is ever observed |
+| The brief is produced only when a human runs the command | Scheduling, delivery and the dead-man's switch are Phase 7 scope, not Phase 6 | No brief appears on a day nobody ran `scripts/daily_engine.py` | Phase 7's scheduler |
+
 ## Known Phase-7 conflict
 
 If branch protection is ever applied with `enforce_admins: true`, the Phase 6/7 automation that

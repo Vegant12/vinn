@@ -514,9 +514,12 @@ of this research is `[VERIFIED: codebase read 2026-08-22]` against actual files,
 recall, because this phase's domain (this specific project's own schemas and scripts) has no
 external documentation to consult in the first place.
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **UNCALIBRATED threshold: one canonical source or two?**
+All three questions below were resolved during `/gsd-plan-phase` (2026-08-22), before task-writing —
+see `06-CONTEXT.md` D-13 (revised) and D-14 (added).
+
+1. **UNCALIBRATED threshold: one canonical source or two?** — **RESOLVED:** `policy/conviction-scale.md`/`.yml`'s existing "20 graded predictions" value is the single canonical source. No new value is added to `policy/IPS.md`; D-13 in `06-CONTEXT.md` was revised accordingly. Plan 06-04 reads `conviction-scale.yml` directly and asserts `policy/IPS.md` is left untouched (`git diff --stat policy/IPS.md` empty).
    - What we know: `policy/conviction-scale.md` already states "20 graded (matured) predictions"
      as the UNCALIBRATED threshold, written in Phase 1 as part of POL-03. CONTEXT.md's D-13 says
      the threshold is "a new dated value" to be declared in `policy/IPS.md`.
@@ -530,7 +533,7 @@ external documentation to consult in the first place.
      or contradicts an explicit CONTEXT.md decision. This is exactly the kind of ambiguity that
      should be raised in `/gsd-plan-phase` before task-writing, not resolved by assumption.
 
-2. **"Market-wide foreign net" — tracked universe or full exchange?**
+2. **"Market-wide foreign net" — tracked universe or full exchange?** — **RESOLVED:** tracked-universe scope. `06-CONTEXT.md` D-14 (added) labels this "Tracked-universe foreign net", not "Market-wide". Plans 06-06/06-07 enforce this with a hard assertion that the string "Market-wide" never appears in rendered output. (Note: `REQUIREMENTS.md`/`ROADMAP.md`'s original "market-wide" wording was not itself amended — this is a documented, justified correction of imprecise original wording, not silent scope reduction; see `06-CONTEXT.md` D-14 for the full rationale.)
    - What we know: `ohlcv`/`flow` are ingested only for `universe/tracked.yml`'s tracked set
      (confirmed via `engine/etl/ohlcv_flow.py`), not IDX's full ~963-ticker universe, even though
      the underlying `GetStockSummary` endpoint could technically supply the whole exchange.
@@ -542,7 +545,7 @@ external documentation to consult in the first place.
      operator if a true exchange-wide figure is actually wanted — that would be new ETL scope, not
      a Phase 6 rendering task.
 
-3. **Does the daily orchestrator open one shared connection or reuse each engine's own `db.connect()`?**
+3. **Does the daily orchestrator open one shared connection or reuse each engine's own `db.connect()`?** — **RESOLVED:** one shared connection. Plan 06-08's orchestrator `main()`/`run_date()` opens a single `conn` and threads it through every sub-step (trigger eval, risk eval, grading, brief render, commit), matching the existing single-connection-per-run idiom.
    - What we know: `engine.triggers.engine.main` documents opening one connection "once ... and
      reused across every date in the run." Both `write_date` functions accept an already-open
      `conn` parameter, so composition is straightforward either way.

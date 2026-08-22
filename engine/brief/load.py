@@ -22,20 +22,45 @@ feed was late is not.
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from decimal import Decimal
 from typing import Any
 
 import psycopg
 
-from engine.brief.contracts import CorporateActionEntry, MarketContext
+from engine.brief.contracts import (
+    BriefInputs,
+    CorporateActionEntry,
+    MarketContext,
+    MaturedPredictionView,
+)
+from engine.brief.gaps import classify_gaps, merge
 from engine.etl import calendar
+from engine.ledger import store
+from engine.ledger.grading import GradingOutcome
+from engine.schema.risk_verdict import (
+    RISK_VERDICT_COLUMNS,
+    RiskVerdictRow,
+    RiskVerdictRowAdapter,
+)
 from engine.schema.tracked_universe import load_tracked_universe
+from engine.schema.trigger import (
+    TRIGGER_COLUMNS,
+    TRIGGER_RUN_COLUMNS,
+    TriggerRow,
+    TriggerRowAdapter,
+    TriggerRunRow,
+    TriggerRunRowAdapter,
+)
+from engine.triggers.context import RuleResult
 from engine.triggers.thresholds import CA_LOOKAHEAD_TRADING_DAYS
 
 __all__ = [
     "CA_LOOKAHEAD_TRADING_DAYS",
+    "load_brief_inputs",
     "load_market_context",
+    "load_triggers",
+    "load_risk_verdicts",
     "load_corporate_actions",
     "load_stale_feeds",
 ]
@@ -172,4 +197,164 @@ def load_corporate_actions(
     ]
     return tuple(
         sorted(entries, key=lambda e: (e.ex_date or e.cum_date or day, e.ticker))
+    )
+
+
+def _rows_as(
+    conn: psycopg.Connection[Any],
+    *,
+    table: str,
+    columns: tuple[str, ...],
+    adapter: Any,
+    where: str,
+    params: dict[str, Any],
+) -> tuple[Any, ...]:
+    """One round trip, column list built from the schema tuple, each row zipped back onto those
+    columns and validated. `table` and `columns` are module-internal constants only -- never
+    caller-supplied -- and every VALUE stays a bound parameter."""
+    column_list = ", ".join(columns)
+    query = "SELECT " + column_list + " FROM " + table + " WHERE " + where
+    return tuple(
+        adapter.validate_python(dict(zip(columns, row, strict=True)))
+        for row in conn.execute(query, params).fetchall()
+    )
+
+
+def load_triggers(conn: psycopg.Connection[Any], *, day: dt.date) -> tuple[TriggerRow, ...]:
+    return _rows_as(
+        conn,
+        table="triggers",
+        columns=TRIGGER_COLUMNS,
+        adapter=TriggerRowAdapter,
+        where="ts = %(day)s ORDER BY ticker, trigger_id",
+        params={"day": day},
+    )
+
+
+def load_trigger_run(conn: psycopg.Connection[Any], *, day: dt.date) -> TriggerRunRow | None:
+    rows = _rows_as(
+        conn,
+        table="trigger_runs",
+        columns=TRIGGER_RUN_COLUMNS,
+        adapter=TriggerRunRowAdapter,
+        where="ts = %(day)s",
+        params={"day": day},
+    )
+    return rows[0] if rows else None
+
+
+def load_risk_verdicts(
+    conn: psycopg.Connection[Any], *, day: dt.date
+) -> tuple[RiskVerdictRow, ...]:
+    return _rows_as(
+        conn,
+        table="risk_verdicts",
+        columns=RISK_VERDICT_COLUMNS,
+        adapter=RiskVerdictRowAdapter,
+        where="ts = %(day)s ORDER BY check_id, subject",
+        params={"day": day},
+    )
+
+
+def build_matured_views(outcome: GradingOutcome) -> tuple[MaturedPredictionView, ...]:
+    """GradingOutcome -> the renderer's view type. Skipped predictions are INCLUDED with
+    graded=False and their skip_reason verbatim -- a matured prediction that could not be priced
+    must be visible in the brief, not silently absent (BRIEF-07)."""
+    views: list[MaturedPredictionView] = []
+    for g in outcome.graded:
+        views.append(
+            MaturedPredictionView(
+                ticker=g.prediction.ticker,
+                made_at=g.prediction.made_at,
+                matures_at=g.prediction.matures_at,
+                rating=g.prediction.rating,
+                conviction=g.prediction.conviction,
+                ref_price=g.prediction.ref_price,
+                graded=True,
+                outcome_px=g.outcome_px,
+                raw_return=g.result.raw_return,
+                bench_return=g.result.bench_return,
+                alpha=g.result.alpha,
+                hit=g.result.hit,
+                skip_reason=None,
+            )
+        )
+    for s in outcome.skipped:
+        views.append(
+            MaturedPredictionView(
+                ticker=s.prediction.ticker,
+                made_at=s.prediction.made_at,
+                matures_at=s.prediction.matures_at,
+                rating=s.prediction.rating,
+                conviction=s.prediction.conviction,
+                ref_price=s.prediction.ref_price,
+                graded=False,
+                outcome_px=None,
+                raw_return=None,
+                bench_return=None,
+                alpha=None,
+                hit=None,
+                skip_reason=s.reason,
+            )
+        )
+    return tuple(sorted(views, key=lambda v: (v.matures_at, v.ticker)))
+
+
+def load_brief_inputs(
+    conn: psycopg.Connection[Any],
+    *,
+    day: dt.date,
+    generated_at: dt.datetime,
+    grading: GradingOutcome | None = None,
+    rule_results: Mapping[str, Sequence[RuleResult]] | None = None,
+    tickers: Sequence[str] | None = None,
+) -> BriefInputs:
+    """Assembles the single BriefInputs the renderer consumes for `day`. Raises ValueError
+    naming the date when `day` is not a trading day, matching
+    engine/risk/engine.py::evaluate_date's existing contract."""
+    if not calendar.is_trading_day(conn, day):
+        raise ValueError(f"{day.isoformat()} is not a trading day")
+
+    stale = load_stale_feeds(conn, day=day)
+    triggers = load_triggers(conn, day=day)
+    run = load_trigger_run(conn, day=day)
+    risk = load_risk_verdicts(conn, day=day)
+    market = load_market_context(conn, day=day, tickers=tickers)
+    corporate_actions = load_corporate_actions(conn, day=day, tickers=tickers)
+
+    if rule_results:
+        gap_reports = [
+            classify_gaps(ticker=ticker, results=results, stale_feeds=stale)
+            for ticker, results in rule_results.items()
+        ]
+    else:
+        # No rule_results means this brief is being regenerated for a past date without
+        # re-evaluating the rules. An empty results sequence can only ever produce feed-level
+        # DEGRADED gaps -- classify_gaps' blocking pass requires a FIRED result, so a
+        # regenerated historical brief can never fabricate a BRIEF-09 refusal it did not
+        # originally have.
+        gap_reports = [classify_gaps(ticker="BOOK", results=(), stale_feeds=stale)]
+    gaps = merge(gap_reports)
+
+    predictions = store.read_predictions()
+    graded_total = store.graded_count(predictions)
+    uncalibrated_threshold = store.load_conviction_scale().uncalibrated_until_graded
+
+    matured = build_matured_views(grading) if grading is not None else ()
+    tickers_evaluated = run.tickers_evaluated if run is not None else 0
+
+    return BriefInputs(
+        day=day,
+        generated_at=generated_at,
+        market=market,
+        triggers=triggers,
+        run=run,
+        risk=risk,
+        corporate_actions=corporate_actions,
+        matured=matured,
+        gaps=gaps,
+        graded_total=graded_total,
+        uncalibrated_threshold=uncalibrated_threshold,
+        tickers_evaluated=tickers_evaluated,
+        lookahead_label=LOOKAHEAD_LABEL,
     )

@@ -15,7 +15,12 @@ import psycopg
 import pytest
 
 from engine.brief import load
+from engine.compute.grader import GradedResult
 from engine.etl import db
+from engine.ledger.grading import GradingOutcome, MaturedGrade, SkippedGrade
+from engine.schema.prediction import PredictionRow
+from engine.schema.trigger import TRIGGER_CLASS, TriggerRow, TriggerRunRow
+from engine.triggers.context import RuleResult
 
 DAY = dt.date(2026, 6, 15)  # a Monday
 TICKERS = ("BBCA", "BBRI", "CBDK", "PANI", "PTRO", "AMMN", "RAJA")
@@ -102,6 +107,59 @@ def _seed_corporate_action(
     }
     db.upsert_many(
         conn, table="corporate_actions", columns=tuple(row), conflict_key=("id",), rows=[row],
+    )
+
+
+def _trigger_row(
+    *, ticker: str, day: dt.date, trigger_id: str = "T_STOP", muted: bool = False
+) -> TriggerRow:
+    from engine.schema.trigger import ALWAYS_ESCALATING
+
+    return TriggerRow(
+        ticker=ticker, ts=day, trigger_id=trigger_id,  # type: ignore[arg-type]
+        trigger_class=TRIGGER_CLASS[trigger_id],  # type: ignore[index]
+        always_escalates=trigger_id in ALWAYS_ESCALATING,
+        muted=muted, evidence={"close": 100.0}, ruleset_ver="test-1.0.0", as_of=day,
+    )
+
+
+def _write_trigger(conn: psycopg.Connection[Any], row: TriggerRow) -> None:
+    from psycopg.types.json import Jsonb
+
+    from engine.schema.trigger import TRIGGER_COLUMNS
+
+    payload = row.model_dump()
+    payload["evidence"] = Jsonb(payload["evidence"])
+    db.upsert_many(
+        conn, table="triggers", columns=list(TRIGGER_COLUMNS),
+        conflict_key=("ticker", "ts", "trigger_id"), rows=[payload],
+    )
+
+
+def _write_trigger_run(conn: psycopg.Connection[Any], row: TriggerRunRow) -> None:
+    from engine.schema.trigger import TRIGGER_RUN_COLUMNS
+
+    db.upsert_many(
+        conn, table="trigger_runs", columns=list(TRIGGER_RUN_COLUMNS),
+        conflict_key=("ts",), rows=[row.model_dump()],
+    )
+
+
+def _write_risk_verdict(
+    conn: psycopg.Connection[Any], *, check_id: str, subject: str, verdict: str, day: dt.date = DAY
+) -> None:
+    from psycopg.types.json import Jsonb
+
+    from engine.schema.risk_verdict import RISK_VERDICT_COLUMNS
+
+    row: dict[str, object] = {
+        "ts": day, "check_id": check_id, "subject": subject, "verdict": verdict,
+        "limit_value": None, "observed_value": None, "grandfathered": False,
+        "evidence": Jsonb({}), "ruleset_ver": "test-1.0.0", "source": "COMPUTED", "as_of": day,
+    }
+    db.upsert_many(
+        conn, table="risk_verdicts", columns=list(RISK_VERDICT_COLUMNS),
+        conflict_key=("ts", "check_id", "subject"), rows=[row],
     )
 
 
@@ -256,3 +314,220 @@ def test_corporate_action_lookahead_uses_trading_days_not_weekdays(
     entries = load.load_corporate_actions(pg_conn, day=DAY, tickers=TICKERS)
 
     assert any(e.ticker == "BBCA" and e.ex_date == ex_date for e in entries)
+
+
+# --- Task 2: trigger/risk row loading and load_brief_inputs assembly -----------------------
+
+
+@pytest.mark.integration
+def test_load_triggers_round_trips_evidence(pg_conn: psycopg.Connection[Any]) -> None:
+    row = _trigger_row(ticker="BBCA", day=DAY, trigger_id="T_STOP")
+    _write_trigger(pg_conn, row)
+
+    loaded = load.load_triggers(pg_conn, day=DAY)
+
+    assert len(loaded) == 1
+    assert loaded[0].evidence == {"close": 100.0}
+    assert loaded[0].ticker == "BBCA"
+
+
+def test_load_triggers_query_uses_schema_column_order() -> None:
+    import inspect
+
+    source = inspect.getsource(load.load_triggers)
+    # The loader must not hand-write a column literal -- it must build the list from
+    # TRIGGER_COLUMNS via _rows_as, never spell out "ticker, ts, trigger_id, ...".
+    assert "TRIGGER_COLUMNS" in source
+    assert "ticker, ts, trigger_id" not in source
+
+
+@pytest.mark.integration
+def test_load_trigger_run_distinguishes_never_ran_from_quiet(
+    pg_conn: psycopg.Connection[Any],
+) -> None:
+    assert load.load_trigger_run(pg_conn, day=DAY) is None
+
+    quiet_run = TriggerRunRow(
+        ts=DAY, tickers_evaluated=3, trigger_count=0, muted_count=0, unevaluable_count=0,
+        ruleset_ver="test-1.0.0", as_of=DAY,
+    )
+    _write_trigger_run(pg_conn, quiet_run)
+
+    loaded = load.load_trigger_run(pg_conn, day=DAY)
+    assert loaded is not None
+    assert loaded.trigger_count == 0
+    assert loaded.tickers_evaluated == 3
+
+
+@pytest.mark.integration
+def test_load_risk_verdicts_includes_pass_rows(pg_conn: psycopg.Connection[Any]) -> None:
+    _write_risk_verdict(pg_conn, check_id="liquidity", subject="BBCA", verdict="PASS")
+    _write_risk_verdict(pg_conn, check_id="single_position", subject="BBRI", verdict="WARN")
+
+    loaded = load.load_risk_verdicts(pg_conn, day=DAY)
+
+    assert {r.verdict for r in loaded} == {"PASS", "WARN"}
+
+
+@pytest.mark.integration
+def test_load_brief_inputs_populates_every_section(pg_conn: psycopg.Connection[Any]) -> None:
+    dates = _calendar_dates(DAY, 200)
+    _seed_index_daily(pg_conn, dates)
+    _seed_flow(pg_conn, ticker="BBCA", day=DAY, buy=1_000_000, sell=400_000)
+    _write_trigger(pg_conn, _trigger_row(ticker="BBCA", day=DAY, trigger_id="T_STOP"))
+    run = TriggerRunRow(
+        ts=DAY, tickers_evaluated=1, trigger_count=1, muted_count=0, unevaluable_count=0,
+        ruleset_ver="test-1.0.0", as_of=DAY,
+    )
+    _write_trigger_run(pg_conn, run)
+    _write_risk_verdict(pg_conn, check_id="liquidity", subject="BBCA", verdict="PASS")
+    _seed_corporate_action(
+        pg_conn, ticker="BBRI", action_type="DIVIDEND", cum_date=DAY, ex_date=None,
+        cash_amount=Decimal("100.0000"),
+    )
+
+    inputs = load.load_brief_inputs(
+        pg_conn, day=DAY, generated_at=dt.datetime(2026, 6, 15, 17, 15), tickers=TICKERS
+    )
+
+    assert inputs.day == DAY
+    assert inputs.market.foreign_net_idr == 600_000
+    assert len(inputs.triggers) == 1
+    assert inputs.run is not None and inputs.run.trigger_count == 1
+    assert len(inputs.risk) == 1
+    assert len(inputs.corporate_actions) == 1
+    assert inputs.tickers_evaluated == 1
+    assert inputs.lookahead_label == load.LOOKAHEAD_LABEL
+
+
+@pytest.mark.integration
+def test_load_brief_inputs_quiet_day_does_not_raise(pg_conn: psycopg.Connection[Any]) -> None:
+    dates = _calendar_dates(DAY, 200)
+    _seed_index_daily(pg_conn, dates)
+
+    inputs = load.load_brief_inputs(
+        pg_conn, day=DAY, generated_at=dt.datetime(2026, 6, 15, 17, 15), tickers=TICKERS
+    )
+
+    assert inputs.is_quiet
+    assert inputs.triggers == ()
+    assert inputs.risk == ()
+    assert inputs.corporate_actions == ()
+
+
+@pytest.mark.integration
+def test_load_brief_inputs_without_rule_results_cannot_fabricate_blocking_gap(
+    pg_conn: psycopg.Connection[Any],
+) -> None:
+    dates = _calendar_dates(DAY, 200)
+    _seed_index_daily(pg_conn, dates)
+    _seed_etl_run_log(pg_conn, source="ohlcv_flow", run_key=DAY.isoformat(), status="STALE")
+    _write_trigger(pg_conn, _trigger_row(ticker="BBCA", day=DAY, trigger_id="T_STOP"))
+
+    inputs = load.load_brief_inputs(
+        pg_conn, day=DAY, generated_at=dt.datetime(2026, 6, 15, 17, 15), tickers=TICKERS
+    )
+
+    assert inputs.gaps.blocking == ()
+    # The stale feed still surfaces as a DEGRADED gap -- regeneration is not silent, just
+    # incapable of refusing a rating change it has no rule_results to justify.
+    assert any(item.tier == "DEGRADED" for item in inputs.gaps.items)
+
+
+@pytest.mark.integration
+def test_load_brief_inputs_with_rule_results_can_produce_blocking_gap(
+    pg_conn: psycopg.Connection[Any],
+) -> None:
+    dates = _calendar_dates(DAY, 200)
+    _seed_index_daily(pg_conn, dates)
+    _seed_etl_run_log(pg_conn, source="ohlcv_flow", run_key=DAY.isoformat(), status="STALE")
+    _write_trigger(pg_conn, _trigger_row(ticker="BBCA", day=DAY, trigger_id="T_STOP"))
+
+    rule_results = {
+        "BBCA": (RuleResult(trigger_id="T_STOP", status="FIRED", evidence={"close": 100.0}),)
+    }
+    inputs = load.load_brief_inputs(
+        pg_conn, day=DAY, generated_at=dt.datetime(2026, 6, 15, 17, 15),
+        rule_results=rule_results, tickers=TICKERS,
+    )
+
+    assert len(inputs.gaps.blocking) >= 1
+
+
+@pytest.mark.integration
+def test_load_brief_inputs_raises_on_non_trading_day(pg_conn: psycopg.Connection[Any]) -> None:
+    dates = _calendar_dates(DAY, 200, skip={DAY})
+    _seed_index_daily(pg_conn, dates)
+
+    with pytest.raises(ValueError, match=DAY.isoformat()):
+        load.load_brief_inputs(
+            pg_conn, day=DAY, generated_at=dt.datetime(2026, 6, 15, 17, 15), tickers=TICKERS
+        )
+
+
+# --- build_matured_views: pure, no I/O -------------------------------------------------------
+
+
+def _prediction(
+    *, made_at: dt.date = dt.date(2026, 1, 1), horizon_days: int = 30, **overrides: object
+) -> PredictionRow:
+    base: dict[str, object] = {
+        "schema_version": 1,
+        "id": uuid.uuid4(),
+        "ticker": "BBCA",
+        "security_id": uuid.uuid4(),
+        "made_at": made_at,
+        "rating": "BUY",
+        "conviction": 3,
+        "horizon_days": horizon_days,
+        "ref_price": 9000.0,
+        "thesis_hash": "a" * 40,
+        "matures_at": made_at + dt.timedelta(days=horizon_days),
+        "recorded_at": made_at,
+        "backdated": False,
+        "thesis_hash_commit": "b" * 40,
+        "ref_price_source": "TEST",
+    }
+    base.update(overrides)
+    return PredictionRow.model_validate(base)
+
+
+def test_build_matured_views_includes_graded_and_skipped() -> None:
+    graded_pred = _prediction()
+    skipped_pred = _prediction(made_at=dt.date(2026, 1, 5))
+
+    outcome = GradingOutcome(
+        graded=(
+            MaturedGrade(
+                prediction=graded_pred,
+                result=GradedResult(raw_return=0.05, bench_return=0.02, alpha=0.03, hit=True),
+                outcome_px=9450.0, outcome_px_ts=graded_pred.matures_at,
+                bench_start=7000.0, bench_start_ts=graded_pred.made_at,
+                bench_end=7140.0, bench_end_ts=graded_pred.matures_at,
+            ),
+        ),
+        skipped=(
+            SkippedGrade(prediction=skipped_pred, reason="ohlcv.close for BBCA on or before ..."),
+        ),
+    )
+
+    views = load.build_matured_views(outcome)
+
+    assert len(views) == 2
+    graded_view = next(v for v in views if v.graded)
+    skipped_view = next(v for v in views if not v.graded)
+
+    assert graded_view.ticker == "BBCA"
+    assert graded_view.outcome_px == 9450.0
+    assert graded_view.raw_return == 0.05
+    assert graded_view.alpha == 0.03
+    assert graded_view.hit is True
+    assert graded_view.skip_reason is None
+
+    assert skipped_view.graded is False
+    assert skipped_view.outcome_px is None
+    assert skipped_view.skip_reason == "ohlcv.close for BBCA on or before ..."
+
+
+def test_build_matured_views_empty_outcome() -> None:
+    assert load.build_matured_views(GradingOutcome(graded=(), skipped=())) == ()

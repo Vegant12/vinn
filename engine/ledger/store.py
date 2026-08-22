@@ -1,0 +1,174 @@
+"""engine/ledger/store.py -- the single read/write path for ledger/predictions.jsonl and the
+single reader of policy/conviction-scale.yml's calibration constants.
+
+`ledger/README.md`'s immutability rule is enforced here in code, not by convention: only the six
+graded fields may ever change on an existing row, and only once. Every other field is copied
+through unchanged, in the original line order, with the original key order -- so a grading run
+produces one added value per line and nothing else in the git diff.
+
+D-13 (revised 2026-08-22): policy/conviction-scale.yml is the SINGLE canonical source of the
+UNCALIBRATED threshold and the conviction->probability mapping. Nothing in this codebase may
+hardcode either number or declare a second copy in policy/IPS.md -- that is exactly the drift
+engine/tests/test_policy_docs.py::test_conviction_prose_matches_yaml already guards against for
+the probability mapping.
+"""
+from __future__ import annotations
+
+import json
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+from uuid import UUID
+
+from pydantic import ValidationError
+from ruamel.yaml import YAML
+
+from engine.schema.prediction import PredictionRow
+
+LEDGER_PATH = Path("ledger/predictions.jsonl")
+CONVICTION_SCALE_PATH = Path("policy/conviction-scale.yml")
+
+GRADED_FIELDS: tuple[str, ...] = (
+    "graded_at", "outcome_px", "raw_return", "bench_return", "alpha", "hit",
+)
+PREDICTION_COLUMNS: tuple[str, ...] = tuple(PredictionRow.model_fields)
+
+
+class LedgerFormatError(ValueError):
+    """The ledger file violates ledger/README.md's JSONL format contract."""
+
+
+def read_predictions(path: Path = LEDGER_PATH) -> tuple[PredictionRow, ...]:
+    """Read and validate every row of `path`. A not-yet-created ledger is not an error -- it
+    returns an empty tuple, mirroring engine/checks/validate_ledger.py's "no ledger file yet"
+    branch. Format violations (missing/duplicate trailing newline, blank interior line, invalid
+    JSON, schema failure) raise LedgerFormatError naming the file and, where applicable, the
+    line number."""
+    if not path.exists():
+        return ()
+
+    raw = path.read_text(encoding="utf-8")
+    lines = raw.split("\n")
+    # A well-formed file ends with exactly one trailing newline: split("\n") on "a\nb\n" yields
+    # ["a", "b", ""] -- the trailing empty string is expected and stripped here.
+    if lines and lines[-1] == "":
+        content_lines = lines[:-1]
+    else:
+        raise LedgerFormatError(f"{path}: file must end with exactly one trailing newline")
+
+    if raw.endswith("\n\n"):
+        raise LedgerFormatError(f"{path}: file must end with exactly one trailing newline")
+
+    rows: list[PredictionRow] = []
+    for lineno, line in enumerate(content_lines, start=1):
+        if line.strip() == "":
+            raise LedgerFormatError(f"{path}: line {lineno}: blank line not allowed")
+        try:
+            obj = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise LedgerFormatError(f"{path}: line {lineno}: invalid JSON: {exc}") from exc
+        try:
+            row = PredictionRow.model_validate(obj)
+        except ValidationError as exc:
+            raise LedgerFormatError(
+                f"{path}: line {lineno}: schema validation failed: {exc}"
+            ) from exc
+        rows.append(row)
+
+    return tuple(rows)
+
+
+def write_graded_fields(path: Path, updates: Mapping[UUID, Mapping[str, object]]) -> int:
+    """Rewrite `path` applying `updates`, a mapping of prediction id -> a patch of graded
+    fields only. Validates every update FIRST, writes SECOND -- the whole new file content is
+    built in memory and only written if every update is valid, so a rejected update leaves the
+    file byte-identical. Returns the number of rows changed."""
+    rows = read_predictions(path)
+    by_id: dict[UUID, PredictionRow] = {row.id: row for row in rows}
+
+    for row_id, patch in updates.items():
+        unknown = set(patch) - set(GRADED_FIELDS)
+        if unknown:
+            raise ValueError(
+                f"only the graded fields {GRADED_FIELDS} may be mutated; refused "
+                f"{sorted(unknown)} (ledger/README.md immutability rule)"
+            )
+        row = by_id.get(row_id)
+        if row is None:
+            raise KeyError(f"no prediction with id {row_id} in {path}")
+        if row.graded_at is not None:
+            raise ValueError(
+                f"prediction {row_id} is already graded ({row.graded_at}); regrading would "
+                "rewrite an immutable row"
+            )
+
+    new_rows: list[PredictionRow] = []
+    changed = 0
+    for row in rows:
+        row_patch: Mapping[str, object] | None = updates.get(row.id)
+        if row_patch is not None:
+            new_rows.append(row.model_copy(update=dict(row_patch)))
+            changed += 1
+        else:
+            new_rows.append(row)
+
+    lines = [row.model_dump_json() for row in new_rows]
+    content = "\n".join(lines) + "\n" if lines else ""
+
+    assert len(new_rows) == len(rows), "write_graded_fields must not change the row count"
+
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(content)
+
+    return changed
+
+
+@dataclass(frozen=True)
+class ConvictionScale:
+    schema_version: int
+    conviction_probability: Mapping[int, float]
+    uncalibrated_until_graded: int
+    first_calibration_review_at: int
+
+
+def load_conviction_scale(path: Path = CONVICTION_SCALE_PATH) -> ConvictionScale:
+    """Load policy/conviction-scale.yml, the single canonical source of the UNCALIBRATED
+    threshold and the conviction->probability mapping. A missing file raises FileNotFoundError
+    -- this fails closed rather than substituting a default (D-13)."""
+    yaml = YAML(typ="safe")
+    with open(path, encoding="utf-8") as fh:
+        raw: Any = yaml.load(fh)
+
+    if raw is None:
+        raise ValueError(f"{path}: empty or unparseable YAML")
+
+    uncalibrated_until_graded = raw.get("uncalibrated_until_graded")
+    if uncalibrated_until_graded is None:
+        raise ValueError(f"{path}: missing required key 'uncalibrated_until_graded'")
+
+    first_calibration_review_at = raw.get("first_calibration_review_at")
+    if first_calibration_review_at is None:
+        raise ValueError(f"{path}: missing required key 'first_calibration_review_at'")
+
+    conviction_probability_raw = raw.get("conviction_probability")
+    if conviction_probability_raw is None:
+        raise ValueError(f"{path}: missing required key 'conviction_probability'")
+    conviction_probability = {
+        int(key): float(value) for key, value in conviction_probability_raw.items()
+    }
+
+    schema_version = raw.get("schema_version")
+    if schema_version is None:
+        raise ValueError(f"{path}: missing required key 'schema_version'")
+
+    return ConvictionScale(
+        schema_version=int(schema_version),
+        conviction_probability=conviction_probability,
+        uncalibrated_until_graded=int(uncalibrated_until_graded),
+        first_calibration_review_at=int(first_calibration_review_at),
+    )
+
+
+def graded_count(rows: Sequence[PredictionRow]) -> int:
+    return sum(1 for r in rows if r.graded_at is not None)

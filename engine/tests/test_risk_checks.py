@@ -10,6 +10,7 @@ from uuid import uuid4
 
 import pytest
 
+from engine.brief.render import _CONTRIBUTOR_KEYS, _contributing_line
 from engine.risk.book import BookSnapshot, FlagsSnapshot, TickerRisk
 from engine.risk.checks import (
     check_correlated_cluster,
@@ -511,3 +512,21 @@ def test_run_checks_calls_correlated_cluster_when_clusters_measured() -> None:
     correlated = [r for r in rows if r.check_id == "correlated_cluster"]
     assert len(correlated) == 1
     assert correlated[0].verdict == "PASS"
+
+
+def test_correlated_cluster_evidence_renders_in_the_brief() -> None:
+    """WA-02 (06-VERIFICATION.md Data-Flow Trace): the only end-to-end test in the repo
+    proving the real check_correlated_cluster producer and the real _contributing_line
+    consumer agree on an evidence key -- no hand-written evidence dict in between."""
+    rows = check_correlated_cluster(_real_book(clusters=(("BBCA", "BBRI"),)))
+    row = rows[0]
+    assert row.verdict == "WARN"
+    assert row.subject == BOOK_SUBJECT
+    assert _contributing_line(row) == "  - Contributing: BBCA, BBRI"
+
+
+def test_correlated_cluster_evidence_key_is_a_contributor_key() -> None:
+    """Drift guard: fails loudly if check_correlated_cluster is ever renamed to write a
+    different evidence key than the renderer looks up."""
+    row = check_correlated_cluster(_real_book(clusters=(("BBCA", "BBRI"),)))[0]
+    assert set(row.evidence.keys()) & set(_CONTRIBUTOR_KEYS)

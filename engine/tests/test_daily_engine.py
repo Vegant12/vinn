@@ -309,6 +309,24 @@ def test_dry_run_writes_nothing_and_returns_markdown(
 
 
 @pytest.mark.integration
+def test_dry_run_writes_no_trigger_or_risk_rows_to_postgres(
+    daily_repo: Path, pg_conn: psycopg.Connection[Any]
+) -> None:
+    """The documented `--dry-run` contract ('writes nothing') must hold at the database, not
+    just at the filesystem -- WR-02 / 06-VERIFICATION.md gap #2."""
+    outcome = de.run_date(pg_conn, day=DAY, repo_root=daily_repo, dry_run=True)
+    assert outcome.committed is False
+
+    with pg_conn.cursor() as cur:
+        cur.execute("SELECT count(*) FROM triggers WHERE ts = %s", (DAY,))
+        assert cur.fetchone()[0] == 0
+        cur.execute("SELECT count(*) FROM trigger_runs WHERE ts = %s", (DAY,))
+        assert cur.fetchone()[0] == 0
+        cur.execute("SELECT count(*) FROM risk_verdicts WHERE ts = %s", (DAY,))
+        assert cur.fetchone()[0] == 0
+
+
+@pytest.mark.integration
 def test_non_trading_date_is_a_clean_skip(
     daily_repo: Path, pg_conn: psycopg.Connection[Any]
 ) -> None:
@@ -358,6 +376,75 @@ def test_a_broken_grading_step_leaves_matured_empty_and_records_the_error(
     assert any("grading" in e for e in outcome.errors)
     assert outcome.graded == 0
     assert outcome.skipped_grades == 0
+
+
+@pytest.mark.integration
+def test_a_broken_render_step_still_writes_a_degraded_brief(
+    daily_repo: Path, pg_conn: psycopg.Connection[Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """06-VERIFICATION.md gap #3 / WR-05: render_brief blowing up must never cost the day its
+    committed file -- BRIEF-01 has no exception for 'rendering itself broke'."""
+
+    def _boom(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("synthetic render_brief failure")
+
+    monkeypatch.setattr(de, "render_brief", _boom)
+
+    outcome = de.run_date(pg_conn, day=DAY, repo_root=daily_repo)
+
+    assert outcome.committed is True
+    assert any("render_brief" in e for e in outcome.errors)
+    brief_path = daily_repo / "reports" / "daily" / "2026-06-15.md"
+    assert brief_path.exists()
+    brief_text = brief_path.read_text(encoding="utf-8")
+    assert "model_version: deterministic" in brief_text
+    assert "BRIEF UNAVAILABLE" in brief_text
+
+
+@pytest.mark.integration
+def test_a_broken_load_brief_inputs_step_still_writes_a_degraded_brief(
+    daily_repo: Path, pg_conn: psycopg.Connection[Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def _boom(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("synthetic load_brief_inputs failure")
+
+    monkeypatch.setattr(de, "load_brief_inputs", _boom)
+
+    outcome = de.run_date(pg_conn, day=DAY, repo_root=daily_repo)
+
+    assert outcome.committed is True
+    assert any("load_brief_inputs" in e for e in outcome.errors)
+    brief_path = daily_repo / "reports" / "daily" / "2026-06-15.md"
+    assert brief_path.exists()
+    brief_text = brief_path.read_text(encoding="utf-8")
+    assert "model_version: deterministic" in brief_text
+    assert "BRIEF UNAVAILABLE" in brief_text
+
+
+@pytest.mark.integration
+def test_a_broken_scorecard_step_does_not_suppress_the_brief_or_clobber_existing_scorecard(
+    daily_repo: Path, pg_conn: psycopg.Connection[Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A scorecard-rendering failure must never overwrite an existing reports/scorecard.md with
+    empty or garbage content -- the pre-existing file's content must survive byte-identical."""
+    # Seed an existing scorecard.md from a prior good run.
+    de.run_date(pg_conn, day=DAY, repo_root=daily_repo)
+    scorecard_path = daily_repo / "reports" / "scorecard.md"
+    existing_content = scorecard_path.read_text(encoding="utf-8")
+    assert existing_content  # sanity: the seed run actually wrote something
+
+    def _boom(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("synthetic scorecard failure")
+
+    monkeypatch.setattr(de, "render_scorecard", _boom)
+
+    outcome = de.run_date(pg_conn, day=DAY, repo_root=daily_repo)
+
+    assert outcome.committed is True or outcome.committed is False  # brief may be identical
+    assert any("scorecard" in e for e in outcome.errors)
+    brief_path = daily_repo / "reports" / "daily" / "2026-06-15.md"
+    assert brief_path.exists()
+    assert scorecard_path.read_text(encoding="utf-8") == existing_content
 
 
 def _prediction_row(

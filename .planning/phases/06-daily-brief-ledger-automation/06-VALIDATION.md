@@ -1,9 +1,9 @@
 ---
 phase: 06
 slug: daily-brief-ledger-automation
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: reconciled
+nyquist_compliant: true
+wave_0_complete: true
 created: 2026-08-22
 ---
 
@@ -36,33 +36,37 @@ created: 2026-08-22
 
 ## Per-Task Verification Map
 
+*Reconciled against the final PLAN.md files, 2026-08-22.*
+
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| 06-01-01 | 01 | 1 | BRIEF-01/02 | V5 / — | Quiet-day brief written+committed, zero-token | unit + integration | `uv run pytest engine/tests/test_brief_render.py -x` | ❌ W0 | ⬜ pending |
-| 06-01-02 | 01 | 1 | BRIEF-03..09 | V5 / — | Section content correctness per data-gap tier, tracked-universe wording (D-14) | unit, golden-file | `uv run pytest engine/tests/test_brief_render.py -x` | ❌ W0 | ⬜ pending |
-| 06-02-01 | 02 | 2 | LEDGER-04 | — / — | Grading wiring calls `grade()` correctly on matured rows | unit (mock) + integration (real `ohlcv`/`index_daily`) | `uv run pytest engine/tests/test_daily_grading.py -x` | ❌ W0 | ⬜ pending |
-| 06-02-02 | 02 | 2 | LEDGER-05/06 | — / — | Scorecard aggregation, UNCALIBRATED banner reads `conviction-scale.md`/`.yml` (D-13 revised) | unit, golden-file over fixed `predictions.jsonl` fixture | `uv run pytest engine/tests/test_scorecard.py -x` | ❌ W0 | ⬜ pending |
-| 06-02-03 | 02 | 2 | LEDGER-07 | V5 / — | CI warns on HELD position with no open prediction | unit, pure function over fixture positions+ledger | `uv run pytest engine/tests/test_ledger_coverage.py -x` | ❌ W0 | ⬜ pending |
-| 06-03-01 | 03 | 3 | OVR-01..03 | V5 / Tampering mitigation (free-text reason enforcement) | Override schema validation, append, commit, all 3 categories | unit (mirrors `test_manual_ca_entry.py`) | `uv run pytest engine/tests/test_record_override.py -x` | ❌ W0 | ⬜ pending |
+| 06-01-01 | 01 | 1 | OVR-01/02 | T-06-01 | Free-text reason enforced at schema level; no Literal on `reason` | unit | `uv run pytest engine/tests/test_record_override.py -x` | created by task (tdd) | ⬜ pending |
+| 06-01-02 | 01 | 1 | OVR-01/03 | T-06-02/03/05 | argv-list subprocess; append-only JSONL; never writes muted_triggers.yml | unit + git scratch repo | `uv run pytest engine/tests/test_record_override.py -x` | created by task (tdd) | ⬜ pending |
+| 06-01-03 | 01 | 1 | OVR-03 | — | Override log documented, incl. no-mutation rule | doc grep | `uv run pytest engine/tests/test_policy_docs.py -q` | ✅ exists | ⬜ pending |
+| 06-02-01 | 02 | 1 | LEDGER-04 | T-06-06/09 | Graded-fields whitelist; regrading refused; validate-then-write | unit | `uv run pytest engine/tests/test_ledger_store.py -x` | created by task (tdd) | ⬜ pending |
+| 06-02-02 | 02 | 1 | LEDGER-04 | T-06-07/08/10 | Bound SQL params; no substituted price; per-row error containment | unit + integration | `uv run pytest engine/tests/test_daily_grading.py -x` | created by task (tdd) | ⬜ pending |
+| 06-03-01 | 03 | 1 | BRIEF-08 | T-06-13 | Field-dependency map exhaustive over TRIGGER_IDS | unit | `uv run pytest engine/tests/test_brief_gaps.py -x` | created by task (tdd) | ⬜ pending |
+| 06-03-02 | 03 | 1 | BRIEF-08/09 | T-06-11/12/14 | Structural retained-but-hidden; blocking only on the fired trigger's own fields | unit | `uv run pytest engine/tests/test_brief_gaps.py -x` | created by task (tdd) | ⬜ pending |
+| 06-04-01 | 04 | 2 | LEDGER-05/06 | T-06-15 | Threshold read from conviction-scale.yml, never a literal | unit | `uv run pytest engine/tests/test_scorecard.py -x` | created by task (tdd) | ⬜ pending |
+| 06-04-02 | 04 | 2 | LEDGER-05/06 | T-06-16/17 | GOV-05 header; FORBIDDEN_WORDS vocabulary gate | unit + artifact grep | `uv run pytest engine/tests/test_scorecard.py -x` | created by task (tdd) | ⬜ pending |
+| 06-05-01 | 05 | 2 | LEDGER-07 | T-06-19/20/21 | security_id matching; HOLDING filter; parse errors annotated not raised | unit | `uv run pytest engine/tests/test_ledger_coverage.py -x` | created by task (tdd) | ⬜ pending |
+| 06-05-02 | 05 | 2 | LEDGER-07 | T-06-22 | Warning visible in CI; `--strict` promotion path exists | CI wiring | `uv run python -m engine.checks.ledger_coverage` | ✅ after 06-05-01 | ⬜ pending |
+| 06-06-01 | 06 | 2 | BRIEF-03/04 | T-06-27 | Tracked-universe label; decisions/no-action partition | unit | `uv run pytest engine/tests/test_brief_render.py -x` | created by task (tdd) | ⬜ pending |
+| 06-06-02 | 06 | 2 | BRIEF-02/03/04/05 | T-06-23/24/26 | Evidence verbatim; pre-formatted risk units untouched; GOV-05 header | unit | `uv run pytest engine/tests/test_brief_render.py -x` | created by task (tdd) | ⬜ pending |
+| 06-06-03 | 06 | 2 | BRIEF-06/07/08/09 | T-06-25 | Structural gaps unrenderable via `gaps.visible`; refusal block explicit | unit + golden snapshot | `uv run pytest engine/tests/test_brief_render.py -x` | created by task (tdd) | ⬜ pending |
+| 06-07-01 | 07 | 3 | BRIEF-03/06/08 | T-06-30/31 | Bound params only; tracked scope reported with the number; degrade to None | integration | `uv run pytest engine/tests/test_brief_load.py -x --run-integration` | created by task (tdd) | ⬜ pending |
+| 06-07-02 | 07 | 3 | BRIEF-05/07 | T-06-28/29/32 | Schema-derived column lists; regeneration cannot fabricate a refusal | integration | `uv run pytest engine/tests/test_brief_load.py -x --run-integration` | created by task (tdd) | ⬜ pending |
+| 06-08-01 | 08 | 4 | BRIEF-01/02, LEDGER-04/05 | T-06-33..37/39 | Explicit `git add` paths; no empty commit; no LLM/MCP import; step containment | integration + git | `uv run pytest engine/tests/test_daily_engine.py -x --run-integration` | created by task (tdd) | ⬜ pending |
+| 06-08-02 | 08 | 4 | BRIEF-01/02, LEDGER-05/06 | T-06-38 | ROADMAP criteria asserted against real artifacts, skip-when-absent | integration | `uv run pytest engine/tests/test_phase6_coverage.py -q --run-integration` | created by task (tdd) | ⬜ pending |
+| 06-08-03 | 08 | 4 | — | — | Operating procedures and honest limits recorded | doc grep | `uv run python -m engine.checks.repo_hygiene` | ✅ exists | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
-*Task IDs above are illustrative — the planner assigns actual plan/wave/task numbers; this map should be reconciled against the final PLAN.md files.*
-
----
-
-## Wave 0 Requirements
-
-- [ ] `engine/tests/test_brief_render.py` — stubs for BRIEF-01..09
-- [ ] `engine/tests/test_daily_grading.py` — stubs for LEDGER-04
-- [ ] `engine/tests/test_scorecard.py` — stubs for LEDGER-05/06
-- [ ] `engine/tests/test_ledger_coverage.py` — stubs for LEDGER-07
-- [ ] `engine/tests/test_record_override.py` — stubs for OVR-01..03 (mirror `engine/tests/test_manual_ca_entry.py`'s existing test structure and injectable-input fixture pattern)
-- [ ] Optionally `engine/tests/test_phase6_coverage.py` — live-DB assertions mirroring `test_phase5_coverage.py`'s "skip when table empty, assert real ROADMAP criteria when populated" pattern
-
-No new pytest fixtures/framework install needed — `engine/tests/conftest.py`'s existing `pg_conn` fixture and the `integration` marker registration in `pyproject.toml` already cover what this phase's tests will need.
-
----
+**Wave 0 note:** no separate Wave 0 plan was created. Every code-producing task carries
+`tdd="true"` with an explicit `<behavior>` block and creates its own test file in the same task,
+so each task's `<automated>` command is runnable at verification time. Splitting the test stubs
+into a standalone Wave 0 plan would have produced a file conflict with every downstream plan
+(each would touch the same test file) for no sampling benefit.
 
 ## Manual-Only Verifications
 
@@ -72,11 +76,11 @@ No new pytest fixtures/framework install needed — `engine/tests/conftest.py`'s
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency < 30s
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All 19 tasks have an `<automated>` verify command
+- [x] Sampling continuity: every task carries its own automated command; no gaps
+- [x] Wave 0 covered in-plan by `tdd="true"` tasks that create their own test files
+- [x] No watch-mode flags
+- [x] Feedback latency < 30s (targeted per-module pytest runs)
+- [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** reconciled against the eight final PLAN.md files, 2026-08-22

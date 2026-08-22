@@ -213,10 +213,24 @@ Plans:
 3. Data gaps render in three tiers — structural, degraded, blocking — so a permanently unavailable feed reads as structural rather than as an alarm; a blocking gap touching the triggering evidence refuses a rating change outright.
 4. A matured prediction surfaces in the brief, is graded automatically by the daily engine, and `reports/scorecard.md` regenerates daily with raw counts and no interpretation, under an UNCALIBRATED banner until the declared graded-prediction threshold is passed. CI warns when a HELD position has no open prediction.
 5. Any assessment, materiality judgment, or risk block can be overridden with a mandatory free-text reason — never a menu selection — and every override is logged as labelled data for later threshold retuning.
-**Plans**: TBD
+**Plans:** 8 plans
+
+Plans:
+
+- [ ] 06-01-PLAN.md — `OverrideEntry` schema, `scripts/record_override.py`, the append-only `ledger/overrides.jsonl` (OVR-01/02/03, D-07/D-08/D-09)
+- [ ] 06-02-PLAN.md — `engine/ledger/store.py` (graded-fields-only rewrite, canonical conviction scale) and `grading.py`'s LEDGER-04 maturity scan + `grade()` wiring (D-10/D-11)
+- [ ] 06-03-PLAN.md — `engine/brief/gaps.py`: the three-tier gap taxonomy, `TRIGGER_REQUIRED_FIELDS`, and the BRIEF-09 refusal trace (D-01..D-04)
+- [ ] 06-04-PLAN.md — `engine/brief/scorecard.py` and the first committed `reports/scorecard.md`, reading the existing `conviction-scale.yml` threshold (D-12, D-13 revised)
+- [ ] 06-05-PLAN.md — `engine/checks/ledger_coverage.py` (LEDGER-07) matched on `security_id`, wired into the `schema` CI job
+- [ ] 06-06-PLAN.md — `engine/brief/contracts.py` + `render.py`: the pure renderer, evidence-verbatim rendering (D-05/D-06), and two golden snapshots
+- [ ] 06-07-PLAN.md — `engine/brief/load.py`: the single Postgres read path, tracked-universe market context (D-14), schema-derived column lists
+- [ ] 06-08-PLAN.md — `scripts/daily_engine.py`, the phase-6 coverage suite, the `daily-engine` CI job and the RUNBOOK procedures
+
+**Waves:** 1 = {01, 02, 03} · 2 = {04, 05, 06} · 3 = {07} · 4 = {08}
+
 **UI**: none (committed markdown is the interface)
 
-**Notes:** This is the point at which the project's core value is met. If Phases 8 and 9 were deleted, "never lose a thesis" and "surface material change within a day" would both still hold.
+**Notes:** This is the point at which the project's core value is met. If Phases 8 and 9 were deleted, "never lose a thesis" and "surface material change within a day" would both still hold. **2026-08-22 (planning):** two CONTEXT.md decisions were amended during plan-phase research. D-13 is superseded — `policy/conviction-scale.md`/`.yml` already declare the 20-graded-prediction UNCALIBRATED threshold (Phase 1 / POL-03), so the scorecard reads that single canonical source rather than adding a second dated value to `policy/IPS.md`. D-14 was added — `ohlcv`/`flow` cover `universe/tracked.yml`'s 7 tickers, not IDX's ~963-ticker exchange, so criterion 1's "market-wide foreign net" renders and is labelled as a **tracked-universe** figure; a true exchange-wide number is new ETL scope and out of this phase. Planning also found that **no combined daily orchestrator exists** — `engine/triggers/engine.py` and `engine/risk/engine.py` are separate CLI entry points — so `scripts/daily_engine.py` is an implicit but necessary deliverable here, which Phase 7's OPS-01 then schedules rather than builds.
 
 ### Phase 7: Scheduling, Delivery & Operations
 
@@ -321,7 +335,7 @@ Phases execute in numeric order, with Phase 8 permitted to run concurrently with
 | 3. Market Data Ingestion                            | 0/15           | Planned     | -          |
 | 4. Adjusted Series, Indicators & Grading Primitives | 0/7            | Planned     | -          |
 | 5. Trigger & Risk Engine                            | 0/12           | Planned     | -          |
-| 6. Daily Brief & Ledger Automation                  | 0/TBD          | Not started | -          |
+| 6. Daily Brief & Ledger Automation                  | 0/8            | Planned     | -          |
 | 7. Scheduling, Delivery & Operations                | 0/TBD          | Not started | -          |
 | 8. MCP Services (idx-data, idx-journal)             | 0/TBD          | Not started | -          |
 | 9. Analysis Pipeline                                | 0/TBD          | Not started | -          |

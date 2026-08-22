@@ -22,7 +22,7 @@ feed was late is not.
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from decimal import Decimal
 from typing import Any
 
@@ -73,6 +73,95 @@ USDIDR_SERIES = "USDIDR_SELL"
 COMPOSITE_INDEX_CODE = "COMPOSITE"
 
 LOOKAHEAD_LABEL = f"next {CA_LOOKAHEAD_TRADING_DAYS} trading days"
+
+
+def _match_exact_day(run_key: str, day: dt.date) -> bool:
+    """ohlcv_flow / ticker_flags shape: run_key == day.isoformat(). Also the fallback matcher
+    for any source not present in _SOURCE_MATCHERS, preserving pre-fix behavior for those."""
+    try:
+        return dt.date.fromisoformat(run_key) == day
+    except ValueError:
+        return False
+
+
+def _match_month(run_key: str, day: dt.date) -> bool:
+    """ownership shape: run_key == 'YYYY-MM', matches every day in that calendar month."""
+    try:
+        year_str, month_str = run_key.split("-", 1)
+        return int(year_str) == day.year and int(month_str) == day.month
+    except (ValueError, IndexError):
+        return False
+
+
+def _match_ihsg(run_key: str, day: dt.date) -> bool:
+    """ihsg writes two shapes: 'YYYY-MM' (backfill, run_for_month) and 'chart:YYYY-MM-DD'
+    (daily top_up)."""
+    if run_key.startswith("chart:"):
+        return _match_exact_day(run_key[len("chart:") :], day)
+    return _match_month(run_key, day)
+
+
+def _range_contains(range_key: str, day: dt.date) -> bool:
+    """Shared '<start>..<end>' inclusive range parser used by macro (usdidr), announcements and
+    the date-suffix of corporate_actions' 'TICKER:<start>..<end>'. Fails closed on any malformed
+    range instead of raising."""
+    try:
+        start_str, end_str = range_key.split("..", 1)
+        start = dt.date.fromisoformat(start_str)
+        end = dt.date.fromisoformat(end_str)
+        return start <= day <= end
+    except ValueError:
+        return False
+
+
+def _match_macro(run_key: str, day: dt.date) -> bool:
+    """macro writes two shapes: 'bi_rate:YYYY-MM-DD' (exact day) and
+    'usdidr:<start>..<end>' (inclusive range)."""
+    if run_key.startswith("bi_rate:"):
+        return _match_exact_day(run_key[len("bi_rate:") :], day)
+    if run_key.startswith("usdidr:"):
+        return _range_contains(run_key[len("usdidr:") :], day)
+    return False
+
+
+def _match_date_range(run_key: str, day: dt.date) -> bool:
+    """announcements shape: '<start>..<end>' inclusive range, no prefix."""
+    return _range_contains(run_key, day)
+
+
+def _match_ticker_date_range(run_key: str, day: dt.date) -> bool:
+    """corporate_actions shape: 'TICKER:<start>..<end>'. The ticker itself is irrelevant to
+    whether this source is degraded for `day` -- any ticker's bad run makes the source stale."""
+    try:
+        _ticker, range_part = run_key.split(":", 1)
+    except ValueError:
+        return False
+    return _range_contains(range_part, day)
+
+
+def _match_financials(run_key: str, day: dt.date) -> bool:
+    """financials shape: 'TICKER:YEAR:PERIODE' -- no date component, so match is by calendar
+    year only."""
+    parts = run_key.split(":")
+    if len(parts) != 3:
+        return False
+    _ticker, year_str, _periode = parts
+    try:
+        return int(year_str) == day.year
+    except ValueError:
+        return False
+
+
+_SOURCE_MATCHERS: dict[str, Callable[[str, dt.date], bool]] = {
+    "ohlcv_flow": _match_exact_day,
+    "ticker_flags": _match_exact_day,
+    "ihsg": _match_ihsg,
+    "ownership": _match_month,
+    "macro": _match_macro,
+    "announcements": _match_date_range,
+    "corporate_actions": _match_ticker_date_range,
+    "financials": _match_financials,
+}
 
 
 def _resolve_tickers(tickers: Sequence[str] | None) -> tuple[str, ...]:
@@ -140,13 +229,26 @@ def load_market_context(
 
 def load_stale_feeds(conn: psycopg.Connection[Any], *, day: dt.date) -> frozenset[str]:
     """The set of etl_run_log.source values whose run for this date is STALE/FAILED/PARTIAL.
-    An OK run (or no run at all) is not included."""
+    An OK run (or no run at all) is not included.
+
+    Every real ETL source writes its own run_key shape (see _SOURCE_MATCHERS above) -- only
+    ohlcv_flow and ticker_flags happen to use a plain day.isoformat() equality. A single
+    `run_key = day.isoformat()` predicate in SQL therefore made the other six sources' bad runs
+    invisible. Filtering now happens in Python: every bad-status (source, run_key) row is fetched
+    unconditionally, then each source's own matcher decides whether that row's run_key actually
+    covers `day`. A source with no matcher registered falls back to _match_exact_day, preserving
+    prior behavior for anything not in the mapping -- so this is a strict widening of detection,
+    never a narrowing."""
     rows = conn.execute(
-        "SELECT DISTINCT source FROM etl_run_log "
-        "WHERE run_key = %(run_key)s AND status = ANY(%(bad)s::text[])",
-        {"run_key": day.isoformat(), "bad": list(DEGRADED_RUN_STATUSES)},
+        "SELECT DISTINCT source, run_key FROM etl_run_log WHERE status = ANY(%(bad)s::text[])",
+        {"bad": list(DEGRADED_RUN_STATUSES)},
     ).fetchall()
-    return frozenset(row[0] for row in rows)
+    stale: set[str] = set()
+    for source, run_key in rows:
+        matcher = _SOURCE_MATCHERS.get(source, _match_exact_day)
+        if matcher(run_key, day):
+            stale.add(source)
+    return frozenset(stale)
 
 
 def _ca_detail(

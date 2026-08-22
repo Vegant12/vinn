@@ -33,7 +33,11 @@ NO_CHANGE_HEADLINE = "## NO CHANGE"
 ACTION_HEADLINE = "## ACTION REQUIRED — {n} decision(s)"
 EMPTY_SECTION = "_None._"
 
-_CONTRIBUTOR_KEYS: tuple[str, ...] = ("contributors", "tickers", "members")
+# Evidence keys a whole-book (BOOK_SUBJECT) breach may carry its member tickers under.
+# 'clusters' is what engine/risk/checks.py::check_correlated_cluster actually writes, and it
+# nests one level deeper than the others (a list OF clusters, each a list of tickers) --
+# _contributing_line flattens that. WA-02 (06-REVIEW.md) was this key simply being absent.
+_CONTRIBUTOR_KEYS: tuple[str, ...] = ("contributors", "tickers", "members", "clusters")
 
 
 def _na(value: object | None) -> str:
@@ -133,11 +137,25 @@ def _section_no_action(inputs: BriefInputs) -> list[str]:
     return lines
 
 
+def _flatten_tickers(value: object) -> list[str]:
+    """One level of nesting, flattened. `clusters` is a list of lists; `contributors`,
+    `tickers` and `members` are flat. Sorted and de-duplicated so an overlapping-cluster
+    payload never names the same position twice."""
+    if not isinstance(value, (list, tuple, set)):
+        return []
+    out: set[str] = set()
+    for item in value:
+        if isinstance(item, (list, tuple, set)):
+            out.update(str(t) for t in item)
+        else:
+            out.add(str(item))
+    return sorted(out)
+
+
 def _contributing_line(row: RiskVerdictRow) -> str:
     for key in _CONTRIBUTOR_KEYS:
-        value = row.evidence.get(key)
-        if isinstance(value, (list, tuple, set)):
-            tickers = sorted(str(t) for t in value)
+        tickers = _flatten_tickers(row.evidence.get(key))
+        if tickers:
             return f"  - Contributing: {', '.join(tickers)}"
     return "  - Contributing: not recorded in evidence"
 

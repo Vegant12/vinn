@@ -213,6 +213,45 @@ jobs:
           engine/tests/test_risk_correlation.py engine/tests/test_trigger_floors.py
           -q --run-integration
 
+  # BRIEF-01/02, LEDGER-04/05 -- the daily brief is the project's only user-facing output, and a
+  # rendering regression in it is silent: the file is still written, still committed, and merely
+  # wrong. This job runs the whole Phase 6 (brief/ledger/override/daily-engine) test set plus the
+  # ROADMAP-criterion coverage suite against a live Postgres, on the same footing as ca-replay and
+  # trigger-replay above.
+  daily-engine:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: idx
+          POSTGRES_PASSWORD: idx
+          POSTGRES_DB: idx_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U idx"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      IDX_POSTGRES_TEST_DSN: postgresql://idx:idx@localhost:5432/idx_test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v9.0.0
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - name: Phase 6 brief, ledger and override suites
+        run: >-
+          uv run pytest engine/tests/test_brief_render.py engine/tests/test_brief_gaps.py
+          engine/tests/test_brief_load.py engine/tests/test_scorecard.py
+          engine/tests/test_ledger_store.py engine/tests/test_daily_grading.py
+          engine/tests/test_ledger_coverage.py engine/tests/test_record_override.py
+          engine/tests/test_daily_engine.py -q --run-integration
+      - name: Phase 6 coverage assertions
+        run: uv run pytest engine/tests/test_phase6_coverage.py -q --run-integration
+
   # TRIG-05 / ROADMAP Phase 5 criterion 5. This job deliberately has NO postgres service and NO
   # IDX_POSTGRES_* variable. The point is that position state is readable from a shallow clone
   # with no journal service and no database, which is what makes Phase 8 a parallel track rather

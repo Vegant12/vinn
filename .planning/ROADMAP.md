@@ -224,7 +224,7 @@ Plans:
 - [x] 06-05-PLAN.md — `engine/checks/ledger_coverage.py` (LEDGER-07) matched on `security_id`, wired into the `schema` CI job
 - [x] 06-06-PLAN.md — `engine/brief/contracts.py` + `render.py`: the pure renderer, evidence-verbatim rendering (D-05/D-06), and two golden snapshots
 - [x] 06-07-PLAN.md — `engine/brief/load.py`: the single Postgres read path, tracked-universe market context (D-14), schema-derived column lists
-- [ ] 06-08-PLAN.md — `scripts/daily_engine.py`, the phase-6 coverage suite, the `daily-engine` CI job and the RUNBOOK procedures
+- [x] 06-08-PLAN.md — `scripts/daily_engine.py`, the phase-6 coverage suite, the `daily-engine` CI job and the RUNBOOK procedures
 
 **Waves:** 1 = {01, 02, 03} · 2 = {04, 05, 06} · 3 = {07} · 4 = {08}
 

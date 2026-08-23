@@ -249,10 +249,22 @@ Plans:
 3. Exactly one push arrives per day, never one per trigger: the quiet-day push is readable without opening anything, the action-day push is short, deep-links to the full report, and requires an acknowledgement so the read rate is measurable.
 4. Normal operation produces roughly one alert per week, and a committed status file gives a human-readable heartbeat of the last run.
 5. Every run is logged with status, timing, tickers covered, and token usage.
-**Plans**: TBD
+**Plans:** 6 plans
+
+Plans:
+
+- [ ] 07-01-PLAN.md — `RunLogRow` schema, the `ledger/run_log.jsonl` store (idempotent upsert + `ack_at`-only mutation guard), and the D-07 alert-worthiness gate (OPS-02/03/05/06)
+- [ ] 07-02-PLAN.md — `daily_engine.py` writes/commits the run-log row and `reports/status.md`, plus the `launchd` plist, `run_daily.sh` wrapper and the `pmset`/timezone RUNBOOK procedure (OPS-01/02/03/07)
+- [ ] 07-03-PLAN.md — `scripts/ack_callback.py`, the DELIV-04 acknowledgement writer with the `ack_at`-only allow-list and one-line commit
+- [ ] 07-04-PLAN.md — `engine/checks/watchdog_logic.py` (fail-closed pure decision core) and the secret-free `daily-watchdog.yml` dead-man's switch (OPS-04/05/06)
+- [ ] 07-05-PLAN.md — `scripts/notify_daily.py`: one `alerter` notification per run, self-contained quiet-day body, deep-linked action-day body with an Acknowledge button (DELIV-01..04)
+- [ ] 07-06-PLAN.md — install `alerter`/plist/`pmset`, observed end-to-end smoke test, alert-response and normal-week RUNBOOK procedures *(blocks on operator)*
+
+**Waves:** 1 = {01} · 2 = {02, 03, 04} · 3 = {05} · 4 = {06}
+
 **UI**: none (push notification and committed markdown)
 
-**Notes:** Together with Phase 6 this completes the MVP. Alert volume is a design constraint, not an ops detail — alert fatigue destroys the read rate the whole system depends on.
+**Notes:** Together with Phase 6 this completes the MVP. Alert volume is a design constraint, not an ops detail — alert fatigue destroys the read rate the whole system depends on. **2026-08-23 (planning):** research overturned CONTEXT.md D-04's tool assumption — `terminal-notifier` 2.0 removed action buttons and `osascript display notification` never had a per-button callback, so `alerter` (`vjeantet/tap/alerter`) is the only tool that can make DELIV-04's acknowledgement a real interaction rather than an inferred proxy; it is a hard dependency, not a preference. Two further planning decisions: the run-log row is written in a **second** commit after the brief's own, because `committed`/`commit_sha` are facts that do not exist until the brief commit has been made (DELIV-01's "one push per day" is about pushes, not commits); and a non-trading day writes a `SKIPPED` row rather than returning silently, so an absent row means an absent run and nothing else — without which the OPS-04 watchdog cannot tell a market holiday from a Mac that never woke.
 
 ### Phase 8: MCP Services (idx-data, idx-journal)
 
@@ -341,7 +353,7 @@ Phases execute in numeric order, with Phase 8 permitted to run concurrently with
 | 4. Adjusted Series, Indicators & Grading Primitives | 0/7            | Planned     | -          |
 | 5. Trigger & Risk Engine                            | 0/12           | Planned     | -          |
 | 6. Daily Brief & Ledger Automation                  | 0/8            | Planned     | -          |
-| 7. Scheduling, Delivery & Operations                | 0/TBD          | Not started | -          |
+| 7. Scheduling, Delivery & Operations                | 0/6            | Planned     | -          |
 | 8. MCP Services (idx-data, idx-journal)             | 0/TBD          | Not started | -          |
 | 9. Analysis Pipeline                                | 0/TBD          | Not started | -          |
 

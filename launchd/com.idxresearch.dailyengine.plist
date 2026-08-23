@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  OPS-01. This is a versioned TEMPLATE, not the file launchd reads. The literal token
+  __REPO_ROOT__ below is substituted with the real absolute repo path at install time (see
+  RUNBOOK.md "Phase 7 -- unattended scheduling"); the substituted copy is written to
+  ~/Library/LaunchAgents/, which is where launchd actually looks.
+
+  Hour/Minute are SYSTEM LOCAL TIME -- launchd has no timezone key. 17:15 here means 17:15 WIB
+  only if this Mac's timezone is Asia/Jakarta; convert otherwise. See RUNBOOK.md.
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.idxresearch.dailyengine</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>__REPO_ROOT__/scripts/run_daily.sh</string>
+    </array>
+
+    <key>StartCalendarInterval</key>
+    <array>
+        <dict>
+            <key>Weekday</key>
+            <integer>1</integer>
+            <key>Hour</key>
+            <integer>17</integer>
+            <key>Minute</key>
+            <integer>15</integer>
+        </dict>
+        <dict>
+            <key>Weekday</key>
+            <integer>2</integer>
+            <key>Hour</key>
+            <integer>17</integer>
+            <key>Minute</key>
+            <integer>15</integer>
+        </dict>
+        <dict>
+            <key>Weekday</key>
+            <integer>3</integer>
+            <key>Hour</key>
+            <integer>17</integer>
+            <key>Minute</key>
+            <integer>15</integer>
+        </dict>
+        <dict>
+            <key>Weekday</key>
+            <integer>4</integer>
+            <key>Hour</key>
+            <integer>17</integer>
+            <key>Minute</key>
+            <integer>15</integer>
+        </dict>
+        <dict>
+            <key>Weekday</key>
+            <integer>5</integer>
+            <key>Hour</key>
+            <integer>17</integer>
+            <key>Minute</key>
+            <integer>15</integer>
+        </dict>
+    </array>
+
+    <key>WorkingDirectory</key>
+    <string>__REPO_ROOT__</string>
+
+    <key>StandardOutPath</key>
+    <string>__REPO_ROOT__/logs/daily_engine.out.log</string>
+
+    <key>StandardErrorPath</key>
+    <string>__REPO_ROOT__/logs/daily_engine.err.log</string>
+
+    <key>RunAtLoad</key>
+    <false/>
+
+    <key>ProcessType</key>
+    <string>Background</string>
+</dict>
+</plist>

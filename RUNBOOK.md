@@ -595,3 +595,60 @@ If branch protection is ever applied with `enforce_admins: true`, the Phase 6/7 
 auto-commits a daily brief to `main` will be blocked. Plan a bypass (a deploy key with a ruleset
 bypass actor, or a `claude/`-prefixed branch plus auto-merge) rather than discovering it at
 17:15 WIB when the daily brief fails to commit.
+
+## Phase 7 — unattended scheduling (OPS-01)
+
+1. **Confirm the machine timezone** (07-RESEARCH.md A1 / Open Question 2):
+
+```bash
+sudo systemsetup -gettimezone     # expect: Time Zone: Asia/Jakarta
+```
+
+If this is NOT `Asia/Jakarta`, convert 17:15 WIB into local wall-clock time and change the
+plist's five `Hour`/`Minute` pairs accordingly before installing. `launchd` has no timezone key;
+`StartCalendarInterval` is always system local time.
+
+2. **Check for an existing repeating wake schedule first** (07-RESEARCH.md Pitfall 2 — `pmset`
+allows exactly ONE repeating pair system-wide, and setting a new one silently replaces it):
+
+```bash
+pmset -g sched
+```
+
+If a repeating wake already exists (Time Machine, MDM), do not blindly overwrite it — reconcile
+explicitly and record the decision here.
+
+3. **Install:**
+
+```bash
+mkdir -p logs
+sed "s|__REPO_ROOT__|$(pwd)|g" launchd/com.idxresearch.dailyengine.plist \
+  > ~/Library/LaunchAgents/com.idxresearch.dailyengine.plist
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.idxresearch.dailyengine.plist
+launchctl print gui/$(id -u)/com.idxresearch.dailyengine | head -20
+sudo pmset repeat wakeorpoweron MTWRF 17:10:00
+pmset -g sched
+```
+
+4. **Named risk — the Mac must be awake** (07-CONTEXT.md D-01's Note, made explicit rather than
+assumed away): `launchd` cannot wake a sleeping machine; `StartCalendarInterval` only fires when
+the system is already awake, and multiple missed firings coalesce into a single run on the next
+wake. Three layers, stated plainly:
+
+- `pmset repeat wakeorpoweron MTWRF 17:10:00` wakes or powers on the Mac five minutes early.
+- `caffeinate -s` inside `run_daily.sh` prevents an idle sleep mid-run.
+- If the Mac is powered off at the wall, or the lid is closed on battery with the display shut
+  and the machine is in standby beyond `pmset`'s reach, the run does not happen — and that is
+  precisely the case the OPS-04 GitHub Actions watchdog exists to catch.
+  A missed run is detected, not prevented. **Do not treat the scheduler as a guarantee.**
+
+5. **Uninstall / test:**
+
+```bash
+launchctl kickstart -p gui/$(id -u)/com.idxresearch.dailyengine   # fire it now, for testing
+launchctl bootout gui/$(id -u)/com.idxresearch.dailyengine
+sudo pmset repeat cancel
+```
+
+6. **Where output goes:** `logs/daily_engine.out.log` and `logs/daily_engine.err.log`
+(gitignored), plus the committed `reports/status.md` heartbeat and `ledger/run_log.jsonl`.

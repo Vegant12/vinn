@@ -19,6 +19,9 @@ secrets/
 .claude/settings.local.json
 .DS_Store
 
+# OPS-01: launchd stdout/stderr from the scheduled daily run -- machine-local, never committed
+logs/
+
 # Scratch
 *.sqlite
 *.db

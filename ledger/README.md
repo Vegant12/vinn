@@ -29,6 +29,19 @@ may ever be mutated, and only when the prediction matures and is graded (Phase 4
 changes after the row is committed: not `ref_price`, not `thesis_hash`, not `made_at`, not
 `targets`. A file that needs a correction gets a new row and a note, not a rewritten one.
 
+## `run_log.jsonl` — the operational run record (OPS-02/OPS-07)
+
+1. One `RunLogRow` per `daily_engine.py` invocation date, JSONL, LF-terminated, UTF-8, fixed key
+   order matching `engine/schema/run_log.py`'s declaration order, sorted ascending by `date`.
+2. The single designated writer is `scripts/daily_engine.py` via
+   `engine/ledger/run_log_store.upsert_run_row`. Nothing else appends.
+3. Immutability carve-out: unlike `overrides.jsonl` (no mutation at all), this file follows
+   `predictions.jsonl`'s mutate-once precedent — **only `ack_at`** may ever change, once, from
+   `null` to a timestamp, and only via `scripts/ack_callback.py` /
+   `run_log_store.write_ack`. Every other field is immutable once written.
+4. A rerun for an already-logged date REPLACES that date's row rather than appending a second
+   one (OPS-03). The row count per date is always exactly one.
+
 ## `thesis_hash` — exact computation
 
 `thesis_hash` is the SHA-1 git **blob** object ID of the entire `positions/<TICKER>.md` file —

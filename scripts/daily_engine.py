@@ -43,8 +43,11 @@ from engine.brief.scorecard import compute_scorecard, render_scorecard
 from engine.etl import calendar, db
 from engine.etl.announcements import JAKARTA_TZ
 from engine.ledger import grading, store
+from engine.ledger.run_log_store import RUN_LOG_PATH, read_run_log, upsert_run_row
+from engine.ops.heartbeat import STATUS_PATH, render_status_markdown
 from engine.risk.engine import evaluate_date as evaluate_risk
 from engine.risk.engine import write_date as write_risk
+from engine.schema.run_log import RunLogRow, run_status
 from engine.triggers.engine import TriggerRunOutcome
 from engine.triggers.engine import evaluate_date as evaluate_triggers
 from engine.triggers.engine import write_date as write_triggers
@@ -125,6 +128,80 @@ def _degraded_brief_markdown(
     return "\n".join(lines)
 
 
+def _persist_run_log(
+    *,
+    repo_root: Path,
+    row: RunLogRow,
+    generated_at: dt.datetime,
+) -> None:
+    """OPS-02/OPS-07. Upsert this run's row, re-render reports/status.md from the whole log, and
+    commit both.
+
+    This is a SECOND commit, deliberately, after the brief's own commit. The row records
+    `committed` and `commit_sha` of the brief commit -- facts that do not exist until that commit
+    has been made, so the row cannot honestly ride inside it. The brief commit stays exactly one
+    per day (DELIV-01 is about pushes, not commits); this adds one small ops commit alongside it.
+    """
+    run_log_path = repo_root / RUN_LOG_PATH
+    upsert_run_row(run_log_path, row)
+
+    status_path = repo_root / STATUS_PATH
+    status_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(status_path, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(render_status_markdown(read_run_log(run_log_path), generated_at=generated_at))
+
+    add_paths = [str(run_log_path.relative_to(repo_root)), str(status_path.relative_to(repo_root))]
+    subprocess.run(
+        ["git", "add", *add_paths], cwd=repo_root, check=True, capture_output=True, text=True
+    )
+    diff_check = subprocess.run(
+        ["git", "diff", "--cached", "--quiet"], cwd=repo_root, capture_output=True
+    )
+    if diff_check.returncode != 0:
+        subprocess.run(
+            ["git", "commit", "-m", f"ops(OPS-02): {row.date.isoformat()} run {row.status}"],
+            cwd=repo_root, check=True, capture_output=True, text=True,
+        )
+
+
+def _build_run_log_row(
+    *,
+    day: dt.date,
+    started_at: dt.datetime,
+    finished_at: dt.datetime,
+    skipped: bool,
+    skip_reason: str | None,
+    tickers_covered: tuple[str, ...],
+    quiet: bool,
+    decisions: int,
+    blocking_gap: bool,
+    graded: int,
+    committed: bool,
+    commit_sha: str | None,
+    errors: tuple[str, ...],
+) -> RunLogRow:
+    return RunLogRow(
+        schema_version=1,
+        date=day,
+        started_at=started_at,
+        finished_at=finished_at,
+        duration_s=(finished_at - started_at).total_seconds(),
+        status=run_status(skipped=skipped, committed=committed, errors=errors),
+        skip_reason=skip_reason,
+        tickers_covered=tickers_covered,
+        quiet=quiet,
+        decisions=decisions,
+        blocking_gap=blocking_gap,
+        graded=graded,
+        # BRIEF-02: this pipeline imports no LLM client at all. Zero is the honest value, and
+        # OPS-02 requires the field to be present and honest rather than omitted.
+        token_usage=0,
+        committed=committed,
+        commit_sha=commit_sha,
+        errors=errors,
+    )
+
+
 def run_date(
     conn: psycopg.Connection[Any],
     *,
@@ -140,8 +217,28 @@ def run_date(
     brief. Only an unassemblable `BriefInputs` aborts the date (nothing to render at that point),
     matching the caller's per-date try/except in `main`.
     """
+    started_at = dt.datetime.now(JAKARTA_TZ)
+
     if not calendar.is_trading_day(conn, day):
-        return _empty_outcome(day, skip_reason=f"{day.isoformat()} is not a trading day")
+        outcome = _empty_outcome(day, skip_reason=f"{day.isoformat()} is not a trading day")
+        if not dry_run:
+            # OPS-02/OPS-09: a market holiday must still leave a SKIPPED row, otherwise the
+            # OPS-04 watchdog cannot tell a holiday from a Mac that never woke.
+            try:
+                _persist_run_log(
+                    repo_root=repo_root,
+                    row=_build_run_log_row(
+                        day=day, started_at=started_at, finished_at=dt.datetime.now(JAKARTA_TZ),
+                        skipped=True, skip_reason=outcome.skip_reason, tickers_covered=(),
+                        quiet=False, decisions=0, blocking_gap=False, graded=0,
+                        committed=False, commit_sha=None, errors=(),
+                    ),
+                    generated_at=generated_at or dt.datetime.now(JAKARTA_TZ),
+                )
+            except Exception as exc:  # noqa: BLE001 -- a skip must still return cleanly
+                print(f"{day.isoformat()}: failed to persist SKIPPED run-log row: {exc}",
+                      file=sys.stderr)
+        return outcome
 
     resolved_generated_at = generated_at or dt.datetime.now(JAKARTA_TZ)
 
@@ -268,6 +365,29 @@ def run_date(
             capture_output=True,
             text=True,
         ).stdout.strip()
+
+    tickers_covered = (
+        tuple(sorted(trigger_outcome.results)) if trigger_outcome is not None else ()
+    )
+    blocking_gap = bool(inputs.gaps.blocking) if inputs is not None else False
+    finished_at = dt.datetime.now(JAKARTA_TZ)
+    # `errors` is snapshotted BEFORE the run-log step runs, so a run-log failure appears in
+    # the returned DailyRunOutcome.errors but not inside the row it failed to write -- which
+    # is correct, since that row does not exist.
+    step(
+        "run-log",
+        lambda: _persist_run_log(
+            repo_root=repo_root,
+            row=_build_run_log_row(
+                day=day, started_at=started_at, finished_at=finished_at,
+                skipped=False, skip_reason=None, tickers_covered=tickers_covered,
+                quiet=quiet, decisions=decisions, blocking_gap=blocking_gap,
+                graded=graded_count, committed=committed, commit_sha=commit_sha,
+                errors=tuple(errors),
+            ),
+            generated_at=resolved_generated_at,
+        ),
+    )
 
     return DailyRunOutcome(
         day=day,

@@ -502,7 +502,7 @@ here; the exact parsing approach is a planning decision, not a research finding.
 **If this table is empty:** N/A — three assumptions logged above, all flagged as cheap-to-verify
 Wave-0/execution-time checks rather than locked research facts.
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **Does `daily_engine.py` need a `--date today` mode, or should the plist call a wrapper shell
    script that resolves the date before invoking Python?**
@@ -513,6 +513,7 @@ Wave-0/execution-time checks rather than locked research facts.
      "don't touch Phase 6's finished code" spirit, but adds a file).
    - Recommendation: wrapper script — lower blast radius on an already-tested, already-merged
      Phase 6 file.
+   - **RESOLVED:** Wrapper script, as recommended. See `scripts/run_daily.sh` (07-02-PLAN.md, Task 3).
 
 2. **What is the exact operator machine timezone, and does IDX close time (typically ~16:00-16:15
    WIB depending on session) leave enough buffer before a 17:15 WIB `launchd` trigger?**
@@ -521,6 +522,8 @@ Wave-0/execution-time checks rather than locked research facts.
      explicit timezone probe run) matches the operator's actual production Mac timezone setting.
    - Recommendation: confirm with `sudo systemsetup -gettimezone` (or the GUI) as an execution-time
      check, not a research-time one — this doesn't block planning, just needs a task to verify.
+   - **RESOLVED:** Deferred to execution-time verification, as recommended. See the
+     `sudo systemsetup -gettimezone` check in 07-06-PLAN.md (Task 1).
 
 3. **Should the GitHub Actions watchdog also create/update a GitHub Issue as a durable,
    dashboard-visible backup to the email notification, or is the fail-and-notify pattern
@@ -532,6 +535,9 @@ Wave-0/execution-time checks rather than locked research facts.
    - Recommendation: ship fail-and-notify for v1 (simplest, satisfies all locked requirements);
      note issue-creation as a fast, low-risk v1.1 enhancement if the operator ever reports missing
      an email.
+   - **RESOLVED:** Fail-and-notify shipped for v1, as recommended — no issue-creation code. See
+     `.github/workflows/daily-watchdog.yml` (07-04-PLAN.md, Task 2), which explicitly rejects the
+     issue-creation alternative.
 
 ## Environment Availability
 

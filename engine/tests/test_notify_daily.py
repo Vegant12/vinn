@@ -10,6 +10,8 @@ from __future__ import annotations
 import datetime as dt
 import importlib.util
 import sys
+import types
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
@@ -185,10 +187,16 @@ def test_main_acknowledge_dispatches_ack_callback_once(tmp_path: Path) -> None:
     calls: list[list[str]] = []
     acks: list[list[str]] = []
 
+    def _run(argv: list[str]) -> str:
+        calls.append(argv)
+        return "Acknowledge"
+
+    def _ack(argv: Sequence[str]) -> int:
+        acks.append(list(argv))
+        return 0
+
     result = nd.main(
-        ["--date", "2026-08-24", "--repo-root", str(tmp_path)],
-        run=lambda argv: calls.append(argv) or "Acknowledge",
-        ack=lambda argv: acks.append(list(argv)) or 0,
+        ["--date", "2026-08-24", "--repo-root", str(tmp_path)], run=_run, ack=_ack
     )
 
     assert result == 0
@@ -201,11 +209,15 @@ def test_main_timeout_or_closed_dispatches_nothing(tmp_path: Path) -> None:
     _seed(store, _row(decisions=2))
     acks: list[list[str]] = []
 
+    def _ack(argv: Sequence[str]) -> int:
+        acks.append(list(argv))
+        return 0
+
     for sentinel in ("@TIMEOUT", "@CLOSED", "@CONTENTCLICKED", ""):
         result = nd.main(
             ["--date", "2026-08-24", "--repo-root", str(tmp_path)],
             run=lambda argv, s=sentinel: s,
-            ack=lambda argv: acks.append(list(argv)) or 0,
+            ack=_ack,
         )
         assert result == 0
 
@@ -217,10 +229,11 @@ def test_main_skipped_row_invokes_runner_zero_times(tmp_path: Path) -> None:
     _seed(store, _row(status="SKIPPED", skip_reason="holiday", decisions=0))
     calls: list[list[str]] = []
 
-    result = nd.main(
-        ["--date", "2026-08-24", "--repo-root", str(tmp_path)],
-        run=lambda argv: calls.append(argv) or "",
-    )
+    def _run(argv: list[str]) -> str:
+        calls.append(argv)
+        return ""
+
+    result = nd.main(["--date", "2026-08-24", "--repo-root", str(tmp_path)], run=_run)
 
     assert result == 0
     assert calls == []
@@ -281,7 +294,7 @@ def _inputs(day: dt.date) -> BriefInputs:
 
 
 @pytest.fixture
-def de(monkeypatch: pytest.MonkeyPatch):  # type: ignore[no-untyped-def]
+def de(monkeypatch: pytest.MonkeyPatch) -> types.ModuleType:
     spec = importlib.util.spec_from_file_location("daily_engine_notify_test", DAILY_ENGINE_SCRIPT)
     assert spec and spec.loader
     mod = importlib.util.module_from_spec(spec)
@@ -315,7 +328,9 @@ def repo(scratch_repo: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return scratch_repo
 
 
-def test_daily_engine_calls_notify_once(de, repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # type: ignore[no-untyped-def]
+def test_daily_engine_calls_notify_once(
+    de: types.ModuleType, repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     calls: list[list[str]] = []
 
     def _fake_notify_main(argv: list[str]) -> int:
@@ -332,7 +347,7 @@ def test_daily_engine_calls_notify_once(de, repo: Path, monkeypatch: pytest.Monk
 
 
 def test_daily_engine_notify_failure_does_not_lose_the_brief(
-    de, repo: Path, monkeypatch: pytest.MonkeyPatch  # type: ignore[no-untyped-def]
+    de: types.ModuleType, repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def _boom(argv: list[str]) -> int:
         raise RuntimeError("synthetic notify failure")

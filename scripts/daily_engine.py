@@ -51,6 +51,7 @@ from engine.schema.run_log import RunLogRow, run_status
 from engine.triggers.engine import TriggerRunOutcome
 from engine.triggers.engine import evaluate_date as evaluate_triggers
 from engine.triggers.engine import write_date as write_triggers
+from scripts import notify_daily
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
@@ -387,6 +388,16 @@ def run_date(
             ),
             generated_at=resolved_generated_at,
         ),
+    )
+
+    # DELIV-01: exactly one push per run, fired here and nowhere else. Never inside a trigger
+    # loop -- one notification per trigger is precisely what DELIV-01 forbids. Wrapped in step()
+    # like every other non-first step: a broken notifier must not cost the day its brief. Runs
+    # AFTER the run-log step because the notifier reads the row it describes out of
+    # ledger/run_log.jsonl.
+    step(
+        "notify",
+        lambda: notify_daily.main(["--date", day.isoformat(), "--repo-root", str(repo_root)]),
     )
 
     return DailyRunOutcome(

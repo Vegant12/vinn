@@ -8,6 +8,7 @@ terminal attached, so it must never read from stdin and must never prompt.
 Usage:
     uv run python scripts/ack_callback.py --date 2026-08-24
     uv run python scripts/ack_callback.py --date 2026-08-24 --no-commit
+    uv run python scripts/ack_callback.py --list
 """
 from __future__ import annotations
 
@@ -75,6 +76,19 @@ def commit_ack(*, repo_root: Path, store: Path, day: dt.date, ack_at: dt.datetim
     return git("rev-parse", "--short", "HEAD", cwd=repo_root)
 
 
+def _list_rows(store: Path) -> int:
+    try:
+        rows = read_run_log(store)
+    except RunLogFormatError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+
+    for row in rows[-10:]:
+        ack = row.ack_at.isoformat() if row.ack_at else "-"
+        print(f"{row.date.isoformat()}  {row.status:<8}  ack={ack}")
+    return 0
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--date", default=None, help="ISO date (YYYY-MM-DD) to acknowledge")
@@ -84,6 +98,12 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--no-commit", action="store_true", help="stamp ack_at but do not commit"
     )
+    parser.add_argument(
+        "--list", action="store_true", help="print the last 10 run-log rows and exit"
+    )
+    parser.add_argument(
+        "--at", default=None, help="ISO-8601 timezone-aware timestamp to use instead of now()"
+    )
     return parser
 
 
@@ -92,12 +112,18 @@ def main(argv: Sequence[str], *, now: Callable[[], dt.datetime] | None = None) -
     parser = _build_parser()
     args = parser.parse_args(list(argv))
 
-    if not args.date:
-        print("usage: ack_callback.py --date YYYY-MM-DD", file=sys.stderr)
+    if args.list and args.date:
+        print("--list and --date are mutually exclusive", file=sys.stderr)
+        return 2
+    if not args.list and not args.date:
+        print("usage: ack_callback.py --date YYYY-MM-DD | --list", file=sys.stderr)
         return 2
 
     repo_root: Path = args.repo_root
     store = repo_root / RUN_LOG_PATH
+
+    if args.list:
+        return _list_rows(store)
 
     try:
         day = dt.date.fromisoformat(args.date)
@@ -105,7 +131,19 @@ def main(argv: Sequence[str], *, now: Callable[[], dt.datetime] | None = None) -
         print(f"--date must be an ISO date (YYYY-MM-DD): {args.date!r}", file=sys.stderr)
         return 2
 
-    ack_at = clock()
+    if args.at is not None:
+        try:
+            ack_at = dt.datetime.fromisoformat(args.at)
+        except ValueError:
+            print(f"--at must be an ISO-8601 timestamp: {args.at!r}", file=sys.stderr)
+            return 2
+        if ack_at.tzinfo is None or ack_at.utcoffset() is None:
+            print(
+                "--at must be timezone-aware (e.g. 2026-08-24T18:02:00+07:00)", file=sys.stderr
+            )
+            return 2
+    else:
+        ack_at = clock()
 
     try:
         acknowledge(store, day=day, ack_at=ack_at)

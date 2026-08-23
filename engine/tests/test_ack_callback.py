@@ -1,7 +1,7 @@
 """engine/tests/test_ack_callback.py -- DELIV-04.
 
 Mutation-guard and commit-wrapper unit tests for scripts/ack_callback.py: `acknowledge`'s
-ack_at-only patch and `main`'s CLI shape (Task 1).
+ack_at-only patch (Task 1), plus `main`'s `--list`/`--at` recovery affordances (Task 2).
 """
 from __future__ import annotations
 
@@ -233,6 +233,97 @@ def test_main_ack_diff_is_one_line(scratch_repo: Path) -> None:
     assert result == 0
     numstat = scratch_git(scratch_repo, "diff", "HEAD~1", "--numstat").strip()
     assert numstat == "1\t1\tledger/run_log.jsonl"
+
+
+# ==========================================================================================
+# Task 2 -- --list / --at
+# ==========================================================================================
+
+
+# --- 11. --list prints only the last 10 rows, most recent last, no write ---
+
+
+def test_main_list_shows_last_10_rows_no_write(
+    scratch_repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    rows = [
+        _row(d, started_at=_dt(d, 17, 0), finished_at=_dt(d, 17, 15))
+        for d in range(1, 13)
+    ]
+    store = _prepare_repo(scratch_repo, *rows)
+    before = store.read_bytes()
+
+    result = ackc.main(["--list", "--repo-root", str(scratch_repo)])
+
+    assert result == 0
+    out = capsys.readouterr().out.strip().splitlines()
+    assert len(out) == 10
+    assert "2026-08-03" in out[0]
+    assert "2026-08-12" in out[-1]
+    assert store.read_bytes() == before
+
+
+# --- 12. --list and --date together returns 2 ---
+
+
+def test_main_list_and_date_together_returns_2(scratch_repo: Path) -> None:
+    _prepare_repo(scratch_repo, _row(20))
+
+    result = ackc.main(["--list", "--date", "2026-08-20", "--repo-root", str(scratch_repo)])
+
+    assert result == 2
+
+
+# --- 13. neither --list nor --date returns 2 ---
+
+
+def test_main_neither_list_nor_date_returns_2(scratch_repo: Path) -> None:
+    _prepare_repo(scratch_repo, _row(20))
+
+    result = ackc.main(["--repo-root", str(scratch_repo)])
+
+    assert result == 2
+
+
+# --- 14. --at with a naive timestamp returns 2, makes no write ---
+
+
+def test_main_at_naive_returns_2_no_write(scratch_repo: Path) -> None:
+    store = _prepare_repo(
+        scratch_repo, _row(24, started_at=_dt(24, 17, 0), finished_at=_dt(24, 17, 15))
+    )
+    before = store.read_bytes()
+
+    result = ackc.main(
+        ["--date", "2026-08-24", "--at", "2026-08-24T18:02:00", "--repo-root", str(scratch_repo)]
+    )
+
+    assert result == 2
+    assert store.read_bytes() == before
+
+
+# --- 15. --at with an aware timestamp stamps exactly that value ---
+
+
+def test_main_at_aware_stamps_exact_value(scratch_repo: Path) -> None:
+    store = _prepare_repo(
+        scratch_repo, _row(24, started_at=_dt(24, 17, 0), finished_at=_dt(24, 17, 15))
+    )
+
+    result = ackc.main(
+        [
+            "--date", "2026-08-24",
+            "--at", "2026-08-24T18:02:00+07:00",
+            "--repo-root", str(scratch_repo),
+        ]
+    )
+
+    assert result == 0
+    from engine.ledger.run_log_store import read_run_log
+
+    rows = read_run_log(store)
+    expected = dt.datetime(2026, 8, 24, 18, 2, tzinfo=dt.timezone(dt.timedelta(hours=7)))
+    assert rows[0].ack_at == expected
 
 
 # ==========================================================================================

@@ -1,0 +1,36 @@
+# OPS-04 -- the external dead-man's switch. This workflow's ONLY job is to notice that nothing
+# happened. It never touches IDX, never runs the pipeline, and never writes to the repository
+# (D-02/D-03). Failing this job IS the alert: GitHub's built-in failed-scheduled-run notification
+# reaches the operator with zero application code and no third-party monitor (07-RESEARCH.md
+# finding 4). No PAT and no repository secret are required -- the default GITHUB_TOKEN scoped to
+# `contents: read` is sufficient to check out and read this repo (finding 3).
+name: daily-watchdog
+
+on:
+  schedule:
+    # 18:35 WIB (UTC+7) == 11:35 UTC, Mon-Fri. Deliberately 80 minutes after the 17:15 WIB
+    # launchd trigger and deliberately off the hour boundary: GitHub's `schedule:` event is
+    # best-effort and is worst at :00, so a tight or on-the-hour cutoff produces false absence
+    # alerts on days the brief landed slightly late (07-RESEARCH.md Pitfall 4).
+    - cron: "35 11 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-watchdog
+  cancel-in-progress: false
+
+jobs:
+  check-heartbeat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v9.0.0
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - name: OPS-04 dead-man's switch -- did today's run land cleanly?
+        run: uv run python -m engine.checks.watchdog_logic

@@ -1,4 +1,3 @@
-
 ## 07-01: pre-existing test failure (out of scope)
 
 - `engine/tests/test_spike_idx_access.py::test_main_resume_skips_already_ok_dates` fails in this
@@ -20,3 +19,12 @@
   `engine/tests/test_scorecard.py` (two unused imports, one ambiguous variable name `l`),
   `scripts/build_ledger.py` (unused `json` import), `scripts/lookup_ref_price.py` (unsorted
   imports). Not fixed per scope boundary rule.
+
+## 07-04: pre-existing ruff findings (out of scope)
+
+- `uv run ruff check engine/` reports 6 pre-existing errors, all in Phase 6 test files never
+  touched by 07-04 (`engine/checks/watchdog_logic.py`, `.github/workflows/daily-watchdog.yml`,
+  `engine/tests/test_watchdog_logic.py`): unsorted imports and an unused `TriggerRunRow` import in
+  `engine/tests/test_brief_render.py`; unused `UNCALIBRATED_BANNER`/`ScorecardStats` imports and an
+  ambiguous variable name `l` in `engine/tests/test_scorecard.py`. `ruff check` on 07-04's own
+  files is clean. Not fixed per scope boundary rule.

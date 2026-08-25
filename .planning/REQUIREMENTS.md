@@ -153,7 +153,7 @@ The deterministic minimum viable product. This works with no MCP server and no L
 ### Journal Service
 
 - [ ] **JRNL-01**: Reads expose position state, policy, and prior analysis artifacts
-- [ ] **JRNL-02**: Writes use compare-and-swap against the expected commit, so a concurrent write fails loudly instead of clobbering
+- [x] **JRNL-02**: Writes use compare-and-swap against the expected commit, so a concurrent write fails loudly instead of clobbering
 - [ ] **JRNL-03**: Field-level patches carry the expected prior blob, so a stale read cannot silently overwrite
 - [ ] **JRNL-04**: A single transactional call writes a rating change and its prediction row atomically, or neither
 - [ ] **JRNL-05**: A position update that touches rating or conviction outside that transaction is rejected
@@ -382,7 +382,7 @@ Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phas
 | DELIV-03 | Phase 7 | Complete |
 | DELIV-04 | Phase 7 | Complete |
 | JRNL-01 | Phase 8 | Pending |
-| JRNL-02 | Phase 8 | Pending |
+| JRNL-02 | Phase 8 | Complete |
 | JRNL-03 | Phase 8 | Pending |
 | JRNL-04 | Phase 8 | Pending |
 | JRNL-05 | Phase 8 | Pending |

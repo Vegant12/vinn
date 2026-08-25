@@ -363,6 +363,11 @@ def _build_transaction(
 
     post = read_thesis_file(abs_path)
     current = dict(post.metadata)
+    for field in ("rating", "conviction", "security_id"):
+        if field not in current:
+            raise ToolError(
+                f"{rel_path} is missing required field {field!r}; cannot commit a decision"
+            )
     old_rating = str(current["rating"])
     old_conviction = int(str(current["conviction"]))
     security_id = UUID(str(current["security_id"]))

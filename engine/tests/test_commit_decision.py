@@ -270,6 +270,22 @@ def test_build_transaction_sold_position_refused(journal_repo: Path) -> None:
     assert "HOLDING" in str(excinfo.value)
 
 
+def test_build_transaction_missing_rating_field_raises_tool_error(journal_repo: Path) -> None:
+    """WR-03 regression: a position file missing `rating` (or `conviction`/`security_id`)
+    must surface as a typed ToolError, not a bare KeyError -- consistent with every other
+    refusal path in this module."""
+    path = journal_repo / REL_PATH
+    text = path.read_text(encoding="utf-8").replace("rating: BUY\n", "")
+    path.write_text(text, encoding="utf-8", newline="\n")
+    git(journal_repo, "add", "-A")
+    git(journal_repo, "commit", "-qm", "corrupt BBCA: remove rating field")
+
+    params = CommitDecisionParams.model_validate(_decision_kwargs(journal_repo))
+    with pytest.raises(ToolError) as excinfo:
+        _build_transaction(journal_repo, params)
+    assert "rating" in str(excinfo.value)
+
+
 # ---------------------------------------------------------------------------
 # Task 2: commit_decision -- registration
 # ---------------------------------------------------------------------------

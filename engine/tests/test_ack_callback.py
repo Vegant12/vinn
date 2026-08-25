@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import datetime as dt
 import importlib.util
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -324,6 +325,91 @@ def test_main_at_aware_stamps_exact_value(scratch_repo: Path) -> None:
     rows = read_run_log(store)
     expected = dt.datetime(2026, 8, 24, 18, 2, tzinfo=dt.timezone(dt.timedelta(hours=7)))
     assert rows[0].ack_at == expected
+
+
+# ==========================================================================================
+# CR-01/WR-03 -- push to the remote, and commit-failure rollback (07-REVIEW.md)
+# ==========================================================================================
+
+
+def test_main_pushes_the_ack_commit_to_remote(scratch_repo: Path, scratch_remote: Path) -> None:
+    """CR-01: an ack commit that never reaches the remote is invisible to anything reading
+    origin's ledger/run_log.jsonl -- as operationally silent as no acknowledgment at all."""
+    scratch_git(scratch_repo, "remote", "add", "origin", str(scratch_remote))
+    _prepare_repo(scratch_repo, _row(24, started_at=_dt(24, 17, 0), finished_at=_dt(24, 17, 15)))
+    scratch_git(scratch_repo, "push", "origin", "main")
+
+    result = ackc.main(
+        ["--date", "2026-08-24", "--repo-root", str(scratch_repo)], now=lambda: _dt(24, 18, 2)
+    )
+
+    assert result == 0
+    assert scratch_git(scratch_remote, "log", "--format=%H", "main") == scratch_git(
+        scratch_repo, "log", "--format=%H"
+    )
+
+
+def test_main_push_failure_is_non_fatal(
+    scratch_repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A push failure must not undo a successful local acknowledgment -- the commit is real and
+    correct locally; only the remote is stale until the next successful push."""
+    _prepare_repo(scratch_repo, _row(24, started_at=_dt(24, 17, 0), finished_at=_dt(24, 17, 15)))
+
+    def _boom(repo_root: Path, *, branch: str = "main") -> None:
+        raise subprocess.CalledProcessError(1, ["git", "push"])
+
+    monkeypatch.setattr(ackc, "_push", _boom)
+
+    result = ackc.main(
+        ["--date", "2026-08-24", "--repo-root", str(scratch_repo)], now=lambda: _dt(24, 18, 2)
+    )
+
+    assert result == 0
+    err = capsys.readouterr().err
+    assert "push failed" in err
+    subject = scratch_git(scratch_repo, "log", "-1", "--pretty=%s").strip()
+    assert subject.startswith("ack(DELIV-04): 2026-08-24")
+
+
+def test_main_commit_failure_rolls_back_the_stamp(
+    scratch_repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """WR-03: acknowledge() mutates the file on disk before commit_ack runs. If the commit then
+    fails, the mutation must be rolled back -- otherwise write_ack's own already-acknowledged
+    guard permanently refuses every future retry against a stamp that never reached git."""
+    store = _prepare_repo(
+        scratch_repo, _row(24, started_at=_dt(24, 17, 0), finished_at=_dt(24, 17, 15))
+    )
+    before_sha = scratch_git(scratch_repo, "rev-parse", "HEAD").strip()
+
+    real_commit_ack = ackc.commit_ack
+
+    def _boom(*, repo_root: Path, store: Path, day: dt.date, ack_at: dt.datetime) -> str:
+        raise subprocess.CalledProcessError(1, ["git", "commit"])
+
+    monkeypatch.setattr(ackc, "commit_ack", _boom)
+
+    result = ackc.main(
+        ["--date", "2026-08-24", "--repo-root", str(scratch_repo)], now=lambda: _dt(24, 18, 2)
+    )
+
+    assert result == 1
+    assert "rolled back" in capsys.readouterr().err
+    assert scratch_git(scratch_repo, "rev-parse", "HEAD").strip() == before_sha
+    from engine.ledger.run_log_store import read_run_log
+
+    assert read_run_log(store)[0].ack_at is None
+
+    # A retry must now succeed cleanly -- proving the rollback actually unstuck it, not just
+    # that the working tree looks clean. Restore the real commit_ack first (the boom above was
+    # a targeted failure injection, not a permanent condition).
+    monkeypatch.setattr(ackc, "commit_ack", real_commit_ack)
+    retry = ackc.main(
+        ["--date", "2026-08-24", "--repo-root", str(scratch_repo)], now=lambda: _dt(24, 18, 5)
+    )
+    assert retry == 0
+    assert read_run_log(store)[0].ack_at is not None
 
 
 # ==========================================================================================

@@ -181,3 +181,17 @@ def test_unparseable_log_fails_closed(
     assert rc == 1
     assert "::error title=watchdog::" in captured.err
     assert "fail closed" in captured.err
+
+
+def test_malformed_cli_date_fails_closed_with_a_clear_message(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """IN-01: the module's own docstring documents `[YYYY-MM-DD]` as a supported manual
+    invocation -- a bad value must fail closed with the same `::error title=watchdog::` style
+    as every other failure mode here, not an unhandled ValueError traceback."""
+    rc = watchdog_logic.main(["not-a-date"])
+
+    captured = capsys.readouterr()
+    assert rc == 1
+    assert "::error title=watchdog::" in captured.err
+    assert "not-a-date" in captured.err

@@ -188,7 +188,7 @@ def main(
     if result == ACK_ACTION:
         if notification.open_url:
             opener(notification.open_url)
-        acker(["--date", day.isoformat()])
+        acker(["--date", day.isoformat(), "--repo-root", str(repo_root)])
     # result in NON_ACTION_RESULTS, or empty: no dispatch -- a measurable non-read, not a failure.
 
     return 0

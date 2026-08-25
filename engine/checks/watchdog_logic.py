@@ -36,7 +36,15 @@ def main(argv: Sequence[str]) -> int:
     """`python -m engine.checks.watchdog_logic [YYYY-MM-DD]`. Returns 1 (failing the workflow,
     which IS the alert -- GitHub's own failed-scheduled-run notification) when today's run did not
     land cleanly."""
-    day = dt.date.fromisoformat(argv[0]) if argv else today_wib()
+    if argv:
+        try:
+            day = dt.date.fromisoformat(argv[0])
+        except ValueError:
+            print(f"::error title=watchdog::--date must be an ISO date (YYYY-MM-DD): {argv[0]!r}",
+                  file=sys.stderr)
+            return 1
+    else:
+        day = today_wib()
 
     try:
         rows = read_run_log(RUN_LOG_PATH)

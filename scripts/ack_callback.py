@@ -56,6 +56,16 @@ def acknowledge(path: Path, *, day: dt.date, ack_at: dt.datetime) -> int:
     return write_ack(path, {day: {"ack_at": ack_at}})
 
 
+def _push(repo_root: Path, *, branch: str = "main") -> None:
+    """Mirrors scripts/daily_engine.py::_push -- see its docstring for why this is load-bearing
+    for OPS-04, not cosmetic. Failure here is non-fatal to the acknowledgment itself (the commit
+    already succeeded locally by the time this runs) but must still be visible to the operator."""
+    subprocess.run(
+        ["git", "push", "origin", branch],
+        cwd=repo_root, check=True, capture_output=True, text=True,
+    )
+
+
 def _commit_subject(day: dt.date, ack_at: dt.datetime) -> str:
     stamp = ack_at.isoformat(timespec="seconds")
     return f"ack(DELIV-04): {day.isoformat()} acknowledged at {stamp}"
@@ -152,7 +162,31 @@ def main(argv: Sequence[str], *, now: Callable[[], dt.datetime] | None = None) -
         return 1
 
     if not args.no_commit:
-        commit_ack(repo_root=repo_root, store=store, day=day, ack_at=ack_at)
+        try:
+            commit_ack(repo_root=repo_root, store=store, day=day, ack_at=ack_at)
+        except subprocess.CalledProcessError as exc:
+            # WR-03: acknowledge() already mutated `store` on disk before this runs, and
+            # write_ack's already-acknowledged guard would refuse a bare retry against that
+            # uncommitted stamp. Roll the file back to its last committed state so a retry
+            # starts clean instead of being permanently stuck.
+            rel_store = store.relative_to(repo_root)
+            subprocess.run(
+                ["git", "checkout", "--", str(rel_store)],
+                cwd=repo_root, check=False, capture_output=True, text=True,
+            )
+            print(f"ack_callback: commit failed, rolled back: {exc}", file=sys.stderr)
+            return 1
+
+        try:
+            _push(repo_root)
+        except subprocess.CalledProcessError as exc:
+            # Non-fatal: the ack is safely committed locally. But an unpushed ack commit is
+            # operationally invisible to anything reading the remote (CR-01) -- say so loudly.
+            print(
+                f"ack_callback: push failed (acknowledged and committed locally, not yet on "
+                f"remote): {exc}",
+                file=sys.stderr,
+            )
 
     print(f"acknowledged {day.isoformat()} at {ack_at.isoformat(timespec='seconds')}")
     return 0

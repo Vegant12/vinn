@@ -88,6 +88,10 @@ def patched(monkeypatch: pytest.MonkeyPatch) -> None:
     # checkpoint requires this). An unmocked action-day row here blocks the test suite on a
     # real desktop notification's Acknowledge button -- confirmed by hanging the full run.
     monkeypatch.setattr(de.notify_daily, "main", lambda argv: 0)
+    # CR-01: scratch_repo has no configured remote, so a real _push would always fail here --
+    # not a bug, just irrelevant to what this file tests. test_push_reaches_remote below
+    # exercises the real push against scratch_remote; this file is about the run-log step.
+    monkeypatch.setattr(de, "_push", lambda repo_root: None)
 
 
 @pytest.fixture
@@ -214,3 +218,126 @@ def test_blocking_gap_false_when_no_blocking_gaps(repo: Path, patched: None) -> 
 
     rows = read_run_log(repo / RUN_LOG_PATH)
     assert rows[0].blocking_gap is False
+
+
+# ==========================================================================================
+# CR-01 -- push to the remote (07-REVIEW.md). `patched` stubs `_push` to a no-op by default
+# (scratch_repo has no remote); the test below restores the REAL implementation to prove the
+# fix actually reaches a remote, not just that it's called.
+# ==========================================================================================
+
+_REAL_PUSH = de._push
+
+
+def test_push_reaches_remote(
+    repo: Path, scratch_remote: Path, monkeypatch: pytest.MonkeyPatch, patched: None
+) -> None:
+    """The OPS-04 watchdog reads ledger/run_log.jsonl from a REMOTE checkout
+    (.github/workflows/daily-watchdog.yml's actions/checkout) -- if this run's commits never
+    reach `origin`, a healthy local run and a Mac that never woke up look identical to it."""
+    scratch_git(repo, "remote", "add", "origin", str(scratch_remote))
+    monkeypatch.setattr(de, "_push", _REAL_PUSH)
+
+    outcome = de.run_date(object(), day=DAY, repo_root=repo)
+
+    assert outcome.committed is True
+    assert not any("push" in e for e in outcome.errors)
+    assert scratch_git(scratch_remote, "log", "--format=%H", "main") == scratch_git(
+        repo, "log", "--format=%H"
+    )
+
+
+def test_push_failure_is_recorded_not_fatal(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, patched: None
+) -> None:
+    """A push failure must not cost the day its local brief/commits (the whole point of
+    wrapping it in step()), but it must be visible -- silently swallowing it would recreate
+    CR-01 in a different shape."""
+
+    def _boom(repo_root: Path) -> None:
+        raise RuntimeError("synthetic push failure")
+
+    monkeypatch.setattr(de, "_push", _boom)
+
+    outcome = de.run_date(object(), day=DAY, repo_root=repo)
+
+    assert outcome.committed is True
+    assert any("push" in e for e in outcome.errors)
+
+
+def test_push_attempted_on_skipped_day(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, patched: None
+) -> None:
+    """A SKIPPED (holiday) row must also reach the remote, or the watchdog cannot tell
+    'holiday' from 'Mac never woke' -- both would otherwise show no row for the date."""
+    monkeypatch.setattr(de.calendar, "is_trading_day", lambda conn, day: False)
+    calls: list[Path] = []
+    monkeypatch.setattr(de, "_push", lambda repo_root: calls.append(repo_root))
+
+    de.run_date(object(), day=DAY, repo_root=repo)
+
+    assert calls == [repo]
+
+
+# ==========================================================================================
+# WR-02 -- suppress the blocking notification for anything other than the single-date path
+# ==========================================================================================
+
+
+def test_notify_fires_by_default(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, patched: None
+) -> None:
+    calls: list[list[str]] = []
+
+    def _notify(argv: list[str]) -> int:
+        calls.append(argv)
+        return 0
+
+    monkeypatch.setattr(de.notify_daily, "main", _notify)
+
+    de.run_date(object(), day=DAY, repo_root=repo)
+
+    assert len(calls) == 1
+
+
+def test_notify_suppressed_when_notify_false(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, patched: None
+) -> None:
+    """A multi-date backfill sets notify=False (see scripts/daily_engine.py::main) so an
+    action-day banner's blocking Acknowledge wait cannot stall the whole range."""
+    calls: list[list[str]] = []
+
+    def _notify(argv: list[str]) -> int:
+        calls.append(argv)
+        return 0
+
+    monkeypatch.setattr(de.notify_daily, "main", _notify)
+
+    de.run_date(object(), day=DAY, repo_root=repo, notify=False)
+
+    assert calls == []
+
+
+# ==========================================================================================
+# IN-02 -- notify's non-zero return code must not vanish silently
+# ==========================================================================================
+
+
+def test_notify_nonzero_exit_recorded_in_errors(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, patched: None
+) -> None:
+    monkeypatch.setattr(de.notify_daily, "main", lambda argv: 1)
+
+    outcome = de.run_date(object(), day=DAY, repo_root=repo)
+
+    assert any("notify" in e for e in outcome.errors)
+
+
+def test_notify_zero_exit_not_recorded_as_error(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, patched: None
+) -> None:
+    monkeypatch.setattr(de.notify_daily, "main", lambda argv: 0)
+
+    outcome = de.run_date(object(), day=DAY, repo_root=repo)
+
+    assert not any("notify" in e for e in outcome.errors)

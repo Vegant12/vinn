@@ -228,7 +228,9 @@ def test_main_acknowledge_dispatches_ack_callback_once(tmp_path: Path) -> None:
 
     assert result == 0
     assert len(calls) == 1
-    assert acks == [["--date", "2026-08-24"]]
+    # WR-01: --repo-root must be forwarded, or a non-default repo root would write the ack
+    # commit into ack_callback's own installed-location default instead of this repo.
+    assert acks == [["--date", "2026-08-24", "--repo-root", str(tmp_path)]]
 
 
 def test_main_acknowledge_opens_brief_before_acking_when_open_url_set(tmp_path: Path) -> None:

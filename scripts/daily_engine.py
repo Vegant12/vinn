@@ -99,6 +99,20 @@ def _empty_outcome(day: dt.date, *, skip_reason: str) -> DailyRunOutcome:
     )
 
 
+def _push(repo_root: Path, *, branch: str = "main") -> None:
+    """CR-01: `.github/workflows/daily-watchdog.yml` checks out the REMOTE repo -- it can only
+    ever see commits that have actually reached `origin`. Without this, a healthy local run and
+    a Mac that never woke up are indistinguishable to the watchdog: both leave the remote's
+    `ledger/run_log.jsonl` unchanged. Failure-tolerant by design (the caller wraps this in
+    `step()`) -- a push failure must not cost the day its local brief/commits, but it IS
+    operationally equivalent to the run never having happened from OPS-04's point of view, so it
+    must still surface loudly rather than being swallowed."""
+    subprocess.run(
+        ["git", "push", "origin", branch],
+        cwd=repo_root, check=True, capture_output=True, text=True,
+    )
+
+
 def _commit_subject(day: dt.date, *, quiet: bool, decisions: int) -> str:
     state = "NO CHANGE" if quiet else f"ACTION REQUIRED ({decisions})"
     return f"brief(BRIEF-01): {day.isoformat()} {state}"
@@ -210,6 +224,7 @@ def run_date(
     repo_root: Path = REPO_ROOT,
     generated_at: dt.datetime | None = None,
     dry_run: bool = False,
+    notify: bool = True,
 ) -> DailyRunOutcome:
     """Compose triggers -> risk -> grading -> brief -> scorecard -> one commit for `day`.
 
@@ -217,6 +232,12 @@ def run_date(
     `errors` and lets the run continue -- a broken risk or grading step must not cost the day its
     brief. Only an unassemblable `BriefInputs` aborts the date (nothing to render at that point),
     matching the caller's per-date try/except in `main`.
+
+    `notify=False` (WR-02): the desktop notification blocks for up to an hour on an
+    action/error-day banner waiting for a real Acknowledge click. `main`'s `--start`/`--end`
+    backfill sets this False for any multi-date run -- a range spanning even one such day would
+    otherwise stall the whole backfill for a click that may not be physically possible to give
+    once per date in the range.
     """
     started_at = dt.datetime.now(JAKARTA_TZ)
 
@@ -236,8 +257,11 @@ def run_date(
                     ),
                     generated_at=generated_at or dt.datetime.now(JAKARTA_TZ),
                 )
+                # CR-01: a SKIPPED row must reach the remote too, or the OPS-04 watchdog cannot
+                # tell "holiday" from "Mac never woke" -- see _push's docstring.
+                _push(repo_root)
             except Exception as exc:  # noqa: BLE001 -- a skip must still return cleanly
-                print(f"{day.isoformat()}: failed to persist SKIPPED run-log row: {exc}",
+                print(f"{day.isoformat()}: failed to persist/push SKIPPED run-log row: {exc}",
                       file=sys.stderr)
         return outcome
 
@@ -390,15 +414,28 @@ def run_date(
         ),
     )
 
-    # DELIV-01: exactly one push per run, fired here and nowhere else. Never inside a trigger
-    # loop -- one notification per trigger is precisely what DELIV-01 forbids. Wrapped in step()
-    # like every other non-first step: a broken notifier must not cost the day its brief. Runs
-    # AFTER the run-log step because the notifier reads the row it describes out of
-    # ledger/run_log.jsonl.
-    step(
-        "notify",
-        lambda: notify_daily.main(["--date", day.isoformat(), "--repo-root", str(repo_root)]),
-    )
+    # CR-01: push whatever this run committed (brief + run-log) to the remote now. See _push's
+    # docstring for why this is load-bearing for OPS-04, not cosmetic.
+    step("push", lambda: _push(repo_root))
+
+    # DELIV-01: exactly one notification per run, fired here and nowhere else -- never inside a
+    # trigger loop, since one notification per trigger is precisely what DELIV-01 forbids.
+    # Wrapped in step() like every other non-first step: a broken notifier must not cost the day
+    # its brief. Runs AFTER the run-log step because the notifier reads the row it describes out
+    # of ledger/run_log.jsonl. Suppressed for a multi-date backfill (WR-02) -- see `notify`'s
+    # docstring on run_date.
+    if notify:
+        notify_rc = step(
+            "notify",
+            lambda: notify_daily.main(
+                ["--date", day.isoformat(), "--repo-root", str(repo_root)]
+            ),
+        )
+        # IN-02: notify_daily.main communicates some failures via return code, not exception
+        # (e.g. "no run-log row for <date>") -- step() only catches raises, so a non-zero exit
+        # would otherwise vanish silently instead of appearing in errors like every other step.
+        if notify_rc:
+            errors.append(f"notify: exit code {notify_rc}")
 
     return DailyRunOutcome(
         day=day,
@@ -476,9 +513,12 @@ def main(argv: Sequence[str]) -> int:
             end = dt.date.fromisoformat(args.end)
             dates = calendar.trading_days_between(conn, start, end)
 
+        # WR-02: a multi-date backfill never notifies -- see run_date's `notify` docstring.
+        notify = len(dates) <= 1
+
         for day in dates:
             try:
-                outcome = run_date(conn, day=day, dry_run=args.dry_run)
+                outcome = run_date(conn, day=day, dry_run=args.dry_run, notify=notify)
                 print(_summarize(outcome))
                 if outcome.errors:
                     had_error = True

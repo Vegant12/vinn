@@ -486,22 +486,29 @@ def commit_decision(params: CommitDecisionParams, ctx: Context) -> Envelope[Comm
 
 **A3 in particular should be surfaced to the planner as a decision point, not silently resolved by this research.**
 
-## Open Questions
+## Open Questions (RESOLVED)
+
+All three were resolved during phase planning, not by further research. Each carries a
+`RESOLVED:` pointer to the plan whose `<decision_record>` block holds the full reasoning and
+the rejected alternative.
 
 1. **Should `daily_engine.py` and `record_override.py` be retrofitted to take the same flock idx-journal introduces?**
    - What we know: CONTEXT.md's `code_context` section already flags that none of the three writers (daily_engine, record_override, and the new idx-journal) currently lock against each other, and that idx-journal's flock "must be shared/compatible with whatever (if anything) those scripts already do to avoid racing the journal."
    - What's unclear: Whether retrofitting the two existing scripts is in Phase 8's scope, or whether the actual collision probability (cron runs after-close; interactive chat sessions are more likely mid-day) makes it low-risk enough to defer with a documented note.
    - Recommendation: Raise this explicitly in planning. At minimum, `commit_decision`'s docstring/design should state the known gap. A cheap partial mitigation: have `daily_engine.py`'s `_persist_run_log`/brief-commit paths also acquire the same `FileLock` — a small, low-risk addition given both already do add/commit via `subprocess`.
+   - **RESOLVED: yes — retrofit both.** `daily_engine.py` and `record_override.py` each wrap their existing `subprocess` add/commit block in `with journal_lock(repo_root):` from `engine/journal/cas.py`. Decisive reason: `daily_engine.py` stages `ledger/predictions.jsonl` (graded prediction fields) and `commit_decision()` appends to that exact file, so the collision is real rather than theoretical. The rejected alternative — accept the race with a documented note, on the grounds that cron runs after close — was rejected because it makes correctness depend on operator habits, and a manual `daily_engine.py --date` rerun at any hour is a documented normal operation. See `08-05-PLAN.md` (`<decision_record>`, and its `test_journal_lock_retrofit.py`).
 
 2. **One FastMCP process or two, for idx-data + idx-journal?**
    - What we know: Both are technically supported (separate `.mcp.json` entries vs. `main.mount()`); mounting was verified as a real, documented FastMCP 3.x feature.
    - What's unclear: Whether Claude Code's per-server enable/disable granularity in a given session (the blueprint's stated reason for splitting reads from writes) actually requires separate *processes*, or whether it operates at the tool/server-name level even within one mounted process. This would require a live Claude Code session test, not available in this research pass.
    - Recommendation: Default to two separate `.mcp.json` entries (two `command`/`args` stanzas, two `server.py` files) since it's the more conservative choice that unambiguously preserves the read/write session-scoping property; this is explicitly Claude's Discretion per CONTEXT.md, so the planner should make the call and document it.
+   - **RESOLVED: two processes, two `.mcp.json` entries.** Blueprint §6's stated reason for the read/write split — "grant a session read-only access when you don't trust it to mutate state" — cannot survive a single mounted process, which has no per-namespace disable. Two processes cost one extra `.mcp.json` stanza and preserve the property unambiguously. Assumption A2 (not live-tested) stands; if mounting turns out to support per-server disabling, the fix is a config change, not a rearchitecture. See `08-06-PLAN.md` (`<decision_record>`).
 
 3. **Does `write_analysis_artifact`/`read_analysis_artifacts` ship in Phase 8 (empty but functional) or wait for Phase 9?**
    - What we know: CONTEXT.md's `Claude's Discretion` section names this explicitly as unresolved; blueprint §6.2 lists both tools but `analysis/<T>/<date>/<agent>.md` only starts being populated in Phase 9.
    - What's unclear: Whether shipping the read/write tool now (against an empty directory) is useful scaffolding or scope creep.
    - Recommendation: Given JRNL-01 only requires exposing "prior analysis artifacts" (plural, implying they may not exist yet), a minimal `read_analysis_artifacts` returning an empty result honestly (via the `Envelope` null-data convention) satisfies the requirement without needing `write_analysis_artifact` at all in this phase — the write side is genuinely Phase 9's concern (nothing writes there until then). Recommend deferring `write_analysis_artifact` and shipping a thin `read_analysis_artifacts` for completeness.
+   - **RESOLVED: ship `read_analysis_artifacts` thin; defer `write_analysis_artifact` to Phase 9.** The read side is in scope by requirement (JRNL-01). Nothing writes to `analysis/<T>/<date>/<agent>.md` until Phase 9's PIPE-18, so a write tool now would have no caller and no test data. Same ruling deferred `get_calibration` (REFL-03/04, v2) and `write_report` (PIPE-17, Phase 9). All three deferrals are recorded in the RUNBOOK known-limits register built by `08-09-PLAN.md`. See `08-06-PLAN.md` (`<decision_record>`).
 
 ## Environment Availability
 

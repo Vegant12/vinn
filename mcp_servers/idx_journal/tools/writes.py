@@ -31,7 +31,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from engine.etl.announcements import JAKARTA_TZ
 from engine.journal.cas import CASConflict, JournalLockUnavailable, read_cas_token, write_with_cas
 from engine.journal.frontmatter_io import read_thesis_file, write_thesis_file
-from engine.ledger.store import open_predictions, read_predictions
+from engine.ledger.store import append_prediction, open_predictions, read_predictions
 from engine.schema.position import PositionAdapter, Price
 from engine.schema.prediction import PredictionRow, Rating
 from mcp_servers.envelope import SRC_COMMIT, Envelope, Ticker
@@ -443,6 +443,39 @@ def _build_transaction(
     return row, merged, event_row, warnings
 
 
+# ---------------------------------------------------------------------------
+# Task 2: commit_decision -- one commit or none, with a narrative message
+# (JRNL-04, JRNL-06, INT-02)
+# ---------------------------------------------------------------------------
+
+
+def _decision_subject(
+    ticker: str, old_rating: str, old_conv: int, new_rating: str, new_conv: int, reason: str
+) -> str:
+    """D-15/JRNL-06. `prefix(REQ-ID): subject` -- the same shape as brief(BRIEF-01) and
+    ovr(OVR-01), so `git log --grep='journal(JRNL-04)'` returns every rated call ever made.
+    The subject alone reads as the narrative: what changed, in which direction, and why.
+    """
+    head = " ".join(reason.split())[:100]
+    return (
+        f"journal(JRNL-04): {ticker} {old_rating} conv{old_conv} -> "
+        f"{new_rating} conv{new_conv} -- {head}"
+    )
+
+
+def _decision_body(params: CommitDecisionParams, row: PredictionRow) -> str:
+    """Full reason text, then git trailers making the ledger row findable from `git log` alone
+    -- the "never lose the reasoning" property this repo exists for."""
+    return (
+        f"{params.reason}\n\n"
+        f"Prediction-Id: {row.id}\n"
+        f"Thesis-Hash: {row.thesis_hash}\n"
+        f"Thesis-Hash-Commit: {row.thesis_hash_commit}\n"
+        f"Matures-At: {row.matures_at.isoformat()}\n"
+        "Journal-Tool: commit_decision\n"
+    )
+
+
 def register(mcp: FastMCP) -> None:
     @mcp.tool
     def update_position(
@@ -638,6 +671,112 @@ def register(mcp: FastMCP) -> None:
                 pushed=pushed,
                 changed_fields=["event_log"],
                 note=push_note,
+                new_cas_head=new_head,
+                new_cas_blob=new_blob,
+            ),
+        )
+
+    @mcp.tool
+    def commit_decision(params: CommitDecisionParams) -> Envelope[DecisionResult]:
+        """The ONLY way a rating or conviction changes (JRNL-04/JRNL-05, INT-02).
+
+        Writes the thesis frontmatter, an event-log DECISION row and a prediction-ledger row in
+        ONE git commit, or writes none of them. "Or neither" is guaranteed two ways: everything
+        is built and validated in memory first (_build_transaction), and the on-disk write is
+        wrapped in a byte-snapshot restore so a failure partway through cannot leave one file
+        changed."""
+        assert_journal_writable(REPO_ROOT)
+
+        try:
+            row, merged, event_row, warnings = _build_transaction(REPO_ROOT, params)
+        except CASConflict as exc:
+            raise _cas_error_to_tool_error(exc) from exc
+
+        rel_path = f"positions/{params.ticker}.md"
+        pos_path = _safe_path(rel_path)
+        ledger_path = REPO_ROOT / "ledger" / "predictions.jsonl"
+
+        pre_post = read_thesis_file(pos_path)
+        old_rating = str(pre_post.metadata["rating"])
+        old_conviction = int(str(pre_post.metadata["conviction"]))
+
+        # Byte snapshots -- restored on failure by writing these exact bytes back, deliberately
+        # NOT by reverting the git working tree, which would also discard any unrelated
+        # uncommitted work already in the tree (daily_engine.py may legitimately have
+        # uncommitted output in progress).
+        pos_before = pos_path.read_bytes()
+        ledger_before = ledger_path.read_bytes() if ledger_path.exists() else None
+
+        def apply_write() -> None:
+            try:
+                post = read_thesis_file(pos_path)
+                for key, value in merged.items():
+                    if post.metadata.get(key) != value:
+                        post.metadata[key] = value
+                post.content = _append_event_row(post.content, event_row)
+                write_thesis_file(post, pos_path)
+                append_prediction(ledger_path, row)
+            except BaseException:
+                pos_path.write_bytes(pos_before)
+                if ledger_before is None:
+                    if ledger_path.exists():
+                        ledger_path.unlink()
+                else:
+                    ledger_path.write_bytes(ledger_before)
+                raise
+
+        subject = _decision_subject(
+            params.ticker, old_rating, old_conviction, params.rating, params.conviction,
+            params.reason,
+        )
+        body = _decision_body(params, row)
+
+        try:
+            sha = write_with_cas(
+                REPO_ROOT,
+                [rel_path, "ledger/predictions.jsonl"],
+                cas_path=rel_path,
+                expected_head=params.expected_head,
+                expected_blob=params.expected_blob,
+                apply_write=apply_write,
+                commit_subject=subject,
+                commit_body=body,
+                max_attempts=1,
+            )
+        except CASConflict as exc:
+            raise _cas_error_to_tool_error(exc) from exc
+        except JournalLockUnavailable as exc:
+            raise ToolError(f"journal lock unavailable: {exc}") from exc
+
+        if sha is None:
+            # Not a no-op: append_prediction always changes the ledger, so an empty staged
+            # diff means the write silently did nothing. That is an anomaly, not a success.
+            raise ToolError(
+                "commit_decision produced an empty staged diff -- the ledger append always "
+                "changes something, so this indicates the write silently did nothing"
+            )
+
+        pushed, push_note = _push_tolerantly(REPO_ROOT)
+        new_head, new_blob = read_cas_token(REPO_ROOT, rel_path)
+
+        return Envelope(
+            as_of=row.made_at,
+            source=SRC_COMMIT,
+            data=DecisionResult(
+                ticker=params.ticker,
+                prediction_id=row.id,
+                old_rating=old_rating,
+                old_conviction=old_conviction,
+                new_rating=params.rating,
+                new_conviction=params.conviction,
+                thesis_hash=row.thesis_hash,
+                thesis_hash_commit=row.thesis_hash_commit,
+                matures_at=row.matures_at,
+                committed=True,
+                sha=sha,
+                pushed=pushed,
+                note=push_note,
+                warnings=warnings,
                 new_cas_head=new_head,
                 new_cas_blob=new_blob,
             ),

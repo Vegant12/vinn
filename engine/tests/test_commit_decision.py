@@ -1,8 +1,14 @@
-"""engine/tests/test_commit_decision.py -- JRNL-04, D-12, D-14.
+"""engine/tests/test_commit_decision.py -- JRNL-04 atomicity, JRNL-06 subject format, INT-02
+both-stores proof.
 
-Covers 08-08-PLAN.md Task 1: `CommitDecisionParams` and `_build_transaction`, the pure,
-in-memory transaction build tested directly with no lock and no commit. Task 2's `commit_decision`
-MCP tool tests are added in a later commit in this same file.
+Covers 08-08-PLAN.md Tasks 1 and 2: `CommitDecisionParams`, `_build_transaction` (the pure,
+in-memory half, tested directly with no lock and no commit) and `commit_decision` (the MCP tool,
+tested through a real scratch git repo with a real `origin` remote -- no mocking of git, the
+lock, or the filesystem).
+
+FastMCP wraps every exception a tool raises into `fastmcp.exceptions.ToolError` at the Client
+boundary (documented and verified in test_idx_journal_writes.py); `pytest.raises(ToolError)` is
+the uniform assertion for every refusal path reached through `call_tool` below.
 """
 from __future__ import annotations
 
@@ -11,14 +17,18 @@ from collections.abc import Generator
 from pathlib import Path
 from uuid import UUID, uuid4
 
+import anyio
 import pytest
+from fastmcp import Client
 from fastmcp.exceptions import ToolError
 from pydantic import ValidationError
 
+from engine.checks import event_log, ledger_coverage
 from engine.config import get_settings
 from engine.journal.cas import git, read_cas_token
-from engine.ledger.store import append_prediction
+from engine.ledger.store import append_prediction, open_predictions, read_predictions
 from engine.schema.prediction import PredictionRow
+from mcp_servers.idx_journal.server import mcp
 from mcp_servers.idx_journal.tools import writes as writes_module
 from mcp_servers.idx_journal.tools.writes import CommitDecisionParams, _build_transaction
 
@@ -59,6 +69,20 @@ def journal_repo(
 
 def _tokens(repo: Path) -> tuple[str, str]:
     return read_cas_token(repo, REL_PATH)
+
+
+def call_tool(tool_name: str, **kwargs: object) -> dict[str, object]:
+    async def _run() -> dict[str, object]:
+        async with Client(mcp) as client:
+            result = await client.call_tool(tool_name, kwargs)
+            return dict(result.structured_content or {})
+
+    return anyio.run(_run)
+
+
+def _list_tool_names() -> list[str]:
+    tools = anyio.run(mcp.list_tools)
+    return sorted(t.name for t in tools)
 
 
 # ---------------------------------------------------------------------------
@@ -243,4 +267,210 @@ def test_build_transaction_sold_position_refused(journal_repo: Path) -> None:
     params = CommitDecisionParams.model_validate(_decision_kwargs(journal_repo))
     with pytest.raises(ToolError) as excinfo:
         _build_transaction(journal_repo, params)
+    assert "HOLDING" in str(excinfo.value)
+
+
+# ---------------------------------------------------------------------------
+# Task 2: commit_decision -- registration
+# ---------------------------------------------------------------------------
+
+
+def test_exactly_ten_tools_registered() -> None:
+    assert _list_tool_names() == [
+        "append_event",
+        "commit_decision",
+        "get_open_predictions",
+        "get_position",
+        "journal_health",
+        "list_positions",
+        "list_watchlist",
+        "read_analysis_artifacts",
+        "read_policy",
+        "update_position",
+    ]
+
+
+# ---------------------------------------------------------------------------
+# Task 2: commit_decision -- one commit, both files, atomicity
+# ---------------------------------------------------------------------------
+
+
+def test_one_commit_contains_both_files(journal_repo: Path) -> None:
+    before_count = int(git(journal_repo, "rev-list", "--count", "HEAD").strip())
+    call_tool("commit_decision", params=_decision_kwargs(journal_repo))
+    after_count = int(git(journal_repo, "rev-list", "--count", "HEAD").strip())
+    assert after_count == before_count + 1
+
+    files = git(journal_repo, "show", "--name-only", "--pretty=format:", "HEAD").split()
+    assert sorted(files) == sorted(["positions/BBCA.md", "ledger/predictions.jsonl"])
+
+
+def test_atomic_or_nothing(journal_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """JRNL-04's atomicity proof: an injected ledger-append failure leaves both files
+    byte-identical and makes no commit."""
+    pos_path = journal_repo / REL_PATH
+    ledger_path = journal_repo / "ledger" / "predictions.jsonl"
+    pos_before = pos_path.read_bytes()
+    ledger_before = ledger_path.read_bytes() if ledger_path.exists() else None
+    commit_count_before = int(git(journal_repo, "rev-list", "--count", "HEAD").strip())
+
+    def _boom(*_args: object, **_kwargs: object) -> None:
+        raise RuntimeError("simulated ledger append failure")
+
+    monkeypatch.setattr(writes_module, "append_prediction", _boom)
+
+    with pytest.raises(ToolError):
+        call_tool("commit_decision", params=_decision_kwargs(journal_repo))
+
+    assert pos_path.read_bytes() == pos_before
+    assert (ledger_path.read_bytes() if ledger_path.exists() else None) == ledger_before
+    assert int(git(journal_repo, "rev-list", "--count", "HEAD").strip()) == commit_count_before
+
+
+def test_atomic_on_invalid_frontmatter(journal_repo: Path) -> None:
+    pos_path = journal_repo / REL_PATH
+    ledger_path = journal_repo / "ledger" / "predictions.jsonl"
+    pos_before = pos_path.read_bytes()
+    ledger_before = ledger_path.read_bytes() if ledger_path.exists() else None
+    commit_count_before = int(git(journal_repo, "rev-list", "--count", "HEAD").strip())
+
+    with pytest.raises(ToolError):
+        call_tool("commit_decision", params=_decision_kwargs(journal_repo, stop=9000.0))
+
+    assert pos_path.read_bytes() == pos_before
+    assert (ledger_path.read_bytes() if ledger_path.exists() else None) == ledger_before
+    assert int(git(journal_repo, "rev-list", "--count", "HEAD").strip()) == commit_count_before
+
+
+# ---------------------------------------------------------------------------
+# Task 2: commit_decision -- commit message shape
+# ---------------------------------------------------------------------------
+
+
+def test_commit_subject(journal_repo: Path) -> None:
+    call_tool("commit_decision", params=_decision_kwargs(journal_repo))
+    subject = git(journal_repo, "log", "-1", "--format=%s")
+    assert subject == (
+        "journal(JRNL-04): BBCA BUY conv3 -> SELL conv4 -- "
+        "T_STOP breached, thesis broken on CASA erosion."
+    )
+
+
+def test_commit_body_has_trailers(journal_repo: Path) -> None:
+    call_tool("commit_decision", params=_decision_kwargs(journal_repo))
+    body = git(journal_repo, "log", "-1", "--format=%b")
+    assert "Prediction-Id:" in body
+    assert "Thesis-Hash:" in body
+    assert "Thesis-Hash-Commit:" in body
+    assert "Journal-Tool: commit_decision" in body
+
+
+def test_commit_decision_thesis_hash_is_pre_edit(journal_repo: Path) -> None:
+    pre_head, pre_blob = _tokens(journal_repo)
+    env = call_tool("commit_decision", params=_decision_kwargs(journal_repo))
+    data = env["data"]
+    assert isinstance(data, dict)
+    assert data["thesis_hash"] == pre_blob
+    assert data["thesis_hash_commit"] == pre_head
+    _post_head, post_blob = _tokens(journal_repo)
+    assert data["thesis_hash"] != post_blob
+
+
+# ---------------------------------------------------------------------------
+# Task 2: commit_decision -- INT-02, refusals, push tolerance, CI checks
+# ---------------------------------------------------------------------------
+
+
+def test_decision_lands_in_both_stores(
+    journal_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(journal_repo)  # event_log.show() runs `git show` in the cwd
+    base = git(journal_repo, "rev-parse", "HEAD").strip()
+    env = call_tool("commit_decision", params=_decision_kwargs(journal_repo))
+    new_head = git(journal_repo, "rev-parse", "HEAD").strip()
+
+    old_text = event_log.show(base, REL_PATH) or ""
+    new_text = event_log.show(new_head, REL_PATH) or ""
+    old_rows, new_rows = event_log.event_rows(old_text), event_log.event_rows(new_text)
+    assert event_log.is_order_preserving_superset(old_rows, new_rows)
+    assert len(new_rows) == len(old_rows) + 1
+    assert any("DECISION" in r for r in new_rows)
+
+    predictions = read_predictions(journal_repo / "ledger" / "predictions.jsonl")
+    open_rows = open_predictions(predictions, ticker="BBCA")
+    assert len(open_rows) == 1
+    data = env["data"]
+    assert isinstance(data, dict)
+    assert str(open_rows[0].id) == data["prediction_id"]
+
+
+def test_stale_cas_refuses(journal_repo: Path) -> None:
+    pos_before = (journal_repo / REL_PATH).read_bytes()
+    with pytest.raises(ToolError):
+        call_tool(
+            "commit_decision",
+            params=_decision_kwargs(journal_repo, expected_head="a" * 40, expected_blob="b" * 40),
+        )
+    assert (journal_repo / REL_PATH).read_bytes() == pos_before
+
+
+def test_unwritable_journal_raises_first(journal_repo: Path) -> None:
+    (journal_repo / "positions").rename(journal_repo / "positions_moved")
+    with pytest.raises(ToolError) as excinfo:
+        call_tool(
+            "commit_decision",
+            params=_decision_kwargs(journal_repo, expected_head="a" * 40, expected_blob="b" * 40),
+        )
+    assert "journal is not writable" in str(excinfo.value)
+
+
+def test_push_failure_keeps_commit(
+    scratch_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _seed(scratch_repo)
+    git(scratch_repo, "remote", "add", "origin", "/nonexistent/does-not-exist.git")
+    monkeypatch.setattr(writes_module, "REPO_ROOT", scratch_repo)
+
+    env = call_tool("commit_decision", params=_decision_kwargs(scratch_repo))
+    data = env["data"]
+    assert isinstance(data, dict)
+    assert data["committed"] is True
+    assert data["pushed"] is False
+    assert data["note"] is not None and "NOT pushed" in data["note"]
+
+
+def test_event_log_check_passes(
+    journal_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(journal_repo)
+    base = git(journal_repo, "rev-parse", "HEAD").strip()
+    call_tool("commit_decision", params=_decision_kwargs(journal_repo))
+    new_head = git(journal_repo, "rev-parse", "HEAD").strip()
+    assert event_log.main(base, new_head) == 0
+
+
+def test_ledger_coverage_satisfied(journal_repo: Path) -> None:
+    call_tool("commit_decision", params=_decision_kwargs(journal_repo))
+    holdings, errors = ledger_coverage.load_holdings_from(
+        str(journal_repo / "positions" / "*.md")
+    )
+    assert not errors
+    predictions = read_predictions(journal_repo / "ledger" / "predictions.jsonl")
+    uncovered = ledger_coverage.find_uncovered(holdings=holdings, predictions=predictions)
+    assert not uncovered
+
+
+def test_sold_position_is_refused(journal_repo: Path) -> None:
+    path = journal_repo / REL_PATH
+    text = path.read_text(encoding="utf-8").replace("status: HOLDING", "status: SOLD")
+    path.write_text(text, encoding="utf-8", newline="\n")
+    git(journal_repo, "add", "-A")
+    git(journal_repo, "commit", "-qm", "mark BBCA sold")
+    head, blob = _tokens(journal_repo)
+
+    with pytest.raises(ToolError) as excinfo:
+        call_tool(
+            "commit_decision",
+            params=_decision_kwargs(journal_repo, expected_head=head, expected_blob=blob),
+        )
     assert "HOLDING" in str(excinfo.value)

@@ -99,8 +99,12 @@ def _list_tool_names() -> list[str]:
 # ---------------------------------------------------------------------------
 
 
-def test_exactly_nine_tools_registered() -> None:
-    assert _list_tool_names() == [
+def test_all_nine_plan_08_07_tools_are_registered() -> None:
+    # Renamed from test_exactly_nine_tools_registered (was an exact-equality check) when plan
+    # 08-08 registered a tenth tool (commit_decision) on this same shared FastMCP server --
+    # unavoidable, correct consequence of that plan's job, not a regression here. The exact
+    # total is asserted by engine/tests/test_commit_decision.py::test_exactly_ten_tools_registered.
+    assert {
         "append_event",
         "get_open_predictions",
         "get_position",
@@ -110,7 +114,7 @@ def test_exactly_nine_tools_registered() -> None:
         "read_analysis_artifacts",
         "read_policy",
         "update_position",
-    ]
+    }.issubset(set(_list_tool_names()))
 
 
 # ---------------------------------------------------------------------------

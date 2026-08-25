@@ -37,6 +37,15 @@ Validated in Phase 2: IDX Access & Host Foundation (2026-08-11):
 - [x] Spike 1 (egress-IP / Cloudflare durability) resolved: **PASS** — 1250/1250 paced requests from the operator's own network, zero challenges (`02-SPIKE-1-RECORD.md`). Hosting decision: no VM needed, operator's own machine is the candidate production host.
 - [x] Spike 2 (`Remarks` decode) resolved: **FAIL** — the 17-letter notation hypothesis did not reliably match the official page. Phase 3's flag source is settled instead as `ListingBoard == "Watchlist"` plus `GetAnnouncement` filtering (`02-SPIKE-2-RECORD.md`).
 
+Validated in Phase 7: Scheduling, Delivery & Operations (2026-08-25):
+
+- [x] OPS-01/02/03 — `launchd` runs `daily_engine.py` unattended after close on trading days; `upsert_run_row` guarantees one `run_log.jsonl` row per date, keyed and idempotent, installed and fired for real on the operator's machine
+- [x] OPS-04/05 — `.github/workflows/daily-watchdog.yml` + `engine/checks/watchdog_logic.py`, a secret-free external dead-man's switch that alerts on a missing row and treats PARTIAL the same as FAILED; dispatched for real and produced a real GitHub notification
+- [x] OPS-06/07 — `alert_gate.py` excludes STRUCTURAL/DEGRADED tiers to bound alert volume to ~1/week; `engine/ops/heartbeat.py` renders a committed `reports/status.md` heartbeat (mechanism proven; no real instance committed yet, blocked on the Phase 3 data-staleness gap, not a Phase 7 defect)
+- [x] DELIV-01/02/03/04 — exactly one `alerter` push per run via `scripts/notify_daily.py` (self-contained quiet-day body, deep-linked action-day body); `scripts/ack_callback.py`'s `ack_at`-only mutation guard makes the read-rate measurable, exercised by a real operator Acknowledge click
+- [x] Critical fix found by code review after the human checkpoint: nothing ran `git push`, so the OPS-04 watchdog could never see local commits — fixed with a `_push()` call after every commit point in `daily_engine.py`/`ack_callback.py`, proven with a real (non-mocked) push against a scratch git remote
+- See `07-VERIFICATION.md` (5/5 roadmap success criteria passed) and `07-OPS-RECORD.md` for full evidence
+
 ### Active
 
 Scoped to blueprint milestones **M0–M3**. M4–M6 (debate tier, feedback loop, screener) are deferred to a future milestone and will be re-scoped with real usage data.
@@ -61,7 +70,7 @@ Scoped to blueprint milestones **M0–M3**. M4–M6 (debate tier, feedback loop,
 - [ ] Position frontmatter schema validation in CI
 - [ ] Trigger engine — all 16 rules from §7.2
 - [ ] Risk limit checker (§7.3)
-- [ ] Scheduled P0 job on trading days at 17:15 WIB
+- [x] Scheduled P0 job on trading days at 17:15 WIB — via `launchd`, validated in Phase 7 (see Validated section above)
 - [ ] `reports/daily/` written by the engine even when the LLM tier is off
 
 **M3 — Delta pipeline**
@@ -184,4 +193,4 @@ This document evolves at phase transitions and milestone boundaries.
 
 ---
 
-*Last updated: 2026-08-11 — Phase 2 (IDX Access & Host Foundation) complete: access layer built and TDD-tested, Spike 1 PASSED (operator's own machine is the production host), Spike 2 FAILED with Phase 3's flag source settled on the ListingBoard/announcement fallback instead*
+*Last updated: 2026-08-25 — Phase 7 (Scheduling, Delivery & Operations) complete: unattended `launchd` pipeline, external GitHub Actions dead-man's switch, single ack-gated `alerter` push per day, and per-run logging all verified against the operator's real machine (5/5 roadmap success criteria); the missing-`git push` critical bug found by code review after the human checkpoint was fixed and proven with a real push against a scratch remote*

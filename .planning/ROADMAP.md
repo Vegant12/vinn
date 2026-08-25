@@ -278,7 +278,7 @@ Plans:
 3. Two writers racing on the same position produce one commit and one loud failure, never a silent overwrite: compare-and-swap holds at the branch head and at the field's prior blob, and the failing writer re-reads and retries within bounds.
 4. A rating or conviction change is possible only through the single transactional call that writes the prediction row and the git commit together or neither; a plain position update touching rating or conviction is rejected outright. Commit messages read as a narrative of thesis change.
 5. A decision reached interactively lands in both the event log and the prediction ledger, and an unreachable journal aborts the caller rather than producing analysis that cannot be persisted.
-**Plans:** 9 plans
+**Plans:** 10 plans (9 original + 1 gap-closure)
 
 Plans:
 
@@ -291,8 +291,9 @@ Plans:
 - [x] 08-07-PLAN.md — `UpdatePositionPatch` (rating/conviction structurally absent, D-13), `update_position` and `append_event` (JRNL-05/06)
 - [x] 08-08-PLAN.md — `commit_decision()`: thesis + event row + prediction row in one commit or none, pre-edit thesis hash (D-12), mandatory free-text reason (D-14) (JRNL-04, INT-02)
 - [x] 08-09-PLAN.md — `mcp-servers` CI job for every DSVC/JRNL gate, RUNBOOK procedures and known-limits register, phase coverage tests, **operator INT-01/JRNL-07 sign-off** *(blocks on operator)*
+- [ ] 08-10-PLAN.md — gap closure: `_persist_run_log`'s OPS-02 commit — `daily_engine.py`'s second, unlocked git-committing path — serialised behind the same `journal_lock`, plus the staged-index sweep proof and the known-limits entry (JRNL-02)
 
-**Waves:** 1 = {01} · 2 = {02, 03} · 3 = {04, 05} · 4 = {06} · 5 = {07} · 6 = {08} · 7 = {09}
+**Waves:** 1 = {01} · 2 = {02, 03} · 3 = {04, 05} · 4 = {06} · 5 = {07} · 6 = {08} · 7 = {09} · gap-closure = {10}
 
 **UI**: none (MCP tools consumed by a chat surface)
 

@@ -310,7 +310,11 @@ jobs:
         run: uv run pytest engine/tests/test_phase8_coverage.py -q --run-integration
       - name: DSVC-04 cold-start gate must not silently skip
         run: |
-          OUT=$(uv run pytest engine/tests/test_idx_data_cold_start.py -q --run-integration 2>&1)
+          # `|| true` is required: this shell runs with `-eo pipefail`, so without it a genuine
+          # pytest failure (not a skip) would abort here before $OUT is ever echoed or the
+          # ::error annotations below run -- the job would still fail, but silently, with none
+          # of this step's diagnostics printed.
+          OUT=$(uv run pytest engine/tests/test_idx_data_cold_start.py -q --run-integration 2>&1) || true
           echo "$OUT"
           echo "$OUT" | grep -qE "[1-9][0-9]* passed" || { echo "::error title=DSVC-04::gate did not run"; exit 1; }
           if echo "$OUT" | grep -qE "[1-9][0-9]* skipped"; then

@@ -157,7 +157,9 @@ def test_assert_raises_and_lists_every_reason(scratch_repo: Path) -> None:
 def test_assert_returns_none_when_healthy(scratch_repo: Path) -> None:
     _seed_healthy_repo(scratch_repo)
 
-    assert assert_journal_writable(scratch_repo) is None
+    # Success is the absence of a raise -- assert_journal_writable's only contract is "does not
+    # raise on a healthy repo" (it returns None, which mypy will not let us assign or compare).
+    assert_journal_writable(scratch_repo)
 
 
 # --- 9. JournalHealth forbids unknown extra keys (Pydantic contract) ---

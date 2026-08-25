@@ -7,11 +7,13 @@ is proving properties about a real git working tree under a real OS advisory loc
 from __future__ import annotations
 
 import threading
+from collections.abc import Generator
 from pathlib import Path
 
 import filelock
 import pytest
 
+from engine.config import get_settings
 from engine.journal.cas import (
     CASConflict,
     JournalLockUnavailable,
@@ -25,6 +27,18 @@ from engine.journal.cas import (
 )
 
 POSITION_REL_PATH = "positions/BBCA.md"
+
+
+@pytest.fixture(autouse=True)
+def _stub_settings_env(monkeypatch: pytest.MonkeyPatch) -> Generator[None]:
+    """journal_lock/write_with_cas fall back to get_settings() for unset timeout/max_attempts
+    (Settings.journal_lock_timeout_seconds / journal_cas_max_attempts). This repo has no
+    committed .env (OPS-08/D-06), so this stubs the one REQUIRED field so get_settings()
+    resolves in this test process without touching a real .env or its file-mode gate."""
+    monkeypatch.setenv("IDX_EGRESS_LABEL", "test")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
 
 
 def _seed(repo: Path) -> None:
@@ -128,10 +142,12 @@ def test_lock_is_os_advisory_not_soft(scratch_repo: Path) -> None:
 
 
 def test_lock_timeout_raises_journal_lock_unavailable(scratch_repo: Path) -> None:
-    with journal_lock(scratch_repo, timeout=5.0):
-        with pytest.raises(JournalLockUnavailable):
-            with journal_lock(scratch_repo, timeout=0.05):
-                pass  # pragma: no cover -- must not be reached
+    with (
+        journal_lock(scratch_repo, timeout=5.0),
+        pytest.raises(JournalLockUnavailable),
+        journal_lock(scratch_repo, timeout=0.05),
+    ):
+        pass  # pragma: no cover -- must not be reached
 
 
 def test_write_with_cas_commits(scratch_repo: Path) -> None:
@@ -259,12 +275,12 @@ def test_two_writers_one_commit(scratch_repo: Path) -> None:
 
     def make_writer(name: str, line: str) -> None:
         def apply_write() -> None:
-            barrier.wait()  # make the race real rather than sequential
             (scratch_repo / POSITION_REL_PATH).write_text(
                 line, encoding="utf-8", newline="\n"
             )
 
         try:
+            barrier.wait()  # release both threads together -- makes the lock race real
             sha = write_with_cas(
                 scratch_repo,
                 [POSITION_REL_PATH],

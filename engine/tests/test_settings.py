@@ -128,7 +128,10 @@ def test_settings_class_is_importable() -> None:
 
 
 def test_postgres_and_raw_data_settings_default_safely() -> None:
-    settings = Settings(egress_label="t")
+    # _env_file=None: Settings.model_config reads ".env" relative to CWD by default (engine/
+    # config.py), so a real repo-root .env with IDX_POSTGRES_DSN set (needed for local Docker
+    # Compose Postgres, 07-OPS-RECORD.md) would otherwise leak into this "bare defaults" test.
+    settings = Settings(_env_file=None, egress_label="t")  # type: ignore[call-arg]
     assert settings.postgres_dsn is None
     assert settings.postgres_test_dsn is None
     assert settings.raw_data_dir == Path("var/raw")

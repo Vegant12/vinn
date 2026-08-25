@@ -177,6 +177,13 @@ def daily_repo(
     _seed_indicators(pg_conn, ticker=TICKER, day=DAY)
     _seed_ticker_flags(pg_conn, ticker=TICKER, day=DAY)
 
+    # 07-OPS-RECORD.md "Observed integrations": run_date calls the real notify_daily.main,
+    # which shells out to the real `alerter` binary. Once `alerter` is actually installed (as
+    # OPS-01's checkpoint requires), an unmocked action-day row here blocks this test on a real
+    # desktop notification's Acknowledge button -- confirmed by hanging the full suite. This
+    # file tests the brief/ledger pipeline, not DELIV-01..04 (that's test_notify_daily.py's job).
+    monkeypatch.setattr(de.notify_daily, "main", lambda argv: 0)
+
     monkeypatch.chdir(scratch_repo)
     return scratch_repo
 

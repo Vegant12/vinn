@@ -83,6 +83,11 @@ def patched(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(de.store, "load_conviction_scale", lambda: None)
     monkeypatch.setattr(de, "compute_scorecard", lambda *, rows, scale: None)
     monkeypatch.setattr(de, "render_scorecard", lambda stats, *, generated_at: "SCORECARD\n")
+    # 07-OPS-RECORD.md "Observed integrations": run_date calls the real notify_daily.main,
+    # which shells out to the real `alerter` binary once it's actually installed (OPS-01's
+    # checkpoint requires this). An unmocked action-day row here blocks the test suite on a
+    # real desktop notification's Acknowledge button -- confirmed by hanging the full run.
+    monkeypatch.setattr(de.notify_daily, "main", lambda argv: 0)
 
 
 @pytest.fixture

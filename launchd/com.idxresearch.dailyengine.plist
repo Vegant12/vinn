@@ -1,10 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  OPS-01. This is a versioned TEMPLATE, not the file launchd reads. The literal token
-  __REPO_ROOT__ below is substituted with the real absolute repo path at install time (see
-  RUNBOOK.md "Phase 7 -- unattended scheduling"); the substituted copy is written to
+  OPS-01. This is a versioned TEMPLATE, not the file launchd reads. The literal tokens
+  __REPO_ROOT__ and __LOG_DIR__ below are substituted at install time (see RUNBOOK.md
+  "Phase 7 -- unattended scheduling"); the substituted copy is written to
   ~/Library/LaunchAgents/, which is where launchd actually looks.
+
+  ProgramArguments names /bin/sh explicitly rather than the script directly, and
+  StandardOutPath/StandardErrorPath point at __LOG_DIR__ (a boot-volume path, NOT
+  __REPO_ROOT__/logs) because of a confirmed failure mode (07-OPS-RECORD.md "Observed
+  integrations"): when the repo lives on an external volume, launchd's posix_spawn refuses
+  to redirect stdout/stderr to a file on that volume -- exit 78 (EX_CONFIG), "Operation not
+  permitted" -- even for a fully-trusted binary. WorkingDirectory and the executed script
+  CAN stay on the external volume; only the launchd-level stdout/stderr targets cannot.
 
   Hour/Minute are SYSTEM LOCAL TIME -- launchd has no timezone key. 17:15 here means 17:15 WIB
   only if this Mac's timezone is Asia/Jakarta; convert otherwise. See RUNBOOK.md.
@@ -16,6 +24,7 @@
 
     <key>ProgramArguments</key>
     <array>
+        <string>/bin/sh</string>
         <string>__REPO_ROOT__/scripts/run_daily.sh</string>
     </array>
 
@@ -67,10 +76,10 @@
     <string>__REPO_ROOT__</string>
 
     <key>StandardOutPath</key>
-    <string>__REPO_ROOT__/logs/daily_engine.out.log</string>
+    <string>__LOG_DIR__/daily_engine.out.log</string>
 
     <key>StandardErrorPath</key>
-    <string>__REPO_ROOT__/logs/daily_engine.err.log</string>
+    <string>__LOG_DIR__/daily_engine.err.log</string>
 
     <key>RunAtLoad</key>
     <false/>

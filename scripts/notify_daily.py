@@ -49,12 +49,17 @@ class Notification:
     def argv(self) -> list[str]:
         """T-07-20: a LIST argv, never a shell string -- a ticker list or an error string
         embedded in `message` must never be interpretable as shell syntax. This is the single
-        place argv is built; `run_alerter` must never construct its own."""
-        args = [ALERTER, "-title", self.title, "-message", self.message]
+        place argv is built; `run_alerter` must never construct its own.
+
+        Double-dash flags (07-OPS-RECORD.md "Observed integrations"): the installed `alerter`
+        (vjeantet/alerter 26.5, a Swift rewrite) accepts only `--flag` long options, confirmed
+        against the real binary's `--help` -- `-title`/`-message` etc. are silently rejected
+        with a usage error and the notification never displays. There is also no `--open`/URL
+        flag in this build at all; `open_url` is deliberately NOT passed to alerter here --
+        `main` opens it itself via `open(1)` when the operator clicks Acknowledge."""
+        args = [ALERTER, "--title", self.title, "--message", self.message]
         if self.actions:
-            args += ["-actions", ",".join(self.actions), "-timeout", str(ACK_TIMEOUT_S)]
-        if self.open_url:
-            args += ["-open", self.open_url]
+            args += ["--actions", ",".join(self.actions), "--timeout", str(ACK_TIMEOUT_S)]
         return args
 
 
@@ -114,11 +119,20 @@ def _default_ack(argv: Sequence[str]) -> int:
     return ack_callback.main(list(argv))
 
 
+def _default_open(url: str) -> None:
+    """Best-effort: `alerter` has no click-to-open flag (see `Notification.argv`), so a
+    successful Acknowledge opens the brief here instead, via macOS's own `open(1)`. A failure
+    to open must never block the acknowledgement itself -- `main` calls the ack callback either
+    way."""
+    subprocess.run(["open", url], check=False)
+
+
 def main(
     argv: Sequence[str],
     *,
     run: Callable[[list[str]], str] | None = None,
     ack: Callable[[Sequence[str]], int] | None = None,
+    opener: Callable[[str], None] | None = None,
 ) -> int:
     """Reads the row for `--date` out of `ledger/run_log.jsonl`, composes its notification, and
     dispatches it. Returns 0 in every case except an unreadable run log or a missing row for the
@@ -127,6 +141,7 @@ def main(
     pipeline failure)."""
     runner = run or run_alerter
     acker = ack or _default_ack
+    opener = opener or _default_open
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--date", required=True, help="ISO date (YYYY-MM-DD) to notify for")
@@ -171,6 +186,8 @@ def main(
         return 0
 
     if result == ACK_ACTION:
+        if notification.open_url:
+            opener(notification.open_url)
         acker(["--date", day.isoformat()])
     # result in NON_ACTION_RESULTS, or empty: no dispatch -- a measurable non-read, not a failure.
 

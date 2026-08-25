@@ -164,10 +164,37 @@ def test_notification_argv_is_a_list_with_paired_flags() -> None:
 
     assert isinstance(argv, list)
     assert argv[0] == nd.ALERTER
-    assert argv[argv.index("-title") + 1] == "t"
-    assert argv[argv.index("-message") + 1] == "m"
-    assert argv[argv.index("-open") + 1] == "file:///x.md"
+    assert argv[argv.index("--title") + 1] == "t"
+    assert argv[argv.index("--message") + 1] == "m"
     assert "shell=True" not in " ".join(argv)
+
+
+def test_notification_argv_uses_double_dash_flags_not_single_dash() -> None:
+    """07-OPS-RECORD.md: the real installed `alerter` (26.5) rejects single-dash flags with a
+    usage error -- confirmed against `alerter --help`, which documents only `--flag` long
+    options. A regression back to `-title`/`-message` would silently break every notification."""
+    notification = nd.Notification(title="t", message="m", actions=(nd.ACK_ACTION,))
+
+    argv = notification.argv()
+
+    assert "-title" not in argv
+    assert "-message" not in argv
+    assert "-actions" not in argv
+    assert "-timeout" not in argv
+
+
+def test_notification_argv_never_passes_open_flag() -> None:
+    """The installed `alerter` has no `--open`/URL flag at all (07-OPS-RECORD.md) -- `open_url`
+    must never reach argv(); `main` opens it itself via `open(1)` on Acknowledge instead."""
+    notification = nd.Notification(
+        title="t", message="m", actions=(nd.ACK_ACTION,), open_url="file:///x.md"
+    )
+
+    argv = notification.argv()
+
+    assert "-open" not in argv
+    assert "--open" not in argv
+    assert "file:///x.md" not in argv
 
 
 # ==========================================================================================
@@ -202,6 +229,43 @@ def test_main_acknowledge_dispatches_ack_callback_once(tmp_path: Path) -> None:
     assert result == 0
     assert len(calls) == 1
     assert acks == [["--date", "2026-08-24"]]
+
+
+def test_main_acknowledge_opens_brief_before_acking_when_open_url_set(tmp_path: Path) -> None:
+    """The Acknowledge action is the only real signal back from `alerter` (it has no click-to-
+    open flag), so `main` must open the brief itself at that point, not rely on alerter."""
+    store = tmp_path / "ledger" / "run_log.jsonl"
+    _seed(store, _row(decisions=2))
+    brief_path = tmp_path / "reports" / "daily" / "2026-08-24.md"
+    brief_path.parent.mkdir(parents=True)
+    brief_path.write_text("BRIEF\n", encoding="utf-8")
+    opened: list[str] = []
+
+    result = nd.main(
+        ["--date", "2026-08-24", "--repo-root", str(tmp_path)],
+        run=lambda argv: "Acknowledge",
+        ack=lambda argv: 0,
+        opener=opened.append,
+    )
+
+    assert result == 0
+    assert opened == [f"file://{brief_path}"]
+
+
+def test_main_does_not_open_when_no_brief_exists(tmp_path: Path) -> None:
+    store = tmp_path / "ledger" / "run_log.jsonl"
+    _seed(store, _row(decisions=2))
+    opened: list[str] = []
+
+    result = nd.main(
+        ["--date", "2026-08-24", "--repo-root", str(tmp_path)],
+        run=lambda argv: "Acknowledge",
+        ack=lambda argv: 0,
+        opener=opened.append,
+    )
+
+    assert result == 0
+    assert opened == []
 
 
 def test_main_timeout_or_closed_dispatches_nothing(tmp_path: Path) -> None:

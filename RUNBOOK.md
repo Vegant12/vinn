@@ -621,14 +621,28 @@ explicitly and record the decision here.
 3. **Install:**
 
 ```bash
-mkdir -p logs
-sed "s|__REPO_ROOT__|$(pwd)|g" launchd/com.idxresearch.dailyengine.plist \
-  > ~/Library/LaunchAgents/com.idxresearch.dailyengine.plist
+mkdir -p "$HOME/Library/Logs/idxresearch"
+sed -e "s|__REPO_ROOT__|$(pwd)|g" -e "s|__LOG_DIR__|$HOME/Library/Logs/idxresearch|g" \
+  launchd/com.idxresearch.dailyengine.plist > ~/Library/LaunchAgents/com.idxresearch.dailyengine.plist
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.idxresearch.dailyengine.plist
 launchctl print gui/$(id -u)/com.idxresearch.dailyengine | head -20
 sudo pmset repeat wakeorpoweron MTWRF 17:10:00
 pmset -g sched
 ```
+
+**If the repo lives on an external/removable volume** (confirmed on this machine,
+07-OPS-RECORD.md "Observed integrations"): `launchd`'s `posix_spawn` refuses to open
+`StandardOutPath`/`StandardErrorPath` on that volume — it fails with exit 78 (`EX_CONFIG`,
+"Operation not permitted") before the script even runs, regardless of whether the executed
+program is trusted. `WorkingDirectory` and the script itself can stay on the external
+volume; only the launchd-level stdout/stderr redirect targets cannot. This is why the
+install command above writes logs to `~/Library/Logs/idxresearch/` on the boot volume
+instead of the repo's own `logs/` directory, and why `ProgramArguments` names `/bin/sh`
+explicitly rather than the script path directly.
+
+If `logs/daily_engine.{out,err}.log` under the repo stays empty after a kickstart while
+`~/Library/Logs/idxresearch/daily_engine.{out,err}.log` has content, this is that behavior —
+not a regression.
 
 4. **Named risk — the Mac must be awake** (07-CONTEXT.md D-01's Note, made explicit rather than
 assumed away): `launchd` cannot wake a sleeping machine; `StartCalendarInterval` only fires when
@@ -650,5 +664,6 @@ launchctl bootout gui/$(id -u)/com.idxresearch.dailyengine
 sudo pmset repeat cancel
 ```
 
-6. **Where output goes:** `logs/daily_engine.out.log` and `logs/daily_engine.err.log`
-(gitignored), plus the committed `reports/status.md` heartbeat and `ledger/run_log.jsonl`.
+6. **Where output goes:** `~/Library/Logs/idxresearch/daily_engine.out.log` and
+`daily_engine.err.log` (launchd stdout/stderr, outside the repo — see the external-volume
+note above), plus the committed `reports/status.md` heartbeat and `ledger/run_log.jsonl`.

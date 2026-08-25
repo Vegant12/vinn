@@ -4,9 +4,10 @@ Seven read tools over git-backed state: a holding's stored thesis (with the CAS 
 write must present, JRNL-02/03), the IPS limits and conviction scale by name, open predictions,
 prior analysis artifacts, and the journal's own health.
 
-Every path this module touches is built from `REPO_ROOT` (imported from
-mcp_servers.idx_journal.server) plus either the `^[A-Z]{4}$`-constrained `Ticker` type or a
-literal directory name -- never a caller-supplied path fragment. `read_policy`'s `PolicyName`
+Every path this module touches is built from `REPO_ROOT` (computed independently in this module,
+not imported from mcp_servers.idx_journal.server -- see the note above its definition below)
+plus either the `^[A-Z]{4}$`-constrained `Ticker` type or a literal directory name -- never a
+caller-supplied path fragment. `read_policy`'s `PolicyName`
 Literal maps through the fixed `_POLICY_PATHS` dict, so there is no traversal surface there at
 all, not even a sanitised one (T-08-20). Every other path is re-checked with
 `path.resolve().is_relative_to(REPO_ROOT.resolve())` as a second layer behind the `Ticker`
@@ -48,7 +49,20 @@ from mcp_servers.envelope import (
     Ticker,
 )
 from mcp_servers.idx_journal.health import JournalHealth, check_journal
-from mcp_servers.idx_journal.server import REPO_ROOT
+
+# Deliberately NOT `from mcp_servers.idx_journal.server import REPO_ROOT`: server.py's
+# _register_all() imports this module (reads.register(mcp)) as part of server.py's own
+# module-level execution. When the server is launched via `python -m
+# mcp_servers.idx_journal.server` (exactly how .mcp.json spawns it), runpy registers the running
+# module in sys.modules as `__main__`, not as `mcp_servers.idx_journal.server`. Importing
+# `REPO_ROOT` from that dotted path here then forces Python to import server.py a SECOND time
+# under its real name, which re-runs `_register_all()` re-entrantly and reaches
+# `reads.register(mcp)` before this module has finished defining `register` -- a genuine
+# circular-import AttributeError, not a hypothetical one, reproduced via
+# `uv run --no-sync python -m mcp_servers.idx_journal.server`. Computing REPO_ROOT independently
+# (identical value; same `Path(__file__).resolve()` trick already used in writes.py, same
+# directory depth) removes the dependency on server.py entirely.
+REPO_ROOT = Path(__file__).resolve().parents[3]
 
 PositionStatus = Literal["HOLDING", "SOLD"]
 WatchlistStatus = Literal["WATCHLIST", "REJECTED"]

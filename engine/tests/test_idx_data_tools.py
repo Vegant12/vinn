@@ -859,14 +859,14 @@ def test_get_announcements_returns_newest_first_with_attachments(
         pg_conn,
         ticker="BBCA",
         id_="ann1",
-        published_at=dt.datetime(2026, 8, 10, 9, 0, tzinfo=dt.timezone.utc),
+        published_at=dt.datetime(2026, 8, 10, 9, 0, tzinfo=dt.UTC),
         attachments=[{"FullSavePath": "https://www.idx.co.id/StaticData/a.pdf"}],
     )
     insert_announcement(
         pg_conn,
         ticker="BBCA",
         id_="ann2",
-        published_at=dt.datetime(2026, 8, 20, 9, 0, tzinfo=dt.timezone.utc),
+        published_at=dt.datetime(2026, 8, 20, 9, 0, tzinfo=dt.UTC),
     )
 
     env = call_tool(

@@ -163,8 +163,8 @@ The deterministic minimum viable product. This works with no MCP server and no L
 ### Data Service
 
 - [ ] **DSVC-01**: Read-only tools expose quotes, price history, indicators, financials, announcements, corporate actions, flow, ownership, flags, macro, peers, triggers, and the risk report
-- [ ] **DSVC-02**: Every response carries its as-of date and source
-- [ ] **DSVC-03**: Tools are named and typed per concern — no general query interface is exposed
+- [x] **DSVC-02**: Every response carries its as-of date and source
+- [x] **DSVC-03**: Tools are named and typed per concern — no general query interface is exposed
 - [ ] **DSVC-04**: The service is stateless and survives cold starts
 - [ ] **DSVC-05**: Access is authenticated
 
@@ -389,8 +389,8 @@ Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phas
 | JRNL-06 | Phase 8 | Pending |
 | JRNL-07 | Phase 8 | Pending |
 | DSVC-01 | Phase 8 | Pending |
-| DSVC-02 | Phase 8 | Pending |
-| DSVC-03 | Phase 8 | Pending |
+| DSVC-02 | Phase 8 | Complete |
+| DSVC-03 | Phase 8 | Complete |
 | DSVC-04 | Phase 8 | Pending |
 | DSVC-05 | Phase 8 | Pending |
 | PIPE-01 | Phase 9 | Pending |

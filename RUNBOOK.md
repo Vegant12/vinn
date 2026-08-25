@@ -701,3 +701,135 @@ Check the current acknowledgement rate monthly with `uv run python scripts/ack_c
 | `launchd` refuses to write `StandardOutPath`/`StandardErrorPath` to a file on an external/removable volume — confirmed on this machine (07-OPS-RECORD.md) | macOS `posix_spawn` behaviour for launchd-spawned processes on non-boot volumes | If the repo ever moves back to the boot volume, the `__LOG_DIR__` substitution can safely point at `__REPO_ROOT__/logs` again — but on an external volume it must stay on the boot volume | Fixed for this machine by installing logs to `~/Library/Logs/idxresearch/`; re-evaluate if the hosting setup changes |
 | `token_usage` is always 0 in this LLM-free phase | Phase 7 has no LLM/MCP step on the brief path (BRIEF-02) | The field exists so Phase 9 has somewhere honest to write | Phase 9's analysis pipeline |
 | `git push` from an unattended `launchd`-triggered run relies on the same cached HTTPS credential (`osxkeychain`) as an interactive session — this has been unit/integration-tested (a real push against a scratch remote) but **not yet observed from an actual unattended `launchd` firing on this machine**, since the market-data staleness gap (07-OPS-RECORD.md) has so far prevented a real run from reaching the push step | 07-REVIEW.md CR-01's fix is new; the market-data gap and the push-from-launchd path haven't yet overlapped in a single observed run | If the keychain credential is ever inaccessible from the `launchd` GUI session context (untested), the run would commit locally but never push — indistinguishable from OPS-04's "no run" alert until `git log` vs. `git ls-remote origin main` is checked by hand (see the alert-response table above) | The first real trading-day run once the data gap closes; if it fails to push, switch to an SSH deploy key (`IDX_SSH_KEY_PATH` already exists in `engine/config.py` for exactly this) rather than debugging keychain access from a background session |
+
+## MCP Services (idx-data, idx-journal)
+
+Two FastMCP servers, both stdio subprocesses Claude Code spawns per session from `.mcp.json`
+(D-05) — never long-running containers, never a second write path into the journal.
+
+### Starting the servers
+
+They are not started manually. Claude Code spawns them per session from `.mcp.json`. To verify
+they work outside a session:
+
+```bash
+docker compose up -d postgres            # idx-data needs it; idx-journal does not
+uv run --no-sync python -c "import mcp_servers.idx_data.server as s; print(s.mcp.name)"
+uv run --no-sync python -c "import mcp_servers.idx_journal.server as s; print(s.mcp.name)"
+```
+
+Both must print the server name and nothing else. **Any other output on stdout means the
+JSON-RPC stream will be corrupted** — find the stray `print()` before doing anything else
+(`engine/tests/test_phase8_coverage.py::test_no_file_under_mcp_servers_contains_print` guards
+this in CI, walking the AST of every file under `mcp_servers/` rather than trusting a grep).
+
+### Tool reference
+
+**`idx-data`** — 14 read-only tools over Postgres and thesis frontmatter. Every response carries
+`as_of` and `source` (DSVC-02); a gap returns explicit nulls, never an omitted key.
+
+| Tool | Answers |
+|---|---|
+| `get_quote` | Latest close/volume/value/frequency for one ticker |
+| `get_ohlcv` | A bounded OHLCV series, optionally corporate-action-adjusted |
+| `get_indicators` | RSI/MACD/ATR/Bollinger/Stoch/OBV/SMA/EMA for one ticker, one date |
+| `get_financials` | Filed XBRL line items for one ticker/period/statement, `unmapped_tags` surfaced never dropped (DATA-12) |
+| `get_announcements` | Newest-first IDX announcement feed with attachment URLs |
+| `get_corporate_actions` | Splits/rights/bonuses as a structured `ratio_old_shares`/`ratio_new_shares` pair (DATA-05) |
+| `get_flow` | Foreign buy/sell/net for one ticker |
+| `get_ownership` | KSEI local/foreign ownership snapshot |
+| `get_flags` | `ticker_flags` (board membership, special notation) for one ticker/date |
+| `get_macro` | Macro series (rates, FX) |
+| `get_index` | IHSG close series — the benchmark and trading-day oracle (INT-01) |
+| `get_peers` | A thin, self-declared peer set from frontmatter `sector` (D-09) |
+| `get_triggers` | Fired triggers for one ticker/date, or a whole-run summary |
+| `get_risk_report` | Latest-or-dated risk verdicts, PASS rows included (RISK-06) |
+
+**`idx-journal`** — 10 tools: 7 reads and 3 writes, all git-backed, no database.
+
+| Tool | Answers / does |
+|---|---|
+| `get_position` | A holding's frontmatter + body + CAS tokens (`cas_head`/`cas_blob`) a later write must present |
+| `list_positions` | Every `positions/*.md` summary, optionally filtered by status |
+| `list_watchlist` | Every `watchlist/*.md` summary, optionally filtered by status |
+| `read_policy` | One of 8 named policy documents (IPS, conviction-scale, ...) |
+| `get_open_predictions` | Ledger rows with `graded_at is None` |
+| `read_analysis_artifacts` | Prior analysis artifacts for a ticker/date (today: always empty — Phase 9 PIPE-18 is the write path) |
+| `journal_health` | Whether the journal is currently writable, and why not if not |
+| `update_position` | Patches the editable surface of a position, MINUS rating/conviction (JRNL-05) |
+| `append_event` | Appends one dated row to a position's `## Event log` |
+| `commit_decision` | The ONLY tool that may set rating/conviction — one commit or none (JRNL-04) |
+
+### When a write is refused
+
+| Message contains | Meaning | Do this |
+|---|---|---|
+| `CASConflict` / `HEAD moved` | Someone else committed since you read the position | Call `get_position` again, re-read the thesis, and decide whether the decision still stands. Do NOT reuse the old tokens. |
+| `CASConflict` / `changed` | The position file itself changed since you read it | Same — re-read; the content your decision was based on is stale |
+| `another writer holds .git/idx-journal.lock` | `daily_engine.py` or `record_override.py` is mid-commit | Wait a few seconds and retry. If it persists, check for a stuck process; the lock is `fcntl.flock(2)` and releases automatically when the holder dies, so a stale lock means a live process |
+| `journal is not writable` | `assert_journal_writable` found a problem | Read the listed reasons — each is actionable (not a git tree, malformed ledger, missing positions/) |
+| `committed locally but NOT pushed` | The write landed; `git push` failed (D-04) | Run `git push origin main` manually. Until you do, the daily watchdog cannot see the commit |
+
+### Blueprint §6 deviations
+
+| Blueprint §6 | Shipped as | Why |
+|---|---|---|
+| `mcp/` directory (§4) | `mcp_servers/` | A top-level package named `mcp` shadows the installed MCP SDK and breaks `import fastmcp` with a misleading error. Verified during 08 planning. |
+| `get_daily_triggers(date)` | `get_triggers(ticker=None, date=None)` | D-10: optional ticker filter, optional date |
+| `get_announcements(..., materiality)` | no materiality parameter | No materiality column exists and nothing computes one — absent rather than present and inert |
+| `screen(filters)` | not shipped | M6 screener scope, out of this milestone (PROJECT.md) |
+| `record_prediction` | `commit_decision` | PROJECT.md Key Decisions; a rating change and its prediction row must be one transaction |
+| `upsert_position` | `update_position` + `commit_decision` | JRNL-05/D-13: the rating-touching half is a separate tool so the type system enforces the rule |
+| — | `get_index(index_code, start, end)` added | IHSG is the benchmark every alpha figure is measured against and the trading-day oracle; INT-01 is not groundable without it |
+| journal writes via GitHub GraphQL `createCommitOnBranch` | local `git` CLI + `flock` + local CAS | D-01, reversing a PROJECT.md decision already flagged `⚠️ Revisit — unproven design`. Hosting settled as the operator's own Mac, so the race is local and so is the fix |
+
+### Known limits (Phase 8)
+
+- `get_flow` returns foreign buy/sell/net only. Blueprint §6.1's "broker summary series" has no
+  table and no ETL. Revisit with a paid vendor (CLAUDE.md §3.2 Sectors v2).
+- `get_peers` is a thin, self-declared peer set from frontmatter `sector` across the 7 tracked
+  tickers (D-09). Not a sector universe. M6 screener scope.
+- `write_analysis_artifact`, `write_report` and `get_calibration` are not shipped. Reasons in
+  08-06-SUMMARY.md; the first two are Phase 9 (PIPE-17/18), the third is v2 (REFL-03/04).
+- `update_position` cannot clear a field back to null, and cannot change `status`
+  HOLDING → SOLD (STATE-11's five exit fields need their own transactional tool). No Phase-8
+  requirement asks for either.
+- **`commit_decision`'s "one commit or none" has a narrow window the byte-restore does not
+  cover — accepted, not fixed.** `write_with_cas` runs, inside the lock:
+  `cas_check` → `apply_write()` → `git add` → `git diff --cached --quiet` → `git commit`.
+  `commit_decision`'s `apply_write()` closure wraps only its OWN body (the frontmatter write plus
+  the ledger append) in the byte-snapshot try/except restore. If `git add` or `git commit` itself
+  fails *after* `apply_write()` has already returned — **disk full, a permissions change under
+  `.git/`, or `commit.gpgsign=true` with an unavailable or misconfigured key** — both
+  `positions/<T>.md` and `ledger/predictions.jsonl` are already modified on disk, the byte
+  snapshots are out of scope, and neither `CASConflict` nor `JournalLockUnavailable` describes
+  what happened. The result is a dirty working tree with both files changed and no commit, which
+  narrowly violates JRNL-04's literal "writes none of them".
+  *Why it is accepted rather than fixed:* it is a **loud** failure, never a silent one — the git
+  error propagates as a `ToolError` and the tool never reports the write as landed. JRNL-04 holds
+  for every failure class this phase actually tests (validation failure, ledger-append failure,
+  CAS conflict — see `test_atomic_or_nothing`); the residual class is the git plumbing itself
+  failing. Extending the byte-restore to generically wrap `git add`/`git commit` inside
+  `write_with_cas` is a larger change than a warning-level, environment-caused risk justifies.
+  *Recovery, for the operator:* run `git status`. Both files will show as modified (staged or
+  unstaged, depending on where it failed). Then pick one:
+  (a) **complete the write** — fix the underlying cause (free disk space, repair `.git/`
+  permissions, or `git config commit.gpgsign false`), then
+  `git add positions/<T>.md ledger/predictions.jsonl && git commit` reusing the
+  `journal(JRNL-04): ...` subject format documented above; or
+  (b) **discard it** — `git checkout -- positions/<T>.md ledger/predictions.jsonl`, but ONLY
+  after confirming from `git status` that no unrelated uncommitted work is in the tree
+  (`daily_engine.py` may legitimately have output in progress) — then re-issue the
+  `commit_decision` call after re-reading with `get_position`, since the CAS tokens are stale.
+  *Revisit trigger:* if this is ever observed in practice, or if `write_with_cas` gains a third
+  caller staging more than two paths.
+- `get_ohlcv(adjusted=True)` returns raw prices with `adjusted: false` per bar when
+  `adj_factor` is NULL. It never substitutes 1.0.
+- JRNL-07's caller-side half — an orchestrator that calls `journal_health()` before dispatching
+  analysis and aborts on a false — is Phase 9's PIPE-17 contract. Phase 8 ships the server-side
+  half: every write tool refuses first, loudly.
+- Spike 3 (whether a *scheduled* routine reaches these servers without an approval prompt) is
+  untouched by design (D-07). An interactive session has a human present to approve; a routine
+  does not. Entirely Phase 9's problem.
+- Authentication is the stdio process boundary (D-06). There is no token and no read-only vs
+  write token split. Revisit the day transport moves off stdio.

@@ -607,6 +607,22 @@ def test_get_flow_missing_ticker_returns_gap_envelope(mcp_server: Any) -> None:
     assert env == {"as_of": None, "source": "postgres:flow", "data": None}
 
 
+def test_get_flow_exact_limit_row_count_is_not_truncated(
+    mcp_server: Any, pg_conn: psycopg.Connection[Any]
+) -> None:
+    """WR-01 regression: exactly `days` rows available must report truncated=False, not
+    a false positive from `len(rows) >= limit` on a query already bound by LIMIT."""
+    base = dt.date(2024, 1, 1)
+    for i in range(5):
+        insert_flow(pg_conn, ticker="BBCA", ts=base + dt.timedelta(days=i))
+
+    env = call_tool(mcp_server, "get_flow", ticker="BBCA", days=5)
+
+    data = env["data"]
+    assert len(data["points"]) == 5
+    assert data["truncated"] is False
+
+
 def test_get_ownership_returns_month_end_rows_with_breakdown_preserved(
     mcp_server: Any, pg_conn: psycopg.Connection[Any]
 ) -> None:
@@ -840,6 +856,21 @@ def test_get_financials_surfaces_unmapped_tags_not_dropped(
     ]
 
 
+def test_get_financials_exact_limit_row_count_is_not_truncated(
+    mcp_server: Any, pg_conn: psycopg.Connection[Any]
+) -> None:
+    """WR-01 regression: `limit = min(periods * 4, MAX_SERIES_ROWS)` rows available must
+    report truncated=False, not a false positive from `len(rows) >= limit`."""
+    for i in range(4):
+        insert_financials(pg_conn, ticker="BBCA", period=f"202{i}FY", statement="IS")
+
+    env = call_tool(mcp_server, "get_financials", ticker="BBCA", periods=1, statement="IS")
+
+    data = env["data"]
+    assert len(data["statements"]) == 4
+    assert data["truncated"] is False
+
+
 def test_get_financials_missing_ticker_returns_gap_envelope(mcp_server: Any) -> None:
     env = call_tool(mcp_server, "get_financials", ticker="ZZZZ")
 
@@ -878,6 +909,32 @@ def test_get_announcements_returns_newest_first_with_attachments(
     assert announcements[1]["attachments"] == [
         {"FullSavePath": "https://www.idx.co.id/StaticData/a.pdf"}
     ]
+
+
+def test_get_announcements_exact_limit_row_count_is_not_truncated(
+    mcp_server: Any, pg_conn: psycopg.Connection[Any]
+) -> None:
+    """WR-01 regression: exactly `limit` rows available must report truncated=False, not
+    a false positive from `len(rows) >= limit`."""
+    for i in range(3):
+        insert_announcement(
+            pg_conn,
+            ticker="BBCA",
+            id_=f"ann{i}",
+            published_at=dt.datetime(2026, 8, 10 + i, 9, 0, tzinfo=dt.UTC),
+        )
+
+    env = call_tool(
+        mcp_server,
+        "get_announcements",
+        ticker="BBCA",
+        since=dt.date(2026, 1, 1).isoformat(),
+        limit=3,
+    )
+
+    data = env["data"]
+    assert len(data["announcements"]) == 3
+    assert data["truncated"] is False
 
 
 def test_get_announcements_missing_ticker_returns_gap_envelope(mcp_server: Any) -> None:
@@ -934,6 +991,32 @@ def test_get_corporate_actions_subscription_price_null_for_non_rights(
     action = env["data"]["actions"][0]
     assert action["subscription_price"] is None
     assert action["cash_amount"] == 50.0
+
+
+def test_get_corporate_actions_exact_limit_row_count_is_not_truncated(
+    mcp_server: Any, pg_conn: psycopg.Connection[Any]
+) -> None:
+    """WR-01 regression: exactly `limit` rows available must report truncated=False, not
+    a false positive from `len(rows) >= limit`."""
+    for i in range(3):
+        insert_corporate_action(
+            pg_conn,
+            ticker="BBCA",
+            id_=f"ca{i}",
+            ex_date=dt.date(2026, 6, 1 + i),
+        )
+
+    env = call_tool(
+        mcp_server,
+        "get_corporate_actions",
+        ticker="BBCA",
+        since=dt.date(2026, 1, 1).isoformat(),
+        limit=3,
+    )
+
+    data = env["data"]
+    assert len(data["actions"]) == 3
+    assert data["truncated"] is False
 
 
 def test_get_corporate_actions_missing_ticker_returns_gap_envelope(mcp_server: Any) -> None:

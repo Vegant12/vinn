@@ -123,12 +123,13 @@ def register(mcp: FastMCP) -> None:
             "as_of FROM financials WHERE ticker = %(ticker)s "
             "AND (%(statement)s = 'ALL' OR statement = %(statement)s) "
             "ORDER BY period DESC, statement LIMIT %(limit)s",
-            {"ticker": ticker, "statement": statement, "limit": limit},
+            {"ticker": ticker, "statement": statement, "limit": limit + 1},
         )
         if not rows:
             return Envelope(as_of=None, source=SRC_FINANCIALS, data=None)
 
-        truncated = len(rows) >= limit
+        truncated = len(rows) > limit
+        kept = rows[:limit]
         statements = [
             FinancialStatement(
                 period=period,
@@ -138,9 +139,9 @@ def register(mcp: FastMCP) -> None:
                 unmapped_tags=list(unmapped_tags or []),
                 filed_at=filed_at,
             )
-            for period, stmt, payload, xbrl_format, unmapped_tags, filed_at, _as_of in rows
+            for period, stmt, payload, xbrl_format, unmapped_tags, filed_at, _as_of in kept
         ]
-        max_as_of = max(row[-1] for row in rows)
+        max_as_of = max(row[-1] for row in kept)
         return Envelope(
             as_of=max_as_of,
             source=SRC_FINANCIALS,
@@ -168,12 +169,13 @@ def register(mcp: FastMCP) -> None:
             "SELECT id, published_at, title, url, category, attachments, as_of "
             "FROM announcements WHERE ticker = %(ticker)s AND published_at >= %(since)s "
             "ORDER BY published_at DESC LIMIT %(limit)s",
-            {"ticker": ticker, "since": since, "limit": limit},
+            {"ticker": ticker, "since": since, "limit": limit + 1},
         )
         if not rows:
             return Envelope(as_of=None, source=SRC_ANNOUNCEMENTS, data=None)
 
-        truncated = len(rows) >= limit
+        truncated = len(rows) > limit
+        kept = rows[:limit]
         announcements = [
             Announcement(
                 id=id_,
@@ -183,9 +185,9 @@ def register(mcp: FastMCP) -> None:
                 category=category,
                 attachments=list(attachments or []),
             )
-            for id_, published_at, title, url, category, attachments, _as_of in rows
+            for id_, published_at, title, url, category, attachments, _as_of in kept
         ]
-        max_as_of = max(row[-1] for row in rows)
+        max_as_of = max(row[-1] for row in kept)
         return Envelope(
             as_of=max_as_of,
             source=SRC_ANNOUNCEMENTS,
@@ -215,12 +217,13 @@ def register(mcp: FastMCP) -> None:
             "ratio_confidence, evidence, as_of FROM corporate_actions "
             "WHERE ticker = %(ticker)s AND (ex_date IS NULL OR ex_date >= %(since)s) "
             "ORDER BY ex_date DESC NULLS LAST LIMIT %(limit)s",
-            {"ticker": ticker, "since": since, "limit": limit},
+            {"ticker": ticker, "since": since, "limit": limit + 1},
         )
         if not rows:
             return Envelope(as_of=None, source=SRC_CORPORATE_ACTIONS, data=None)
 
-        truncated = len(rows) >= limit
+        truncated = len(rows) > limit
+        kept = rows[:limit]
         actions = [
             CorporateActionRow(
                 id=id_,
@@ -250,9 +253,9 @@ def register(mcp: FastMCP) -> None:
                 ratio_confidence,
                 evidence,
                 _as_of,
-            ) in rows
+            ) in kept
         ]
-        max_as_of = max(row[-1] for row in rows)
+        max_as_of = max(row[-1] for row in kept)
         return Envelope(
             as_of=max_as_of,
             source=SRC_CORPORATE_ACTIONS,

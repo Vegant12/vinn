@@ -517,13 +517,14 @@ def register(mcp: FastMCP) -> None:
             ctx,
             "SELECT ts, foreign_buy, foreign_sell, foreign_net, as_of FROM flow "
             "WHERE ticker = %(ticker)s ORDER BY ts DESC LIMIT %(limit)s",
-            {"ticker": ticker, "limit": days},
+            {"ticker": ticker, "limit": days + 1},
         )
         if not rows:
             return Envelope(as_of=None, source=SRC_FLOW, data=None)
 
-        truncated = len(rows) >= MAX_SERIES_ROWS and days >= MAX_SERIES_ROWS
-        ascending = list(reversed(rows))
+        truncated = len(rows) > days
+        kept = rows[:days]
+        ascending = list(reversed(kept))
         points = [
             FlowPoint(ts=ts, foreign_buy=fb, foreign_sell=fs, foreign_net=fn)
             for ts, fb, fs, fn, _as_of in ascending

@@ -31,10 +31,12 @@ mcp = FastMCP("idx-data", lifespan=lifespan)
 
 
 def _register_all() -> None:
-    from mcp_servers.idx_data.tools import corporate, market
+    from mcp_servers.idx_data.tools import corporate, market, peers, triggers_risk
 
     market.register(mcp)
     corporate.register(mcp)
+    peers.register(mcp)
+    triggers_risk.register(mcp)
 
 
 _register_all()

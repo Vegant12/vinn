@@ -1,5 +1,5 @@
 """mcp_servers/idx_journal/tools -- idx-journal's tool modules.
 
-reads.py now; writes.py's tools land in plans 08-07/08-08 (module itself created in 08-07
-Task 1 with UpdatePositionPatch; not yet registered on the server).
+reads.py; writes.py (update_position landed in 08-07 Task 2, append_event in Task 3;
+commit_decision lands in 08-08, same module).
 """

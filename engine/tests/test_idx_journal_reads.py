@@ -206,9 +206,13 @@ def test_repo_root_resolves_to_the_real_repository_root() -> None:
     assert (REAL_REPO_ROOT / "pyproject.toml").exists()
 
 
-def test_exactly_seven_read_tools_are_registered() -> None:
-    names = sorted(t.name for t in _list_tools())
-    assert names == [
+def test_all_seven_read_tools_are_registered() -> None:
+    # The server also carries write tools as of 08-07 (update_position since Task 2,
+    # append_event since Task 3) -- see test_idx_journal_writes.py::
+    # test_exactly_nine_tools_registered for the exact total. This test only asserts the
+    # read surface plan 08-06 owns is present.
+    names = {t.name for t in _list_tools()}
+    assert {
         "get_open_predictions",
         "get_position",
         "journal_health",
@@ -216,7 +220,7 @@ def test_exactly_seven_read_tools_are_registered() -> None:
         "list_watchlist",
         "read_analysis_artifacts",
         "read_policy",
-    ]
+    }.issubset(names)
 
 
 # ---------------------------------------------------------------------------

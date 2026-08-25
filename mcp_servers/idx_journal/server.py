@@ -25,9 +25,10 @@ mcp = FastMCP("idx-journal")
 
 
 def _register_all() -> None:
-    from mcp_servers.idx_journal.tools import reads
+    from mcp_servers.idx_journal.tools import reads, writes
 
     reads.register(mcp)
+    writes.register(mcp)
 
 
 _register_all()

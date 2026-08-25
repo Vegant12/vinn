@@ -17,11 +17,48 @@ CRITICAL: never print() in this package -- stdout is the JSON-RPC protocol strea
 from __future__ import annotations
 
 import datetime as dt
+import subprocess
+from collections.abc import Sequence
+from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from fastmcp import FastMCP
+from fastmcp.exceptions import ToolError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from engine.schema.position import Price
+from engine.journal.cas import CASConflict, JournalLockUnavailable, read_cas_token, write_with_cas
+from engine.journal.frontmatter_io import read_thesis_file, write_thesis_file
+from engine.schema.position import PositionAdapter, Price
+from mcp_servers.envelope import SRC_COMMIT, Envelope, Ticker
+from mcp_servers.idx_journal.health import assert_journal_writable
+
+# Deliberately NOT `from mcp_servers.idx_journal.server import REPO_ROOT`: server.py's
+# _register_all() imports this module (writes.register(mcp)) as part of server.py's own
+# module-level execution. engine/tests/test_update_position_schema.py -- JRNL-05's pure-Pydantic
+# proof -- imports UpdatePositionPatch from this module with ZERO server/MCP machinery involved,
+# and does so as its very first import of this package. That ordering makes `writes` the module
+# Python starts importing first; if this module then imported server.py, server.py's
+# _register_all() would try to import `writes` again while it is still mid-import (its own
+# `register` function not yet defined), a genuine circular-import AttributeError -- not a
+# hypothetical one, reproduced while building this module. Computing REPO_ROOT independently
+# (identical value; same `Path(__file__).resolve()` trick, one directory deeper here) removes
+# the dependency on server.py entirely.
+REPO_ROOT = Path(__file__).resolve().parents[3]
+
+# ---------------------------------------------------------------------------
+# Path safety -- mirrors mcp_servers.idx_journal.tools.reads._safe_path (T-08-02). Duplicated
+# rather than imported because that helper is module-private to reads.py; every write tool
+# still re-checks the path it built from a Ticker even though the Ticker pattern should
+# already make escape impossible.
+# ---------------------------------------------------------------------------
+
+
+def _safe_path(rel_path: str) -> Path:
+    path = REPO_ROOT / rel_path
+    if not path.resolve().is_relative_to(REPO_ROOT.resolve()):
+        raise ToolError(f"path escapes repository root: {rel_path}")
+    return path
+
 
 # ---------------------------------------------------------------------------
 # Task 1: UpdatePositionPatch -- JRNL-05's guarantee in the type system (D-13)
@@ -90,3 +127,170 @@ class UpdatePositionPatch(BaseModel):
     def set_fields(self) -> dict[str, object]:
         """Only the keys the caller actually supplied -- defaults are not an edit."""
         return {k: getattr(self, k) for k in self.model_fields_set}
+
+
+# ---------------------------------------------------------------------------
+# Task 2: update_position -- CAS-guarded frontmatter patch with a narrative commit
+# ---------------------------------------------------------------------------
+
+
+class WriteResult(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ticker: str
+    path: str
+    committed: bool
+    sha: str | None
+    pushed: bool
+    changed_fields: list[str]
+    note: str | None
+    new_cas_head: str | None  # so a caller can chain a second write without re-reading
+    new_cas_blob: str | None
+
+
+def _push_tolerantly(repo: Path, *, branch: str = "main") -> tuple[bool, str | None]:
+    """D-04: the local commit stands even when the push fails.
+
+    Exactly scripts/daily_engine.py::_push's contract, restated for a tool-call context: a push
+    failure must not roll back a write the operator can see in `git log`, but it IS operationally
+    equivalent to the write never having left this machine, so it is reported rather than
+    swallowed. Runs OUTSIDE the journal lock -- network I/O must never hold a lock an
+    interactive call is waiting on.
+    """
+    try:
+        subprocess.run(
+            ["git", "push", "origin", branch],
+            cwd=repo, check=True, capture_output=True, text=True,
+        )
+        return True, None
+    except subprocess.CalledProcessError as exc:
+        return False, (
+            f"committed locally but NOT pushed to origin/{branch}: "
+            f"{(exc.stderr or '').strip()[:300]}"
+        )
+
+
+def _update_subject(ticker: str, fields: Sequence[str], reason: str) -> str:
+    head = reason.strip().splitlines()[0][:100]
+    # journal(STATE-02), not journal(JRNL-05): the artifact this commit changes is a position
+    # thesis file (STATE-02), matching how brief(BRIEF-01) and ovr(OVR-01) name the requirement
+    # the artifact serves, not the requirement that motivated the tool.
+    return f"journal(STATE-02): {ticker} update {','.join(fields)} -- {head}"
+
+
+def _merge_error(ticker: str, exc: ValidationError) -> ToolError:
+    return ToolError(f"patch would produce an invalid position for {ticker}: {exc}")
+
+
+def _cas_error_to_tool_error(exc: CASConflict) -> ToolError:
+    return ToolError(
+        f"CASConflict: {exc}; re-read with get_position and retry with the new "
+        "cas_head/cas_blob"
+    )
+
+
+def register(mcp: FastMCP) -> None:
+    @mcp.tool
+    def update_position(
+        ticker: Ticker,
+        patch: UpdatePositionPatch,
+        reason: Annotated[str, Field(min_length=1)],
+        expected_head: Annotated[str, Field(pattern=r"^[0-9a-f]{40}$")],
+        expected_blob: Annotated[str, Field(pattern=r"^[0-9a-f]{40}$")],
+    ) -> Envelope[WriteResult]:
+        """Patch a holding's frontmatter -- everything except rating/conviction (JRNL-05) --
+        through one CAS-guarded doorway (JRNL-02/03). `expected_head`/`expected_blob` must be
+        the tokens `get_position` returned for this ticker; a stale pair refuses rather than
+        silently overwriting a concurrent edit (T-08-03), and max_attempts=1 means the caller
+        must re-read and retry rather than have this tool blindly reapply a patch composed
+        against content that has since moved. Produces a one-line git diff per changed field
+        (STATE-05) and a narrative commit naming the ticker, what changed, and why (JRNL-06)."""
+        assert_journal_writable(REPO_ROOT)
+
+        rel_path = f"positions/{ticker}.md"
+        abs_path = _safe_path(rel_path)
+        if not abs_path.exists():
+            raise ToolError(
+                f"{rel_path} does not exist; update_position does not create position files"
+            )
+
+        # Fast-fail gate: validate the merge against the file as currently read, BEFORE
+        # ever taking the lock, so a plainly invalid patch is rejected without contending
+        # for the write lock at all.
+        pre_post = read_thesis_file(abs_path)
+        pre_merged = dict(pre_post.metadata) | patch.set_fields()
+        try:
+            PositionAdapter.validate_python(pre_merged)
+        except ValidationError as exc:
+            raise _merge_error(ticker, exc) from exc
+
+        changed_fields = sorted(patch.set_fields())
+
+        def apply_write() -> None:
+            post = read_thesis_file(abs_path)
+            merged = dict(post.metadata) | patch.set_fields()
+            # Real gate: re-validated here, inside the lock, immediately before writing --
+            # the fast-fail gate above is for speed, this one is the actual guarantee.
+            try:
+                PositionAdapter.validate_python(merged)
+            except ValidationError as exc:
+                raise _merge_error(ticker, exc) from exc
+            for key, value in patch.set_fields().items():
+                post.metadata[key] = value
+            write_thesis_file(post, abs_path)
+
+        subject = _update_subject(ticker, changed_fields, reason)
+        body = f"{reason}\n\nJournal-Tool: update_position\n"
+
+        try:
+            sha = write_with_cas(
+                REPO_ROOT,
+                [rel_path],
+                cas_path=rel_path,
+                expected_head=expected_head,
+                expected_blob=expected_blob,
+                apply_write=apply_write,
+                commit_subject=subject,
+                commit_body=body,
+                max_attempts=1,
+            )
+        except CASConflict as exc:
+            raise _cas_error_to_tool_error(exc) from exc
+        except JournalLockUnavailable as exc:
+            raise ToolError(f"journal lock unavailable: {exc}") from exc
+
+        if sha is None:
+            return Envelope(
+                as_of=dt.date.today(),
+                source=SRC_COMMIT,
+                data=WriteResult(
+                    ticker=ticker,
+                    path=rel_path,
+                    committed=False,
+                    sha=None,
+                    pushed=False,
+                    changed_fields=changed_fields,
+                    note="no_change: the patch resolved to the existing values",
+                    new_cas_head=None,
+                    new_cas_blob=None,
+                ),
+            )
+
+        pushed, push_note = _push_tolerantly(REPO_ROOT)
+        new_head, new_blob = read_cas_token(REPO_ROOT, rel_path)
+
+        return Envelope(
+            as_of=dt.date.today(),
+            source=SRC_COMMIT,
+            data=WriteResult(
+                ticker=ticker,
+                path=rel_path,
+                committed=True,
+                sha=sha,
+                pushed=pushed,
+                changed_fields=changed_fields,
+                note=push_note,
+                new_cas_head=new_head,
+                new_cas_blob=new_blob,
+            ),
+        )

@@ -17,6 +17,7 @@ CRITICAL: never print() in this package -- stdout is the JSON-RPC protocol strea
 from __future__ import annotations
 
 import datetime as dt
+import re
 import subprocess
 from collections.abc import Sequence
 from pathlib import Path
@@ -189,6 +190,76 @@ def _cas_error_to_tool_error(exc: CASConflict) -> ToolError:
     )
 
 
+# ---------------------------------------------------------------------------
+# Task 3: append_event -- an append-only event log row (STATE-07, JRNL-06, INT-02)
+# ---------------------------------------------------------------------------
+
+EventType = Literal[
+    "COVERAGE",  # already in use in positions/*.md
+    "DELTA",  # blueprint §5.2's example
+    "EARNINGS",  # blueprint §5.2's example
+    "DECISION",  # a rated call was made (commit_decision writes this one, plan 08-08)
+    "REVIEW",  # reviewed, thesis intact, nothing changed
+    "CORPORATE_ACTION",
+    "OVERRIDE",
+]
+
+_EVENT_SECTION = re.compile(r"^##\s+Event log\s*$", re.MULTILINE)
+_NEXT_H2 = re.compile(r"^##\s+", re.MULTILINE)
+
+
+def _render_event_row(
+    day: dt.date, event_type: str, note: str, report_path: str | None
+) -> str:
+    """One markdown table row matching the four-column shape engine/checks/event_log.py parses.
+
+    A pipe inside the note would split the cell and silently change the row's column count; a
+    newline would break the line-based parser in event_rows() and make the row invisible to the
+    STATE-07 append-only CI check. Both are neutralised here, not left to the caller.
+    """
+    cell = " ".join(note.split()).replace("|", r"\|")
+    report = report_path if report_path else "—"
+    return f"| {day.isoformat()} | {event_type} | {cell} | {report} |"
+
+
+def _append_event_row(body: str, row: str) -> str:
+    """Insert `row` at the end of the `## Event log` table, before the next `## ` heading.
+
+    Raises ValueError when the section is absent -- a position file without an event log is a
+    STATE-07 violation that must be fixed by hand, not papered over by inventing a section.
+    Built by string slicing only, never by re-rendering the document, so every byte outside the
+    insertion point survives untouched.
+    """
+    m = _EVENT_SECTION.search(body)
+    if not m:
+        raise ValueError("no '## Event log' section found in body")
+
+    section_start = m.end()
+    nxt = _NEXT_H2.search(body, section_start)
+    section_end = nxt.start() if nxt else len(body)
+    section = body[section_start:section_end]
+
+    lines = section.splitlines(keepends=True)
+    last_idx: int | None = None
+    for i, line in enumerate(lines):
+        if line.strip().startswith("|"):
+            last_idx = i
+    if last_idx is None:
+        raise ValueError("'## Event log' section has no table rows to append after")
+
+    insert_at = section_start + sum(len(line) for line in lines[: last_idx + 1])
+    prefix = body[:insert_at]
+    if not prefix.endswith("\n"):
+        prefix += "\n"
+    suffix = body[insert_at:]
+    return prefix + row + "\n" + suffix
+
+
+def _event_subject(ticker: str, event_type: str, day: dt.date, note: str) -> str:
+    head = " ".join(note.split())[:100]
+    return f"journal(STATE-07): {ticker} {event_type} on {day.isoformat()} -- {head}"
+
+
 def register(mcp: FastMCP) -> None:
     @mcp.tool
     def update_position(
@@ -289,6 +360,100 @@ def register(mcp: FastMCP) -> None:
                 sha=sha,
                 pushed=pushed,
                 changed_fields=changed_fields,
+                note=push_note,
+                new_cas_head=new_head,
+                new_cas_blob=new_blob,
+            ),
+        )
+
+    @mcp.tool
+    def append_event(
+        ticker: Ticker,
+        date: dt.date,
+        event_type: EventType,
+        note: Annotated[str, Field(min_length=1)],
+        expected_head: Annotated[str, Field(pattern=r"^[0-9a-f]{40}$")],
+        expected_blob: Annotated[str, Field(pattern=r"^[0-9a-f]{40}$")],
+        report_path: Annotated[str, Field(pattern=r"^reports/[A-Za-z0-9/._-]+\.md$")]
+        | None = None,
+    ) -> Envelope[WriteResult]:
+        """Append one row to the end of a holding's `## Event log` table (STATE-07) -- never
+        touches frontmatter. `report_path`, if supplied, is a DISPLAY VALUE ONLY: nothing
+        dereferences it, and its pattern constrains it to a markdown path under reports/ so a
+        caller-supplied string cannot escape into a traversal (T-08-02). Same CAS discipline as
+        update_position: a stale read refuses rather than overwriting a concurrent edit."""
+        assert_journal_writable(REPO_ROOT)
+
+        rel_path = f"positions/{ticker}.md"
+        abs_path = _safe_path(rel_path)
+        if not abs_path.exists():
+            raise ToolError(
+                f"{rel_path} does not exist; append_event does not create position files"
+            )
+
+        row = _render_event_row(date, event_type, note, report_path)
+
+        pre_post = read_thesis_file(abs_path)
+        try:
+            _append_event_row(pre_post.content, row)
+        except ValueError as exc:
+            raise ToolError(str(exc)) from exc
+
+        def apply_write() -> None:
+            post = read_thesis_file(abs_path)
+            post.content = _append_event_row(post.content, row)
+            write_thesis_file(post, abs_path)
+
+        subject = _event_subject(ticker, event_type, date, note)
+        body = f"{note}\n\nJournal-Tool: append_event\n"
+
+        try:
+            sha = write_with_cas(
+                REPO_ROOT,
+                [rel_path],
+                cas_path=rel_path,
+                expected_head=expected_head,
+                expected_blob=expected_blob,
+                apply_write=apply_write,
+                commit_subject=subject,
+                commit_body=body,
+                max_attempts=1,
+            )
+        except CASConflict as exc:
+            raise _cas_error_to_tool_error(exc) from exc
+        except JournalLockUnavailable as exc:
+            raise ToolError(f"journal lock unavailable: {exc}") from exc
+
+        if sha is None:
+            return Envelope(
+                as_of=dt.date.today(),
+                source=SRC_COMMIT,
+                data=WriteResult(
+                    ticker=ticker,
+                    path=rel_path,
+                    committed=False,
+                    sha=None,
+                    pushed=False,
+                    changed_fields=["event_log"],
+                    note="no_change: the event row already present",
+                    new_cas_head=None,
+                    new_cas_blob=None,
+                ),
+            )
+
+        pushed, push_note = _push_tolerantly(REPO_ROOT)
+        new_head, new_blob = read_cas_token(REPO_ROOT, rel_path)
+
+        return Envelope(
+            as_of=dt.date.today(),
+            source=SRC_COMMIT,
+            data=WriteResult(
+                ticker=ticker,
+                path=rel_path,
+                committed=True,
+                sha=sha,
+                pushed=pushed,
+                changed_fields=["event_log"],
                 note=push_note,
                 new_cas_head=new_head,
                 new_cas_blob=new_blob,

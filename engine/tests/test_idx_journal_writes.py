@@ -1,12 +1,10 @@
-"""engine/tests/test_idx_journal_writes.py -- JRNL-02, JRNL-03, JRNL-05, JRNL-06.
+"""engine/tests/test_idx_journal_writes.py -- JRNL-02, JRNL-03, JRNL-05, JRNL-06, STATE-07.
 
-Covers 08-07-PLAN.md Task 2: update_position, CAS-guarded through
+Covers 08-07-PLAN.md Tasks 2 and 3: update_position and append_event, both CAS-guarded through
 engine.journal.cas.write_with_cas and engine.journal.frontmatter_io.write_thesis_file. Runs
 against a real scratch git repo with a real `origin` remote (scratch_remote) -- there is no
 mocking of git, the lock, or the filesystem. Path construction is proved by monkeypatching
 REPO_ROOT on the writes module directly (mirrors test_idx_journal_reads.py's pattern for reads).
-
-Task 3 (append_event, STATE-07) extends this same file.
 
 FastMCP wraps every exception a tool raises or that argument validation rejects -- ToolError,
 a bare RuntimeError subclass like JournalUnavailable, or even a raw pydantic pattern-mismatch --
@@ -25,6 +23,7 @@ from fastmcp import Client
 from fastmcp.exceptions import ToolError
 from filelock import FileLock
 
+from engine.checks import event_log
 from engine.config import get_settings
 from engine.journal.cas import git, lock_path_for, read_cas_token
 from mcp_servers.idx_journal.server import mcp
@@ -100,10 +99,9 @@ def _list_tool_names() -> list[str]:
 # ---------------------------------------------------------------------------
 
 
-def test_exactly_eight_tools_registered() -> None:
-    # Task 3 (append_event) extends this to nine -- see
-    # test_exactly_nine_tools_registered further down once that task lands.
+def test_exactly_nine_tools_registered() -> None:
     assert _list_tool_names() == [
+        "append_event",
         "get_open_predictions",
         "get_position",
         "journal_health",
@@ -318,3 +316,132 @@ def test_update_position_push_failure_leaves_commit_standing(
     assert data["committed"] is True
     assert data["pushed"] is False
     assert data["note"] is not None and "NOT pushed" in data["note"]
+
+
+# ---------------------------------------------------------------------------
+# append_event -- happy path, append-only, STATE-07 compliance
+# ---------------------------------------------------------------------------
+
+
+def test_append_event_adds_one_row_and_preserves_order(
+    journal_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(journal_repo)  # event_log.show() runs `git show` in the cwd
+    base = git(journal_repo, "rev-parse", "HEAD").strip()
+    head, blob = _tokens(journal_repo)
+    env = call_tool(
+        "append_event", ticker="BBCA", date="2026-08-25", event_type="REVIEW",
+        note="Reviewed, thesis intact.", expected_head=head, expected_blob=blob,
+    )
+    data = env["data"]
+    assert isinstance(data, dict)
+    assert data["committed"] is True
+    new_head = git(journal_repo, "rev-parse", "HEAD").strip()
+
+    old_text = event_log.show(base, REL_PATH) or ""
+    new_text = event_log.show(new_head, REL_PATH) or ""
+    old_rows, new_rows = event_log.event_rows(old_text), event_log.event_rows(new_text)
+    assert event_log.is_order_preserving_superset(old_rows, new_rows)
+    assert len(new_rows) == len(old_rows) + 1
+
+
+def test_append_event_row_shape_report_dash_and_pipe_escaping(journal_repo: Path) -> None:
+    head, blob = _tokens(journal_repo)
+    call_tool(
+        "append_event", ticker="BBCA", date="2026-08-25", event_type="DELTA",
+        note="Price broke | resistance\nnewline here", expected_head=head, expected_blob=blob,
+    )
+    text = (journal_repo / REL_PATH).read_text(encoding="utf-8")
+    assert r"| 2026-08-25 | DELTA | Price broke \| resistance newline here | — |" in text
+
+
+def test_append_event_with_report_path(journal_repo: Path) -> None:
+    head, blob = _tokens(journal_repo)
+    call_tool(
+        "append_event", ticker="BBCA", date="2026-08-25", event_type="EARNINGS",
+        note="Q3 beat.", expected_head=head, expected_blob=blob,
+        report_path="reports/earnings/BBCA-2026Q3.md",
+    )
+    text = (journal_repo / REL_PATH).read_text(encoding="utf-8")
+    assert "| 2026-08-25 | EARNINGS | Q3 beat. | reports/earnings/BBCA-2026Q3.md |" in text
+
+
+def test_append_event_missing_section_raises(journal_repo: Path) -> None:
+    path = journal_repo / REL_PATH
+    text = path.read_text(encoding="utf-8").replace("## Event log", "## Something Else")
+    path.write_text(text, encoding="utf-8", newline="\n")
+    git(journal_repo, "add", "-A")
+    git(journal_repo, "commit", "-qm", "remove event log section")
+    head, blob = _tokens(journal_repo)
+
+    with pytest.raises(ToolError):
+        call_tool(
+            "append_event", ticker="BBCA", date="2026-08-25", event_type="REVIEW",
+            note="x", expected_head=head, expected_blob=blob,
+        )
+
+
+def test_append_event_stale_cas_refuses_and_leaves_file_identical(
+    journal_repo: Path,
+) -> None:
+    path = journal_repo / REL_PATH
+    before = path.read_bytes()
+    with pytest.raises(ToolError):
+        call_tool(
+            "append_event", ticker="BBCA", date="2026-08-25", event_type="REVIEW",
+            note="x", expected_head="a" * 40, expected_blob="b" * 40,
+        )
+    assert path.read_bytes() == before
+
+
+def test_append_event_unwritable_journal_raises_first(journal_repo: Path) -> None:
+    (journal_repo / "positions").rename(journal_repo / "positions_moved")
+    with pytest.raises(ToolError) as excinfo:
+        call_tool(
+            "append_event", ticker="BBCA", date="2026-08-25", event_type="REVIEW",
+            note="x", expected_head="a" * 40, expected_blob="b" * 40,
+        )
+    assert "journal is not writable" in str(excinfo.value)
+
+
+def test_append_event_numstat_is_one_added_zero_deleted(journal_repo: Path) -> None:
+    head, blob = _tokens(journal_repo)
+    call_tool(
+        "append_event", ticker="BBCA", date="2026-08-25", event_type="REVIEW",
+        note="Reviewed, thesis intact.", expected_head=head, expected_blob=blob,
+    )
+    assert _numstat(journal_repo, "HEAD~1 HEAD") == (1, 0)
+
+
+def test_append_event_report_path_rejects_traversal(journal_repo: Path) -> None:
+    head, blob = _tokens(journal_repo)
+    with pytest.raises(ToolError):
+        call_tool(
+            "append_event", ticker="BBCA", date="2026-08-25", event_type="REVIEW",
+            note="x", expected_head=head, expected_blob=blob,
+            report_path="../../etc/passwd",
+        )
+
+
+def test_append_event_commit_subject(journal_repo: Path) -> None:
+    head, blob = _tokens(journal_repo)
+    call_tool(
+        "append_event", ticker="BBCA", date="2026-08-25", event_type="REVIEW",
+        note="Reviewed, thesis intact.", expected_head=head, expected_blob=blob,
+    )
+    subject = git(journal_repo, "log", "-1", "--format=%s")
+    assert subject == "journal(STATE-07): BBCA REVIEW on 2026-08-25 -- Reviewed, thesis intact."
+
+
+def test_append_event_real_ci_check_passes_against_the_commit(
+    journal_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(journal_repo)
+    base = git(journal_repo, "rev-parse", "HEAD").strip()
+    head, blob = _tokens(journal_repo)
+    call_tool(
+        "append_event", ticker="BBCA", date="2026-08-25", event_type="REVIEW",
+        note="Reviewed, thesis intact.", expected_head=head, expected_blob=blob,
+    )
+    new_head = git(journal_repo, "rev-parse", "HEAD").strip()
+    assert event_log.main(base, new_head) == 0

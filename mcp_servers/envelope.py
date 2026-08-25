@@ -45,6 +45,7 @@ SRC_POLICY = "git:policy"
 SRC_LEDGER = "git:ledger/predictions.jsonl"
 SRC_ANALYSIS = "git:analysis"
 SRC_COMMIT = "git:commit"
+SRC_HEALTH = "git:health"
 
 
 class Envelope(BaseModel, Generic[T]):  # noqa: UP046 -- PEP 695 `class Envelope[T]` verified

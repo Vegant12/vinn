@@ -134,6 +134,15 @@ def test_every_journal_writer_imports_the_lock_from_cas_py() -> None:
         )
 
 
+def test_daily_engine_has_no_unlocked_git_commit() -> None:
+    """JRNL-02 / 08-VERIFICATION.md gap: daily_engine.py has TWO git-committing paths
+    (_commit_brief and _persist_run_log). Both must sit inside `with journal_lock(repo_root):`.
+    Counting is the cheap invariant -- a third, unlocked commit path added later fails here."""
+    text = (REPO_ROOT / "scripts" / "daily_engine.py").read_text(encoding="utf-8")
+    assert text.count('"commit", "-m"') == text.count("with journal_lock(repo_root):") == 2
+    assert "FileLock(" not in text
+
+
 # ---------------------------------------------------------------------------
 # RUNBOOK.md -- the MCP Services section and the Phase 8 known-limits register.
 # ---------------------------------------------------------------------------
@@ -189,6 +198,8 @@ def test_runbook_known_limits_names_every_deferred_item() -> None:
         "get_flow",
         "Spike 3",
         "D-06",
+        "_persist_run_log",
+        "ops(OPS-02)",
     ):
         assert needle in section, f"known-limits register missing {needle!r}"
 

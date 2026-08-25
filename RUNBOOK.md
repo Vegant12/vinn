@@ -823,6 +823,33 @@ this in CI, walking the AST of every file under `mcp_servers/` rather than trust
   `commit_decision` call after re-reading with `get_position`, since the CAS tokens are stale.
   *Revisit trigger:* if this is ever observed in practice, or if `write_with_cas` gains a third
   caller staging more than two paths.
+- **Both of `daily_engine.py`'s git commit paths are now lock-serialised (JRNL-02) — but the
+  shared index remains a narrow, accepted sweep surface.** Plan 08-05 wrapped
+  `_commit_brief()` in `journal_lock`; 08-VERIFICATION.md found that `_persist_run_log()` —
+  the separate `ops(OPS-02)` commit for `ledger/run_log.jsonl` and `reports/status.md`, which
+  runs on both the trading-day and the market-holiday path — was still committing with no lock
+  at all. Plan 08-10 closed it: the `git add` → `git diff --cached` → `git commit` sequence in
+  `_persist_run_log` now runs inside the same `engine/journal/cas.py::journal_lock`, so a
+  concurrent `commit_decision()` holding the lock cannot have its staged `positions/<T>.md` +
+  `ledger/predictions.jsonl` swept into an `ops(OPS-02)` commit. The run-log and status FILE
+  writes stay outside the lock on purpose: a refused commit must still leave the run recorded
+  on disk, or the OPS-04 watchdog loses the signal.
+  *The residual, accepted:* `git commit` still carries no pathspec, so it commits the whole
+  staged index. The lock stops a *concurrent* writer's staging from being swept, but not a
+  *leftover* one — if a previous `commit_decision` died in the T-08-34 window above (staged,
+  then `git commit` failed on disk-full / `.git` permissions / gpg), those files sit staged in
+  the index and the next `daily_engine` run will commit them under a `brief(BRIEF-01)` or
+  `ops(OPS-02)` subject.
+  *Why it is accepted rather than fixed:* the precondition is the already-documented, already-
+  loud T-08-34 failure, whose recovery procedure above tells the operator to resolve the index
+  before doing anything else. Making every commit pathspec-scoped
+  (`git commit -m ... -- <paths>`) would close it, but that changes Phase 6/7 commit semantics
+  (pathspec commits bypass the index and commit working-tree content) and is a larger change
+  than a warning-level, precondition-gated risk justifies.
+  *Recovery, for the operator:* `git status`. If files you did not expect are staged, resolve
+  them per the T-08-34 recovery steps above BEFORE the next `scripts/daily_engine.py` run.
+  *Revisit trigger:* if T-08-34 is ever actually observed, or if a fourth writer of this working
+  tree appears.
 - `get_ohlcv(adjusted=True)` returns raw prices with `adjusted: false` per bar when
   `adj_factor` is NULL. It never substitutes 1.0.
 - JRNL-07's caller-side half — an orchestrator that calls `journal_health()` before dispatching

@@ -18,6 +18,7 @@ import ast
 import json
 import re
 from pathlib import Path
+from typing import Any
 
 import anyio
 
@@ -40,8 +41,8 @@ IDX_JOURNAL_TOOLS = {
 }
 
 
-def _list_tools(server: object) -> list[object]:
-    return list(anyio.run(server.list_tools))  # type: ignore[attr-defined]
+def _list_tools(server: Any) -> list[Any]:
+    return list(anyio.run(server.list_tools))
 
 
 # ---------------------------------------------------------------------------
@@ -68,10 +69,10 @@ def test_idx_journal_exposes_exactly_the_documented_ten_tools() -> None:
 
 def test_every_idx_data_tool_output_schema_carries_the_envelope_keys() -> None:
     for tool in _list_tools(idx_data_mcp):
-        schema = tool.output_schema  # type: ignore[attr-defined]
-        assert schema is not None, f"{tool.name} has no output_schema"  # type: ignore[attr-defined]
+        schema = tool.output_schema
+        assert schema is not None, f"{tool.name} has no output_schema"
         assert set(schema["properties"]) >= {"as_of", "source", "data"}, (
-            f"{tool.name}'s output_schema is missing an Envelope key"  # type: ignore[attr-defined]
+            f"{tool.name}'s output_schema is missing an Envelope key"
         )
 
 
@@ -125,7 +126,9 @@ def test_every_journal_writer_imports_the_lock_from_cas_py() -> None:
     ]
     for path in callers:
         text = path.read_text(encoding="utf-8")
-        assert "from engine.journal.cas import" in text, f"{path} does not import engine.journal.cas"
+        assert "from engine.journal.cas import" in text, (
+            f"{path} does not import engine.journal.cas"
+        )
         assert "journal_lock" in text or "write_with_cas" in text, (
             f"{path} does not reach the lock through engine.journal.cas"
         )

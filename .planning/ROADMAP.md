@@ -278,10 +278,27 @@ Plans:
 3. Two writers racing on the same position produce one commit and one loud failure, never a silent overwrite: compare-and-swap holds at the branch head and at the field's prior blob, and the failing writer re-reads and retries within bounds.
 4. A rating or conviction change is possible only through the single transactional call that writes the prediction row and the git commit together or neither; a plain position update touching rating or conviction is rejected outright. Commit messages read as a narrative of thesis change.
 5. A decision reached interactively lands in both the event log and the prediction ledger, and an unreachable journal aborts the caller rather than producing analysis that cannot be persisted.
-**Plans**: TBD
+**Plans:** 9 plans
+
+Plans:
+
+- [ ] 08-01-PLAN.md — deps (`fastmcp`, `filelock`), the `mcp/` -> `mcp_servers/` rename that unshadows the MCP SDK, the shared `Envelope[T]` (D-11), and the journal lock/CAS Settings fields
+- [ ] 08-02-PLAN.md — `idx-data` server bootstrap, pooled lifespan, `.mcp.json`, and 8 market tools (quote, ohlcv, indicators, flags, flow, ownership, macro, index)
+- [ ] 08-03-PLAN.md — `engine/journal/cas.py`: git CAS tokens, the `flock` + `write_with_cas` driver, the two-writers-one-commit race proof, and `append_prediction` (JRNL-02/03)
+- [ ] 08-04-PLAN.md — the remaining 6 `idx-data` tools (financials, announcements, corporate actions, peers, triggers, risk) plus the DSVC-03 no-general-query gate and the DSVC-04 cold-start proof
+- [ ] 08-05-PLAN.md — retrofit the shared journal lock into `daily_engine.py`/`record_override.py` (RESEARCH A3), and `health.py`'s fail-closed `assert_journal_writable` (JRNL-07)
+- [ ] 08-06-PLAN.md — `idx-journal` server (second process) and its 7 read tools, incl. `get_position` returning the CAS tokens a write must present (JRNL-01, INT-01)
+- [ ] 08-07-PLAN.md — `UpdatePositionPatch` (rating/conviction structurally absent, D-13), `update_position` and `append_event` (JRNL-05/06)
+- [ ] 08-08-PLAN.md — `commit_decision()`: thesis + event row + prediction row in one commit or none, pre-edit thesis hash (D-12), mandatory free-text reason (D-14) (JRNL-04, INT-02)
+- [ ] 08-09-PLAN.md — `mcp-servers` CI job for every DSVC/JRNL gate, RUNBOOK procedures and known-limits register, phase coverage tests, **operator INT-01/JRNL-07 sign-off** *(blocks on operator)*
+
+**Waves:** 1 = {01} · 2 = {02, 03} · 3 = {04, 05} · 4 = {06} · 5 = {07} · 6 = {08} · 7 = {09}
+
 **UI**: none (MCP tools consumed by a chat surface)
 
 **Notes:** Ship `idx-data` before `idx-journal` — it de-risks transport, auth, cold start, and output limits on a server where a bug cannot corrupt state. An early reachability probe from a scheduled context here also front-loads half of Spike 3. The journal's compare-and-swap design has no production prior art; it is being invented, so criterion 3 must be demonstrated against a scratch repo, not assumed.
+
+**2026-08-25 (planning):** three findings changed the shape of this phase. (1) A top-level package named `mcp/` — blueprint §4's own name — **shadows the installed MCP SDK that `fastmcp` imports**, and breaks `import fastmcp` with the misleading error "FastMCP server support is not installed"; reproduced and fixed by renaming to `mcp_servers/` (plan 08-01). (2) RESEARCH assumption A3 was confirmed as a real gap: `daily_engine.py` and `record_override.py` both stage `ledger/predictions.jsonl` and neither takes any lock, so `idx-journal`'s new lock would have serialised it against itself only — plan 08-05 retrofits both, because criterion 3's two racing writers are precisely the interactive write and the scheduled cron commit (D-02). (3) `filelock` was verified to resolve to `UnixFileLock` → `fcntl.flock(2)` on this repo's APFS volume and to self-release under SIGKILL, which is what makes the stale-lock failure mode a non-issue; a test asserts the class so a filesystem that forced `SoftFileLock` would fail loudly instead of degrading silently. Blueprint §6.1's `screen` is out of scope (M6), `materiality` is dropped (no such column exists), `get_daily_triggers` becomes `get_triggers` (D-10), and `get_index` is added because IHSG is the benchmark every alpha figure cites.
 
 ### Phase 9: Analysis Pipeline
 
@@ -354,7 +371,7 @@ Phases execute in numeric order, with Phase 8 permitted to run concurrently with
 | 5. Trigger & Risk Engine                            | 0/12           | Planned     | -          |
 | 6. Daily Brief & Ledger Automation                  | 0/8            | Planned     | -          |
 | 7. Scheduling, Delivery & Operations                | 0/6            | Planned     | -          |
-| 8. MCP Services (idx-data, idx-journal)             | 0/TBD          | Not started | -          |
+| 8. MCP Services (idx-data, idx-journal)             | 0/9            | Planned     | -          |
 | 9. Analysis Pipeline                                | 0/TBD          | Not started | -          |
 
 

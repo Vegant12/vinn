@@ -22,14 +22,18 @@ import subprocess
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Annotated, Literal
+from uuid import UUID, uuid4
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from engine.etl.announcements import JAKARTA_TZ
 from engine.journal.cas import CASConflict, JournalLockUnavailable, read_cas_token, write_with_cas
 from engine.journal.frontmatter_io import read_thesis_file, write_thesis_file
+from engine.ledger.store import open_predictions, read_predictions
 from engine.schema.position import PositionAdapter, Price
+from engine.schema.prediction import PredictionRow, Rating
 from mcp_servers.envelope import SRC_COMMIT, Envelope, Ticker
 from mcp_servers.idx_journal.health import assert_journal_writable
 
@@ -258,6 +262,185 @@ def _append_event_row(body: str, row: str) -> str:
 def _event_subject(ticker: str, event_type: str, day: dt.date, note: str) -> str:
     head = " ".join(note.split())[:100]
     return f"journal(STATE-07): {ticker} {event_type} on {day.isoformat()} -- {head}"
+
+
+# ---------------------------------------------------------------------------
+# Task 1: CommitDecisionParams and the in-memory transaction build (JRNL-04, D-12, D-14)
+# ---------------------------------------------------------------------------
+
+
+class CommitDecisionParams(BaseModel):
+    """The only surface on which `rating` and `conviction` are declared (D-13/JRNL-05).
+
+    D-14: `reason` is a mandatory free-text sentence, never a menu selection -- the same
+    discipline scripts/record_override.py enforces for OVR-01. It becomes both the commit body
+    and PredictionRow.note, so the reasoning behind a rated call is recoverable from git alone.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    ticker: Ticker
+    rating: Rating
+    conviction: Annotated[int, Field(ge=1, le=5)]
+    reason: Annotated[str, Field(min_length=1)]  # D-14
+    horizon_days: Annotated[int, Field(ge=1)]
+    ref_price: Annotated[float, Field(gt=0)]
+    ref_price_source: Annotated[str, Field(min_length=1)]
+    expected_head: Annotated[str, Field(pattern=r"^[0-9a-f]{40}$")]
+    expected_blob: Annotated[str, Field(pattern=r"^[0-9a-f]{40}$")]
+    made_at: dt.date | None = None  # None -> today (Jakarta)
+    thesis_status: Literal["INTACT", "STRENGTHENED", "WEAKENED", "BROKEN"] | None = None
+    fair_value: Price | None = None
+    fv_method: str | None = None
+    stop: Price | None = None
+    targets: list[Price] | None = None
+    event_note: str | None = None  # defaults to `reason` for the event row
+
+    @model_validator(mode="after")
+    def _coherent(self) -> CommitDecisionParams:
+        if not self.reason.strip():
+            raise ValueError("reason must not be blank (D-14: a real sentence, not whitespace)")
+        if self.targets is not None and self.targets != sorted(self.targets):
+            raise ValueError("targets must be ascending")
+        if self.fv_method is not None and self.fair_value is None:
+            raise ValueError("fv_method set without fair_value")
+        return self
+
+
+class DecisionResult(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ticker: str
+    prediction_id: UUID
+    old_rating: str
+    old_conviction: int
+    new_rating: str
+    new_conviction: int
+    thesis_hash: str  # D-12: the PRE-edit blob
+    thesis_hash_commit: str  # D-12: the PRE-edit HEAD
+    matures_at: dt.date
+    committed: bool
+    sha: str | None
+    pushed: bool
+    note: str | None
+    warnings: list[str]  # e.g. an already-open prediction on this ticker
+    new_cas_head: str | None
+    new_cas_blob: str | None
+
+
+def _build_transaction(
+    repo: Path, params: CommitDecisionParams
+) -> tuple[PredictionRow, dict[str, object], str, list[str]]:
+    """Compute EVERYTHING before a single byte is written. JRNL-04's atomicity starts here.
+
+    Returns (prediction_row, merged_frontmatter, event_row_markdown, warnings).
+    Raises before returning if anything is invalid -- which is what makes "or neither" true:
+    write_with_cas is not even called until this has succeeded.
+
+    D-12: thesis_hash / thesis_hash_commit are read from HEAD here, BEFORE any edit. They record
+    the thesis this decision was made AGAINST, not the thesis this decision produces.
+    """
+    rel_path = f"positions/{params.ticker}.md"
+    abs_path = _safe_path(rel_path)
+    if not abs_path.exists():
+        raise ToolError(
+            f"{rel_path} does not exist; commit_decision does not create position files"
+        )
+
+    head_now, blob_now = read_cas_token(repo, rel_path)
+    expected_head = params.expected_head.lower()
+    expected_blob = params.expected_blob.lower()
+    if head_now != expected_head or blob_now != expected_blob:
+        # Fast-fail, before the lock is taken. The authoritative re-check still happens inside
+        # the lock via write_with_cas -- this is a speed optimisation, not the real guarantee.
+        raise CASConflict(
+            f"{rel_path}: HEAD/blob moved -- expected {expected_head}/{expected_blob}, "
+            f"now {head_now}/{blob_now}"
+        )
+
+    # D-12: captured BEFORE any edit -- the thesis this decision was made AGAINST.
+    thesis_hash_commit, thesis_hash = head_now, blob_now
+
+    post = read_thesis_file(abs_path)
+    current = dict(post.metadata)
+    old_rating = str(current["rating"])
+    old_conviction = int(str(current["conviction"]))
+    security_id = UUID(str(current["security_id"]))
+
+    if current.get("status") != "HOLDING":
+        raise ToolError(
+            f"{params.ticker} is not HOLDING (status={current.get('status')!r}); a rated call "
+            "on a position that is not held is incoherent (blueprint 5.2b)"
+        )
+
+    made_at = params.made_at or dt.datetime.now(JAKARTA_TZ).date()
+    recorded_at = dt.datetime.now(JAKARTA_TZ).date()
+    matures_at = made_at + dt.timedelta(days=params.horizon_days)
+    backdated = made_at < recorded_at
+
+    merged: dict[str, object] = dict(current)
+    merged["rating"] = params.rating
+    merged["conviction"] = params.conviction
+    merged["last_reviewed"] = made_at
+    if params.thesis_status is not None:
+        merged["thesis_status"] = params.thesis_status
+    if params.fair_value is not None:
+        merged["fair_value"] = params.fair_value
+        merged["fv_updated"] = made_at
+    if params.fv_method is not None:
+        merged["fv_method"] = params.fv_method
+    if params.stop is not None:
+        merged["stop"] = params.stop
+    if params.targets is not None:
+        merged["targets"] = params.targets
+
+    try:
+        PositionAdapter.validate_python(merged)
+    except ValidationError as exc:
+        raise _merge_error(params.ticker, exc) from exc
+
+    row = PredictionRow(
+        schema_version=1,
+        id=uuid4(),
+        ticker=params.ticker,
+        security_id=security_id,
+        made_at=made_at,
+        rating=params.rating,
+        conviction=params.conviction,
+        horizon_days=params.horizon_days,
+        ref_price=params.ref_price,
+        fair_value=params.fair_value,
+        stop=params.stop,
+        targets=params.targets or [],
+        thesis_hash=thesis_hash,
+        matures_at=matures_at,
+        recorded_at=recorded_at,
+        backdated=backdated,
+        thesis_hash_commit=thesis_hash_commit,
+        ref_price_source=params.ref_price_source,
+        note=params.reason,
+    )
+
+    event_row = _render_event_row(
+        made_at, "DECISION", params.event_note or params.reason, None
+    )
+
+    warnings: list[str] = []
+    ledger_path = repo / "ledger" / "predictions.jsonl"
+    existing_open = open_predictions(read_predictions(ledger_path), ticker=params.ticker)
+    if existing_open:
+        ids = ", ".join(str(p.id) for p in existing_open)
+        warnings.append(
+            f"{len(existing_open)} open prediction(s) already exist for {params.ticker} "
+            f"(ids: {ids}); this decision stacks on top of them"
+        )
+    if params.rating == old_rating and params.conviction == old_conviction:
+        warnings.append(
+            "rating and conviction are unchanged; this records a new prediction row against "
+            "an unchanged call"
+        )
+
+    return row, merged, event_row, warnings
 
 
 def register(mcp: FastMCP) -> None:

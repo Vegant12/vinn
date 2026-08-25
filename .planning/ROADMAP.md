@@ -313,10 +313,32 @@ Plans:
 3. An analyst artifact containing rating, recommendation, or valuation vocabulary is blocked before it commits — by schema and by a vocabulary check on free text — as is one with an empty data-gaps section; analysts run in isolated contexts and cannot read each other's output; every analyst figure carries an as-of date.
 4. Every synthesis claim cites an analyst artifact, and every cited number is resolved and compared against its source value rather than merely checked for existence; a disconfirming-evidence section is mandatory and non-empty.
 5. Synthesis compares evidence against the stored thesis and emits a status: an intact thesis appends an event and changes no rating, a status change with no decision tier available parks in a pending-decision state for human resolution, a position reviewed within five trading days draws no action unless an always-escalating trigger fired, and a sustained high escalation rate files a miscalibration report instead of escalating. The orchestrator writes no file directly — all persistence goes through the journal, to date-stamped paths a rerun overwrites.
-**Plans**: TBD
+**Plans:** 14 plans
+
+Plans:
+
+- [ ] 09-01-PLAN.md — `engine/analysis` package, tier-scoped MCP configs (`r3.json` omits `idx-data`), the `--output-format json` result parser, and `scripts/spike3_probe.py`
+- [ ] 09-02-PLAN.md — `policy/routing.yml` + `engine/schema/routing.py` + `plan_dispatch`'s ≤2-analyst cap and its zero-token escalation branch (PIPE-02/03, D-05)
+- [ ] 09-03-PLAN.md — `engine/schema/analysis_artifact.py`: HARD RULE 1 as a validator, per-`Finding` as-of dates, non-empty `data_gaps`, the R3 branch; plus the markdown renderer/parser
+- [ ] 09-04-PLAN.md — `policy/IPS.md` `## LLM Run Ceilings` (D-10 revised per-agent) with a fail-closed parser, and the PIPE-14 cooling-off gate
+- [ ] 09-05-PLAN.md — escalation-rate aggregation, D-11's two distinct thresholds, `reports/miscalibration/YYYY-MM.md`, and the status.md KPI line
+- [ ] 09-06-PLAN.md — `engine/analysis/citation_resolver.py`: resolution with unit comparison, not presence checking, plus PIPE-08's uncited-figure scan
+- [ ] 09-07-PLAN.md — **Spike 3 resolution**: operator-run probe, `09-SPIKE3.md` verdict, measured MCP overhead, ceilings confirmed or revised *(blocks on operator)*
+- [ ] 09-08-PLAN.md — `write_analysis_artifact` MCP tool (lock, no CAS, overwrite-on-rerun) and the `PENDING_DECISION` `EventType` (D-06)
+- [ ] 09-09-PLAN.md — `.claude/agents/{a2,a4,a5,r3}.md` with exact `tools:` allowlists, and the data-driven test that fails when one widens
+- [ ] 09-10-PLAN.md — the open-`PENDING_DECISION` query and its standing `## Open pending decisions` brief section (D-08)
+- [ ] 09-11-PLAN.md — `engine/analysis/dispatch.py`: one `claude -p --agent` process per agent, allowlist read from the agent file, both budget layers
+- [ ] 09-12-PLAN.md — the D-03 LLM step inside `run_date()` with its four preflight gates, and the real `RunLogRow.token_usage`
+- [ ] 09-13-PLAN.md — `engine/checks/analysis_artifacts.py` (layer 3), the `analysis-pipeline` CI job, RUNBOOK procedures and known limits, coverage tests
+- [ ] 09-14-PLAN.md — end-to-end run on a real triggered date and operator sign-off *(blocks on operator)*
+
+**Waves:** 1 = {01} · 2 = {02, 03, 04} · 3 = {05, 06, 07} · 4 = {08} · 5 = {09, 10} · 6 = {11} · 7 = {12} · 8 = {13} · 9 = {14}
+
 **UI**: none (agents, hooks, committed markdown reports)
 
 **Notes:** Keep agent definitions, `policy/routing.yml`, and all persistence outside the orchestrator from the first line of code — that is what makes the Spike 3 fallback a two-hour port rather than a rewrite.
+
+**2026-08-25 (planning):** four decisions were made that CONTEXT.md left open, and each is recorded in the plan that makes it. (1) **D-10's 100k-token ceiling is per-agent, not per-run.** 09-RESEARCH.md measured 44k–69k tokens of pure MCP schema-loading overhead per fresh headless session against this repo's actual `.mcp.json`; three subprocesses on one ticker therefore start at ~150k–210k before any analysis, so a 100k whole-pipeline ceiling would have aborted every run on connection cost. `policy/IPS.md` now declares per-agent 100k, per-run 600k and monthly 6M with the arithmetic written down, and plan 09-07 revises them against the operator's own measurement. (2) **A >2-analyst-class collision dispatches nobody** (RESEARCH Pitfall 5 / Assumption A2, unresolved there): blueprint 9.2's escalation target is pipeline P3, which is M4 scope, and dispatching two of three by an invented priority would silently drop evidence — so the collision surfaces as a deterministic zero-token escalation in the brief and the operator decides. (3) **One write tool, not two** (RESEARCH Open Question 1): `write_analysis_artifact` ships; `write_report`, which RUNBOOK's Phase 8 limits list named as Phase 9 work, does not — the only other report this phase produces is pure Python aggregation with no LLM involved and goes through `journal_lock` directly, so an MCP tool no model calls would be stdio surface for no guarantee. (4) **An open `PENDING_DECISION` renders in every brief but does not re-alarm**: it stays visible per D-08 without flipping the quiet-day classification or the notifier's decision count, because Phase 7 names alert volume as a design constraint rather than an ops detail. Planning also found that **PIPE-06's "every analyst figure carries an as-of date" is not satisfiable by blueprint 8.4's single artifact-level `data_asof`** — so `findings` is a list of `Finding(label, value, as_of, source)` and the per-figure date is a property of the type, which additionally makes PIPE-09's citation resolution an exact label lookup rather than a regex over prose.
 
 ## Dependencies and Parallel Tracks
 
@@ -373,7 +395,7 @@ Phases execute in numeric order, with Phase 8 permitted to run concurrently with
 | 6. Daily Brief & Ledger Automation                  | 0/8            | Planned     | -          |
 | 7. Scheduling, Delivery & Operations                | 0/6            | Planned     | -          |
 | 8. MCP Services (idx-data, idx-journal)             | 0/9            | Planned     | -          |
-| 9. Analysis Pipeline                                | 0/TBD          | Not started | -          |
+| 9. Analysis Pipeline                                | 0/14           | Planned     | -          |
 
 
 

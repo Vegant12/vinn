@@ -667,3 +667,36 @@ sudo pmset repeat cancel
 6. **Where output goes:** `~/Library/Logs/idxresearch/daily_engine.out.log` and
 `daily_engine.err.log` (launchd stdout/stderr, outside the repo — see the external-volume
 note above), plus the committed `reports/status.md` heartbeat and `ledger/run_log.jsonl`.
+
+## Phase 7 — alert response (OPS-04/05/06)
+
+Taken verbatim from `engine/checks/alert_gate.py`'s three D-07 conditions — this table and that
+code must never drift apart.
+
+| Alert | What it means | First thing to check | Fix |
+|---|---|---|---|
+| **`OPS-04: no run_log row for <date>`** | The pipeline did not run at all | In this order: was the Mac awake (`pmset -g log | grep -i wake | tail`); did `launchd` fire (`launchctl print gui/$(id -u)/com.idxresearch.dailyengine`); did the run crash (`tail -50 ~/Library/Logs/idxresearch/daily_engine.err.log`) | Re-run manually with `uv run python scripts/daily_engine.py --date <date>`; the run is idempotent and will replace, not duplicate, the row |
+| **`OPS-05: run for <date> finished PARTIAL/FAILED`** | A step broke; the brief may still have been committed with a degraded section | The `errors` array in that row of `ledger/run_log.jsonl` and the `## Errors` block in `reports/status.md` | Address the named step (Postgres down, a stale feed, a render error), then re-run the date |
+| **`BRIEF-09: run for <date> hit a BLOCKING data gap`** | A fired trigger's own evidence field was missing, so a rating change was refused | The brief's gap section for the named ticker and field | Backfill the missing data and re-run, or record a deliberate override with `scripts/record_override.py` (category `GAP_REFUSAL`). This is the rarest of the three and is the reason D-08 chose it as an alert condition |
+
+## Phase 7 — what a normal week looks like (OPS-06)
+
+Five `brief(BRIEF-01)` commits and five `ops(OPS-02)` commits per trading week; five green
+`daily-watchdog` runs; zero to one alert emails; a notification each trading afternoon, most of
+them quiet-day banners requiring no action.
+
+**The tripwire: more than about one alert per week means the alert conditions need retuning, not
+more diligence — alert fatigue destroys the read rate this entire system depends on** (ROADMAP
+Phase 7 note).
+
+Check the current acknowledgement rate monthly with `uv run python scripts/ack_callback.py --list`.
+
+### Known limits (Phase 7)
+
+| Limit | Cause | Consequence | Closed by |
+|---|---|---|---|
+| The notification only reaches the operator at that machine | D-04's accepted tradeoff — no push vendor in v1 | A brief nobody is near the Mac for is committed and logged, but nobody is pinged elsewhere | A push-notification vendor, out of Phase 7 scope |
+| `launchd` cannot wake a powered-off Mac; `pmset repeat` allows one system-wide pair | macOS/`pmset` constraints, not a code defect | A missed run is detected by the watchdog, not prevented (07-OPS-RECORD.md: sleep/wake was not exercised on this machine — the watchdog is the verified real safety net) | Cannot be closed by this system; treat OPS-04 as the guarantee, not the scheduler |
+| GitHub Actions `schedule:` is best-effort and can be minutes-to-an-hour late | Documented GitHub platform behaviour | The 18:35 WIB cutoff absorbs this but a very late run could still produce a false absence alert | Cannot be closed by this system |
+| `launchd` refuses to write `StandardOutPath`/`StandardErrorPath` to a file on an external/removable volume — confirmed on this machine (07-OPS-RECORD.md) | macOS `posix_spawn` behaviour for launchd-spawned processes on non-boot volumes | If the repo ever moves back to the boot volume, the `__LOG_DIR__` substitution can safely point at `__REPO_ROOT__/logs` again — but on an external volume it must stay on the boot volume | Fixed for this machine by installing logs to `~/Library/Logs/idxresearch/`; re-evaluate if the hosting setup changes |
+| `token_usage` is always 0 in this LLM-free phase | Phase 7 has no LLM/MCP step on the brief path (BRIEF-02) | The field exists so Phase 9 has somewhere honest to write | Phase 9's analysis pipeline |

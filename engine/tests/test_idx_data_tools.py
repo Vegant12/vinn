@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import datetime as dt
 import os
-from collections.abc import AsyncIterator, Callable
 from typing import Any
 
 import anyio
@@ -144,7 +143,7 @@ def insert_indicators(
     as_of: dt.date | None = None,
     **overrides: object,
 ) -> None:
-    columns = {
+    columns: dict[str, object] = {
         "sma20": None,
         "sma50": None,
         "sma200": None,
@@ -182,8 +181,9 @@ def insert_indicators(
         "as_of": as_of or ts,
         **columns,
     }
-    col_names = ", ".join(["ticker", "ts", "engine_ver", *columns, "source", "as_of"])
-    placeholders = ", ".join(f"%({name})s" for name in ["ticker", "ts", "engine_ver", *columns, "source", "as_of"])
+    all_names = ["ticker", "ts", "engine_ver", *columns, "source", "as_of"]
+    col_names = ", ".join(all_names)
+    placeholders = ", ".join(f"%({name})s" for name in all_names)
     conn.execute(f"INSERT INTO indicators ({col_names}) VALUES ({placeholders})", params)
 
 
@@ -309,7 +309,12 @@ def test_get_ohlcv_null_adj_factor_returns_raw_and_marks_unadjusted(
     insert_ohlcv(pg_conn, ticker="BBCA", ts=ts, close=100.0, adj_factor=None)
 
     env = call_tool(
-        mcp_server, "get_ohlcv", ticker="BBCA", start=ts.isoformat(), end=ts.isoformat(), adjusted=True
+        mcp_server,
+        "get_ohlcv",
+        ticker="BBCA",
+        start=ts.isoformat(),
+        end=ts.isoformat(),
+        adjusted=True,
     )
 
     data = env["data"]
@@ -325,7 +330,12 @@ def test_get_ohlcv_adjusted_true_with_adj_factor_scales_prices(
     insert_ohlcv(pg_conn, ticker="BBCA", ts=ts, close=100.0, adj_factor=0.5)
 
     env = call_tool(
-        mcp_server, "get_ohlcv", ticker="BBCA", start=ts.isoformat(), end=ts.isoformat(), adjusted=True
+        mcp_server,
+        "get_ohlcv",
+        ticker="BBCA",
+        start=ts.isoformat(),
+        end=ts.isoformat(),
+        adjusted=True,
     )
 
     bar = env["data"]["bars"][0]
@@ -341,7 +351,12 @@ def test_get_ohlcv_adjusted_false_returns_raw_for_every_bar(
     insert_ohlcv(pg_conn, ticker="BBCA", ts=ts, close=100.0, adj_factor=0.5)
 
     env = call_tool(
-        mcp_server, "get_ohlcv", ticker="BBCA", start=ts.isoformat(), end=ts.isoformat(), adjusted=False
+        mcp_server,
+        "get_ohlcv",
+        ticker="BBCA",
+        start=ts.isoformat(),
+        end=ts.isoformat(),
+        adjusted=False,
     )
 
     data = env["data"]
@@ -385,7 +400,9 @@ def test_get_indicators_explicit_date_returns_that_row(
     insert_indicators(pg_conn, ticker="BBCA", ts=dt.date(2026, 8, 19), rsi14=40.0)
     insert_indicators(pg_conn, ticker="BBCA", ts=dt.date(2026, 8, 20), rsi14=60.0)
 
-    env = call_tool(mcp_server, "get_indicators", ticker="BBCA", date=dt.date(2026, 8, 19).isoformat())
+    env = call_tool(
+        mcp_server, "get_indicators", ticker="BBCA", date=dt.date(2026, 8, 19).isoformat()
+    )
 
     assert env["data"]["rsi14"] == 40.0
 
@@ -395,7 +412,9 @@ def test_get_indicators_gap_when_no_row_for_date(
 ) -> None:
     insert_indicators(pg_conn, ticker="BBCA", ts=dt.date(2026, 8, 19))
 
-    env = call_tool(mcp_server, "get_indicators", ticker="BBCA", date=dt.date(2026, 8, 20).isoformat())
+    env = call_tool(
+        mcp_server, "get_indicators", ticker="BBCA", date=dt.date(2026, 8, 20).isoformat()
+    )
 
     assert env == {"as_of": None, "source": "postgres:indicators", "data": None}
 

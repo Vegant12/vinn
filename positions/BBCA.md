@@ -12,15 +12,15 @@ conviction: 3
 thesis_status: INTACT
 analyst_coverage: BROAD
 horizon_days: 365
-fair_value: null
-fv_method: null
-fv_updated: null
-buy_zone: null
-stop: null
+fair_value:
+fv_method:
+fv_updated:
+buy_zone:
+stop:
 targets: []
 position_cap_pct: 15
 current_weight_pct: 28.7
-adtv20_idr: null
+adtv20_idr:
 flags: []
 invalidators:
   - "NIM below 5.0% for two consecutive quarters"
@@ -65,6 +65,7 @@ fluctuation rather than reflecting a change in the business itself.
 | Date | Type | Note | Report |
 |---|---|---|---|
 | 2026-08-10 | COVERAGE | Thesis file created at first ledger construction; backdated to first_covered 2025-12-19. Not a contemporaneous record. Invalidators drafted with Claude assistance and confirmed by the operator against filings. | — |
+| 2026-08-25 | REVIEW | JRNL-07 concurrency verification: attempted write while lock held by second process. | — |
 
 ## Data gaps
 - `fair_value`, `fv_method`, `fv_updated`, `buy_zone`, `stop`, `targets`: all null/empty — the

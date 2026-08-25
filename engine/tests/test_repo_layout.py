@@ -31,8 +31,13 @@ EXPECTED_DIRECTORIES = [
     "engine/risk",
     "engine/tests",
     "engine/tests/fixtures",
-    "mcp/idx_data",
-    "mcp/idx_journal",
+    # Phase 8 deviation from blueprint §4's `mcp/`: a top-level package named `mcp` shadows
+    # the installed MCP SDK (site-packages/mcp/, a fastmcp dependency) whenever the repo root
+    # is on sys.path[0] -- which is exactly what `python -m mcp.idx_data.server` does. The
+    # symptom is a misleading ImportError("FastMCP server support is not installed").
+    # Verified during 08 planning; the rename is required for the servers to run at all.
+    "mcp_servers/idx_data",
+    "mcp_servers/idx_journal",
     "infra",
     "ledger",
     "scripts/hooks",

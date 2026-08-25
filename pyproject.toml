@@ -13,6 +13,13 @@ requires-python = ">=3.13,<3.14"
 # pandas-ta-classic unless a ta-lib wheel is unavailable on the target host.
 dependencies = [
     "curl_cffi>=0.16.0,<0.17",
+    # Phase 8 additions: fastmcp is the MCP server framework for mcp_servers/idx_data and
+    # mcp_servers/idx_journal (stdio transport, D-05); filelock provides the advisory lock around
+    # idx-journal's git write critical section (D-03). filelock resolves to UnixFileLock ->
+    # fcntl.flock(2) on APFS, an OS-level advisory lock that self-releases when the holding
+    # process dies -- verified during planning, including under SIGKILL.
+    "fastmcp>=3.4.5,<4",
+    "filelock>=3.32,<4",
     "httpx>=0.28.1,<1",
     "lxml>=6.1.1,<7",
     "pandas>=2.3.3,<3",
@@ -47,7 +54,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["engine"]
+packages = ["engine", "mcp_servers"]
 
 [tool.pytest.ini_options]
 testpaths = ["engine/tests"]
@@ -64,7 +71,7 @@ target-version = "py313"
 select = ["E", "F", "I", "UP", "B", "SIM"]
 
 [tool.mypy]
-files = ["engine"]
+files = ["engine", "mcp_servers"]
 strict = true
 
 # ta-lib 0.7.1 ships its own bundled .pyi stubs (unlike the older C-toolchain-compile

@@ -135,3 +135,19 @@ def test_postgres_and_raw_data_settings_default_safely() -> None:
     assert settings.postgres_dsn is None
     assert settings.postgres_test_dsn is None
     assert settings.raw_data_dir == Path("var/raw")
+
+
+def test_journal_lock_and_cas_settings_default(tmp_path: Path) -> None:
+    env_file = _write_env(tmp_path / ".env", "IDX_EGRESS_LABEL=operator-macbook\n")
+    settings = load_settings(env_file=env_file)
+    assert settings.journal_lock_timeout_seconds == 5.0
+    assert settings.journal_cas_max_attempts == 3
+
+
+def test_journal_cas_max_attempts_override(tmp_path: Path) -> None:
+    env_file = _write_env(
+        tmp_path / ".env",
+        "IDX_EGRESS_LABEL=operator-macbook\nIDX_JOURNAL_CAS_MAX_ATTEMPTS=7\n",
+    )
+    settings = load_settings(env_file=env_file)
+    assert settings.journal_cas_max_attempts == 7

@@ -3,7 +3,10 @@
 D-06 locks the mechanism: a plain .env file with 600 permissions on the host, gitignored, no
 age/sops and no OS keychain. IDX and KSEI endpoints require no credentials, so the secret
 surface today is small -- the point is that the discipline exists before Phase 3 adds a
-Postgres URL and Phase 8 adds an MCP token. Phase 3 has now added the Postgres URL.
+Postgres URL and Phase 8 adds an MCP token. Phase 3 has now added the Postgres URL. Phase 8
+added no MCP token -- D-05/D-06 put both MCP servers on local stdio, where the process-spawn
+boundary is the authentication and there is no credential to hold; it added the two journal
+lock/CAS tuning fields below instead.
 """
 from __future__ import annotations
 
@@ -41,7 +44,7 @@ class Settings(BaseSettings):
     pace_min_seconds: float = 2.0  # IDX_PACE_MIN_SECONDS
     pace_max_seconds: float = 5.0  # IDX_PACE_MAX_SECONDS
     ssh_key_path: Path | None = None  # IDX_SSH_KEY_PATH
-    github_token: SecretStr | None = None  # IDX_GITHUB_TOKEN
+    github_token: SecretStr | None = None  # IDX_GITHUB_TOKEN -- unused since D-01 dropped the GraphQL journal path; kept so an existing .env does not fail extra="forbid"
 
     # No default value on purpose -- an unset DSN must fail at the call site rather than
     # silently connecting to some other database.
@@ -57,6 +60,15 @@ class Settings(BaseSettings):
     # .zip/.pdf/.xlsx are forbidden extensions). Gitignored. Only extracted, truncated
     # text/HTML/XML derived from what lands here is ever written into engine/tests/fixtures/.
     raw_data_dir: Path = Path("var/raw")  # IDX_RAW_DATA_DIR
+
+    # Phase 8 / D-03: idx-journal serialises its git write critical section behind an advisory
+    # flock. `journal_lock_timeout_seconds` bounds how long a writer waits for the lock before
+    # giving up (an interactive tool call must fail loudly, never hang);
+    # `journal_cas_max_attempts` bounds the re-read-and-retry loop after a compare-and-swap
+    # conflict. Both are deliberately small -- the phase goal is "fails loudly rather than
+    # silently overwriting", not "eventually succeeds".
+    journal_lock_timeout_seconds: float = 5.0  # IDX_JOURNAL_LOCK_TIMEOUT_SECONDS
+    journal_cas_max_attempts: int = 3  # IDX_JOURNAL_CAS_MAX_ATTEMPTS
 
 
 def assert_env_file_permissions(path: Path) -> None:

@@ -167,17 +167,40 @@ def _persist_run_log(
         fh.write(render_status_markdown(read_run_log(run_log_path), generated_at=generated_at))
 
     add_paths = [str(run_log_path.relative_to(repo_root)), str(status_path.relative_to(repo_root))]
-    subprocess.run(
-        ["git", "add", *add_paths], cwd=repo_root, check=True, capture_output=True, text=True
-    )
-    diff_check = subprocess.run(
-        ["git", "diff", "--cached", "--quiet"], cwd=repo_root, capture_output=True
-    )
-    if diff_check.returncode != 0:
-        subprocess.run(
-            ["git", "commit", "-m", f"ops(OPS-02): {row.date.isoformat()} run {row.status}"],
-            cwd=repo_root, check=True, capture_output=True, text=True,
-        )
+    # Phase 8 / JRNL-02 (plan 08-10): this is daily_engine's SECOND git-committing path, and
+    # plan 08-05's retrofit missed it -- it committed with no lock at all. `git commit` with no
+    # pathspec commits the ENTIRE staged index, so an unlocked commit here could sweep a
+    # concurrent commit_decision()'s staged positions/<T>.md + ledger/predictions.jsonl into an
+    # `ops(OPS-02)` commit, under the wrong message and with no CAS re-validation. Same shared
+    # advisory lock as _commit_brief() and record_override.py::commit_entry -- one lock path
+    # (engine/journal/cas.py), never a second FileLock. The file writes above stay OUTSIDE it:
+    # a refused commit must still leave the run recorded on disk for the next run to pick up,
+    # or OPS-04's watchdog loses the signal. No push happens here, so nothing network-bound
+    # holds the lock.
+    try:
+        with journal_lock(repo_root):
+            subprocess.run(
+                ["git", "add", *add_paths], cwd=repo_root, check=True,
+                capture_output=True, text=True,
+            )
+            diff_check = subprocess.run(
+                ["git", "diff", "--cached", "--quiet"], cwd=repo_root, capture_output=True
+            )
+            if diff_check.returncode != 0:
+                subprocess.run(
+                    ["git", "commit", "-m",
+                     f"ops(OPS-02): {row.date.isoformat()} run {row.status}"],
+                    cwd=repo_root, check=True, capture_output=True, text=True,
+                )
+    except JournalLockUnavailable as exc:
+        # OPS-05, mirroring _commit_brief: re-raise with the date attached so step()'s recorded
+        # message names which day's run-log commit was refused. On the trading-day path this
+        # lands in DailyRunOutcome.errors via step("run-log", ...); on the skipped-day path the
+        # caller's try/except prints it to stderr. Either way it is loud, never silent.
+        raise JournalLockUnavailable(
+            f"{row.date.isoformat()} run-log/status commit could not acquire the journal lock: "
+            f"{exc}"
+        ) from exc
 
 
 def _build_run_log_row(

@@ -283,8 +283,8 @@ Plans:
 Plans:
 
 - [x] 08-01-PLAN.md — deps (`fastmcp`, `filelock`), the `mcp/` -> `mcp_servers/` rename that unshadows the MCP SDK, the shared `Envelope[T]` (D-11), and the journal lock/CAS Settings fields
-- [ ] 08-02-PLAN.md — `idx-data` server bootstrap, pooled lifespan, `.mcp.json`, and 8 market tools (quote, ohlcv, indicators, flags, flow, ownership, macro, index)
-- [ ] 08-03-PLAN.md — `engine/journal/cas.py`: git CAS tokens, the `flock` + `write_with_cas` driver, the two-writers-one-commit race proof, and `append_prediction` (JRNL-02/03)
+- [x] 08-02-PLAN.md — `idx-data` server bootstrap, pooled lifespan, `.mcp.json`, and 8 market tools (quote, ohlcv, indicators, flags, flow, ownership, macro, index)
+- [x] 08-03-PLAN.md — `engine/journal/cas.py`: git CAS tokens, the `flock` + `write_with_cas` driver, the two-writers-one-commit race proof, and `append_prediction` (JRNL-02/03)
 - [ ] 08-04-PLAN.md — the remaining 6 `idx-data` tools (financials, announcements, corporate actions, peers, triggers, risk) plus the DSVC-03 no-general-query gate and the DSVC-04 cold-start proof
 - [ ] 08-05-PLAN.md — retrofit the shared journal lock into `daily_engine.py`/`record_override.py` (RESEARCH A3), and `health.py`'s fail-closed `assert_journal_writable` (JRNL-07)
 - [ ] 08-06-PLAN.md — `idx-journal` server (second process) and its 7 read tools, incl. `get_position` returning the CAS tokens a write must present (JRNL-01, INT-01)

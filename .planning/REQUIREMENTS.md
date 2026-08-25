@@ -134,21 +134,21 @@ The deterministic minimum viable product. This works with no MCP server and no L
 
 ### Scheduling and Operations
 
-- [ ] **OPS-01**: The deterministic pipeline runs automatically after close on every trading day
-- [ ] **OPS-02**: Every run is logged with status, timing, tickers, and token usage
-- [ ] **OPS-03**: Pipelines are keyed so that a rerun for the same date produces the same result
-- [ ] **OPS-04**: An external dead-man's switch alerts on the absence of a successful run, not the presence of a failure
-- [ ] **OPS-05**: A partial run is surfaced as loudly as a failed run
-- [ ] **OPS-06**: Alert volume is bounded to roughly one per week in normal operation
-- [ ] **OPS-07**: A committed status file gives a human-readable heartbeat
+- [x] **OPS-01**: The deterministic pipeline runs automatically after close on every trading day
+- [x] **OPS-02**: Every run is logged with status, timing, tickers, and token usage
+- [x] **OPS-03**: Pipelines are keyed so that a rerun for the same date produces the same result
+- [x] **OPS-04**: An external dead-man's switch alerts on the absence of a successful run, not the presence of a failure
+- [x] **OPS-05**: A partial run is surfaced as loudly as a failed run
+- [x] **OPS-06**: Alert volume is bounded to roughly one per week in normal operation
+- [x] **OPS-07**: A committed status file gives a human-readable heartbeat
 - [x] **OPS-08**: Secrets are held outside the repository
 
 ### Delivery
 
-- [ ] **DELIV-01**: One consolidated push per day, never one per trigger
-- [ ] **DELIV-02**: The quiet-day push is self-contained and requires no tap to read
-- [ ] **DELIV-03**: The action-day push is short and deep-links to the full report
-- [ ] **DELIV-04**: An action day requires an acknowledgement, making the read-rate measurable
+- [x] **DELIV-01**: One consolidated push per day, never one per trigger
+- [x] **DELIV-02**: The quiet-day push is self-contained and requires no tap to read
+- [x] **DELIV-03**: The action-day push is short and deep-links to the full report
+- [x] **DELIV-04**: An action day requires an acknowledgement, making the read-rate measurable
 
 ### Journal Service
 
@@ -369,18 +369,18 @@ Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phas
 | BRIEF-07 | Phase 6 | Complete |
 | BRIEF-08 | Phase 6 | Complete |
 | BRIEF-09 | Phase 6 | Pending |
-| OPS-01 | Phase 7 | Pending |
-| OPS-02 | Phase 7 | Pending |
-| OPS-03 | Phase 7 | Pending |
-| OPS-04 | Phase 7 | Pending |
-| OPS-05 | Phase 7 | Pending |
-| OPS-06 | Phase 7 | Pending |
-| OPS-07 | Phase 7 | Pending |
+| OPS-01 | Phase 7 | Complete |
+| OPS-02 | Phase 7 | Complete |
+| OPS-03 | Phase 7 | Complete |
+| OPS-04 | Phase 7 | Complete |
+| OPS-05 | Phase 7 | Complete |
+| OPS-06 | Phase 7 | Complete |
+| OPS-07 | Phase 7 | Complete |
 | OPS-08 | Phase 2 | Complete |
-| DELIV-01 | Phase 7 | Pending |
-| DELIV-02 | Phase 7 | Pending |
-| DELIV-03 | Phase 7 | Pending |
-| DELIV-04 | Phase 7 | Pending |
+| DELIV-01 | Phase 7 | Complete |
+| DELIV-02 | Phase 7 | Complete |
+| DELIV-03 | Phase 7 | Complete |
+| DELIV-04 | Phase 7 | Complete |
 | JRNL-01 | Phase 8 | Pending |
 | JRNL-02 | Phase 8 | Pending |
 | JRNL-03 | Phase 8 | Pending |

@@ -4,6 +4,11 @@
       "type": "stdio",
       "command": "uv",
       "args": ["run", "--no-sync", "python", "-m", "mcp_servers.idx_data.server"]
+    },
+    "idx-journal": {
+      "type": "stdio",
+      "command": "uv",
+      "args": ["run", "--no-sync", "python", "-m", "mcp_servers.idx_journal.server"]
     }
   }
 }

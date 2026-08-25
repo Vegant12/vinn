@@ -69,12 +69,21 @@ def register(mcp: FastMCP) -> None:
         has no thesis file. `scope_note` states the peer set is thin and why."""
         entries = _load_entries()
 
+        # WR-02: `_load_entries()` deliberately skips schema validation (see its docstring),
+        # so every field read below -- for the subject AND every sibling -- must be treated
+        # as possibly absent. A malformed sibling file must not crash every ticker's lookup;
+        # it is simply excluded as a non-match.
         subject_sector: str | None = None
+        subject_sector_display: str | None = None
         subject_last_reviewed: dt.date | None = None
         for entry_ticker, metadata, _origin in entries:
             if entry_ticker == ticker:
-                subject_sector = str(metadata["sector"]).strip().lower()
-                subject_last_reviewed = metadata["last_reviewed"]  # type: ignore[assignment]
+                sector_val = metadata.get("sector")
+                if sector_val is None:
+                    break
+                subject_sector = str(sector_val).strip().lower()
+                subject_sector_display = str(sector_val)
+                subject_last_reviewed = metadata.get("last_reviewed")  # type: ignore[assignment]
                 break
 
         if subject_sector is None:
@@ -85,27 +94,25 @@ def register(mcp: FastMCP) -> None:
         for entry_ticker, metadata, origin in entries:
             if entry_ticker == ticker:
                 continue
-            if str(metadata["sector"]).strip().lower() != subject_sector:
+            sector_val = metadata.get("sector")
+            if sector_val is None or str(sector_val).strip().lower() != subject_sector:
                 continue
-            entry_last_reviewed = metadata["last_reviewed"]
+            name_val = metadata.get("name")
+            entry_last_reviewed = metadata.get("last_reviewed")
+            if name_val is None or entry_last_reviewed is None:
+                continue
             last_reviewed_values.append(entry_last_reviewed)  # type: ignore[arg-type]
             peers.append(
                 PeerEntry(
                     ticker=entry_ticker,
-                    name=str(metadata["name"]),
-                    sector=str(metadata["sector"]),
+                    name=str(name_val),
+                    sector=str(sector_val),
                     origin=origin,
-                    status=str(metadata["status"]),
+                    status=str(metadata.get("status", "")),
                     last_reviewed=entry_last_reviewed,  # type: ignore[arg-type]
                 )
             )
 
-        # Sector as originally declared on the subject (not the lowercased comparison key).
-        subject_sector_display = next(
-            str(metadata["sector"])
-            for entry_ticker, metadata, _origin in entries
-            if entry_ticker == ticker
-        )
         max_as_of = max(last_reviewed_values) if last_reviewed_values else subject_last_reviewed
 
         return Envelope(

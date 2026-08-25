@@ -171,3 +171,35 @@ def test_get_peers_no_watchlist_files_returns_empty_valid_list(
     env = call_tool(mcp, "get_peers", ticker="BBCA")
 
     assert env["data"]["peers"] == []
+
+
+def test_get_peers_malformed_sibling_frontmatter_is_skipped_not_fatal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, no_db_settings: None
+) -> None:
+    """WR-02 regression: a sibling entry missing `sector` (or another field PeerEntry
+    needs) must not raise KeyError for every ticker's peer lookup -- it is simply excluded
+    as a non-match, per _load_entries' documented intent."""
+    write_position(tmp_path, ticker="BBCA", sector="Financials")
+    write_position(tmp_path, ticker="BBRI", sector="Financials")
+    # A sibling file with no `sector` key at all -- deliberately malformed frontmatter.
+    (tmp_path / "positions").mkdir(parents=True, exist_ok=True)
+    (tmp_path / "positions" / "BROKEN.md").write_text(
+        "---\n"
+        "ticker: BROKEN\n"
+        "name: Broken Co\n"
+        "status: HOLDING\n"
+        "last_reviewed: 2026-08-01\n"
+        "---\n\n"
+        "## Thesis\nMissing sector field.\n",
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+
+    from mcp_servers.idx_data.server import mcp
+
+    env = call_tool(mcp, "get_peers", ticker="BBCA")
+
+    assert env["data"] is not None
+    peer_tickers = {p["ticker"] for p in env["data"]["peers"]}
+    assert peer_tickers == {"BBRI"}
+    assert "BROKEN" not in peer_tickers

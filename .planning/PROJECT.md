@@ -37,6 +37,17 @@ Validated in Phase 2: IDX Access & Host Foundation (2026-08-11):
 - [x] Spike 1 (egress-IP / Cloudflare durability) resolved: **PASS** — 1250/1250 paced requests from the operator's own network, zero challenges (`02-SPIKE-1-RECORD.md`). Hosting decision: no VM needed, operator's own machine is the candidate production host.
 - [x] Spike 2 (`Remarks` decode) resolved: **FAIL** — the 17-letter notation hypothesis did not reliably match the official page. Phase 3's flag source is settled instead as `ListingBoard == "Watchlist"` plus `GetAnnouncement` filtering (`02-SPIKE-2-RECORD.md`).
 
+Validated in Phase 8: MCP Services, idx-data & idx-journal (2026-08-25):
+
+- [x] DSVC-01/02/03/04/05 — `idx-data` read-only server: 14 named, typed tools per concern (quote, ohlcv, indicators, financials, announcements, corporate actions, flow, ownership, flags, macro, peers, triggers, risk, index), every response carries as-of date and source, no general query interface (DSVC-03 gate), stateless cold start proven, authenticated
+- [x] JRNL-01/03/05/06 — `idx-journal` read tools return the CAS tokens a write must present; field-level patches carry the expected prior blob; `UpdatePositionPatch` structurally excludes rating/conviction; commit messages read as a thesis-change narrative
+- [x] JRNL-02/03 — `engine/journal/cas.py`'s compare-and-swap (`flock` + `write_with_cas`) proven against a real two-writers-one-commit race on a scratch repo; retrofitted into every git-committing path in `daily_engine.py`/`record_override.py` (RESEARCH A3), closing a gap the first verification pass caught (`_persist_run_log`'s OPS-02 commit) via gap-closure plan 08-10
+- [x] JRNL-04/INT-02 — `commit_decision()` writes thesis + event row + prediction row in one commit or none, pre-edit thesis hash checked, mandatory free-text reason
+- [x] JRNL-07 — `assert_journal_writable` fails closed; an unreachable journal aborts the caller rather than producing unpersistable analysis
+- [x] INT-01 — ad-hoc questions in chat answered from stored thesis, live indicators, and IPS limits together, nulls returned explicitly
+- Both MCP servers, the `mcp-servers` CI gate, RUNBOOK procedures/known-limits register, and operator INT-01/JRNL-07 sign-off shipped in parallel with Phases 6–7 per the roadmap's concurrency note
+- See `08-VERIFICATION.md` (5/5 roadmap success criteria passed on re-verification) for full evidence
+
 Validated in Phase 7: Scheduling, Delivery & Operations (2026-08-25):
 
 - [x] OPS-01/02/03 — `launchd` runs `daily_engine.py` unattended after close on trading days; `upsert_run_row` guarantees one `run_log.jsonl` row per date, keyed and idempotent, installed and fired for real on the operator's machine
@@ -52,7 +63,7 @@ Scoped to blueprint milestones **M0–M3**. M4–M6 (debate tier, feedback loop,
 
 **M0 — Manual foundation**
 
-- [ ] Interactive Claude surface pointed at the repo for ad-hoc Q&A (deferred to Phase 8 — MCP services)
+- [x] Interactive Claude surface pointed at the repo for ad-hoc Q&A — via `idx-journal`/`idx-data` MCP, validated in Phase 8 (see Validated section above)
 
 **M1 — Data plane**
 
@@ -66,7 +77,7 @@ Scoped to blueprint milestones **M0–M3**. M4–M6 (debate tier, feedback loop,
 
 **M2 — Journal + triggers**
 
-- [ ] `idx-journal` MCP with git-backed writes and serialized write locking
+- [x] `idx-journal` MCP with git-backed writes and serialized write locking — validated in Phase 8 (see Validated section above)
 - [ ] Position frontmatter schema validation in CI
 - [ ] Trigger engine — all 16 rules from §7.2
 - [ ] Risk limit checker (§7.3)
@@ -193,4 +204,4 @@ This document evolves at phase transitions and milestone boundaries.
 
 ---
 
-*Last updated: 2026-08-25 — Phase 7 (Scheduling, Delivery & Operations) complete: unattended `launchd` pipeline, external GitHub Actions dead-man's switch, single ack-gated `alerter` push per day, and per-run logging all verified against the operator's real machine (5/5 roadmap success criteria); the missing-`git push` critical bug found by code review after the human checkpoint was fixed and proven with a real push against a scratch remote*
+*Last updated: 2026-08-25 — Phase 8 (MCP Services, idx-data & idx-journal) complete: both MCP servers shipped, the compare-and-swap write primitive proven against a real two-writers-one-commit race, `commit_decision()`'s single-transaction rating/prediction write, and the fail-closed journal-health gate all verified (5/5 roadmap success criteria on re-verification); gap-closure plan 08-10 closed the JRNL-02 gap the first verification pass found (`daily_engine.py`'s second, unlocked git-committing path)*

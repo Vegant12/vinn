@@ -444,22 +444,25 @@ section.
 
 **If this table is empty:** N/A — see entries above; all four need explicit confirmation or a deliberate planner decision before being treated as locked.
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **Does Phase 9 need one write tool or two (`write_analysis_artifact` vs. `write_analysis_artifact` + `write_report`)?**
    - What we know: CONTEXT.md's phase description names one ("adds the missing `write_analysis_artifact` capability"); RUNBOOK.md's Phase 8 "Known limits" names two, both unshipped and both attributed to Phase 9.
    - What's unclear: whether R3's delta-report output belongs under `analysis/<ticker>/<date>/r3.md` (reusing `write_analysis_artifact`, consistent with `read_analysis_artifacts`'s existing directory convention) or under a separate `reports/delta/` namespace with its own tool and its own rendering into the daily brief.
    - Recommendation: default to the single-tool design (Pattern in Standard Stack/Architecture); the planner should explicitly confirm or override before task-writing, since it affects both the MCP tool surface and how D-08's "keeps surfacing in every subsequent daily brief" gets implemented (a query over `analysis/**/r3.md` + event log vs. a query over `reports/delta/*.md`).
+   - **RESOLVED: 09-08 — single-tool design adopted.** `write_analysis_artifact` is reused by R3; `09-08-PLAN.md` explicitly states "Do NOT add a second tool (`write_report`)". The miscalibration report (09-05) is the one report-shaped artifact that stays outside this tool, written as plain Python aggregation through `journal_lock` directly since it has no LLM author.
 
 2. **What is the real per-agent token/cost ceiling, once measured against the actual written agent definitions?**
    - What we know: D-10's 100k figure is explicitly a "starting point... may adjust with documented rationale" (CONTEXT.md), and this session's spike shows 44k-69k tokens of pure connection overhead per fresh process even before `--strict-mcp-config` scoping is applied.
    - What's unclear: the real number after `a2.md`/`a4.md`/`a5.md`/`r3.md` are written and each is scoped to its minimal `--mcp-config`.
    - Recommendation: treat D-10's constant as provisional until a Wave-0 dry run against real agent files produces an actual number; do not hardcode 100k as a whole-pipeline ceiling without first confirming it covers 2 analysts + R3's combined overhead + real work.
+   - **RESOLVED: 09-04 declares the provisional ceilings (per-agent 100k / per-run 600k / monthly 6M, in `policy/IPS.md`'s new "## LLM Run Ceilings" section with written arithmetic); 09-07 (Spike 3, operator-run) revises those figures against the operator's own measured numbers by a mechanical rule rather than leaving them as an untouched guess.**
 
 3. **Should the orchestrator use one warm `claude -p` session (Task-tool subagents) instead of N subprocesses, to amortize MCP connection overhead?**
    - What we know: Both are documented, working invocation shapes; process-per-agent gives Python (compute plane) direct control and stronger structural isolation; one-warm-session amortizes the ~50k-token connection tax across all agents instead of paying it N times.
    - What's unclear: whether the token savings from one warm session outweigh the isolation/control tradeoffs, without empirical A/B measurement.
    - Recommendation: build process-per-agent first (this research's primary recommendation) since it is simpler to reason about and test in isolation (each agent's subprocess call is independently testable); revisit only if Pitfall 1's overhead proves unaffordable even after `--strict-mcp-config` scoping.
+   - **RESOLVED: 09-11 — process-per-agent (one OS subprocess per dispatched analyst plus R3) built as designed, per this research's primary recommendation.** No warm-session/Task-tool alternative was implemented; revisiting it remains an option only if a future measured run shows Pitfall 1's overhead is unaffordable even after `--strict-mcp-config` scoping.
 
 ## Environment Availability
 

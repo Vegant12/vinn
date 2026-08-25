@@ -124,6 +124,46 @@ def write_graded_fields(path: Path, updates: Mapping[UUID, Mapping[str, object]]
     return changed
 
 
+def append_prediction(path: Path, row: PredictionRow) -> None:
+    """Append one new prediction row. LEDGER-02 / JRNL-04 / INT-02.
+
+    Follows write_graded_fields' discipline in the same direction: validate everything FIRST,
+    write SECOND. The existing file is re-read and re-validated through read_predictions before
+    a byte is appended, so a malformed ledger is refused rather than extended -- and every
+    existing line is left byte-identical, because this opens in append mode and never rewrites.
+
+    Raises ValueError if `row.id` already exists: a duplicate id would make
+    write_graded_fields' `by_id` lookup ambiguous and silently grade the wrong row.
+    """
+    existing = read_predictions(path)  # raises LedgerFormatError on a malformed file
+
+    if any(r.id == row.id for r in existing):
+        raise ValueError(f"prediction id {row.id} already exists in {path}")
+
+    # Re-validate through the full schema before writing: `row` is typed as PredictionRow, but
+    # nothing stops a caller from building one via `model_construct` (bypassing __init__
+    # validation). This is the write path where an invalid row must never reach disk.
+    validated = PredictionRow.model_validate(row.model_dump(mode="json"))
+    line = validated.model_dump_json()
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # Append mode + exactly one trailing "\n" per line preserves read_predictions' "file must
+    # end with exactly one trailing newline" invariant with no special-casing -- getting this
+    # wrong produces a LedgerFormatError on the very next read.
+    with open(path, "a", encoding="utf-8", newline="\n") as fh:
+        fh.write(line + "\n")
+
+
+def open_predictions(
+    rows: Sequence[PredictionRow], *, ticker: str | None = None
+) -> tuple[PredictionRow, ...]:
+    """Ungraded rows (graded_at is None), newest made_at first, optionally one ticker."""
+    filtered = [r for r in rows if r.graded_at is None]
+    if ticker is not None:
+        filtered = [r for r in filtered if r.ticker == ticker]
+    return tuple(sorted(filtered, key=lambda r: r.made_at, reverse=True))
+
+
 @dataclass(frozen=True)
 class ConvictionScale:
     schema_version: int

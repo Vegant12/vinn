@@ -47,7 +47,12 @@ SRC_ANALYSIS = "git:analysis"
 SRC_COMMIT = "git:commit"
 
 
-class Envelope(BaseModel, Generic[T]):
+class Envelope(BaseModel, Generic[T]):  # noqa: UP046 -- PEP 695 `class Envelope[T]` verified
+    # to work identically with pydantic 2.13.4 and FastMCP's outputSchema generation during
+    # planning, but the house style in engine/schema/prediction.py predates PEP 695 support and
+    # this project has no other generic model yet to set a precedent either way; kept as
+    # typing.Generic[T] to match the plan's literal, reviewed interface rather than introduce a
+    # style this codebase has not adopted anywhere else.
     model_config = ConfigDict(extra="forbid")
 
     as_of: dt.date | None

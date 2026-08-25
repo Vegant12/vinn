@@ -55,7 +55,7 @@ def test_envelope_extra_key_raises() -> None:
             as_of=dt.date(2026, 8, 24),
             source="postgres:ohlcv",
             data=_Probe(n=1),
-            extra_key="x",
+            extra_key="x",  # type: ignore[call-arg]
         )
 
 

@@ -10,13 +10,14 @@ import importlib.util
 import json
 import typing
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Generator
 from pathlib import Path
 from typing import Literal
 
 import pytest
 from pydantic import ValidationError
 
+from engine.config import get_settings
 from engine.schema.override import (
     OVERRIDE_COLUMNS,
     OverrideEntry,
@@ -26,6 +27,19 @@ from engine.tests.conftest import git as scratch_git
 
 FIXED_DATE = dt.date(2026, 8, 20)
 FIXED_RECORDED = dt.date(2026, 8, 21)
+
+
+@pytest.fixture(autouse=True)
+def _stub_settings_env(monkeypatch: pytest.MonkeyPatch) -> Generator[None]:
+    """Phase 8 / JRNL-02 retrofit: commit_entry now calls journal_lock(repo_root), which falls
+    back to get_settings().journal_lock_timeout_seconds when no explicit timeout is given. This
+    repo has no committed .env (OPS-08/D-06), so the one REQUIRED Settings field needs stubbing
+    here or every commit-path test fails on a pydantic ValidationError before it ever reaches
+    git. Mirrors test_idx_journal_cas.py's identical fixture."""
+    monkeypatch.setenv("IDX_EGRESS_LABEL", "test")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
 
 
 def _base(**overrides: object) -> dict[str, object]:

@@ -78,7 +78,9 @@ def _override_entry() -> Any:
 
 @pytest.mark.integration
 def test_daily_engine_commit_takes_the_lock(
-    daily_repo: Path, pg_conn: psycopg.Connection[Any], monkeypatch: pytest.MonkeyPatch
+    daily_repo: Path,  # noqa: F811 -- imported fixture, pytest parameter shadowing is expected
+    pg_conn: psycopg.Connection[Any],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr("engine.journal.cas.get_settings", lambda: _FastLockSettings())
     before = _commit_count(daily_repo)
@@ -97,7 +99,8 @@ def test_daily_engine_commit_takes_the_lock(
 
 @pytest.mark.integration
 def test_daily_engine_commit_succeeds_when_lock_is_free(
-    daily_repo: Path, pg_conn: psycopg.Connection[Any]
+    daily_repo: Path,  # noqa: F811 -- imported fixture, pytest parameter shadowing is expected
+    pg_conn: psycopg.Connection[Any],
 ) -> None:
     before = _commit_count(daily_repo)
 
@@ -124,9 +127,8 @@ def test_record_override_commit_takes_the_lock(
     entry = _override_entry()
     before = _commit_count(scratch_repo)
 
-    with journal_lock(scratch_repo, timeout=5.0):
-        with pytest.raises(JournalLockUnavailable):
-            rov.commit_entry(entry, repo_root=scratch_repo, store=store)
+    with journal_lock(scratch_repo, timeout=5.0), pytest.raises(JournalLockUnavailable):
+        rov.commit_entry(entry, repo_root=scratch_repo, store=store)
 
     assert _commit_count(scratch_repo) == before
 

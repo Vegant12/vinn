@@ -42,6 +42,7 @@ from engine.brief.render import MODEL_VERSION, render_brief
 from engine.brief.scorecard import compute_scorecard, render_scorecard
 from engine.etl import calendar, db
 from engine.etl.announcements import JAKARTA_TZ
+from engine.journal.cas import JournalLockUnavailable, journal_lock
 from engine.ledger import grading, store
 from engine.ledger.run_log_store import RUN_LOG_PATH, read_run_log, upsert_run_row
 from engine.ops.heartbeat import STATUS_PATH, render_status_markdown
@@ -364,32 +365,51 @@ def run_date(
     if ledger_path.exists():
         add_paths.append(str(ledger_path.relative_to(repo_root)))
 
-    subprocess.run(
-        ["git", "add", *add_paths], cwd=repo_root, check=True, capture_output=True, text=True
-    )
+    def _commit_brief() -> tuple[bool, str | None]:
+        # Phase 8 / D-02/D-03: idx-journal writes to THIS working tree. Both writers stage
+        # ledger/predictions.jsonl, so an interleaved `git add` here and in commit_decision() would
+        # let one process's staged content land in the other's commit. The advisory lock in
+        # engine/journal/cas.py is shared by every writer of this tree. Push stays outside it --
+        # network I/O must not hold a lock an interactive tool call is waiting on.
+        try:
+            with journal_lock(repo_root):
+                subprocess.run(
+                    ["git", "add", *add_paths], cwd=repo_root, check=True,
+                    capture_output=True, text=True,
+                )
 
-    diff_check = subprocess.run(
-        ["git", "diff", "--cached", "--quiet"], cwd=repo_root, capture_output=True
-    )
-    committed = False
-    commit_sha: str | None = None
-    if diff_check.returncode != 0:
-        subject = _commit_subject(day, quiet=quiet, decisions=decisions)
-        subprocess.run(
-            ["git", "commit", "-m", subject],
-            cwd=repo_root,
-            check=True,
-            capture_output=True,
-            text=True,
-        )
-        committed = True
-        commit_sha = subprocess.run(
-            ["git", "rev-parse", "--short", "HEAD"],
-            cwd=repo_root,
-            check=True,
-            capture_output=True,
-            text=True,
-        ).stdout.strip()
+                diff_check = subprocess.run(
+                    ["git", "diff", "--cached", "--quiet"], cwd=repo_root, capture_output=True
+                )
+                if diff_check.returncode == 0:
+                    return False, None
+
+                subject = _commit_subject(day, quiet=quiet, decisions=decisions)
+                subprocess.run(
+                    ["git", "commit", "-m", subject],
+                    cwd=repo_root,
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                )
+                sha = subprocess.run(
+                    ["git", "rev-parse", "--short", "HEAD"],
+                    cwd=repo_root,
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                ).stdout.strip()
+                return True, sha
+        except JournalLockUnavailable as exc:
+            # A partial run is surfaced as loudly as a failed one (OPS-05): re-raise with the
+            # date attached so `step()`'s recorded message names which day's commit was refused,
+            # not just "the lock timed out" with no context.
+            raise JournalLockUnavailable(
+                f"{day.isoformat()} brief/ledger commit could not acquire the journal lock: {exc}"
+            ) from exc
+
+    commit_result = step("commit", _commit_brief)
+    committed, commit_sha = commit_result if commit_result is not None else (False, None)
 
     tickers_covered = (
         tuple(sorted(trigger_outcome.results)) if trigger_outcome is not None else ()

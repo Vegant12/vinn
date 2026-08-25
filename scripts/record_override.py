@@ -29,6 +29,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from engine.etl.announcements import JAKARTA_TZ
+from engine.journal.cas import JournalLockUnavailable, journal_lock, lock_path_for
 from engine.schema.override import OverrideEntry, OverrideEntryAdapter
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -152,17 +153,21 @@ def _commit_subject(entry: OverrideEntry) -> str:
 
 def commit_entry(entry: OverrideEntry, *, repo_root: Path, store: Path) -> str:
     rel_store = store.relative_to(repo_root)
-    subprocess.run(
-        ["git", "add", str(rel_store)], cwd=repo_root, check=True, capture_output=True, text=True
-    )
-    subprocess.run(
-        ["git", "commit", "-m", _commit_subject(entry)],
-        cwd=repo_root,
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    return git("rev-parse", "--short", "HEAD", cwd=repo_root)
+    # Phase 8 / D-03: shared with scripts/daily_engine.py and mcp_servers/idx_journal --
+    # every writer of this working tree stages behind the same advisory lock.
+    with journal_lock(repo_root):
+        subprocess.run(
+            ["git", "add", str(rel_store)], cwd=repo_root, check=True,
+            capture_output=True, text=True,
+        )
+        subprocess.run(
+            ["git", "commit", "-m", _commit_subject(entry)],
+            cwd=repo_root,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        return git("rev-parse", "--short", "HEAD", cwd=repo_root)
 
 
 def _parse_argv(argv: list[str]) -> dict[str, str]:
@@ -198,7 +203,18 @@ def main(argv: list[str], *, read: Callable[[str], str] | None = None) -> int:
         return 1
 
     append_entry(entry, STORE_PATH)
-    sha = commit_entry(entry, repo_root=REPO_ROOT, store=STORE_PATH)
+
+    try:
+        sha = commit_entry(entry, repo_root=REPO_ROOT, store=STORE_PATH)
+    except JournalLockUnavailable as exc:
+        print(
+            f"could not commit: {lock_path_for(REPO_ROOT)} is held by another writer ({exc}); "
+            f"the override was recorded in {STORE_PATH.relative_to(REPO_ROOT)} but NOT committed"
+            "; rerun after the other writer finishes, or commit it manually",
+            file=sys.stderr,
+        )
+        return 1
+
     print(
         f"recorded override {entry.category} for {entry.subject} -> "
         f"{STORE_PATH.relative_to(REPO_ROOT)} @ {sha}"

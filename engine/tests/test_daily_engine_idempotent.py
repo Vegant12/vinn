@@ -15,12 +15,14 @@ from __future__ import annotations
 import datetime as dt
 import importlib.util
 import sys
+from collections.abc import Generator
 from pathlib import Path
 
 import pytest
 
 from engine.brief.contracts import BriefInputs, MarketContext
 from engine.brief.gaps import GapItem, GapReport
+from engine.config import get_settings
 from engine.ledger.grading import GradingOutcome
 from engine.ledger.run_log_store import RUN_LOG_PATH, read_run_log, write_ack
 from engine.tests.conftest import git as scratch_git
@@ -33,6 +35,19 @@ sys.modules["daily_engine_idempotent"] = de
 _spec.loader.exec_module(de)
 
 DAY = dt.date(2026, 6, 15)
+
+
+@pytest.fixture(autouse=True)
+def _stub_settings_env(monkeypatch: pytest.MonkeyPatch) -> Generator[None]:
+    """Phase 8 / JRNL-02 retrofit: the commit step now calls journal_lock(repo_root), which
+    falls back to get_settings().journal_lock_timeout_seconds when no explicit timeout is
+    given. This repo has no committed .env (OPS-08/D-06), so the one REQUIRED Settings field
+    needs stubbing here or every commit-path test fails on a pydantic ValidationError before it
+    ever reaches git. Mirrors test_idx_journal_cas.py's identical fixture."""
+    monkeypatch.setenv("IDX_EGRESS_LABEL", "test")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
 
 
 class _FakeTriggerOutcome:

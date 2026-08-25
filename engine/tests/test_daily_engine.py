@@ -20,6 +20,7 @@ import shutil
 import subprocess
 import sys
 import uuid
+from collections.abc import Generator
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -28,6 +29,7 @@ import frontmatter
 import psycopg
 import pytest
 
+from engine.config import get_settings
 from engine.journal.frontmatter_io import HANDLER
 from engine.ledger.store import LEDGER_PATH, read_predictions
 from engine.schema.prediction import PredictionRow
@@ -48,6 +50,19 @@ REAL_REPO_ROOT = Path(__file__).resolve().parents[2]
 TICKER = "TEST"
 SECTOR = "Financials"
 DAY = dt.date(2026, 6, 15)
+
+
+@pytest.fixture(autouse=True)
+def _stub_settings_env(monkeypatch: pytest.MonkeyPatch) -> Generator[None]:
+    """Phase 8 / JRNL-02 retrofit: the commit step now calls journal_lock(repo_root), which
+    falls back to get_settings().journal_lock_timeout_seconds when no explicit timeout is
+    given. This repo has no committed .env (OPS-08/D-06), so the one REQUIRED Settings field
+    needs stubbing here or every commit-path test fails on a pydantic ValidationError before it
+    ever reaches git. Mirrors test_idx_journal_cas.py's identical fixture."""
+    monkeypatch.setenv("IDX_EGRESS_LABEL", "test")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
 
 
 # ---------------------------------------------------------------------------

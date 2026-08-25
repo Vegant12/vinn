@@ -258,7 +258,7 @@ Plans:
 - [x] 07-03-PLAN.md — `scripts/ack_callback.py`, the DELIV-04 acknowledgement writer with the `ack_at`-only allow-list and one-line commit
 - [x] 07-04-PLAN.md — `engine/checks/watchdog_logic.py` (fail-closed pure decision core) and the secret-free `daily-watchdog.yml` dead-man's switch (OPS-04/05/06)
 - [x] 07-05-PLAN.md — `scripts/notify_daily.py`: one `alerter` notification per run, self-contained quiet-day body, deep-linked action-day body with an Acknowledge button (DELIV-01..04)
-- [ ] 07-06-PLAN.md — install `alerter`/plist/`pmset`, observed end-to-end smoke test, alert-response and normal-week RUNBOOK procedures *(blocks on operator)*
+- [x] 07-06-PLAN.md — install `alerter`/plist/`pmset`, observed end-to-end smoke test, alert-response and normal-week RUNBOOK procedures *(blocks on operator)*
 
 **Waves:** 1 = {01} · 2 = {02, 03, 04} · 3 = {05} · 4 = {06}
 

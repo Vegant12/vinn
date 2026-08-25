@@ -8,7 +8,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 from pathlib import Path
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -17,8 +17,10 @@ from engine.ledger.store import (
     PREDICTION_COLUMNS,
     ConvictionScale,
     LedgerFormatError,
+    append_prediction,
     graded_count,
     load_conviction_scale,
+    open_predictions,
     read_predictions,
     write_graded_fields,
 )
@@ -28,6 +30,43 @@ REAL_LEDGER = Path("ledger/predictions.jsonl")
 REAL_CONVICTION_SCALE = Path("policy/conviction-scale.yml")
 
 BBCA_ID = UUID("89b1262c-b606-4aa4-8776-fd4e053447b7")
+
+
+def _make_row(
+    *,
+    ticker: str = "BBRI",
+    made_at: dt.date = dt.date(2026, 1, 1),
+    horizon_days: int = 30,
+    recorded_at: dt.date = dt.date(2026, 1, 15),
+    graded_at: dt.date | None = None,
+) -> PredictionRow:
+    return PredictionRow(
+        schema_version=1,
+        id=uuid4(),
+        ticker=ticker,
+        security_id=uuid4(),
+        made_at=made_at,
+        rating="BUY",
+        conviction=3,
+        horizon_days=horizon_days,
+        ref_price=1000.0,
+        fair_value=None,
+        stop=None,
+        targets=[],
+        thesis_hash="a" * 40,
+        matures_at=made_at + dt.timedelta(days=horizon_days),
+        recorded_at=recorded_at,
+        backdated=made_at < recorded_at,
+        thesis_hash_commit="b" * 40,
+        ref_price_source="test",
+        note=None,
+        graded_at=graded_at,
+        outcome_px=None,
+        raw_return=None,
+        bench_return=None,
+        alpha=None,
+        hit=None,
+    )
 
 
 def _copy_ledger(tmp_path: Path) -> Path:
@@ -187,6 +226,131 @@ def test_write_graded_fields_already_graded_raises(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="already graded"):
         write_graded_fields(path, {BBCA_ID: {"outcome_px": 9500.0}})
     assert path.read_bytes() == before
+
+
+# ---------------------------------------------------------------------------
+# append_prediction
+# ---------------------------------------------------------------------------
+
+
+def test_append_prediction_creates_new_file_with_one_line(tmp_path: Path) -> None:
+    path = tmp_path / "new.jsonl"
+    row = _make_row()
+
+    append_prediction(path, row)
+
+    content = path.read_text(encoding="utf-8")
+    assert content.endswith("\n") and not content.endswith("\n\n")
+    lines = content.split("\n")[:-1]
+    assert len(lines) == 1
+    assert json.loads(lines[0])["id"] == str(row.id)
+
+
+def test_append_prediction_leaves_existing_rows_byte_identical(tmp_path: Path) -> None:
+    path = _copy_ledger(tmp_path)
+    before = path.read_bytes()
+
+    append_prediction(path, _make_row())
+
+    after = path.read_bytes()
+    assert after.startswith(before)
+    assert len(read_predictions(path)) == 4
+
+
+def test_append_prediction_duplicate_id_raises(tmp_path: Path) -> None:
+    path = _copy_ledger(tmp_path)
+    before = path.read_bytes()
+
+    dup = _make_row()
+    dup.id = BBCA_ID  # force a colliding id on an otherwise-valid row
+
+    with pytest.raises(ValueError, match=str(BBCA_ID)):
+        append_prediction(path, dup)
+    assert path.read_bytes() == before
+
+
+def test_append_prediction_invalid_row_raises_before_write(tmp_path: Path) -> None:
+    path = tmp_path / "new.jsonl"
+    made_at = dt.date(2026, 1, 1)
+    bad_row = PredictionRow.model_construct(
+        schema_version=1,
+        id=uuid4(),
+        ticker="BBRI",
+        security_id=uuid4(),
+        made_at=made_at,
+        rating="BUY",
+        conviction=3,
+        horizon_days=30,
+        ref_price=1000.0,
+        fair_value=None,
+        stop=None,
+        targets=[3.0, 1.0, 2.0],  # not ascending -- fails _coherent
+        thesis_hash="a" * 40,
+        matures_at=made_at,  # deliberately wrong -- fails _coherent
+        recorded_at=dt.date(2026, 1, 15),
+        backdated=True,
+        thesis_hash_commit="b" * 40,
+        ref_price_source="test",
+        note=None,
+        graded_at=None,
+        outcome_px=None,
+        raw_return=None,
+        bench_return=None,
+        alpha=None,
+        hit=None,
+    )
+
+    with pytest.raises(ValueError):
+        append_prediction(path, bad_row)
+    assert not path.exists()
+
+
+def test_append_prediction_malformed_ledger_raises_ledger_format_error(tmp_path: Path) -> None:
+    path = tmp_path / "bad.jsonl"
+    path.write_text("{not json}\n", encoding="utf-8")
+
+    with pytest.raises(LedgerFormatError):
+        append_prediction(path, _make_row())
+    assert path.read_text(encoding="utf-8") == "{not json}\n"
+
+
+def test_append_prediction_roundtrips_through_read_predictions(tmp_path: Path) -> None:
+    path = _copy_ledger(tmp_path)
+    row = _make_row()
+
+    append_prediction(path, row)
+
+    rows = read_predictions(path)
+    assert any(r.id == row.id for r in rows)
+
+
+# ---------------------------------------------------------------------------
+# open_predictions
+# ---------------------------------------------------------------------------
+
+
+def test_open_predictions_excludes_graded_rows() -> None:
+    rows = (
+        _make_row(ticker="BBRI", graded_at=dt.date(2026, 6, 1)),
+        _make_row(ticker="BBCA", graded_at=None),
+    )
+    result = open_predictions(rows)
+    assert len(result) == 1
+    assert result[0].ticker == "BBCA"
+
+
+def test_open_predictions_newest_made_at_first() -> None:
+    older = _make_row(ticker="BBRI", made_at=dt.date(2026, 1, 1))
+    newer = _make_row(ticker="BBRI", made_at=dt.date(2026, 6, 1))
+    result = open_predictions((older, newer))
+    assert result == (newer, older)
+
+
+def test_open_predictions_filters_by_ticker() -> None:
+    bbri = _make_row(ticker="BBRI")
+    bbca = _make_row(ticker="BBCA")
+    result = open_predictions((bbri, bbca), ticker="BBCA")
+    assert result == (bbca,)
 
 
 # ---------------------------------------------------------------------------

@@ -21,6 +21,7 @@ import anyio
 import psycopg
 import pytest
 from fastmcp import Client
+from psycopg.types.json import Jsonb
 
 from engine.config import get_settings
 
@@ -452,3 +453,235 @@ def test_get_flags_rejects_lowercase_ticker(mcp_server: Any) -> None:
     with pytest.raises(Exception) as excinfo:  # noqa: PT011
         call_tool(mcp_server, "get_flags", ticker="zzzz")
     assert "Unknown tool" not in str(excinfo.value)
+
+
+# ---------------------------------------------------------------------------
+# get_flow / get_ownership / get_macro / get_index (Task 3)
+# ---------------------------------------------------------------------------
+
+
+def insert_flow(
+    conn: psycopg.Connection[Any],
+    *,
+    ticker: str,
+    ts: dt.date,
+    foreign_buy: int | None = 1_000_000,
+    foreign_sell: int | None = 800_000,
+    source: str = "test",
+    as_of: dt.date | None = None,
+) -> None:
+    conn.execute(
+        "INSERT INTO flow (ticker, ts, foreign_buy, foreign_sell, source, as_of) "
+        "VALUES (%(ticker)s, %(ts)s, %(foreign_buy)s, %(foreign_sell)s, %(source)s, "
+        "%(as_of)s)",
+        {
+            "ticker": ticker,
+            "ts": ts,
+            "foreign_buy": foreign_buy,
+            "foreign_sell": foreign_sell,
+            "source": source,
+            "as_of": as_of or ts,
+        },
+    )
+
+
+def insert_ownership(
+    conn: psycopg.Connection[Any],
+    *,
+    ticker: str,
+    period: dt.date,
+    local_shares: int | None = 700_000_000,
+    foreign_shares: int | None = 300_000_000,
+    total_shares: int | None = 1_000_000_000,
+    local_pct: float | None = 70.0,
+    foreign_pct: float | None = 30.0,
+    breakdown: dict[str, object] | None = None,
+    source: str = "test",
+    as_of: dt.date | None = None,
+) -> None:
+    conn.execute(
+        "INSERT INTO ownership (ticker, period, local_shares, foreign_shares, "
+        "total_shares, local_pct, foreign_pct, breakdown, source, as_of) VALUES "
+        "(%(ticker)s, %(period)s, %(local_shares)s, %(foreign_shares)s, "
+        "%(total_shares)s, %(local_pct)s, %(foreign_pct)s, %(breakdown)s, %(source)s, "
+        "%(as_of)s)",
+        {
+            "ticker": ticker,
+            "period": period,
+            "local_shares": local_shares,
+            "foreign_shares": foreign_shares,
+            "total_shares": total_shares,
+            "local_pct": local_pct,
+            "foreign_pct": foreign_pct,
+            "breakdown": Jsonb(breakdown or {}),
+            "source": source,
+            "as_of": as_of or period,
+        },
+    )
+
+
+def insert_macro(
+    conn: psycopg.Connection[Any],
+    *,
+    series_id: str,
+    ts: dt.date,
+    value: float = 5.75,
+    source: str = "test",
+    as_of: dt.date | None = None,
+) -> None:
+    conn.execute(
+        "INSERT INTO macro (series_id, ts, value, source, as_of) VALUES "
+        "(%(series_id)s, %(ts)s, %(value)s, %(source)s, %(as_of)s)",
+        {
+            "series_id": series_id,
+            "ts": ts,
+            "value": value,
+            "source": source,
+            "as_of": as_of or ts,
+        },
+    )
+
+
+def insert_index_daily(
+    conn: psycopg.Connection[Any],
+    *,
+    index_code: str,
+    ts: dt.date,
+    close: float,
+    source: str = "test",
+    as_of: dt.date | None = None,
+) -> None:
+    conn.execute(
+        "INSERT INTO index_daily (index_code, ts, close, source, as_of) VALUES "
+        "(%(index_code)s, %(ts)s, %(close)s, %(source)s, %(as_of)s)",
+        {
+            "index_code": index_code,
+            "ts": ts,
+            "close": close,
+            "source": source,
+            "as_of": as_of or ts,
+        },
+    )
+
+
+def test_get_flow_returns_ascending_rows_with_generated_foreign_net(
+    mcp_server: Any, pg_conn: psycopg.Connection[Any]
+) -> None:
+    for day in range(1, 4):
+        insert_flow(
+            pg_conn,
+            ticker="BBCA",
+            ts=dt.date(2026, 8, day),
+            foreign_buy=1_000_000 * day,
+            foreign_sell=500_000,
+        )
+
+    env = call_tool(mcp_server, "get_flow", ticker="BBCA", days=60)
+
+    points = env["data"]["points"]
+    assert [p["ts"] for p in points] == [
+        dt.date(2026, 8, 1).isoformat(),
+        dt.date(2026, 8, 2).isoformat(),
+        dt.date(2026, 8, 3).isoformat(),
+    ]
+    assert points[0]["foreign_net"] == 500_000
+
+
+def test_get_flow_clamps_days_and_reports_truncated(
+    mcp_server: Any, pg_conn: psycopg.Connection[Any]
+) -> None:
+    base = dt.date(2024, 1, 1)
+    for i in range(510):
+        insert_flow(pg_conn, ticker="BBCA", ts=base + dt.timedelta(days=i))
+
+    env = call_tool(mcp_server, "get_flow", ticker="BBCA", days=500)
+
+    data = env["data"]
+    assert len(data["points"]) == 500
+    assert data["truncated"] is True
+
+
+def test_get_flow_missing_ticker_returns_gap_envelope(mcp_server: Any) -> None:
+    env = call_tool(mcp_server, "get_flow", ticker="ZZZZ")
+
+    assert env == {"as_of": None, "source": "postgres:flow", "data": None}
+
+
+def test_get_ownership_returns_month_end_rows_with_breakdown_preserved(
+    mcp_server: Any, pg_conn: psycopg.Connection[Any]
+) -> None:
+    insert_ownership(
+        pg_conn,
+        ticker="BBCA",
+        period=dt.date(2026, 7, 31),
+        breakdown={"pension_fund": 10.0, "insurance": 5.0},
+    )
+
+    env = call_tool(mcp_server, "get_ownership", ticker="BBCA", months=12)
+
+    point = env["data"]["points"][0]
+    assert point["period"] == dt.date(2026, 7, 31).isoformat()
+    assert point["breakdown"] == {"pension_fund": 10.0, "insurance": 5.0}
+
+
+def test_get_ownership_missing_ticker_returns_gap_envelope(mcp_server: Any) -> None:
+    env = call_tool(mcp_server, "get_ownership", ticker="ZZZZ")
+
+    assert env == {"as_of": None, "source": "postgres:ownership", "data": None}
+
+
+def test_get_macro_returns_one_group_per_requested_id(
+    mcp_server: Any, pg_conn: psycopg.Connection[Any]
+) -> None:
+    insert_macro(pg_conn, series_id="BI_RATE", ts=dt.date(2026, 8, 20), value=5.75)
+
+    env = call_tool(mcp_server, "get_macro", series_ids=["BI_RATE", "USDIDR_BUY"], days=90)
+
+    groups = {g["series_id"]: g for g in env["data"]["groups"]}
+    assert groups["BI_RATE"]["has_data"] is True
+    assert groups["BI_RATE"]["points"][0]["value"] == 5.75
+    assert groups["USDIDR_BUY"]["has_data"] is False
+    assert groups["USDIDR_BUY"]["points"] == []
+
+
+def test_get_macro_empty_series_ids_rejected(mcp_server: Any) -> None:
+    with pytest.raises(Exception) as excinfo:  # noqa: PT011 -- Pydantic min_length=1 gate
+        call_tool(mcp_server, "get_macro", series_ids=[], days=90)
+    assert "Unknown tool" not in str(excinfo.value)
+
+
+def test_get_macro_invalid_series_id_rejected_before_sql(mcp_server: Any) -> None:
+    with pytest.raises(Exception) as excinfo:  # noqa: PT011 -- Literal type gate
+        call_tool(mcp_server, "get_macro", series_ids=["DROP TABLE"], days=90)
+    assert "Unknown tool" not in str(excinfo.value)
+
+
+def test_get_index_returns_ihsg_close_series(
+    mcp_server: Any, pg_conn: psycopg.Connection[Any]
+) -> None:
+    for day in range(1, 4):
+        insert_index_daily(
+            pg_conn, index_code="COMPOSITE", ts=dt.date(2026, 8, day), close=7000.0 + day
+        )
+
+    env = call_tool(
+        mcp_server,
+        "get_index",
+        index_code="COMPOSITE",
+        start=dt.date(2026, 8, 1).isoformat(),
+        end=dt.date(2026, 8, 3).isoformat(),
+    )
+
+    points = env["data"]["points"]
+    assert [p["ts"] for p in points] == [
+        dt.date(2026, 8, 1).isoformat(),
+        dt.date(2026, 8, 2).isoformat(),
+        dt.date(2026, 8, 3).isoformat(),
+    ]
+    assert points[-1]["close"] == 7003.0
+
+
+def test_get_index_missing_returns_gap_envelope(mcp_server: Any) -> None:
+    env = call_tool(mcp_server, "get_index", index_code="COMPOSITE")
+
+    assert env == {"as_of": None, "source": "postgres:index_daily", "data": None}

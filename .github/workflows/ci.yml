@@ -103,8 +103,11 @@ jobs:
           enable-cache: true
       - run: uv sync --frozen
       - run: uv run pytest -q
-      - run: uv run ruff check engine/
-      - run: uv run mypy engine/
+      - run: uv run ruff check engine/ mcp_servers/
+      # Phase 8: no path argument -- `uv run mypy` resolves [tool.mypy] files = ["engine",
+      # "mcp_servers"] from pyproject.toml, so the CI invocation and the config cannot drift
+      # apart the way a hardcoded `mypy engine/ mcp_servers/` argument list could.
+      - run: uv run mypy
       - name: TRIG-06 ruleset lock matches the live thresholds
         run: uv run python -m engine.checks.ruleset_lock
 
@@ -251,6 +254,69 @@ jobs:
           engine/tests/test_daily_engine.py -q --run-integration
       - name: Phase 6 coverage assertions
         run: uv run pytest engine/tests/test_phase6_coverage.py -q --run-integration
+
+  # DSVC-03/04, JRNL-02/03/04/05/07 -- the Phase 8 MCP-service gates. Runs on every push so a
+  # future change cannot quietly remove a general-query interface guard, weaken the CAS race
+  # protection, or let JRNL-05's rating/conviction pairing drift apart. Needs a real Postgres
+  # because idx-data's integration suites (test_idx_data_tools.py, test_idx_data_cold_start.py)
+  # exercise the fetch layer end to end; idx-journal's suites need only git, but share this job
+  # for a single Phase-8 gate surface.
+  mcp-servers:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: idx
+          POSTGRES_PASSWORD: idx
+          POSTGRES_DB: idx_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U idx"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      IDX_POSTGRES_TEST_DSN: postgresql://idx:idx@localhost:5432/idx_test
+      IDX_EGRESS_LABEL: ci-mcp-servers
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v9.0.0
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - name: DSVC-03 no general query interface is exposed
+        run: uv run pytest engine/tests/test_idx_data_no_general_query.py -q
+      - name: JRNL-02/JRNL-03 compare-and-swap race simulations
+        run: uv run pytest engine/tests/test_idx_journal_cas.py -q
+      - name: JRNL-04 commit_decision atomicity
+        run: uv run pytest engine/tests/test_commit_decision.py -q
+      - name: JRNL-05 rating and conviction cannot enter update_position
+        run: uv run pytest engine/tests/test_update_position_schema.py -q
+      - name: JRNL-07 journal health fails closed
+        run: uv run pytest engine/tests/test_journal_health.py -q
+      - name: Phase 8 suites
+        run: >-
+          uv run pytest
+          engine/tests/test_idx_data_envelope.py
+          engine/tests/test_idx_data_tools.py
+          engine/tests/test_idx_data_cold_start.py
+          engine/tests/test_idx_journal_reads.py
+          engine/tests/test_idx_journal_writes.py
+          engine/tests/test_journal_lock_retrofit.py
+          -q --run-integration
+      - name: Phase 8 coverage assertions
+        run: uv run pytest engine/tests/test_phase8_coverage.py -q --run-integration
+      - name: DSVC-04 cold-start gate must not silently skip
+        run: |
+          OUT=$(uv run pytest engine/tests/test_idx_data_cold_start.py -q --run-integration 2>&1)
+          echo "$OUT"
+          echo "$OUT" | grep -qE "[1-9][0-9]* passed" || { echo "::error title=DSVC-04::gate did not run"; exit 1; }
+          if echo "$OUT" | grep -qE "[1-9][0-9]* skipped"; then
+            echo "::error title=DSVC-04::gate skipped -- IDX_POSTGRES_TEST_DSN not reaching the tests"
+            exit 1
+          fi
 
   # TRIG-05 / ROADMAP Phase 5 criterion 5. This job deliberately has NO postgres service and NO
   # IDX_POSTGRES_* variable. The point is that position state is readable from a shallow clone

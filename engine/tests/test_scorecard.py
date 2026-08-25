@@ -12,9 +12,7 @@ from uuid import uuid4
 import pytest
 
 from engine.brief.scorecard import (
-    UNCALIBRATED_BANNER,
     Bucket,
-    ScorecardStats,
     compute_scorecard,
     render_scorecard,
 )
@@ -135,7 +133,7 @@ def test_by_conviction_only_present_levels() -> None:
     # conviction 3 (BUY hit), 4 (BUY miss), 5 (STRONG_SELL hit) are present; HOLD's
     # conviction (3) is excluded from scored, but level 3 is still present via the BUY row.
     assert len(stats.by_conviction) == 3
-    assert sorted(int(l) for l in levels) == [3, 4, 5]
+    assert sorted(int(lvl) for lvl in levels) == [3, 4, 5]
 
 
 def test_by_conviction_declared_probability_from_scale() -> None:

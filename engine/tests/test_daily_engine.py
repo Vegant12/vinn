@@ -346,11 +346,14 @@ def test_dry_run_writes_no_trigger_or_risk_rows_to_postgres(
 
     with pg_conn.cursor() as cur:
         cur.execute("SELECT count(*) FROM triggers WHERE ts = %s", (DAY,))
-        assert cur.fetchone()[0] == 0
+        row = cur.fetchone()
+        assert row is not None and row[0] == 0
         cur.execute("SELECT count(*) FROM trigger_runs WHERE ts = %s", (DAY,))
-        assert cur.fetchone()[0] == 0
+        row = cur.fetchone()
+        assert row is not None and row[0] == 0
         cur.execute("SELECT count(*) FROM risk_verdicts WHERE ts = %s", (DAY,))
-        assert cur.fetchone()[0] == 0
+        row = cur.fetchone()
+        assert row is not None and row[0] == 0
 
 
 @pytest.mark.integration

@@ -1,6 +1,13 @@
 # Phase 3 (D-03/D-04/D-05): Postgres runs locally on the operator's Mac in Docker Compose.
 # Plain PostgreSQL 18 -- NOT TimescaleDB (CLAUDE.md §4: no permanent free tier, and 1.1M rows
-# does not need hypertables). Phase 8 will add the idx-data / idx-journal services here.
+# does not need hypertables).
+# Phase 8 (D-05): idx-data and idx-journal are deliberately NOT compose services. They are stdio
+# subprocesses Claude Code spawns per session from .mcp.json
+# (`uv run --no-sync python -m mcp_servers.idx_data.server`), so they have no port, no container
+# and no lifecycle to manage here. idx-data connects to THIS postgres service through
+# IDX_POSTGRES_DSN; idx-journal touches no database at all. If the transport ever moves to
+# localhost HTTP (the documented escape hatch, CLAUDE.md §7), that is when they become services
+# in this file.
 services:
   postgres:
     image: postgres:18

@@ -20,7 +20,13 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
 from engine.schema.risk_verdict import BOOK_SUBJECT, BOOK_SUBJECT_CHECKS, CheckId
-from engine.schema.trigger import PORTFOLIO_WIDE_TRIGGERS, TriggerId
+
+# Re-exported (not just imported for local use): engine/tests/test_record_override.py asserts
+# this module's PORTFOLIO_WIDE_TRIGGERS IS engine.schema.trigger's, never a redeclared literal
+# copy. The `as` form is mypy's explicit-re-export idiom -- a bare `import X` would make mypy
+# strict flag the cross-module attribute access as "not explicitly exported" (attr-defined).
+from engine.schema.trigger import PORTFOLIO_WIDE_TRIGGERS as PORTFOLIO_WIDE_TRIGGERS
+from engine.schema.trigger import TriggerId
 
 OverrideCategory = Literal["RISK_BLOCK", "MATERIALITY", "GAP_REFUSAL"]
 OperatorDecision = Literal[

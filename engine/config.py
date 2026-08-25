@@ -44,7 +44,9 @@ class Settings(BaseSettings):
     pace_min_seconds: float = 2.0  # IDX_PACE_MIN_SECONDS
     pace_max_seconds: float = 5.0  # IDX_PACE_MAX_SECONDS
     ssh_key_path: Path | None = None  # IDX_SSH_KEY_PATH
-    github_token: SecretStr | None = None  # IDX_GITHUB_TOKEN -- unused since D-01 dropped the GraphQL journal path; kept so an existing .env does not fail extra="forbid"
+    # IDX_GITHUB_TOKEN -- unused since D-01 dropped the GraphQL journal path; kept so an
+    # existing .env does not fail extra="forbid"
+    github_token: SecretStr | None = None
 
     # No default value on purpose -- an unset DSN must fail at the call site rather than
     # silently connecting to some other database.

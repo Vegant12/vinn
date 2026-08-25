@@ -21,17 +21,17 @@ from engine.brief.contracts import (
 )
 from engine.brief.gaps import GapItem, GapReport
 from engine.brief.render import (
+    _CONTRIBUTOR_KEYS,
     ACTION_HEADLINE,
     EMPTY_SECTION,
     MODEL_VERSION,
     NO_CHANGE_HEADLINE,
     PIPELINE,
-    _CONTRIBUTOR_KEYS,
     render_brief,
 )
 from engine.etl.announcements import JAKARTA_TZ
 from engine.schema.risk_verdict import RiskVerdictRow
-from engine.schema.trigger import TriggerRow, TriggerRunRow
+from engine.schema.trigger import TriggerRow
 
 # --------------------------------------------------------------------------------------
 # Fixtures / helpers
@@ -439,7 +439,9 @@ def test_corporate_actions_lookahead_label() -> None:
     ca = CorporateActionEntry(
         ticker="BBRI", action_type="RIGHTS", cum_date=None, ex_date=None, detail="",
     )
-    out = render_brief(_quiet_inputs(corporate_actions=(ca,), lookahead_label="next 10 trading days"))
+    out = render_brief(
+        _quiet_inputs(corporate_actions=(ca,), lookahead_label="next 10 trading days")
+    )
     assert "## Corporate actions (next 10 trading days)" in out
 
 

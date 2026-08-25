@@ -685,3 +685,476 @@ def test_get_index_missing_returns_gap_envelope(mcp_server: Any) -> None:
     env = call_tool(mcp_server, "get_index", index_code="COMPOSITE")
 
     assert env == {"as_of": None, "source": "postgres:index_daily", "data": None}
+
+
+# ---------------------------------------------------------------------------
+# get_financials / get_announcements / get_corporate_actions (Task 1, 08-04)
+# ---------------------------------------------------------------------------
+
+
+def insert_financials(
+    conn: psycopg.Connection[Any],
+    *,
+    ticker: str,
+    period: str,
+    statement: str = "IS",
+    payload: dict[str, object] | None = None,
+    xbrl_format: str | None = "inline_html",
+    unmapped_tags: list[object] | None = None,
+    filed_at: dt.datetime | None = None,
+    source: str = "test",
+    as_of: dt.date | None = None,
+) -> None:
+    conn.execute(
+        "INSERT INTO financials (ticker, period, statement, payload, xbrl_format, "
+        "unmapped_tags, filed_at, source, as_of) VALUES "
+        "(%(ticker)s, %(period)s, %(statement)s, %(payload)s, %(xbrl_format)s, "
+        "%(unmapped_tags)s, %(filed_at)s, %(source)s, %(as_of)s)",
+        {
+            "ticker": ticker,
+            "period": period,
+            "statement": statement,
+            "payload": Jsonb(payload or {"revenue": 100}),
+            "xbrl_format": xbrl_format,
+            "unmapped_tags": Jsonb(unmapped_tags or []),
+            "filed_at": filed_at,
+            "source": source,
+            "as_of": as_of or dt.date(2026, 8, 20),
+        },
+    )
+
+
+def insert_announcement(
+    conn: psycopg.Connection[Any],
+    *,
+    ticker: str,
+    id_: str,
+    published_at: dt.datetime,
+    title: str = "Test Announcement",
+    url: str = "https://www.idx.co.id/StaticData/test.pdf",
+    category: str | None = "material",
+    attachments: list[object] | None = None,
+    source: str = "test",
+    as_of: dt.date | None = None,
+) -> None:
+    conn.execute(
+        "INSERT INTO announcements (id, ticker, published_at, title, url, category, "
+        "attachments, source, as_of) VALUES "
+        "(%(id)s, %(ticker)s, %(published_at)s, %(title)s, %(url)s, %(category)s, "
+        "%(attachments)s, %(source)s, %(as_of)s)",
+        {
+            "id": id_,
+            "ticker": ticker,
+            "published_at": published_at,
+            "title": title,
+            "url": url,
+            "category": category,
+            "attachments": Jsonb(attachments or []),
+            "source": source,
+            "as_of": as_of or published_at.date(),
+        },
+    )
+
+
+def insert_corporate_action(
+    conn: psycopg.Connection[Any],
+    *,
+    ticker: str,
+    id_: str,
+    action_type: str = "DIVIDEND",
+    ex_date: dt.date | None = None,
+    ratio_old_shares: int | None = None,
+    ratio_new_shares: int | None = None,
+    cash_amount: float | None = 10.0,
+    subscription_price: float | None = None,
+    ratio_confidence: str | None = None,
+    evidence: str | None = None,
+    source: str = "test",
+    as_of: dt.date | None = None,
+) -> None:
+    conn.execute(
+        "INSERT INTO corporate_actions (id, ticker, action_type, ex_date, "
+        "ratio_old_shares, ratio_new_shares, cash_amount, subscription_price, "
+        "ratio_confidence, evidence, source, as_of) VALUES "
+        "(%(id)s, %(ticker)s, %(action_type)s, %(ex_date)s, %(ratio_old_shares)s, "
+        "%(ratio_new_shares)s, %(cash_amount)s, %(subscription_price)s, "
+        "%(ratio_confidence)s, %(evidence)s, %(source)s, %(as_of)s)",
+        {
+            "id": id_,
+            "ticker": ticker,
+            "action_type": action_type,
+            "ex_date": ex_date,
+            "ratio_old_shares": ratio_old_shares,
+            "ratio_new_shares": ratio_new_shares,
+            "cash_amount": cash_amount,
+            "subscription_price": subscription_price,
+            "ratio_confidence": ratio_confidence,
+            "evidence": evidence,
+            "source": source,
+            "as_of": as_of or (ex_date or dt.date(2026, 8, 20)),
+        },
+    )
+
+
+def test_get_financials_returns_most_recent_periods_all_statements(
+    mcp_server: Any, pg_conn: psycopg.Connection[Any]
+) -> None:
+    insert_financials(pg_conn, ticker="BBCA", period="2025FY", statement="IS")
+    insert_financials(pg_conn, ticker="BBCA", period="2025FY", statement="BS")
+    insert_financials(pg_conn, ticker="BBCA", period="2024FY", statement="IS")
+
+    env = call_tool(mcp_server, "get_financials", ticker="BBCA", periods=8, statement="ALL")
+
+    assert env["data"] is not None
+    periods = {s["period"] for s in env["data"]["statements"]}
+    assert periods == {"2025FY", "2024FY"}
+
+
+def test_get_financials_filters_by_statement(
+    mcp_server: Any, pg_conn: psycopg.Connection[Any]
+) -> None:
+    insert_financials(pg_conn, ticker="BBCA", period="2025FY", statement="IS")
+    insert_financials(pg_conn, ticker="BBCA", period="2025FY", statement="BS")
+
+    env = call_tool(mcp_server, "get_financials", ticker="BBCA", periods=8, statement="IS")
+
+    statements = env["data"]["statements"]
+    assert all(s["statement"] == "IS" for s in statements)
+
+
+def test_get_financials_surfaces_unmapped_tags_not_dropped(
+    mcp_server: Any, pg_conn: psycopg.Connection[Any]
+) -> None:
+    insert_financials(
+        pg_conn,
+        ticker="BBCA",
+        period="2025FY",
+        statement="IS",
+        unmapped_tags=[{"tag": "idx-cor:SomeWeirdTag", "value": "123"}],
+    )
+
+    env = call_tool(mcp_server, "get_financials", ticker="BBCA")
+
+    assert env["data"]["statements"][0]["unmapped_tags"] == [
+        {"tag": "idx-cor:SomeWeirdTag", "value": "123"}
+    ]
+
+
+def test_get_financials_missing_ticker_returns_gap_envelope(mcp_server: Any) -> None:
+    env = call_tool(mcp_server, "get_financials", ticker="ZZZZ")
+
+    assert env == {"as_of": None, "source": "postgres:financials", "data": None}
+
+
+def test_get_financials_rejects_invalid_statement_literal(mcp_server: Any) -> None:
+    with pytest.raises(Exception) as excinfo:  # noqa: PT011 -- Literal type gate
+        call_tool(mcp_server, "get_financials", ticker="BBCA", statement="DROP")
+    assert "Unknown tool" not in str(excinfo.value)
+
+
+def test_get_announcements_returns_newest_first_with_attachments(
+    mcp_server: Any, pg_conn: psycopg.Connection[Any]
+) -> None:
+    insert_announcement(
+        pg_conn,
+        ticker="BBCA",
+        id_="ann1",
+        published_at=dt.datetime(2026, 8, 10, 9, 0, tzinfo=dt.UTC),
+        attachments=[{"FullSavePath": "https://www.idx.co.id/StaticData/a.pdf"}],
+    )
+    insert_announcement(
+        pg_conn,
+        ticker="BBCA",
+        id_="ann2",
+        published_at=dt.datetime(2026, 8, 20, 9, 0, tzinfo=dt.UTC),
+    )
+
+    env = call_tool(
+        mcp_server, "get_announcements", ticker="BBCA", since=dt.date(2026, 1, 1).isoformat()
+    )
+
+    announcements = env["data"]["announcements"]
+    assert [a["id"] for a in announcements] == ["ann2", "ann1"]
+    assert announcements[1]["attachments"] == [
+        {"FullSavePath": "https://www.idx.co.id/StaticData/a.pdf"}
+    ]
+
+
+def test_get_announcements_missing_ticker_returns_gap_envelope(mcp_server: Any) -> None:
+    env = call_tool(
+        mcp_server, "get_announcements", ticker="ZZZZ", since=dt.date(2026, 1, 1).isoformat()
+    )
+
+    assert env == {"as_of": None, "source": "postgres:announcements", "data": None}
+
+
+def test_get_corporate_actions_returns_structured_ratio_pair(
+    mcp_server: Any, pg_conn: psycopg.Connection[Any]
+) -> None:
+    insert_corporate_action(
+        pg_conn,
+        ticker="BBRI",
+        id_="ca1",
+        action_type="RIGHTS",
+        ex_date=dt.date(2021, 9, 20),
+        ratio_old_shares=5,
+        ratio_new_shares=1,
+        cash_amount=None,
+        subscription_price=1000.0,
+        ratio_confidence="high",
+    )
+
+    env = call_tool(
+        mcp_server, "get_corporate_actions", ticker="BBRI", since=dt.date(2021, 1, 1).isoformat()
+    )
+
+    action = env["data"]["actions"][0]
+    assert action["ratio_old_shares"] == 5
+    assert action["ratio_new_shares"] == 1
+    assert action["subscription_price"] == 1000.0
+    assert action["ratio_confidence"] == "high"
+
+
+def test_get_corporate_actions_subscription_price_null_for_non_rights(
+    mcp_server: Any, pg_conn: psycopg.Connection[Any]
+) -> None:
+    insert_corporate_action(
+        pg_conn,
+        ticker="BBCA",
+        id_="ca2",
+        action_type="DIVIDEND",
+        ex_date=dt.date(2026, 6, 1),
+        cash_amount=50.0,
+    )
+
+    env = call_tool(
+        mcp_server, "get_corporate_actions", ticker="BBCA", since=dt.date(2026, 1, 1).isoformat()
+    )
+
+    action = env["data"]["actions"][0]
+    assert action["subscription_price"] is None
+    assert action["cash_amount"] == 50.0
+
+
+def test_get_corporate_actions_missing_ticker_returns_gap_envelope(mcp_server: Any) -> None:
+    env = call_tool(
+        mcp_server,
+        "get_corporate_actions",
+        ticker="ZZZZ",
+        since=dt.date(2021, 1, 1).isoformat(),
+    )
+
+    assert env == {"as_of": None, "source": "postgres:corporate_actions", "data": None}
+
+
+# ---------------------------------------------------------------------------
+# get_triggers / get_risk_report (Task 2, 08-04)
+# ---------------------------------------------------------------------------
+
+
+def insert_trigger_run(
+    conn: psycopg.Connection[Any],
+    *,
+    ts: dt.date,
+    tickers_evaluated: int = 7,
+    trigger_count: int = 1,
+    muted_count: int = 0,
+    unevaluable_count: int = 0,
+    ruleset_ver: str = "v1",
+    source: str = "test",
+    as_of: dt.date | None = None,
+) -> None:
+    conn.execute(
+        "INSERT INTO trigger_runs (ts, tickers_evaluated, trigger_count, muted_count, "
+        "unevaluable_count, ruleset_ver, source, as_of) VALUES "
+        "(%(ts)s, %(tickers_evaluated)s, %(trigger_count)s, %(muted_count)s, "
+        "%(unevaluable_count)s, %(ruleset_ver)s, %(source)s, %(as_of)s)",
+        {
+            "ts": ts,
+            "tickers_evaluated": tickers_evaluated,
+            "trigger_count": trigger_count,
+            "muted_count": muted_count,
+            "unevaluable_count": unevaluable_count,
+            "ruleset_ver": ruleset_ver,
+            "source": source,
+            "as_of": as_of or ts,
+        },
+    )
+
+
+def insert_trigger(
+    conn: psycopg.Connection[Any],
+    *,
+    ticker: str,
+    ts: dt.date,
+    trigger_id: str = "T_MOVE",
+    trigger_class: str = "Price",
+    always_escalates: bool = False,
+    muted: bool = False,
+    evidence: dict[str, object] | None = None,
+    ruleset_ver: str = "v1",
+    source: str = "test",
+    as_of: dt.date | None = None,
+) -> None:
+    conn.execute(
+        "INSERT INTO triggers (ticker, ts, trigger_id, trigger_class, always_escalates, "
+        "muted, evidence, ruleset_ver, source, as_of) VALUES "
+        "(%(ticker)s, %(ts)s, %(trigger_id)s, %(trigger_class)s, %(always_escalates)s, "
+        "%(muted)s, %(evidence)s, %(ruleset_ver)s, %(source)s, %(as_of)s)",
+        {
+            "ticker": ticker,
+            "ts": ts,
+            "trigger_id": trigger_id,
+            "trigger_class": trigger_class,
+            "always_escalates": always_escalates,
+            "muted": muted,
+            "evidence": Jsonb(evidence or {"note": "test"}),
+            "ruleset_ver": ruleset_ver,
+            "source": source,
+            "as_of": as_of or ts,
+        },
+    )
+
+
+def insert_risk_verdict(
+    conn: psycopg.Connection[Any],
+    *,
+    ts: dt.date,
+    check_id: str = "single_position",
+    subject: str = "BBCA",
+    verdict: str = "PASS",
+    limit_value: str | None = "15%",
+    observed_value: str | None = "12%",
+    grandfathered: bool = False,
+    evidence: dict[str, object] | None = None,
+    ruleset_ver: str = "v1",
+    source: str = "COMPUTED",
+    as_of: dt.date | None = None,
+) -> None:
+    conn.execute(
+        "INSERT INTO risk_verdicts (ts, check_id, subject, verdict, limit_value, "
+        "observed_value, grandfathered, evidence, ruleset_ver, source, as_of) VALUES "
+        "(%(ts)s, %(check_id)s, %(subject)s, %(verdict)s, %(limit_value)s, "
+        "%(observed_value)s, %(grandfathered)s, %(evidence)s, %(ruleset_ver)s, %(source)s, "
+        "%(as_of)s)",
+        {
+            "ts": ts,
+            "check_id": check_id,
+            "subject": subject,
+            "verdict": verdict,
+            "limit_value": limit_value,
+            "observed_value": observed_value,
+            "grandfathered": grandfathered,
+            "evidence": Jsonb(evidence or {}),
+            "ruleset_ver": ruleset_ver,
+            "source": source,
+            "as_of": as_of or ts,
+        },
+    )
+
+
+def test_get_triggers_no_args_returns_latest_run_and_its_triggers(
+    mcp_server: Any, pg_conn: psycopg.Connection[Any]
+) -> None:
+    insert_trigger_run(pg_conn, ts=dt.date(2026, 8, 19), trigger_count=0)
+    insert_trigger_run(pg_conn, ts=dt.date(2026, 8, 20), trigger_count=1)
+    insert_trigger(pg_conn, ticker="BBCA", ts=dt.date(2026, 8, 20), trigger_id="T_MOVE")
+
+    env = call_tool(mcp_server, "get_triggers")
+
+    assert env["data"]["ts"] == dt.date(2026, 8, 20).isoformat()
+    assert len(env["data"]["triggers"]) == 1
+    assert env["data"]["triggers"][0]["ticker"] == "BBCA"
+    assert env["data"]["quiet"] is False
+
+
+def test_get_triggers_ticker_filter_keeps_run_level_counts(
+    mcp_server: Any, pg_conn: psycopg.Connection[Any]
+) -> None:
+    insert_trigger_run(pg_conn, ts=dt.date(2026, 8, 20), trigger_count=2, tickers_evaluated=7)
+    insert_trigger(pg_conn, ticker="BBCA", ts=dt.date(2026, 8, 20), trigger_id="T_MOVE")
+    insert_trigger(pg_conn, ticker="BBRI", ts=dt.date(2026, 8, 20), trigger_id="T_GAP")
+
+    env = call_tool(mcp_server, "get_triggers", ticker="BBCA")
+
+    assert len(env["data"]["triggers"]) == 1
+    assert env["data"]["triggers"][0]["ticker"] == "BBCA"
+    # Run-level counts stay whole-run, not filtered to the ticker.
+    assert env["data"]["trigger_count"] == 2
+    assert env["data"]["tickers_evaluated"] == 7
+
+
+def test_get_triggers_explicit_date_returns_that_run(
+    mcp_server: Any, pg_conn: psycopg.Connection[Any]
+) -> None:
+    insert_trigger_run(pg_conn, ts=dt.date(2026, 8, 12), trigger_count=1)
+    insert_trigger(pg_conn, ticker="BBCA", ts=dt.date(2026, 8, 12))
+    insert_trigger_run(pg_conn, ts=dt.date(2026, 8, 20), trigger_count=0)
+
+    env = call_tool(mcp_server, "get_triggers", date=dt.date(2026, 8, 12).isoformat())
+
+    assert env["data"]["ts"] == dt.date(2026, 8, 12).isoformat()
+    assert len(env["data"]["triggers"]) == 1
+
+
+def test_get_triggers_quiet_run_returns_empty_list_not_gap(
+    mcp_server: Any, pg_conn: psycopg.Connection[Any]
+) -> None:
+    insert_trigger_run(pg_conn, ts=dt.date(2026, 8, 20), trigger_count=0)
+
+    env = call_tool(mcp_server, "get_triggers", date=dt.date(2026, 8, 20).isoformat())
+
+    assert env["data"] is not None
+    assert env["data"]["quiet"] is True
+    assert env["data"]["triggers"] == []
+
+
+def test_get_triggers_no_run_for_date_returns_gap_envelope(
+    mcp_server: Any, pg_conn: psycopg.Connection[Any]
+) -> None:
+    insert_trigger_run(pg_conn, ts=dt.date(2026, 8, 19))
+
+    env = call_tool(mcp_server, "get_triggers", date=dt.date(2026, 8, 20).isoformat())
+
+    assert env == {"as_of": None, "source": "postgres:trigger_runs+triggers", "data": None}
+
+
+def test_get_risk_report_returns_latest_verdicts_including_pass(
+    mcp_server: Any, pg_conn: psycopg.Connection[Any]
+) -> None:
+    insert_risk_verdict(
+        pg_conn, ts=dt.date(2026, 8, 20), check_id="single_position", subject="BBCA",
+        verdict="PASS",
+    )
+    insert_risk_verdict(
+        pg_conn, ts=dt.date(2026, 8, 20), check_id="liquidity", subject="BBRI", verdict="WARN",
+        grandfathered=True,
+    )
+
+    env = call_tool(mcp_server, "get_risk_report")
+
+    assert env["data"]["ts"] == dt.date(2026, 8, 20).isoformat()
+    verdicts = {v["subject"]: v for v in env["data"]["verdicts"]}
+    assert verdicts["BBCA"]["verdict"] == "PASS"
+    assert verdicts["BBRI"]["grandfathered"] is True
+    assert env["data"]["passes"] == 1
+    assert env["data"]["warns"] == 1
+
+
+def test_get_risk_report_explicit_date(
+    mcp_server: Any, pg_conn: psycopg.Connection[Any]
+) -> None:
+    insert_risk_verdict(pg_conn, ts=dt.date(2026, 8, 10), check_id="single_position",
+                         subject="BBCA", verdict="PASS")
+    insert_risk_verdict(pg_conn, ts=dt.date(2026, 8, 20), check_id="single_position",
+                         subject="BBCA", verdict="PASS")
+
+    env = call_tool(mcp_server, "get_risk_report", date=dt.date(2026, 8, 10).isoformat())
+
+    assert env["data"]["ts"] == dt.date(2026, 8, 10).isoformat()
+
+
+def test_get_risk_report_no_verdicts_returns_gap_envelope(mcp_server: Any) -> None:
+    env = call_tool(mcp_server, "get_risk_report")
+
+    assert env == {"as_of": None, "source": "postgres:risk_verdicts", "data": None}

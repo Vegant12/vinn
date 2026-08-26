@@ -325,8 +325,8 @@ Plans:
 - [x] 09-06-PLAN.md — `engine/analysis/citation_resolver.py`: resolution with unit comparison, not presence checking, plus PIPE-08's uncited-figure scan
 - [x] 09-07-PLAN.md — **Spike 3 resolution**: operator-run probe, `09-SPIKE3.md` verdict, measured MCP overhead, ceilings confirmed or revised *(blocks on operator)*
 - [x] 09-08-PLAN.md — `write_analysis_artifact` MCP tool (lock, no CAS, overwrite-on-rerun) and the `PENDING_DECISION` `EventType` (D-06)
-- [ ] 09-09-PLAN.md — `.claude/agents/{a2,a4,a5,r3}.md` with exact `tools:` allowlists, and the data-driven test that fails when one widens
-- [ ] 09-10-PLAN.md — the open-`PENDING_DECISION` query and its standing `## Open pending decisions` brief section (D-08)
+- [x] 09-09-PLAN.md — `.claude/agents/{a2,a4,a5,r3}.md` with exact `tools:` allowlists, and the data-driven test that fails when one widens
+- [x] 09-10-PLAN.md — the open-`PENDING_DECISION` query and its standing `## Open pending decisions` brief section (D-08)
 - [ ] 09-11-PLAN.md — `engine/analysis/dispatch.py`: one `claude -p --agent` process per agent, allowlist read from the agent file, both budget layers
 - [ ] 09-12-PLAN.md — the D-03 LLM step inside `run_date()` with its four preflight gates, and the real `RunLogRow.token_usage`
 - [ ] 09-13-PLAN.md — `engine/checks/analysis_artifacts.py` (layer 3), the `analysis-pipeline` CI job, RUNBOOK procedures and known limits, coverage tests

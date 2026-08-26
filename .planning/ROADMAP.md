@@ -317,7 +317,7 @@ Plans:
 
 Plans:
 
-- [ ] 09-01-PLAN.md — `engine/analysis` package, tier-scoped MCP configs (`r3.json` omits `idx-data`), the `--output-format json` result parser, and `scripts/spike3_probe.py`
+- [x] 09-01-PLAN.md — `engine/analysis` package, tier-scoped MCP configs (`r3.json` omits `idx-data`), the `--output-format json` result parser, and `scripts/spike3_probe.py`
 - [ ] 09-02-PLAN.md — `policy/routing.yml` + `engine/schema/routing.py` + `plan_dispatch`'s ≤2-analyst cap and its zero-token escalation branch (PIPE-02/03, D-05)
 - [ ] 09-03-PLAN.md — `engine/schema/analysis_artifact.py`: HARD RULE 1 as a validator, per-`Finding` as-of dates, non-empty `data_gaps`, the R3 branch; plus the markdown renderer/parser
 - [ ] 09-04-PLAN.md — `policy/IPS.md` `## LLM Run Ceilings` (D-10 revised per-agent) with a fail-closed parser, and the PIPE-14 cooling-off gate

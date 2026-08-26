@@ -4,17 +4,17 @@
       "probe": "a-tier",
       "ok": true,
       "tokens": 174889,
-      "cost_usd": 0.1983,
+      "cost_usd": 0.198333,
       "error": null
     },
     {
       "probe": "r3",
       "ok": true,
       "tokens": 174237,
-      "cost_usd": 0.1970,
+      "cost_usd": 0.19703280000000004,
       "error": null
     }
   ],
   "claude_version": "2.1.246 (Claude Code)",
-  "probed_at": "2026-08-26T10:00:00+07:00"
+  "probed_at": "2026-08-26T10:22:12+07:00"
 }

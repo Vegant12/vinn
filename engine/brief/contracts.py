@@ -20,6 +20,7 @@ import datetime as dt
 from dataclasses import dataclass, field
 from decimal import Decimal
 
+from engine.analysis.pending import PendingDecision
 from engine.brief.gaps import GapReport
 from engine.schema.risk_verdict import RiskVerdictRow
 from engine.schema.trigger import TriggerRow, TriggerRunRow
@@ -92,6 +93,10 @@ class BriefInputs:
     uncalibrated_threshold: int = 0
     tickers_evaluated: int = 0
     lookahead_label: str = ""
+    # D-08 / PIPE-12: unresolved PENDING_DECISION events, oldest first. A parked thesis-status
+    # change must keep surfacing until a commit_decision resolves it -- losing it off the bottom
+    # of yesterday's brief is precisely the failure the project's core value forbids.
+    pending_decisions: tuple[PendingDecision, ...] = ()
 
     @property
     def decisions_needed(self) -> tuple[TriggerRow, ...]:

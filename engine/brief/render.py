@@ -124,6 +124,44 @@ def _section_decisions_needed(inputs: BriefInputs) -> list[str]:
     return lines
 
 
+def _escape_cell(text: str) -> str:
+    """Collapse whitespace and escape '|', matching _render_event_row's write-time
+    neutralisation (T-09-50) so a note round-trips symmetrically."""
+    return " ".join(text.split()).replace("|", r"\|")
+
+
+# PLANNER DECISION: an open pending decision renders on EVERY brief including quiet ones
+# (D-08), but it does NOT flip is_quiet and does NOT count toward the `decisions` figure
+# scripts/daily_engine.py passes to the notifier. Rationale: on the day it is raised the run
+# is already non-quiet (R3 only runs when triggers fired), so the operator is alerted once.
+# Re-alarming every subsequent day would send an action-day push daily until resolution, and
+# Phase 7's notes name alert volume as a design constraint, not an ops detail -- "alert fatigue
+# destroys the read rate the whole system depends on". The item stays visible in the committed
+# brief, which is where D-08 requires it, without becoming a daily notification. Do not "fix"
+# this by adding it to decisions_needed.
+def _section_pending_decisions(inputs: BriefInputs) -> list[str]:
+    items = inputs.pending_decisions
+    if not items:
+        return []
+    lines = [
+        "## Open pending decisions",
+        "",
+        "R3 parked these thesis-status changes for human resolution. Each stays here until a "
+        "`commit_decision` call on that ticker records the new rating and conviction (D-07).",
+        "",
+        "| Ticker | Raised | Note | Report |",
+        "|---|---|---|---|",
+    ]
+    for item in items:
+        report = item.report_path if item.report_path else "—"
+        lines.append(
+            f"| {item.ticker} | {item.raised_on.isoformat()} | {_escape_cell(item.note)} | "
+            f"{report} |"
+        )
+    lines.append("")
+    return lines
+
+
 def _section_no_action(inputs: BriefInputs) -> list[str]:
     lines = ["## Triggered — no action", ""]
     rows = inputs.no_action
@@ -327,6 +365,7 @@ def render_brief(inputs: BriefInputs) -> str:
 
     lines.extend(_section_market(inputs))
     lines.extend(_section_decisions_needed(inputs))
+    lines.extend(_section_pending_decisions(inputs))
     lines.extend(_section_no_action(inputs))
     lines.extend(_section_risk(inputs))
     lines.extend(_sections_tail(inputs))

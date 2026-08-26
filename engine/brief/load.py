@@ -24,10 +24,12 @@ from __future__ import annotations
 import datetime as dt
 from collections.abc import Callable, Mapping, Sequence
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 import psycopg
 
+from engine.analysis.pending import PendingDecision, load_open_pending_decisions
 from engine.brief.contracts import (
     BriefInputs,
     CorporateActionEntry,
@@ -71,6 +73,10 @@ DEGRADED_RUN_STATUSES: tuple[str, ...] = ("STALE", "FAILED", "PARTIAL")
 
 USDIDR_SERIES = "USDIDR_SELL"
 COMPOSITE_INDEX_CODE = "COMPOSITE"
+
+# engine/brief/load.py -> engine/brief -> engine -> repo root, the same parents[2] convention
+# engine/etl/db.py's SCHEMA_PATH uses for locating repo-root-relative files.
+REPO_ROOT = Path(__file__).resolve().parents[2]
 
 LOOKAHEAD_LABEL = f"next {CA_LOOKAHEAD_TRADING_DAYS} trading days"
 
@@ -410,6 +416,7 @@ def load_brief_inputs(
     grading: GradingOutcome | None = None,
     rule_results: Mapping[str, Sequence[RuleResult]] | None = None,
     tickers: Sequence[str] | None = None,
+    repo_root: Path = REPO_ROOT,
 ) -> BriefInputs:
     """Assembles the single BriefInputs the renderer consumes for `day`. Raises ValueError
     naming the date when `day` is not a trading day, matching
@@ -445,6 +452,14 @@ def load_brief_inputs(
     matured = build_matured_views(grading) if grading is not None else ()
     tickers_evaluated = run.tickers_evaluated if run is not None else 0
 
+    # D-08 / PIPE-12: deliberately NOT wrapped in a try/except -- an unreadable positions
+    # directory must surface as an exception (the caller's step("load_brief_inputs", ...)
+    # already records it), never as a silently empty tuple. An empty tuple here would render
+    # as "nothing pending", which would be a lie about a thesis this feature exists to preserve.
+    pending_decisions: tuple[PendingDecision, ...] = load_open_pending_decisions(
+        repo_root=repo_root
+    )
+
     return BriefInputs(
         day=day,
         generated_at=generated_at,
@@ -459,4 +474,5 @@ def load_brief_inputs(
         uncalibrated_threshold=uncalibrated_threshold,
         tickers_evaluated=tickers_evaluated,
         lookahead_label=LOOKAHEAD_LABEL,
+        pending_decisions=pending_decisions,
     )

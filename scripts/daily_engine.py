@@ -335,6 +335,7 @@ def run_date(
             generated_at=resolved_generated_at,
             grading=grading_outcome,
             rule_results=rule_results,
+            repo_root=repo_root,
         ),
     )
     brief_md = step("render_brief", lambda: render_brief(inputs)) if inputs is not None else None

@@ -92,7 +92,7 @@ def patched(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     monkeypatch.setattr(
         de, "load_brief_inputs",
-        lambda conn, *, day, generated_at, grading, rule_results: _inputs(day),
+        lambda conn, *, day, generated_at, grading, rule_results, repo_root=None: _inputs(day),
     )
     monkeypatch.setattr(de, "render_brief", lambda inputs: "BRIEF\n")
     monkeypatch.setattr(de.store, "load_conviction_scale", lambda: None)
@@ -219,7 +219,9 @@ def test_blocking_gap_true_when_inputs_gaps_blocking_nonempty(
 ) -> None:
     monkeypatch.setattr(
         de, "load_brief_inputs",
-        lambda conn, *, day, generated_at, grading, rule_results: _inputs(day, blocking=True),
+        lambda conn, *, day, generated_at, grading, rule_results, repo_root=None: _inputs(
+            day, blocking=True
+        ),
     )
 
     de.run_date(object(), day=DAY, repo_root=repo)

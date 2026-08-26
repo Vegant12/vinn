@@ -28,10 +28,19 @@ from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
+from engine.analysis.artifact_io import artifact_rel_path, parse_artifact, render_artifact
+from engine.analysis.citation_resolver import verify_synthesis
 from engine.etl.announcements import JAKARTA_TZ
-from engine.journal.cas import CASConflict, JournalLockUnavailable, read_cas_token, write_with_cas
+from engine.journal.cas import (
+    CASConflict,
+    JournalLockUnavailable,
+    journal_lock,
+    read_cas_token,
+    write_with_cas,
+)
 from engine.journal.frontmatter_io import read_thesis_file, write_thesis_file
 from engine.ledger.store import append_prediction, open_predictions, read_predictions
+from engine.schema.analysis_artifact import ANALYST_IDS, AnalysisArtifact
 from engine.schema.position import PositionAdapter, Price
 from engine.schema.prediction import PredictionRow, Rating
 from mcp_servers.envelope import SRC_COMMIT, Envelope, Ticker
@@ -153,6 +162,26 @@ class WriteResult(BaseModel):
     new_cas_blob: str | None
 
 
+class ArtifactWriteResult(BaseModel):
+    """PIPE-18's result shape. Deliberately NOT `WriteResult`: an analysis artifact has no CAS
+    tokens to return (the path is fresh and date-stamped, so there is no prior content to
+    protect -- 09-RESEARCH.md Pattern 3) and no `changed_fields` (the whole file is rewritten).
+    Returning `WriteResult` with three permanently-null fields would invite a caller to chain a
+    CAS write off tokens that mean nothing here."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    ticker: str
+    path: str
+    agent_id: str
+    committed: bool
+    sha: str | None
+    pushed: bool
+    overwrote: bool          # True when a prior artifact existed at this path (PIPE-18 rerun)
+    note: str | None
+    citations_resolved: int  # R3 only; 0 for A-tier, which carries no citations by schema
+
+
 def _push_tolerantly(repo: Path, *, branch: str = "main") -> tuple[bool, str | None]:
     """D-04: the local commit stands even when the push fails.
 
@@ -206,6 +235,11 @@ EventType = Literal[
     "REVIEW",  # reviewed, thesis intact, nothing changed
     "CORPORATE_ACTION",
     "OVERRIDE",
+    # D-06 / PIPE-12: R3 found a WEAKENED or BROKEN thesis but there is no D-tier to route to
+    # (D1-D3 are M4 scope). The status change is PARKED here for human resolution rather than
+    # acted on. Resolution is a later commit_decision() call on the same ticker -- there is no
+    # explicit "resolved" flag, by D-07.
+    "PENDING_DECISION",
 ]
 
 _EVENT_SECTION = re.compile(r"^##\s+Event log\s*$", re.MULTILINE)

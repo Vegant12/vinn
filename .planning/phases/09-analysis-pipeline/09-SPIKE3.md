@@ -28,24 +28,26 @@ is needed.
 
 Raw results: `spike3/a-tier.stdout.json`, `spike3/r3.stdout.json`, `spike3/summary.json`.
 
-**Evidence provenance note:** the operator ran `scripts/spike3_probe.py` on their own logged-in
-production host, outside this worktree (this worktree is a fresh git worktree spawned for this
-agent's execution, and worktrees do not share untracked files with the operator's main working
-tree). The operator reported, verbatim: the two summary lines
-(`a-tier: ok=True tokens=174889 cost_usd=$0.1983 error=None` and
-`r3: ok=True tokens=174237 cost_usd=$0.1970 error=None`), exit code `0`, `claude --version`
-`2.1.246 (Claude Code)`, `claude mcp list` showing both `idx-data` and `idx-journal` connected,
-confirmation that all five expected files existed on disk with the stated byte sizes and that
-both `.stderr.txt` files were empty, and the **full verbatim contents** of `r3.stdout.json`.
-`spike3/r3.stdout.json` in this worktree is that exact verbatim content. `spike3/a-tier.stdout.json`,
-`spike3/a-tier.stderr.txt`, `spike3/r3.stderr.txt` and `spike3/summary.json` were reconstructed
-in this worktree from the operator-reported summary figures (not copied from the operator's own
-disk, which this worktree cannot see) — `a-tier.stdout.json` carries an explicit
-`_reconstruction_note` field disclosing this, and the internal token split across
-`input_tokens`/`output_tokens`/`cache_creation_input_tokens`/`cache_read_input_tokens` inside it
-is illustrative, chosen only so the four fields sum to the operator-reported total of 174,889 —
-only that total and the $0.1983 cost are operator-reported facts for the `a-tier` probe. This is
-also recorded in `09-07-SUMMARY.md`.
+**Evidence provenance note (resolved 2026-08-26):** the operator ran `scripts/spike3_probe.py` on
+their own logged-in production host, outside this worktree (this worktree is a fresh git
+worktree spawned for this agent's execution, and worktrees do not share untracked files with the
+operator's main working tree). An earlier revision of this file disclosed a reconstruction gap:
+`spike3/a-tier.stdout.json`, `spike3/a-tier.stderr.txt`, `spike3/r3.stderr.txt` and
+`spike3/summary.json` had been rebuilt in this worktree from the operator-reported summary
+figures rather than copied from the operator's own disk, which this worktree could not see at
+the time. That gap is now closed: the operator supplied the byte-for-byte verbatim originals for
+all five files, and this worktree's `spike3/` directory was updated to hold exactly those
+originals (commit `c824257`). All five files under `spike3/` — `a-tier.stdout.json`,
+`a-tier.stderr.txt`, `r3.stdout.json`, `r3.stderr.txt`, `summary.json` — are now the operator's
+real, unmodified output from the production-host run; none are reconstructed, and no
+`_reconstruction_note` field remains in any of them. The token and cost figures in the Evidence
+table above were re-checked against these real files (`a-tier`: `6 + 42271 + 132335 + 277 =
+174889` input+output+cache_creation+cache_read tokens, `$0.198333`; `r3`: `6 + 42056 + 131934 +
+241 = 174237` tokens, `$0.197033`) and are unchanged from the prior reconstructed figures, since
+the reconstruction had been built to match these exact operator-reported totals. The VERDICT and
+`policy/IPS.md` ceiling revision below were computed from these totals and are unaffected by this
+provenance update. Operator sign-off on this verdict and the ceiling decision was given during
+Task 3 with no corrections requested. This resolution is also recorded in `09-07-SUMMARY.md`.
 
 ## What this resolves
 
@@ -95,12 +97,17 @@ per-agent raised to 210,000, per-run to 1,260,000, monthly to 12,600,000.
   real number instead of the assumed one. If a future analyst turn needs meaningfully more than
   ~30,000 tokens of real reasoning on top of connection overhead, the per-agent ceiling will need
   a further revision using this same mechanical rule.
-- This worktree could not read the operator's own copy of `a-tier.stdout.json` (untracked files
-  do not cross git worktrees) — see the Evidence provenance note above. The verdict itself does
-  not depend on the reconstructed internal fields: the PASS/FAIL determination rests on
-  `permission_denials == []`, `is_error == false`, exit code `0`, and the r3-scoped tool-isolation
-  check, all of which are either operator-verbatim (`r3.stdout.json`, the summary lines, the exit
-  code, the prompt-behaviour statement) or independently verifiable in this worktree
+- **Resolved:** this worktree initially could not read the operator's own copy of
+  `a-tier.stdout.json` (untracked files do not cross git worktrees), so four of the five evidence
+  files were reconstructed from operator-reported summary figures pending the real files. The
+  operator has since supplied the byte-for-byte verbatim originals (commit `c824257`); all five
+  files under `spike3/` are now real, unreconstructed operator output — see the Evidence
+  provenance note above. The verdict never depended on the reconstructed internal fields in the
+  first place: the PASS/FAIL determination rests on `permission_denials == []`, `is_error ==
+  false`, exit code `0`, and the r3-scoped tool-isolation check, all of which were either
+  operator-verbatim from the start or independently verifiable in this worktree
   (`.claude/mcp-configs/r3.json` contains only `idx-journal`).
+- **Operator sign-off (Task 3):** the operator reviewed this verdict, the Evidence table, and
+  `git diff policy/IPS.md`, and approved both with no corrections requested.
 - No suspension, delisting or Cloudflare-related conditions apply to this spike — it is a local
   process/MCP concern, not a data-access concern.

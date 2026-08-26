@@ -1,0 +1,31 @@
+# PIPE-02 / D-05. Operator-authored trigger-class -> analyst routing.
+#
+# Why this is a git-diffable policy file and not a database table: the diff history on this
+# file carries who changed the routing and when, exactly as policy/muted_triggers.yml carries
+# who muted what -- routing is a policy decision, not derived data.
+#
+# Why this is keyed by trigger CLASS (9 rows) and not trigger ID (17 rows): D-05 routes every
+# Corporate-class trigger to A4 uniformly, and every Price/Volume/Level/Technical trigger to A2
+# uniformly, so a per-id table would carry eight duplicate rows and eight chances for the
+# duplicates to drift apart.
+#
+# Why Liquidity/Risk/Hygiene are no_analyst: T_VALUE_DRY, T_FLAG and T_AUTO_REJECT are already
+# in engine.schema.trigger.ALWAYS_ESCALATING and surface deterministically in the daily brief
+# today (Phase 5/6/7); T_STALE is a data-quality signal, not an analysis trigger. Dispatching an
+# LLM for either would spend tokens to restate what the brief already says.
+#
+# Why Corporate includes T_FILING: blueprint 9.2 routes it to pipeline P2, which does not exist;
+# D-05 routes it to A4, which can extract filing evidence without P2's earnings-model machinery.
+#
+# STATUS: nine rows, one per engine.schema.trigger.TriggerClass value, as of 2026-08-25.
+schema_version: 1
+routes:
+  Price: A2
+  Volume: A2
+  Level: A2
+  Technical: A2
+  Corporate: A4
+  Macro: A5
+  Liquidity: no_analyst
+  Risk: no_analyst
+  Hygiene: no_analyst

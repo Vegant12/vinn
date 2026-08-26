@@ -321,8 +321,8 @@ Plans:
 - [x] 09-02-PLAN.md — `policy/routing.yml` + `engine/schema/routing.py` + `plan_dispatch`'s ≤2-analyst cap and its zero-token escalation branch (PIPE-02/03, D-05)
 - [x] 09-03-PLAN.md — `engine/schema/analysis_artifact.py`: HARD RULE 1 as a validator, per-`Finding` as-of dates, non-empty `data_gaps`, the R3 branch; plus the markdown renderer/parser
 - [x] 09-04-PLAN.md — `policy/IPS.md` `## LLM Run Ceilings` (D-10 revised per-agent) with a fail-closed parser, and the PIPE-14 cooling-off gate
-- [ ] 09-05-PLAN.md — escalation-rate aggregation, D-11's two distinct thresholds, `reports/miscalibration/YYYY-MM.md`, and the status.md KPI line
-- [ ] 09-06-PLAN.md — `engine/analysis/citation_resolver.py`: resolution with unit comparison, not presence checking, plus PIPE-08's uncited-figure scan
+- [x] 09-05-PLAN.md — escalation-rate aggregation, D-11's two distinct thresholds, `reports/miscalibration/YYYY-MM.md`, and the status.md KPI line
+- [x] 09-06-PLAN.md — `engine/analysis/citation_resolver.py`: resolution with unit comparison, not presence checking, plus PIPE-08's uncited-figure scan
 - [ ] 09-07-PLAN.md — **Spike 3 resolution**: operator-run probe, `09-SPIKE3.md` verdict, measured MCP overhead, ceilings confirmed or revised *(blocks on operator)*
 - [ ] 09-08-PLAN.md — `write_analysis_artifact` MCP tool (lock, no CAS, overwrite-on-rerun) and the `PENDING_DECISION` `EventType` (D-06)
 - [ ] 09-09-PLAN.md — `.claude/agents/{a2,a4,a5,r3}.md` with exact `tools:` allowlists, and the data-driven test that fails when one widens

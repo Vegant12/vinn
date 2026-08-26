@@ -37,7 +37,7 @@ IDX_DATA_TOOLS = {
 IDX_JOURNAL_TOOLS = {
     "append_event", "commit_decision", "get_open_predictions", "get_position", "journal_health",
     "list_positions", "list_watchlist", "read_analysis_artifacts", "read_policy",
-    "update_position",
+    "update_position", "write_analysis_artifact",
 }
 
 
@@ -56,10 +56,13 @@ def test_idx_data_exposes_exactly_the_documented_fourteen_tools() -> None:
     assert len(IDX_DATA_TOOLS) == 14
 
 
-def test_idx_journal_exposes_exactly_the_documented_ten_tools() -> None:
+def test_idx_journal_exposes_exactly_the_documented_eleven_tools() -> None:
+    # Renamed from test_idx_journal_exposes_exactly_the_documented_ten_tools when plan 09-08
+    # registered an eleventh tool (write_analysis_artifact) on this same server -- unavoidable,
+    # correct consequence of that plan's job (PIPE-17/PIPE-18), not a regression here.
     names = {tool.name for tool in _list_tools(idx_journal_mcp)}
     assert names == IDX_JOURNAL_TOOLS
-    assert len(IDX_JOURNAL_TOOLS) == 10
+    assert len(IDX_JOURNAL_TOOLS) == 11
 
 
 # ---------------------------------------------------------------------------

@@ -34,6 +34,7 @@ from engine.etl.announcements import JAKARTA_TZ
 from engine.journal.cas import (
     CASConflict,
     JournalLockUnavailable,
+    git,
     journal_lock,
     read_cas_token,
     write_with_cas,
@@ -515,6 +516,19 @@ def _decision_body(params: CommitDecisionParams, row: PredictionRow) -> str:
     )
 
 
+# ---------------------------------------------------------------------------
+# Task 2: write_analysis_artifact -- the only write path for analysis/**  (PIPE-17/PIPE-18)
+# ---------------------------------------------------------------------------
+
+
+def _artifact_subject(artifact: AnalysisArtifact) -> str:
+    # journal(PIPE-18), matching how _update_subject names the requirement the ARTIFACT serves.
+    return (
+        f"journal(PIPE-18): {artifact.ticker} {artifact.agent_id} analysis "
+        f"{artifact.date.isoformat()}"
+    )
+
+
 def register(mcp: FastMCP) -> None:
     @mcp.tool
     def update_position(
@@ -712,6 +726,122 @@ def register(mcp: FastMCP) -> None:
                 note=push_note,
                 new_cas_head=new_head,
                 new_cas_blob=new_blob,
+            ),
+        )
+
+    @mcp.tool
+    def write_analysis_artifact(artifact: AnalysisArtifact) -> Envelope[ArtifactWriteResult]:
+        """The only write path for analysis/<ticker>/<date>/<agent>.md (PIPE-17/PIPE-18).
+
+        The parameter model IS the gate. `AnalysisArtifact._hard_rules` refuses rating or
+        valuation vocabulary from an A-tier agent (PIPE-05), an empty data-gaps list (PIPE-07),
+        a finding with no as-of date (PIPE-06), and an R3 artifact without a thesis status
+        (PIPE-11), without a non-empty disconfirming-evidence section (PIPE-10) or without
+        citations (PIPE-08) -- so those are properties of the type, not runtime branches, in the
+        same way UpdatePositionPatch makes JRNL-05 a property of the type.
+
+        For R3 this tool additionally RESOLVES every citation against the sibling A-tier
+        artifacts already on disk (PIPE-09): a citation naming a real finding but asserting a
+        different number is refused, which presence-only checking would pass.
+
+        Unlike update_position/append_event/commit_decision this tool takes no CAS tokens. The
+        path is fresh, date-stamped and agent-scoped, so there is no concurrent edit to protect
+        and PIPE-18 explicitly wants overwrite-on-rerun rather than conflict-on-rerun
+        (09-RESEARCH.md Pattern 3). It still takes `journal_lock`, because a concurrent
+        commit_decision() or daily-brief commit shares this working tree's index.
+
+        No `report_path` or other free-form path parameter is accepted: the path is derived
+        entirely from validated `AnalysisArtifact` fields, and there is no second, path-flexible
+        write tool (`write_report`) -- RUNBOOK's Phase-8 known-limits list named both as Phase-9
+        work, but the one other Phase-9 report (`reports/miscalibration/YYYY-MM.md`) is pure
+        Python aggregation through `journal_lock` directly (plan 09-05), with no LLM caller to
+        justify a second stdio surface.
+        """
+        assert_journal_writable(REPO_ROOT)
+
+        rel_path = artifact_rel_path(
+            ticker=artifact.ticker, date=artifact.date, agent_id=artifact.agent_id
+        )
+        abs_path = _safe_path(rel_path)
+
+        citations_resolved = 0
+        if artifact.agent_id == "R3":
+            siblings: dict[str, AnalysisArtifact] = {}
+            if abs_path.parent.is_dir():
+                for sibling_path in sorted(abs_path.parent.glob("*.md")):
+                    if sibling_path.name == "r3.md":
+                        continue
+                    try:
+                        parsed = parse_artifact(
+                            sibling_path.read_text(encoding="utf-8")
+                        )
+                    except (ValueError, ValidationError) as exc:
+                        raise ToolError(
+                            f"sibling artifact {sibling_path.name} is unparseable and cannot "
+                            f"be cited against: {exc}"
+                        ) from exc
+                    siblings[parsed.agent_id] = parsed
+
+            verdict = verify_synthesis(artifact, artifacts=siblings)
+            if not verdict.ok:
+                raise ToolError("synthesis refused -- " + "; ".join(verdict.problems))
+            citations_resolved = len(verdict.citation_report.results)
+        else:
+            assert artifact.agent_id in ANALYST_IDS  # schema-guaranteed; A-tier carries no
+            # citations at all (engine/schema/analysis_artifact.py forbids them on A-tier).
+            citations_resolved = 0
+
+        overwrote = abs_path.exists()
+
+        abs_path.parent.mkdir(parents=True, exist_ok=True)
+        abs_path.write_text(render_artifact(artifact), encoding="utf-8", newline="\n")
+
+        subject = _artifact_subject(artifact)
+        sha: str | None = None
+        try:
+            with journal_lock(REPO_ROOT):
+                git(REPO_ROOT, "add", rel_path)
+                diff_check = subprocess.run(
+                    ["git", "diff", "--cached", "--quiet"], cwd=REPO_ROOT, capture_output=True
+                )
+                if diff_check.returncode == 0:
+                    return Envelope(
+                        as_of=artifact.date,
+                        source=SRC_COMMIT,
+                        data=ArtifactWriteResult(
+                            ticker=artifact.ticker,
+                            path=rel_path,
+                            agent_id=artifact.agent_id,
+                            committed=False,
+                            sha=None,
+                            pushed=False,
+                            overwrote=overwrote,
+                            note="no_change: the artifact is byte-identical to what is on disk",
+                            citations_resolved=citations_resolved,
+                        ),
+                    )
+                git(REPO_ROOT, "commit", "-m", subject)
+                sha = git(REPO_ROOT, "rev-parse", "--short", "HEAD").strip()
+        except JournalLockUnavailable as exc:
+            raise ToolError(
+                f"journal lock unavailable while committing {rel_path}: {exc}"
+            ) from exc
+
+        pushed, push_note = _push_tolerantly(REPO_ROOT)
+
+        return Envelope(
+            as_of=artifact.date,
+            source=SRC_COMMIT,
+            data=ArtifactWriteResult(
+                ticker=artifact.ticker,
+                path=rel_path,
+                agent_id=artifact.agent_id,
+                committed=True,
+                sha=sha,
+                pushed=pushed,
+                overwrote=overwrote,
+                note=push_note,
+                citations_resolved=citations_resolved,
             ),
         )
 

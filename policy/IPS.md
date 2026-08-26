@@ -101,6 +101,45 @@ passed.
 This is a separate line from the $50/month infrastructure budget in `CLAUDE.md` — that budget
 covers hosting, database and compute; this one covers LLM usage.
 
+## LLM Run Ceilings
+
+Dated **2026-08-25** (PIPE-15, D-09/D-10). These are the numbers
+`engine/analysis/budget.py` parses; editing them here changes the gate, and the diff records
+who changed it and when.
+
+**As of:** 2026-08-25
+**Monthly token ceiling:** 6,000,000 tokens
+**Per-run token ceiling:** 600,000 tokens
+**Per-agent token ceiling:** 100,000 tokens
+**Per-agent USD circuit-breaker:** $1.50
+
+**How these were derived.** D-10 declared 100k tokens/run as a starting point and invited a
+documented revision. 09-RESEARCH.md then measured, empirically against this repo's own
+`.mcp.json`, **44,000–69,000 tokens of pure MCP schema-loading overhead per fresh headless
+session, before a single tool call executes**. Three subprocesses on one triggered ticker
+(2 analysts + R3) therefore start at ~150k–210k tokens of overhead alone, so a 100k
+*whole-pipeline* ceiling would abort every run on connection cost. The revision, per
+09-RESEARCH.md Pitfall 1's explicit recommendation, is to keep 100k as a **per-agent** ceiling
+(≈70k worst-case overhead + ≈30k of real analysis, against blueprint §12.4's 30–60k estimate for
+all of P1) and to add the two aggregate ceilings above.
+
+- **Per-run 600,000** = 6 agent invocations × 100k. A normal triggered day touches one or two
+  tickers; two tickers × (2 analysts + 1 R3) is 6 invocations. A run needing more than that is
+  not a normal day and should stop and say so rather than spend its way through.
+- **Monthly 6,000,000** = 10 full-ceiling triggered days. TRIG-06's calibration gate holds the
+  quiet-day rate above 80%, so a 20-trading-day month is expected to trigger on ~4 days; 10
+  gives 2.5× headroom before the gate bites.
+- **Per-agent USD $1.50** is a *runaway circuit-breaker*, not a spend budget. Per D-02, billing
+  is subscription-based and the CLI's `total_cost_usd` is an estimate the CLI reports regardless
+  of plan — no dollars are charged against it. The research spike measured $0.215 for one
+  trivial tool call in a two-server session; $1.50 is ~7× that, comfortably above a real analyst
+  turn and low enough that a looping agent aborts. It is passed to each subprocess as
+  `--max-budget-usd`.
+
+The `## Monthly Token Budget` section above stays the standing $20/month subscription-headroom
+declaration; the token ceilings here are what `RunLogRow.token_usage` is actually measured
+against, because that field records tokens, not dollars.
+
 ## Grandfathered Breaches
 
 Dated **2026-08-06** (POL-02).

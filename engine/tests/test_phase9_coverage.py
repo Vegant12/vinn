@@ -15,7 +15,14 @@ from pathlib import Path
 
 import frontmatter
 import pytest
-import yaml
+
+# The rest of this codebase reads YAML through ruamel.yaml (round-trip, diff-hygiene) or
+# python-frontmatter's own handler -- never plain PyYAML -- so no `types-PyYAML` stub package is
+# a project dependency. This is the one file that parses .github/workflows/ci.yml, a plain YAML
+# document with no round-trip requirement, so `yaml.safe_load` (already this codebase's own
+# convention for reading ci.yml in shell verify commands, e.g. plan 09-13 Task 2's <verify>) is
+# the right tool; the import is just untyped.
+import yaml  # type: ignore[import-untyped]
 
 import engine.checks.analysis_artifacts as analysis_artifacts_module
 from engine.analysis.artifact_io import artifact_rel_path, render_artifact
@@ -279,7 +286,9 @@ def test_every_pipe_requirement_is_claimed_by_a_plan() -> None:
     claimed: set[str] = set()
     for path in sorted(PLAN_DIR.glob("*-PLAN.md")):
         post = frontmatter.loads(path.read_text(encoding="utf-8"))
-        claimed.update(post.metadata.get("requirements") or [])
+        reqs = post.metadata.get("requirements")
+        if isinstance(reqs, list):
+            claimed.update(str(r) for r in reqs)
     missing = sorted(set(PIPE_REQUIREMENTS) - claimed)
     assert not missing, missing
 

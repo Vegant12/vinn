@@ -789,8 +789,11 @@ this in CI, walking the AST of every file under `mcp_servers/` rather than trust
   table and no ETL. Revisit with a paid vendor (CLAUDE.md §3.2 Sectors v2).
 - `get_peers` is a thin, self-declared peer set from frontmatter `sector` across the 7 tracked
   tickers (D-09). Not a sector universe. M6 screener scope.
-- `write_analysis_artifact`, `write_report` and `get_calibration` are not shipped. Reasons in
-  08-06-SUMMARY.md; the first two are Phase 9 (PIPE-17/18), the third is v2 (REFL-03/04).
+- `write_analysis_artifact`, `write_report` and `get_calibration` were named here as unshipped
+  when this line was first written. **Update, Phase 9:** `write_analysis_artifact` shipped in
+  Phase 9 (plan 09-08, PIPE-17/18). `write_report` was deliberately NOT built — see
+  `### Known limits (Phase 9)` below for why. `get_calibration` remains v2 scope (REFL-03/04),
+  unchanged.
 - `update_position` cannot clear a field back to null, and cannot change `status`
   HOLDING → SOLD (STATE-11's five exit fields need their own transactional tool). No Phase-8
   requirement asks for either.
@@ -860,3 +863,73 @@ this in CI, walking the AST of every file under `mcp_servers/` rather than trust
   does not. Entirely Phase 9's problem.
 - Authentication is the stdio process boundary (D-06). There is no token and no read-only vs
   write token split. Revisit the day transport moves off stdio.
+
+## Analysis pipeline (Phase 9)
+
+1. **What runs, and when.** The LLM analysis step runs inside `scripts/daily_engine.py`'s
+   existing `launchd` invocation, synchronously, between risk evaluation and brief assembly
+   (D-03, `_llm_analysis_step`). There is no second scheduled job and no separate entry point.
+   On a quiet day (no unmuted trigger fired) it costs nothing — the very first gate returns
+   before anything else runs.
+2. **The four gates, in order.** Each one returns early; a later gate never runs if an earlier
+   one aborts.
+
+   | Gate | Checks | Source of truth | On breach |
+   |---|---|---|---|
+   | PIPE-01 | any unmuted trigger fired | `triggers` table | silent skip, `token_usage: 0` |
+   | PIPE-17 | journal writable | `check_journal(repo_root)` (`mcp_servers/idx_journal/health.py`) | error in the run log, brief still written |
+   | PIPE-15 | trailing-month tokens | `policy/IPS.md` `## LLM Run Ceilings` + `ledger/run_log.jsonl` | `BudgetExceeded`/`LlmCeilingError` named in the run log |
+   | PIPE-16 | 60-day escalation rate vs 30% | `triggers`/`trigger_runs` | `reports/miscalibration/YYYY-MM.md` filed, dispatch skipped |
+
+3. **Resolving a `PENDING_DECISION`.** Step-by-step: read the brief's `## Open pending
+   decisions` section; open the cited `analysis/<TICKER>/<date>/r3.md`; if you agree, call
+   `commit_decision` from an interactive Claude session with the new rating, conviction and a
+   free-text reason; the next brief drops the item automatically because a `DECISION` event now
+   follows the `PENDING_DECISION` in the event log (D-07). If you disagree, do nothing — the
+   item stands until you decide, by design (see Known limits below: it does not re-alarm).
+4. **Changing routing.** Edit `policy/routing.yml`. All nine `TriggerClass` rows must be present;
+   removing one fails at load. Valid targets are `A2`, `A4`, `A5` and `no_analyst`.
+5. **Changing the token ceilings.** Edit the four `**...:**` lines in `policy/IPS.md`'s
+   `## LLM Run Ceilings` section and update its `**As of:**` date. The parser is exact-format
+   anchored — run `uv run pytest engine/tests/test_budget_gate.py -x` after editing.
+6. **When the escalation gate fires.** Read `reports/miscalibration/YYYY-MM.md`. It is log-only
+   (D-12): it mutes nothing. The human actions are a bounded mute in `policy/muted_triggers.yml`
+   or a threshold retune through Phase 5's append-only ruleset lock. Dispatch resumes on its own
+   once the trailing rate falls back under 30%.
+7. **Adding an agent.** Write `.claude/agents/<id>.md` with a `tools:` allowlist, add the id to
+   `AnalystId` in `engine/schema/routing.py`, add the routing row, and add it to the
+   `AgentId` Literal in `engine/schema/analysis_artifact.py`. `engine/tests/test_agent_definitions.py`
+   will fail until all four are consistent — that is deliberate.
+8. **Diagnosing a failed run.** `ledger/run_log.jsonl`'s `errors` array carries the `llm-analysis:`
+   prefixed message. `AgentPermissionDenied` (`engine/analysis/cli_result.py`) means an agent
+   tried a tool outside its allowlist and is a HARD RULE signal, not a transient error.
+   `AgentBudgetExhausted` usually means MCP schema-loading overhead consumed the per-agent
+   ceiling — raise it or narrow the tier config, do not retry unchanged.
+
+### Known limits (Phase 9)
+
+- **A1 (fundamentals) and A3 (flow) are not built** (D-04, M4 scope). `routing.yml` has no row
+  that needs them; Corporate routes wholly to A4.
+- **D1–D3 (the decision tier) are not built.** A WEAKENED or BROKEN thesis parks as
+  `PENDING_DECISION` and waits for a human `commit_decision` (D-06/D-07). Nothing rates itself.
+- **A ticker whose triggers span three analyst classes dispatches nobody.** PIPE-03's escalation
+  target (blueprint's P3 Full Coverage) does not exist, so the collision surfaces as a
+  deterministic zero-token escalation in the brief rather than a partial dispatch. Planner
+  decision, plan 09-02.
+- **`write_report` was not built.** RUNBOOK's Phase 8 known-limits list named both it and
+  `write_analysis_artifact` as Phase 9 work. Only the latter shipped: the one other report this
+  phase produces (`reports/miscalibration/YYYY-MM.md`) is pure Python aggregation with no LLM
+  involved and is written through `journal_lock` directly, so an MCP tool no model calls would
+  have been stdio surface for no guarantee. Plan 09-08.
+- **One warm session was not adopted.** Each agent is a separate `claude -p` process, so the
+  MCP schema-loading overhead (measured in `09-SPIKE3.md`) is paid per agent rather than once.
+  09-RESEARCH.md Open Question 3: revisit only if that overhead proves unaffordable.
+- **A `PreToolUse` hook was not added.** Three layers already enforce the hard rules (schema,
+  `tools:` allowlist, the CI artifact check). A hook would be a fourth config surface with no
+  coverage the first three lack.
+- **An open `PENDING_DECISION` does not re-alarm.** It renders in every brief (D-08) but does not
+  flip the quiet-day classification or the notification's decision count, because Phase 7 names
+  alert volume as a design constraint. Planner decision, plan 09-10.
+- **CI never runs the `claude` CLI.** `engine/tests/test_agent_isolation.py`'s live test needs
+  `--run-integration` and `IDX_RUN_LLM_TESTS=1`; the real end-to-end proof is the operator
+  sign-off in plan 09-14, recorded in `09-SPIKE3.md` and the phase summary.

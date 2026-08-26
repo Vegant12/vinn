@@ -1,6 +1,6 @@
 # scripts/lookup_ref_price.py -- throwaway, Phase 1 only. Do NOT add yfinance to project deps.
-import yfinance as yf
 import pandas as pd
+import yfinance as yf
 
 TARGETS = {"BBCA": "2025-12-19", "BBRI": "2026-06-10", "CBDK": "2026-03-02"}
 

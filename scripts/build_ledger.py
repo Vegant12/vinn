@@ -10,7 +10,6 @@ Usage: uv run python scripts/build_ledger.py [commit-ish]
 from __future__ import annotations
 
 import datetime as dt
-import json
 import subprocess
 import sys
 import uuid

@@ -48,6 +48,16 @@ Validated in Phase 8: MCP Services, idx-data & idx-journal (2026-08-25):
 - Both MCP servers, the `mcp-servers` CI gate, RUNBOOK procedures/known-limits register, and operator INT-01/JRNL-07 sign-off shipped in parallel with Phases 6–7 per the roadmap's concurrency note
 - See `08-VERIFICATION.md` (5/5 roadmap success criteria passed on re-verification) for full evidence
 
+Validated in Phase 9: Analysis Pipeline (2026-08-26):
+
+- [x] Agent definitions for A2 (technical), A4 (disclosure), A5 (macro), R3 (research manager) — `.claude/agents/{a2,a4,a5,r3}.md`, tool allowlists structurally enforce process isolation (PIPE-04) and the A/R-tier boundary (no `idx-data` tools for R3; no write tools beyond `write_analysis_artifact` for A-tier)
+- [x] Orchestrator standing instructions — `scripts/daily_engine.py::_llm_analysis_step`, four preflight gates (PIPE-01 unmuted-trigger, PIPE-17 journal-writable, PIPE-15 budget, PIPE-16 escalation-rate) run before any subprocess spawns
+- [x] Scheduled `daily-delta` routine — folded into the existing `daily_engine.py::run_date` unattended pipeline rather than a separate Claude Code Routine (09-CONTEXT.md D-01/D-03); Spike 3 (MCP inside a scheduled headless session) resolved **PASS** — see Open Spikes below
+- [x] Trigger-class → analyst routing with the ≤2-analysts-per-ticker rule — `policy/routing.yml` + `engine/analysis/routing.py::plan_dispatch` (PIPE-02/03), a collision beyond 2 classes escalates rather than dispatching a third analyst
+- [x] `record_prediction` enforced on any rating or conviction change — thesis-status changes with no available decision tier park as `PENDING_DECISION` (PIPE-12) via `engine/analysis/pending.py`, surfaced in every daily brief until a `commit_decision` call resolves it
+- Real end-to-end run executed on 2026-06-15 against production data with real model calls (1,232,291 tokens, ~12 min wall time), reviewed by the operator and signed off — see `09-SIGNOFF.md`. R3 correctly reached WEAKENED on BBCA (an unexplained price swing and dividend cut, with the position's NIM/CASA/credit-cost invalidators untestable — see backlog 999.1) and INTACT on CBDK.
+- See `09-VERIFICATION.md` (5/5 roadmap success criteria, 18/18 PIPE requirements) and `09-REVIEW.md` (code review: 5 non-blocking warnings, 8 info items) for full evidence
+
 Validated in Phase 7: Scheduling, Delivery & Operations (2026-08-25):
 
 - [x] OPS-01/02/03 — `launchd` runs `daily_engine.py` unattended after close on trading days; `upsert_run_row` guarantees one `run_log.jsonl` row per date, keyed and idempotent, installed and fired for real on the operator's machine
@@ -86,13 +96,7 @@ Scoped to blueprint milestones **M0–M3**. M4–M6 (debate tier, feedback loop,
 
 **M3 — Delta pipeline**
 
-- [ ] Agent definitions for A2 (technical), A4 (disclosure), A5 (macro), R3 (research manager)
-- [ ] Orchestrator standing instructions
-- [ ] Scheduled `daily-delta` routine
-- [ ] Trigger-class → analyst routing with the ≤2-analysts-per-ticker rule
-- [ ] `record_prediction` enforced on any rating or conviction change
-
-
+All M3 items validated in Phase 9 — see Validated section above.
 
 ### Out of Scope
 
@@ -170,15 +174,16 @@ Scoped to blueprint milestones **M0–M3**. M4–M6 (debate tier, feedback loop,
 
 ## Open Spikes
 
-One question carries real chance of failure and must resolve before M3 build time is committed. Two of the original three spikes resolved in Phase 2 — see `.planning/research/SUMMARY.md` Part 5 for original criteria and `02-SPIKE-1-RECORD.md` / `02-SPIKE-2-RECORD.md` for evidence.
+All three original spikes are now resolved — see `.planning/research/SUMMARY.md` Part 5 for original criteria, `02-SPIKE-1-RECORD.md` / `02-SPIKE-2-RECORD.md` for Phase 2 evidence, and `09-SPIKE3.md` for Phase 9 evidence.
 
-| Spike                          | Blocks       | Question                                                                                                                                                                 | Status |
-| ------------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------ |
-| MCP inside a scheduled routine | M3 entirely  | Can a scheduled cloud run reach a project MCP server without a blocking approval prompt? Docs are in tension. Fallback is the Agent SDK on the same host over localhost. | Open |
+None open.
 
 **Resolved in Phase 2:**
 - Egress-IP / Cloudflare durability — **PASS**. Hosting decision: the operator's own machine, no VM provisioned.
 - IDX `Remarks` field decode — **FAIL**. Flag source settled as `ListingBoard == "Watchlist"` plus announcement filtering instead.
+
+**Resolved in Phase 9:**
+- MCP inside a scheduled headless session — **PASS**. A headless `claude -p` session with `--mcp-config <tier>.json --strict-mcp-config --allowedTools ... --permission-mode dontAsk` reaches both `idx-data` and `idx-journal` MCP servers with zero interactive approval prompts and zero permission denials. Confirmed twice: once in the probe (`scripts/spike3_probe.py`) and again in the real 2026-06-15 end-to-end run. No fallback surface was needed.
 
 
 
@@ -204,4 +209,4 @@ This document evolves at phase transitions and milestone boundaries.
 
 ---
 
-*Last updated: 2026-08-25 — Phase 8 (MCP Services, idx-data & idx-journal) complete: both MCP servers shipped, the compare-and-swap write primitive proven against a real two-writers-one-commit race, `commit_decision()`'s single-transaction rating/prediction write, and the fail-closed journal-health gate all verified (5/5 roadmap success criteria on re-verification); gap-closure plan 08-10 closed the JRNL-02 gap the first verification pass found (`daily_engine.py`'s second, unlocked git-committing path)*
+*Last updated: 2026-08-26 — Phase 9 (Analysis Pipeline) complete: M3 fully validated — the deterministic-minimum-viable-product core plus the LLM tier now run end to end (routing, dispatch, isolated analysts, R3 synthesis, journal persistence). Spike 3 (MCP inside a scheduled headless session) resolved PASS, closing the last open spike from the original blueprint. A real 2026-06-15 run against production data, with real model calls, was reviewed and signed off by the operator (`09-SIGNOFF.md`); that review surfaced a real gap — three of BBCA's four thesis invalidators (NIM, CASA, credit cost) are untestable because no phase ever built the ratio-computation step `engine/etl/financial_items.py` promised — logged as backlog item 999.1 rather than a Phase 9 defect.*

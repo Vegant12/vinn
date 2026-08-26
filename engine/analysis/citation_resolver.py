@@ -202,3 +202,96 @@ def resolve_citations(
         )
 
     return CitationReport(results=tuple(results))
+
+
+# PIPE-08's coverage allowlist. These numeric tokens are never treated as uncited claims:
+#   * ISO dates -- provenance, not a figure (parse_number already returns None for them)
+#   * bare integers 1..20 with no unit -- enumeration and small counts ("5 trading days",
+#     "2 analysts", "conviction 4"). The boundary is deliberately low: any figure a thesis
+#     could turn on is larger than 20 or carries a unit, and a 21-and-above bare integer is
+#     reported so the allowlist can never quietly swallow a real number.
+_SMALL_COUNT_MAX = Decimal(20)
+
+# NOTE: the numeric core is written as an alternation of "comma-grouped" (requires >=1 group,
+# so "8,050" matches in full) versus "plain digit run" (so "8050" is not truncated to "805" by
+# a short-circuiting first alternative) -- a naive `\d{1,3}(?:,\d{3})*` alone matches only the
+# first 1-3 digits of an ungrouped 4+-digit run and stops, silently dropping the remainder as a
+# second, lookbehind-blocked non-match. Both branches share the same prefix/suffix wrapper.
+_NUMERIC_TOKEN = re.compile(
+    r"(?<![\w.-])(?:Rp|IDR|USD|\$)?\s?[+-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:%|x|bps|pp)?"
+)
+
+
+def uncited_numbers(text: str, citations: Sequence[Citation]) -> tuple[str, ...]:
+    """Every numeric token in `text` that no citation asserts. PIPE-08."""
+    stripped = re.sub(r"\b\d{4}-\d{2}-\d{2}\b", " ", text)
+    cited = [v for v in (parse_number(c.value) for c in citations) if v is not None]
+
+    reported: dict[str, None] = {}
+    for match in _NUMERIC_TOKEN.finditer(stripped):
+        token = match.group(0)
+        val = parse_number(token.strip())
+        if val is None:
+            continue
+        if (
+            val.unit == ""
+            and abs(val.amount) <= _SMALL_COUNT_MAX
+            and val.amount == val.amount.to_integral_value()
+        ):
+            continue
+        if any(c.unit == val.unit and c.amount == val.amount for c in cited):
+            continue
+        if token not in reported:
+            reported[token] = None
+    return tuple(reported)
+
+
+@dataclass(frozen=True)
+class SynthesisVerdict:
+    ok: bool
+    citation_report: CitationReport
+    uncited: tuple[str, ...]
+    problems: tuple[str, ...]
+
+
+def verify_synthesis(
+    artifact: AnalysisArtifact,
+    *,
+    artifacts: Mapping[str, AnalysisArtifact],
+    rel_tolerance: Decimal = DEFAULT_REL_TOLERANCE,
+) -> SynthesisVerdict:
+    """PIPE-08 + PIPE-09 in one call. Returns a typed verdict; the caller decides whether to
+    refuse. The MCP tool (plan 09-08) turns `ok is False` into a ToolError -- this module never
+    raises for a content problem, only for a mis-wired call."""
+    if artifact.agent_id != "R3":
+        raise ValueError(
+            f"verify_synthesis is R-tier only; got agent_id={artifact.agent_id!r}. An A-tier "
+            "artifact carries no citations (engine/schema/analysis_artifact.py forbids them), "
+            "so verifying one silently would hide a mis-wired call site."
+        )
+
+    report = resolve_citations(artifact.citations, artifacts=artifacts, rel_tolerance=rel_tolerance)
+
+    prose = "\n".join(
+        [artifact.narrative, artifact.disconfirming_evidence or "", artifact.changes_since_last_run]
+    )
+    uncited = uncited_numbers(prose, artifact.citations)
+
+    problems: list[str] = []
+    for r in report.failures:
+        problems.append(
+            f"PIPE-09 {r.status}: citation {r.citation.agent_id}/{r.citation.label!r} asserts "
+            f"{r.citation.value!r}; source value is {r.source_value!r} -- {r.reason}"
+        )
+    if uncited:
+        problems.append(
+            f"PIPE-08: {len(uncited)} numeric claim(s) in the synthesis are not asserted by any "
+            f"citation: {list(uncited)}"
+        )
+
+    return SynthesisVerdict(
+        ok=not problems,
+        citation_report=report,
+        uncited=uncited,
+        problems=tuple(problems),
+    )

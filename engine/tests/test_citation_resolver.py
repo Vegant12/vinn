@@ -11,12 +11,24 @@ from engine.analysis.citation_resolver import (
     CitationResult,
     CitationStatus,
     NumericValue,
+    SynthesisVerdict,
     parse_number,
     resolve_citations,
+    uncited_numbers,
+    verify_synthesis,
 )
 from engine.schema.analysis_artifact import AnalysisArtifact, Citation, Finding, GapNote
 
 _DEFAULT_GAPS = (GapNote(tier="STRUCTURAL", detail="test fixture: no real data gap"),)
+# AnalysisArtifact.findings requires min_length=1 for every agent tier, including R3 (whose
+# citations point at OTHER artifacts' findings, but the schema still requires R3 to carry its
+# own synthesis-level finding list non-empty). A placeholder finding keeps R3 fixtures minimal
+# without affecting citation resolution, which only ever looks at the CITED (A-tier) artifacts.
+_R3_PLACEHOLDER_FINDING = (
+    Finding(
+        label="synthesis", value="see narrative", as_of=dt.date(2026, 8, 25), source="synthesis"
+    ),
+)
 
 
 def _artifact(
@@ -25,19 +37,27 @@ def _artifact(
     *,
     narrative: str = "",
     changes_since_last_run: str = "",
+    disconfirming_evidence: str | None = "none noted",
+    thesis_status: str | None = "INTACT",
+    citations: list[Citation] | None = None,
 ) -> AnalysisArtifact:
-    return AnalysisArtifact(
+    kwargs: dict = dict(
         ticker="BBCA",
         date=dt.date(2026, 8, 25),
         agent_id=agent_id,
         data_confidence=5,
         data_asof=dt.date(2026, 8, 25),
         sources=["postgres:indicators"],
-        findings=findings,
+        findings=findings or (list(_R3_PLACEHOLDER_FINDING) if agent_id == "R3" else findings),
         narrative=narrative,
         changes_since_last_run=changes_since_last_run,
         data_gaps=list(_DEFAULT_GAPS),
     )
+    if agent_id == "R3":
+        kwargs["thesis_status"] = thesis_status
+        kwargs["disconfirming_evidence"] = disconfirming_evidence
+        kwargs["citations"] = citations or []
+    return AnalysisArtifact(**kwargs)
 
 
 def _a2_artifact(findings: list[Finding]) -> AnalysisArtifact:
@@ -255,6 +275,141 @@ def test_resolve_citations_is_pure_no_io(monkeypatch) -> None:  # noqa: ANN001
         assert report.all_resolved is True
     finally:
         monkeypatch.setattr(builtins, "open", original_open)
+
+
+# ---- Test 13/14: uncited_numbers coverage -------------------------------------------------------
+
+
+def test_uncited_numbers_all_cited_returns_empty() -> None:
+    citations = [
+        Citation(agent_id="A2", label="close", value="8,050"),
+        Citation(agent_id="A2", label="rsi14", value="71.2"),
+    ]
+    assert uncited_numbers("close was 8,050 and RSI 71.2", citations) == ()
+
+
+def test_uncited_numbers_reports_uncited_figure() -> None:
+    citations = [Citation(agent_id="A2", label="close", value="8,050")]
+    assert uncited_numbers("close was 8,050 and RSI 71.2", citations) == ("71.2",)
+
+
+# ---- Test 15: ISO dates never reported -----------------------------------------------------------
+
+
+def test_uncited_numbers_ignores_iso_dates() -> None:
+    citations = [Citation(agent_id="A2", label="close", value="8,050")]
+    text = "as of 2026-08-25 the close was 8,050"
+    assert uncited_numbers(text, citations) == ()
+
+
+# ---- Test 16: small counting integers 1..20 allowlisted, 21+ reported --------------------------
+
+
+def test_uncited_numbers_small_counts_allowlisted() -> None:
+    citations = [Citation(agent_id="A2", label="close", value="8,050")]
+    text = "across 5 trading days and 2 analysts, close 8,050"
+    assert uncited_numbers(text, citations) == ()
+
+
+def test_uncited_numbers_boundary_21_is_reported() -> None:
+    citations = [Citation(agent_id="A2", label="close", value="8,050")]
+    text = "across 21 trading days, close 8,050"
+    assert uncited_numbers(text, citations) == ("21",)
+
+
+# ---- Test 17: cited value in different format still covers the prose token ---------------------
+
+
+def test_uncited_numbers_covers_across_formatting_difference() -> None:
+    citations = [Citation(agent_id="A2", label="close", value="8,050")]
+    assert uncited_numbers("close was 8050 today", citations) == ()
+
+
+# ---- Test 18: verify_synthesis scans disconfirming_evidence too -------------------------------
+
+
+def test_verify_synthesis_scans_disconfirming_evidence() -> None:
+    a2 = _a2_artifact(
+        [Finding(label="close", value="8,050", as_of=dt.date(2026, 8, 25), source="postgres")]
+    )
+    citation = Citation(agent_id="A2", label="close", value="8,050")
+    r3 = _artifact(
+        "R3",
+        [],
+        narrative="close was 8,050",
+        disconfirming_evidence="volume dropped 71.2 percent unexpectedly",
+        citations=[citation],
+    )
+    verdict = verify_synthesis(r3, artifacts={"A2": a2})
+    assert verdict.ok is False
+    assert "71.2" in verdict.uncited
+
+
+# ---- Test 19: fully valid R3 artifact -----------------------------------------------------------
+
+
+def test_verify_synthesis_valid_artifact_is_ok() -> None:
+    a2 = _a2_artifact(
+        [Finding(label="close", value="8,050", as_of=dt.date(2026, 8, 25), source="postgres")]
+    )
+    citation = Citation(agent_id="A2", label="close", value="8,050")
+    r3 = _artifact(
+        "R3",
+        [],
+        narrative="close was 8,050",
+        citations=[citation],
+    )
+    verdict = verify_synthesis(r3, artifacts={"A2": a2})
+    assert isinstance(verdict, SynthesisVerdict)
+    assert verdict.ok is True
+    assert verdict.uncited == ()
+    assert verdict.problems == ()
+    assert verdict.citation_report.all_resolved is True
+
+
+# ---- Test 20: MISMATCH citation reported in problems, naming PIPE-09 ---------------------------
+
+
+def test_verify_synthesis_mismatch_citation_reported() -> None:
+    a2 = _a2_artifact(
+        [Finding(label="close", value="8,050", as_of=dt.date(2026, 8, 25), source="postgres")]
+    )
+    citation = Citation(agent_id="A2", label="close", value="8,150")
+    r3 = _artifact("R3", [], narrative="close was 8,150", citations=[citation])
+    verdict = verify_synthesis(r3, artifacts={"A2": a2})
+    assert verdict.ok is False
+    assert any("PIPE-09" in p and "8,150" in p and "8,050" in p for p in verdict.problems)
+
+
+# ---- Test 21: uncited number reported in problems, naming PIPE-08 -----------------------------
+
+
+def test_verify_synthesis_uncited_number_reported() -> None:
+    a2 = _a2_artifact(
+        [Finding(label="close", value="8,050", as_of=dt.date(2026, 8, 25), source="postgres")]
+    )
+    citation = Citation(agent_id="A2", label="close", value="8,050")
+    r3 = _artifact(
+        "R3", [], narrative="close was 8,050 and rsi hit 71.2", citations=[citation]
+    )
+    verdict = verify_synthesis(r3, artifacts={"A2": a2})
+    assert verdict.ok is False
+    assert any("PIPE-08" in p and "71.2" in p for p in verdict.problems)
+
+
+# ---- Test 22: non-R3 artifact raises ValueError ------------------------------------------------
+
+
+def test_verify_synthesis_rejects_non_r3_artifact() -> None:
+    a2 = _a2_artifact(
+        [Finding(label="close", value="8,050", as_of=dt.date(2026, 8, 25), source="postgres")]
+    )
+    try:
+        verify_synthesis(a2, artifacts={"A2": a2})
+    except ValueError as exc:
+        assert "R-tier" in str(exc) or "A2" in str(exc)
+    else:
+        raise AssertionError("verify_synthesis must raise ValueError for a non-R3 artifact")
 
 
 def test_citation_result_and_report_are_frozen_dataclasses() -> None:

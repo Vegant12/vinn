@@ -67,13 +67,18 @@ def _write_ips(tmp_path: Path, body: str) -> Path:
 
 
 def test_load_ceilings_against_real_ips() -> None:
+    # Revised by plan 09-07 (Spike 3): the a-tier probe measured 174,889 tokens of real
+    # MCP-connection overhead on the production host, exceeding the 70,000-token assumption
+    # the 09-04 derivation was built on. per_agent = ceil((174889+30000)/10000)*10000 = 210,000;
+    # per_run = 6x; monthly = 10x. See policy/IPS.md's "Revised 2026-08-26" paragraph and
+    # .planning/phases/09-analysis-pipeline/09-SPIKE3.md for the full derivation.
     ceilings = load_ceilings(REAL_IPS_PATH)
 
-    assert ceilings.monthly_tokens == 6_000_000
-    assert ceilings.per_run_tokens == 600_000
-    assert ceilings.per_agent_tokens == 100_000
+    assert ceilings.monthly_tokens == 12_600_000
+    assert ceilings.per_run_tokens == 1_260_000
+    assert ceilings.per_agent_tokens == 210_000
     assert ceilings.per_agent_usd == 1.50
-    assert ceilings.as_of == dt.date(2026, 8, 25)
+    assert ceilings.as_of == dt.date(2026, 8, 26)
 
 
 def test_default_path_points_at_policy_ips() -> None:

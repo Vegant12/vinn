@@ -107,10 +107,10 @@ Dated **2026-08-25** (PIPE-15, D-09/D-10). These are the numbers
 `engine/analysis/budget.py` parses; editing them here changes the gate, and the diff records
 who changed it and when.
 
-**As of:** 2026-08-25
-**Monthly token ceiling:** 6,000,000 tokens
-**Per-run token ceiling:** 600,000 tokens
-**Per-agent token ceiling:** 100,000 tokens
+**As of:** 2026-08-26
+**Monthly token ceiling:** 12,600,000 tokens
+**Per-run token ceiling:** 1,260,000 tokens
+**Per-agent token ceiling:** 210,000 tokens
 **Per-agent USD circuit-breaker:** $1.50
 
 **How these were derived.** D-10 declared 100k tokens/run as a starting point and invited a
@@ -135,6 +135,29 @@ all of P1) and to add the two aggregate ceilings above.
   trivial tool call in a two-server session; $1.50 is ~7× that, comfortably above a real analyst
   turn and low enough that a looping agent aborts. It is passed to each subprocess as
   `--max-budget-usd`.
+
+**Revised 2026-08-26 after Spike 3 measurement.** Plan 09-07 ran the real two-probe reachability
+spike (`scripts/spike3_probe.py`) on the operator's own production host: the `a-tier` probe (the
+worst-case server set — idx-data + idx-journal, one trivial `journal_health` tool call) measured
+**M = 174,889 tokens** (`input_tokens + output_tokens + cache_creation_input_tokens +
+cache_read_input_tokens`, the same sum `engine/analysis/cli_result.py::parse_cli_result` uses),
+at `total_cost_usd = $0.1983`. This exceeds the 70,000-token assumption the original derivation
+above was built on by more than double, so the ceilings are revised per plan 09-07's mechanical
+rule rather than left standing on a falsified assumption:
+
+- **Per-agent** = `ceil((M + 30,000) / 10,000) * 10,000` = `ceil((174,889 + 30,000) / 10,000) *
+  10,000` = `ceil(20.4889) * 10,000` = `21 * 10,000` = **210,000 tokens**. The `+30,000` is the
+  same real-analysis allowance the original derivation used, now added to the *measured* overhead
+  instead of the assumed 70,000.
+- **Per-run** = `6 * 210,000` = **1,260,000 tokens**, unchanged 6x-per-agent relation.
+- **Monthly** = `10 * 1,260,000` = **12,600,000 tokens**, unchanged 10x-per-run relation.
+- **Per-agent USD circuit-breaker** stays at **$1.50** — neither probe's `total_cost_usd`
+  ($0.1983 for `a-tier`, $0.19703 for `r3`) exceeded $1.50, so the revision condition for that
+  line does not fire.
+
+Raw evidence: `.planning/phases/09-analysis-pipeline/spike3/summary.json`,
+`a-tier.stdout.json`, `r3.stdout.json`. Full verdict and evidence table:
+`.planning/phases/09-analysis-pipeline/09-SPIKE3.md`.
 
 The `## Monthly Token Budget` section above stays the standing $20/month subscription-headroom
 declaration; the token ceilings here are what `RunLogRow.token_usage` is actually measured

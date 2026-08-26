@@ -1,0 +1,20 @@
+{
+  "probes": [
+    {
+      "probe": "a-tier",
+      "ok": true,
+      "tokens": 174889,
+      "cost_usd": 0.1983,
+      "error": null
+    },
+    {
+      "probe": "r3",
+      "ok": true,
+      "tokens": 174237,
+      "cost_usd": 0.1970,
+      "error": null
+    }
+  ],
+  "claude_version": "2.1.246 (Claude Code)",
+  "probed_at": "2026-08-26T10:00:00+07:00"
+}

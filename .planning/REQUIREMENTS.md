@@ -173,7 +173,7 @@ The deterministic minimum viable product. This works with no MCP server and no L
 - [ ] **PIPE-01**: A non-empty trigger set dispatches analysis; an empty one does not
 - [ ] **PIPE-02**: Trigger class routes to analyst by a testable rule file, not prose
 - [ ] **PIPE-03**: At most two analysts run per ticker; more trigger classes escalate instead
-- [ ] **PIPE-04**: Analysts run in isolated contexts and cannot read each other's output
+- [x] **PIPE-04**: Analysts run in isolated contexts and cannot read each other's output
 - [ ] **PIPE-05**: An analyst cannot emit a rating, recommendation, or valuation judgment — enforced by schema and by a vocabulary check, since a schema cannot forbid a phrase inside free text
 - [ ] **PIPE-06**: Every analyst figure carries an as-of date
 - [ ] **PIPE-07**: An empty data-gaps section is a schema violation
@@ -184,7 +184,7 @@ The deterministic minimum viable product. This works with no MCP server and no L
 - [ ] **PIPE-12**: A thesis status change with no decision tier available routes to a pending-decision state for human resolution
 - [ ] **PIPE-13**: An intact thesis appends an event and changes no rating
 - [ ] **PIPE-14**: No action is recommended on a position reviewed within five trading days unless an always-escalating trigger fired
-- [ ] **PIPE-15**: Token spend is checked before a run and aborts on breach, per run and per month
+- [x] **PIPE-15**: Token spend is checked before a run and aborts on breach, per run and per month
 - [ ] **PIPE-16**: A sustained high escalation rate files a miscalibration report instead of escalating
 - [ ] **PIPE-17**: The orchestrator cannot write files directly — all persistence goes through the journal
 - [ ] **PIPE-18**: Analysis artifacts are written to date-stamped paths so a rerun overwrites
@@ -396,7 +396,7 @@ Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phas
 | PIPE-01 | Phase 9 | Pending |
 | PIPE-02 | Phase 9 | Pending |
 | PIPE-03 | Phase 9 | Pending |
-| PIPE-04 | Phase 9 | Pending |
+| PIPE-04 | Phase 9 | Complete |
 | PIPE-05 | Phase 9 | Pending |
 | PIPE-06 | Phase 9 | Pending |
 | PIPE-07 | Phase 9 | Pending |
@@ -407,7 +407,7 @@ Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phas
 | PIPE-12 | Phase 9 | Pending |
 | PIPE-13 | Phase 9 | Pending |
 | PIPE-14 | Phase 9 | Pending |
-| PIPE-15 | Phase 9 | Pending |
+| PIPE-15 | Phase 9 | Complete |
 | PIPE-16 | Phase 9 | Pending |
 | PIPE-17 | Phase 9 | Pending |
 | PIPE-18 | Phase 9 | Pending |

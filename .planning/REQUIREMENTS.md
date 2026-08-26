@@ -170,24 +170,24 @@ The deterministic minimum viable product. This works with no MCP server and no L
 
 ### Analysis Pipeline
 
-- [ ] **PIPE-01**: A non-empty trigger set dispatches analysis; an empty one does not
-- [ ] **PIPE-02**: Trigger class routes to analyst by a testable rule file, not prose
-- [ ] **PIPE-03**: At most two analysts run per ticker; more trigger classes escalate instead
+- [x] **PIPE-01**: A non-empty trigger set dispatches analysis; an empty one does not
+- [x] **PIPE-02**: Trigger class routes to analyst by a testable rule file, not prose
+- [x] **PIPE-03**: At most two analysts run per ticker; more trigger classes escalate instead
 - [x] **PIPE-04**: Analysts run in isolated contexts and cannot read each other's output
-- [ ] **PIPE-05**: An analyst cannot emit a rating, recommendation, or valuation judgment — enforced by schema and by a vocabulary check, since a schema cannot forbid a phrase inside free text
-- [ ] **PIPE-06**: Every analyst figure carries an as-of date
-- [ ] **PIPE-07**: An empty data-gaps section is a schema violation
-- [ ] **PIPE-08**: Synthesis cites every claim to an analyst artifact
-- [ ] **PIPE-09**: Numeric citations are resolved and compared against the source value, not merely checked for existence
-- [ ] **PIPE-10**: Synthesis output includes a mandatory disconfirming-evidence section
-- [ ] **PIPE-11**: Synthesis compares evidence against the stored thesis and emits a thesis status
-- [ ] **PIPE-12**: A thesis status change with no decision tier available routes to a pending-decision state for human resolution
-- [ ] **PIPE-13**: An intact thesis appends an event and changes no rating
-- [ ] **PIPE-14**: No action is recommended on a position reviewed within five trading days unless an always-escalating trigger fired
+- [x] **PIPE-05**: An analyst cannot emit a rating, recommendation, or valuation judgment — enforced by schema and by a vocabulary check, since a schema cannot forbid a phrase inside free text
+- [x] **PIPE-06**: Every analyst figure carries an as-of date
+- [x] **PIPE-07**: An empty data-gaps section is a schema violation
+- [x] **PIPE-08**: Synthesis cites every claim to an analyst artifact
+- [x] **PIPE-09**: Numeric citations are resolved and compared against the source value, not merely checked for existence
+- [x] **PIPE-10**: Synthesis output includes a mandatory disconfirming-evidence section
+- [x] **PIPE-11**: Synthesis compares evidence against the stored thesis and emits a thesis status
+- [x] **PIPE-12**: A thesis status change with no decision tier available routes to a pending-decision state for human resolution
+- [x] **PIPE-13**: An intact thesis appends an event and changes no rating
+- [x] **PIPE-14**: No action is recommended on a position reviewed within five trading days unless an always-escalating trigger fired
 - [x] **PIPE-15**: Token spend is checked before a run and aborts on breach, per run and per month
-- [ ] **PIPE-16**: A sustained high escalation rate files a miscalibration report instead of escalating
-- [ ] **PIPE-17**: The orchestrator cannot write files directly — all persistence goes through the journal
-- [ ] **PIPE-18**: Analysis artifacts are written to date-stamped paths so a rerun overwrites
+- [x] **PIPE-16**: A sustained high escalation rate files a miscalibration report instead of escalating
+- [x] **PIPE-17**: The orchestrator cannot write files directly — all persistence goes through the journal
+- [x] **PIPE-18**: Analysis artifacts are written to date-stamped paths so a rerun overwrites
 
 ### Override
 
@@ -393,24 +393,24 @@ Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phas
 | DSVC-03 | Phase 8 | Complete |
 | DSVC-04 | Phase 8 | Pending |
 | DSVC-05 | Phase 8 | Pending |
-| PIPE-01 | Phase 9 | Pending |
-| PIPE-02 | Phase 9 | Pending |
-| PIPE-03 | Phase 9 | Pending |
+| PIPE-01 | Phase 9 | Complete |
+| PIPE-02 | Phase 9 | Complete |
+| PIPE-03 | Phase 9 | Complete |
 | PIPE-04 | Phase 9 | Complete |
-| PIPE-05 | Phase 9 | Pending |
-| PIPE-06 | Phase 9 | Pending |
-| PIPE-07 | Phase 9 | Pending |
-| PIPE-08 | Phase 9 | Pending |
-| PIPE-09 | Phase 9 | Pending |
-| PIPE-10 | Phase 9 | Pending |
-| PIPE-11 | Phase 9 | Pending |
-| PIPE-12 | Phase 9 | Pending |
-| PIPE-13 | Phase 9 | Pending |
-| PIPE-14 | Phase 9 | Pending |
+| PIPE-05 | Phase 9 | Complete |
+| PIPE-06 | Phase 9 | Complete |
+| PIPE-07 | Phase 9 | Complete |
+| PIPE-08 | Phase 9 | Complete |
+| PIPE-09 | Phase 9 | Complete |
+| PIPE-10 | Phase 9 | Complete |
+| PIPE-11 | Phase 9 | Complete |
+| PIPE-12 | Phase 9 | Complete |
+| PIPE-13 | Phase 9 | Complete |
+| PIPE-14 | Phase 9 | Complete |
 | PIPE-15 | Phase 9 | Complete |
-| PIPE-16 | Phase 9 | Pending |
-| PIPE-17 | Phase 9 | Pending |
-| PIPE-18 | Phase 9 | Pending |
+| PIPE-16 | Phase 9 | Complete |
+| PIPE-17 | Phase 9 | Complete |
+| PIPE-18 | Phase 9 | Complete |
 | OVR-01 | Phase 6 | Pending |
 | OVR-02 | Phase 6 | Pending |
 | OVR-03 | Phase 6 | Pending |

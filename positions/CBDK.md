@@ -12,15 +12,15 @@ conviction: 3
 thesis_status: INTACT
 analyst_coverage: THIN
 horizon_days: 365
-fair_value: null
-fv_method: null
-fv_updated: null
-buy_zone: null
-stop: null
+fair_value:
+fv_method:
+fv_updated:
+buy_zone:
+stop:
 targets: []
 position_cap_pct: 15
 current_weight_pct: 9.6
-adtv20_idr: null
+adtv20_idr:
 flags: []
 invalidators:
   - "Marketing/pre-sales growth negative for two consecutive quarters"
@@ -67,6 +67,7 @@ foreign investors — a sentiment headwind, not a fundamentals problem.
 | Date | Type | Note | Report |
 |---|---|---|---|
 | 2026-08-10 | COVERAGE | Thesis file created at first ledger construction; backdated to first_covered 2026-03-02. Not a contemporaneous record. Invalidators drafted with Claude assistance and confirmed by the operator against filings. | — |
+| 2026-06-15 | REVIEW | R3 synthesis (2026-06-15): thesis_status INTACT. Only A4 artifact available -- a fired T_CA DIVIDEND trigger (cash_amount=5/share, ex_date=2026-06-15) with clean ticker flags; no pre-sales, net-gearing, or sector-demand evidence was in today's evidence set, so none of the three named invalidators fired. BLOCKING gap noted: announcement feed had no disclosure text corroborating the dividend's funding source. | — |
 
 ## Data gaps
 - `fair_value`, `fv_method`, `fv_updated`, `buy_zone`, `stop`, `targets`: all null/empty — the

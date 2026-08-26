@@ -10,10 +10,12 @@ PIPE ids to a test file, a plan, a CI step name and 09-VALIDATION.md's test map.
 from __future__ import annotations
 
 import datetime as dt
+import re
 from pathlib import Path
 
 import frontmatter
 import pytest
+import yaml
 
 import engine.checks.analysis_artifacts as analysis_artifacts_module
 from engine.analysis.artifact_io import artifact_rel_path, render_artifact
@@ -23,6 +25,29 @@ from engine.schema.analysis_artifact import AnalysisArtifact
 
 _DATE = dt.date(2026, 8, 25)
 _HANDLER = RuamelYAMLHandler()
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+PLAN_DIR = REPO_ROOT / ".planning" / "phases" / "09-analysis-pipeline"
+
+# Every id this phase owns. Declared once here so Tests 9-12 all check against the same list --
+# a requirement missing from any one of {a test file, a plan, 09-VALIDATION.md, a CI step name}
+# fails, so the four surfaces cannot silently drift apart.
+PIPE_REQUIREMENTS: tuple[str, ...] = tuple(f"PIPE-{n:02d}" for n in range(1, 19))
+
+# This codebase's own shorthand -- every Phase 9 test-file docstring and this plan's own CI step
+# names write "PIPE-05/06/07/10/11" rather than repeating "PIPE-" per id. A literal substring
+# search for "PIPE-06" would never match that convention, so Tests 9/12 expand it instead.
+_PIPE_RUN_RE = re.compile(r"PIPE-\d{2}(?:/\d{2})*")
+
+
+def _pipe_ids_in_text(text: str) -> set[str]:
+    ids: set[str] = set()
+    for run in _PIPE_RUN_RE.findall(text):
+        parts = run.split("/")
+        ids.add(parts[0])
+        for p in parts[1:]:
+            ids.add(f"PIPE-{p}")
+    return ids
 
 
 def _finding(**overrides: object) -> dict[str, object]:
@@ -229,3 +254,103 @@ def test_main_returns_1_and_prints_each_problem_on_its_own_line(
     assert rc == 1
     assert "problem one" in lines
     assert "problem two" in lines
+
+
+# ---------------------------------------------------------------------------
+# Test 9 -- every PIPE id is named in at least one engine/tests/*.py file
+# ---------------------------------------------------------------------------
+
+
+def test_every_pipe_requirement_has_a_named_test() -> None:
+    found: set[str] = set()
+    for path in sorted((REPO_ROOT / "engine" / "tests").glob("*.py")):
+        found |= _pipe_ids_in_text(path.read_text(encoding="utf-8"))
+    missing = sorted(set(PIPE_REQUIREMENTS) - found)
+    assert not missing, missing
+
+
+# ---------------------------------------------------------------------------
+# Test 10 -- every PIPE id is claimed by at least one plan's requirements: frontmatter --
+# the plan set and the requirement list cannot drift apart.
+# ---------------------------------------------------------------------------
+
+
+def test_every_pipe_requirement_is_claimed_by_a_plan() -> None:
+    claimed: set[str] = set()
+    for path in sorted(PLAN_DIR.glob("*-PLAN.md")):
+        post = frontmatter.loads(path.read_text(encoding="utf-8"))
+        claimed.update(post.metadata.get("requirements") or [])
+    missing = sorted(set(PIPE_REQUIREMENTS) - claimed)
+    assert not missing, missing
+
+
+# ---------------------------------------------------------------------------
+# Test 11 -- every test file 09-VALIDATION.md's test map names actually exists on disk
+# ---------------------------------------------------------------------------
+
+
+def test_every_validation_md_test_file_exists() -> None:
+    text = (PLAN_DIR / "09-VALIDATION.md").read_text(encoding="utf-8")
+    names = sorted(set(re.findall(r"pytest\s+engine/tests/(\S+?\.py)", text)))
+    assert names, "no test files parsed out of 09-VALIDATION.md -- regex or file moved"
+    missing = [n for n in names if not (REPO_ROOT / "engine" / "tests" / n).exists()]
+    assert not missing, missing
+
+
+# ---------------------------------------------------------------------------
+# Test 12 -- the analysis-pipeline CI job names every PIPE id across its step names
+# ---------------------------------------------------------------------------
+
+
+def test_ci_analysis_pipeline_job_names_every_pipe_requirement() -> None:
+    doc = yaml.safe_load((REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(
+        encoding="utf-8"
+    ))
+    job = doc["jobs"]["analysis-pipeline"]
+    names_text = "\n".join(step.get("name", "") for step in job["steps"])
+    found = _pipe_ids_in_text(names_text)
+    missing = sorted(set(PIPE_REQUIREMENTS) - found)
+    assert not missing, missing
+
+
+# ---------------------------------------------------------------------------
+# Test 13 -- the phase's non-code deliverables exist -- asserted, not assumed
+# ---------------------------------------------------------------------------
+
+
+def test_non_code_deliverables_exist() -> None:
+    missing: list[str] = []
+
+    for agent in ("a2", "a4", "a5", "r3"):
+        path = REPO_ROOT / ".claude" / "agents" / f"{agent}.md"
+        if not path.exists():
+            missing.append(str(path))
+
+    for name in ("a-tier.json", "r3.json"):
+        path = REPO_ROOT / ".claude" / "mcp-configs" / name
+        if not path.exists():
+            missing.append(str(path))
+
+    routing_path = REPO_ROOT / "policy" / "routing.yml"
+    if not routing_path.exists():
+        missing.append(str(routing_path))
+
+    ips_path = REPO_ROOT / "policy" / "IPS.md"
+    if not ips_path.exists() or "## LLM Run Ceilings" not in ips_path.read_text(
+        encoding="utf-8"
+    ):
+        missing.append(f"{ips_path} missing '## LLM Run Ceilings'")
+
+    assert not missing, missing
+
+
+# ---------------------------------------------------------------------------
+# Test 14 -- RUNBOOK.md documents Phase 9's operational surface and known limits
+# ---------------------------------------------------------------------------
+
+
+def test_runbook_has_phase9_known_limits() -> None:
+    text = (REPO_ROOT / "RUNBOOK.md").read_text(encoding="utf-8")
+    assert "Known limits (Phase 9)" in text
+    for needle in ("PENDING_DECISION", "policy/routing.yml", "reports/miscalibration/"):
+        assert needle in text, f"RUNBOOK.md missing {needle!r}"

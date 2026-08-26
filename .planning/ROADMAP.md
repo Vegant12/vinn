@@ -330,7 +330,7 @@ Plans:
 - [x] 09-11-PLAN.md — `engine/analysis/dispatch.py`: one `claude -p --agent` process per agent, allowlist read from the agent file, both budget layers
 - [x] 09-12-PLAN.md — the D-03 LLM step inside `run_date()` with its four preflight gates, and the real `RunLogRow.token_usage`
 - [x] 09-13-PLAN.md — `engine/checks/analysis_artifacts.py` (layer 3), the `analysis-pipeline` CI job, RUNBOOK procedures and known limits, coverage tests
-- [ ] 09-14-PLAN.md — end-to-end run on a real triggered date and operator sign-off *(blocks on operator)*
+- [x] 09-14-PLAN.md — end-to-end run on a real triggered date and operator sign-off *(blocks on operator)*
 
 **Waves:** 1 = {01} · 2 = {02, 03, 04} · 3 = {05, 06, 07} · 4 = {08} · 5 = {09, 10} · 6 = {11} · 7 = {12} · 8 = {13} · 9 = {14}
 

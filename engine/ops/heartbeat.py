@@ -5,6 +5,11 @@ and reads no clock -- `reports/status.md` is written by the caller (`scripts/dai
 mirroring `engine/brief/scorecard.py`'s "pure compute + pure render" split. A human reads this
 file and, in five seconds, knows whether the pipeline ran, when, and whether anything needs
 attention -- OPS-04's dead-man's switch and the operator's own morning check both read it.
+
+PIPE-16: an optional `escalation` argument (an `EscalationStats`, engine/analysis/
+miscalibration.py) adds a "## Escalation rate (KPI)" section naming the 20% informational KPI
+and, when breached, the 30% automated gate. Keyword-only with a `None` default so every existing
+caller and every existing test keeps working unchanged.
 """
 from __future__ import annotations
 
@@ -12,6 +17,7 @@ import datetime as dt
 from collections.abc import Sequence
 from pathlib import Path
 
+from engine.analysis.miscalibration import MIN_EVALUATED_DAYS_FOR_GATE, EscalationStats
 from engine.schema.run_log import RunLogRow
 
 STATUS_PATH = Path("reports/status.md")
@@ -76,6 +82,33 @@ def _last_run_block(row: RunLogRow) -> list[str]:
     return lines
 
 
+def _escalation_block(stats: EscalationStats) -> list[str]:
+    """PIPE-16's D-11 KPI section. Mirrors `_last_run_block`'s bullet-list shape."""
+    lines = [
+        "",
+        "## Escalation rate (KPI)",
+        "",
+        f"- Trailing window: {stats.evaluated_days} evaluated trading days "
+        f"({stats.window_start.isoformat()} to {stats.window_end.isoformat()})",
+        f"- Escalation rate: {stats.rate:.1%}",
+    ]
+    if stats.insufficient_sample:
+        lines.append(
+            f"- INSUFFICIENT SAMPLE — {stats.evaluated_days} evaluated days is below the "
+            f"{MIN_EVALUATED_DAYS_FOR_GATE}-day minimum; neither threshold is evaluated"
+        )
+        return lines
+
+    kpi_status = "BREACHED" if stats.kpi_breached else "OK"
+    lines.append(f"- 20% informational KPI (blueprint 14.2): {kpi_status}")
+    if stats.gate_breached:
+        lines.append(
+            "- 30% automated gate (PIPE-16): BREACHED — LLM dispatch suppressed; see "
+            f"reports/miscalibration/{stats.window_end:%Y-%m}.md"
+        )
+    return lines
+
+
 def _recent_runs_table(rows: Sequence[RunLogRow]) -> list[str]:
     ordered = sorted(rows, key=lambda r: r.date, reverse=True)[:RECENT_RUNS]
     lines = [
@@ -94,10 +127,18 @@ def _recent_runs_table(rows: Sequence[RunLogRow]) -> list[str]:
 
 
 def render_status_markdown(
-    rows: Sequence[RunLogRow], *, generated_at: dt.datetime
+    rows: Sequence[RunLogRow],
+    *,
+    generated_at: dt.datetime,
+    escalation: EscalationStats | None = None,
 ) -> str:
     """OPS-07. Render the whole run log into a one-page heartbeat: the most recent run's full
-    detail plus a table of up to the last `RECENT_RUNS` runs, most recent first."""
+    detail plus a table of up to the last `RECENT_RUNS` runs, most recent first.
+
+    `escalation` is keyword-only with a `None` default (PIPE-16): every existing caller and
+    every existing test keeps working unchanged. When supplied, a "## Escalation rate (KPI)"
+    section is appended after the recent-runs table so the heartbeat's most-read content stays
+    at the top."""
     lines = [
         "---",
         f"generated_at: {generated_at.isoformat(timespec='seconds')}",
@@ -117,10 +158,15 @@ def render_status_markdown(
                 "repository.",
             ]
         )
+        if escalation is not None:
+            lines.extend(_escalation_block(escalation))
         return "\n".join(lines) + "\n"
 
     last_run = max(rows, key=lambda r: r.date)
     lines.extend(_last_run_block(last_run))
     lines.extend(_recent_runs_table(rows))
+
+    if escalation is not None:
+        lines.extend(_escalation_block(escalation))
 
     return "\n".join(lines) + "\n"

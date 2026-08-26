@@ -323,7 +323,7 @@ Plans:
 - [x] 09-04-PLAN.md — `policy/IPS.md` `## LLM Run Ceilings` (D-10 revised per-agent) with a fail-closed parser, and the PIPE-14 cooling-off gate
 - [x] 09-05-PLAN.md — escalation-rate aggregation, D-11's two distinct thresholds, `reports/miscalibration/YYYY-MM.md`, and the status.md KPI line
 - [x] 09-06-PLAN.md — `engine/analysis/citation_resolver.py`: resolution with unit comparison, not presence checking, plus PIPE-08's uncited-figure scan
-- [ ] 09-07-PLAN.md — **Spike 3 resolution**: operator-run probe, `09-SPIKE3.md` verdict, measured MCP overhead, ceilings confirmed or revised *(blocks on operator)*
+- [x] 09-07-PLAN.md — **Spike 3 resolution**: operator-run probe, `09-SPIKE3.md` verdict, measured MCP overhead, ceilings confirmed or revised *(blocks on operator)*
 - [ ] 09-08-PLAN.md — `write_analysis_artifact` MCP tool (lock, no CAS, overwrite-on-rerun) and the `PENDING_DECISION` `EventType` (D-06)
 - [ ] 09-09-PLAN.md — `.claude/agents/{a2,a4,a5,r3}.md` with exact `tools:` allowlists, and the data-driven test that fails when one widens
 - [ ] 09-10-PLAN.md — the open-`PENDING_DECISION` query and its standing `## Open pending decisions` brief section (D-08)

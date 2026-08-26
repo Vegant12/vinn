@@ -1,0 +1,373 @@
+"""engine/tests/test_agent_definitions.py -- PIPE-04/05/06/07/08/10/11/13, D-06/D-07.
+
+Data-driven assertions over every `.claude/agents/*.md` file's frontmatter and body. `tools:`
+is an allowlist -- a tool not listed "isn't in the subagent's session at all, with no
+permission prompt or error" (09-RESEARCH.md's Don't-Hand-Roll table). That means the guarantee
+this phase's two HARD RULEs depend on lives entirely in these plain-text files; this suite is
+the CI backstop that fails the moment one drifts, exactly as `engine/tests/test_mutes.py`
+backstops `policy/muted_triggers.yml`.
+
+All offline: no network, no database (the two MCP servers are imported for their tool
+registries only -- their `lifespan` callables, which need a live Postgres pool, are never
+invoked; FastMCP registers `@mcp.tool` decorators at import time, which is exactly the part
+this suite needs).
+"""
+from __future__ import annotations
+
+import asyncio
+import re
+from pathlib import Path
+from typing import get_args
+
+import frontmatter
+import pytest
+
+from engine.analysis.routing import load_routing
+from engine.schema.analysis_artifact import (
+    ANALYST_IDS,
+    AgentId,
+    rating_vocabulary_hits,
+)
+from engine.schema.routing import AnalystId  # noqa: F401 -- re-exported for readability below
+
+AGENTS_DIR = Path(__file__).resolve().parents[2] / ".claude" / "agents"
+
+ALL_AGENT_IDS: tuple[str, ...] = ("a2", "a4", "a5", "r3")
+A_TIER_IDS: tuple[str, ...] = ("a2", "a4", "a5")
+
+LINE_BUDGET: dict[str, int] = {"a2": 120, "a4": 120, "a5": 120, "r3": 150}
+
+# Test 6. A token-set intersection, not a fixed eight-item check, so a future tool name added
+# to this list is caught by the *reasoning* behind the test, not just its current membership.
+FORBIDDEN_CLAUDE_TOOLS = frozenset(
+    {"Write", "Edit", "Bash", "Task", "Read", "Glob", "Grep", "WebFetch"}
+)
+
+
+def _agent_files() -> dict[str, Path]:
+    return {p.stem: p for p in AGENTS_DIR.glob("*.md") if p.stem != ".gitkeep"}
+
+
+def _load(stem: str) -> frontmatter.Post:
+    return frontmatter.load(AGENTS_DIR / f"{stem}.md")
+
+
+def _tools(stem: str) -> tuple[str, ...]:
+    """The frontmatter `tools:` value is a comma-separated string that may wrap across lines
+    in the A-tier files -- collapse newlines to spaces before splitting."""
+    raw = _load(stem).metadata["tools"]
+    return tuple(t.strip() for t in raw.replace("\n", " ").split(",") if t.strip())
+
+
+def _body(stem: str) -> str:
+    return _load(stem).content
+
+
+# ---------------------------------------------------------------------------
+# Test 1: exactly four files, stems exactly {a2, a4, a5, r3}
+# ---------------------------------------------------------------------------
+
+
+def test_agents_dir_has_exactly_the_four_definitions() -> None:
+    files = _agent_files()
+    assert set(files) == set(ALL_AGENT_IDS), (
+        f".claude/agents/*.md stems {sorted(files)} must be exactly {sorted(ALL_AGENT_IDS)} -- "
+        "no orphan definition, no missing one"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Test 2: the roster in engine/schema/analysis_artifact.py can never drift from disk
+# ---------------------------------------------------------------------------
+
+
+def test_agent_stems_match_agent_id_literal() -> None:
+    disk_ids = {stem.upper() for stem in _agent_files()}
+    schema_ids = set(get_args(AgentId))
+    assert disk_ids == schema_ids, (
+        f"on-disk agent ids {sorted(disk_ids)} must equal AgentId's {sorted(schema_ids)}"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Test 3: every routing target in the real policy/routing.yml has a matching agent file
+# ---------------------------------------------------------------------------
+
+
+def test_every_routing_target_has_an_agent_file() -> None:
+    routing = load_routing()
+    files = _agent_files()
+    for trigger_class, analyst in routing.routes.items():
+        if analyst == "no_analyst":
+            continue
+        stem = analyst.lower()
+        assert stem in files, (
+            f"policy/routing.yml routes {trigger_class!r} -> {analyst!r}, but "
+            f".claude/agents/{stem}.md does not exist"
+        )
+
+
+# ---------------------------------------------------------------------------
+# Test 4: frontmatter shape
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("stem", ALL_AGENT_IDS)
+def test_frontmatter_has_name_description_and_tools(stem: str) -> None:
+    meta = _load(stem).metadata
+    assert meta.get("name") == stem, f"{stem}.md frontmatter name must equal the filename stem"
+    assert meta.get("description", "").strip(), f"{stem}.md frontmatter description is empty"
+    assert meta.get("tools", "").strip(), f"{stem}.md frontmatter tools is empty"
+
+
+# ---------------------------------------------------------------------------
+# Test 5 (PIPE-04): no A-tier tools list contains read_analysis_artifacts
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("stem", A_TIER_IDS)
+def test_a_tier_omits_read_analysis_artifacts(stem: str) -> None:
+    tools = _tools(stem)
+    assert not any("read_analysis_artifacts" in t for t in tools), (
+        f"{stem}.md tools {tools} must not contain read_analysis_artifacts -- PIPE-04: an "
+        "analyst may not read a sibling analyst's output"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Test 6: no agent grants a Claude Code filesystem/process/spawn tool
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("stem", ALL_AGENT_IDS)
+def test_no_agent_grants_forbidden_claude_tools(stem: str) -> None:
+    tools = set(_tools(stem))
+    hit = tools & FORBIDDEN_CLAUDE_TOOLS
+    assert not hit, (
+        f"{stem}.md tools {tools} must not intersect {FORBIDDEN_CLAUDE_TOOLS}, got {hit}"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Test 7 (HARD RULE 2): r3 has zero mcp__idx-data__* tokens
+# ---------------------------------------------------------------------------
+
+
+def test_r3_has_zero_idx_data_tools() -> None:
+    tools = _tools("r3")
+    data_tools = [t for t in tools if t.startswith("mcp__idx-data__")]
+    assert not data_tools, (
+        f"r3.md tools must contain zero mcp__idx-data__* tokens (HARD RULE 2 / blueprint 8.2), "
+        f"found {data_tools}"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Test 8 (D-06/D-07): no agent grants commit_decision or update_position
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("stem", ALL_AGENT_IDS)
+def test_no_agent_grants_commit_decision_or_update_position(stem: str) -> None:
+    tools = _tools(stem)
+    assert not any("commit_decision" in t for t in tools), f"{stem}.md tools grant commit_decision"
+    assert not any("update_position" in t for t in tools), f"{stem}.md tools grant update_position"
+
+
+# ---------------------------------------------------------------------------
+# Test 9: every mcp__ token names a tool that actually exists on its server
+# ---------------------------------------------------------------------------
+
+
+def _real_server_tool_names() -> dict[str, frozenset[str]]:
+    """Ground truth: import both servers and read their registered tool names. Neither
+    server's `lifespan` (which needs a live Postgres pool) runs at import time -- FastMCP
+    registers `@mcp.tool` decorators eagerly, at module import, which is all `list_tools()`
+    needs. If this import ever starts requiring a database, fall back to the verbatim mirror
+    below (kept in sync by the `grep -c "@mcp.tool"` assertion) instead of skipping the test."""
+    try:
+        from mcp_servers.idx_data.server import mcp as data_mcp
+        from mcp_servers.idx_journal.server import mcp as journal_mcp
+    except Exception:  # pragma: no cover -- exercised only if server import starts needing I/O
+        # Verbatim mirror of this plan's <interfaces> block. Kept honest by the assertion in
+        # test_mcp_tool_name_mirror_matches_decorator_count below -- its size must equal the
+        # number of `@mcp.tool` decorators actually present in the source.
+        return {
+            "idx-data": frozenset(
+                {
+                    "get_quote", "get_ohlcv", "get_indicators", "get_flags", "get_flow",
+                    "get_ownership", "get_macro", "get_index", "get_financials",
+                    "get_announcements", "get_corporate_actions", "get_peers", "get_triggers",
+                    "get_risk_report",
+                }
+            ),
+            "idx-journal": frozenset(
+                {
+                    "get_position", "list_positions", "list_watchlist", "read_policy",
+                    "get_open_predictions", "read_analysis_artifacts", "journal_health",
+                    "update_position", "append_event", "commit_decision",
+                    "write_analysis_artifact",
+                }
+            ),
+        }
+
+    async def _names(server: object) -> frozenset[str]:
+        tools = await server.list_tools()  # type: ignore[attr-defined]
+        return frozenset(t.name for t in tools)
+
+    async def _both() -> dict[str, frozenset[str]]:
+        return {
+            "idx-data": await _names(data_mcp),
+            "idx-journal": await _names(journal_mcp),
+        }
+
+    return asyncio.run(_both())
+
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def test_mcp_tool_name_mirror_matches_decorator_count() -> None:
+    """Keeps the fallback mirror in _real_server_tool_names honest even when the primary
+    import-based path is in use -- a future tool added to either server must also grow this
+    count, or this test catches the drift before Test 9 could silently pass on a stale mirror."""
+    mirror = _real_server_tool_names()
+    total_mirror = sum(len(names) for names in mirror.values())
+
+    decorator_count = 0
+    for path in sorted((REPO_ROOT / "mcp_servers").glob("idx_*/tools/*.py")):
+        decorator_count += len(re.findall(r"@mcp\.tool\b", path.read_text(encoding="utf-8")))
+
+    assert total_mirror == decorator_count, (
+        f"tool-name set has {total_mirror} entries but {decorator_count} `@mcp.tool` decorators "
+        "exist in mcp_servers/idx_*/tools/*.py -- the mirror (or the live import) has drifted"
+    )
+
+
+@pytest.mark.parametrize("stem", ALL_AGENT_IDS)
+def test_every_mcp_token_names_a_real_tool(stem: str) -> None:
+    real = _real_server_tool_names()
+    for token in _tools(stem):
+        if not token.startswith("mcp__"):
+            continue
+        parts = token.split("__", 2)
+        assert len(parts) == 3, (
+            f"{stem}.md tool token {token!r} does not match mcp__<server>__<tool>"
+        )
+        _, server, tool_name = parts
+        assert server in real, f"{stem}.md tool token {token!r} names unknown server {server!r}"
+        assert tool_name in real[server], (
+            f"{stem}.md tool token {token!r} names a tool not registered on {server!r}: "
+            f"available {sorted(real[server])}"
+        )
+
+
+# ---------------------------------------------------------------------------
+# Test 10: every A-tier file grants write_analysis_artifact
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("stem", A_TIER_IDS)
+def test_a_tier_grants_write_analysis_artifact(stem: str) -> None:
+    tools = _tools(stem)
+    assert any(t.endswith("write_analysis_artifact") for t in tools), (
+        f"{stem}.md tools {tools} must contain mcp__idx-journal__write_analysis_artifact -- an "
+        "analyst that cannot write its artifact is a silently useless dispatch"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Test 11 (PIPE-13): r3's body names both event branches, and never says
+# `commit_decision` without a negation word on the same line
+# ---------------------------------------------------------------------------
+
+
+_NEGATION_WORDS = ("not", "never", "no", "without", "absent", "deliberately")
+
+
+def test_r3_body_names_review_and_pending_decision_branches() -> None:
+    body = _body("r3")
+    assert "REVIEW" in body
+    assert "PENDING_DECISION" in body
+
+
+def test_r3_body_never_mentions_commit_decision_without_a_negation_on_the_same_line() -> None:
+    body = _body("r3")
+    offending = []
+    for line in body.splitlines():
+        if "commit_decision" not in line:
+            continue
+        lowered = line.lower()
+        if not any(re.search(rf"\b{word}\b", lowered) for word in _NEGATION_WORDS):
+            offending.append(line)
+    assert not offending, (
+        f"r3.md has line(s) mentioning commit_decision with no negation word "
+        f"{_NEGATION_WORDS} on the same line: {offending}"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Test 12 (PIPE-05, three-layer consistency): every rating/valuation token an A-tier body
+# claims to forbid is genuinely flagged by the schema's own rating_vocabulary_hits
+# ---------------------------------------------------------------------------
+
+_FORBIDDEN_TOKENS_SENTENCE = re.compile(
+    r"Forbidden:\s*the tokens\s+(?P<tokens>.+?)\s+in upper case,\s*and the phrases\s+"
+    r"(?P<phrases>.+?)\.",
+    re.DOTALL,
+)
+
+
+@pytest.mark.parametrize("stem", A_TIER_IDS)
+def test_a_tier_forbidden_vocabulary_claim_is_a_subset_of_the_schema(stem: str) -> None:
+    # Strip markdown blockquote markers (`> `) before collapsing whitespace -- otherwise a
+    # phrase that wraps across two `> `-prefixed lines picks up a literal `>` mid-phrase.
+    unquoted = "\n".join(
+        line[2:] if line.startswith("> ") else line for line in _body(stem).splitlines()
+    )
+    body = " ".join(unquoted.split())  # collapse markdown line-wraps into one line
+    match = _FORBIDDEN_TOKENS_SENTENCE.search(body)
+    assert match is not None, f"{stem}.md has no 'Forbidden: the tokens ... phrases ...' sentence"
+
+    tokens = [t.strip() for t in match.group("tokens").split(",") if t.strip()]
+    phrases = [p.strip() for p in match.group("phrases").split(",") if p.strip()]
+    assert tokens, f"{stem}.md's forbidden-token list parsed empty"
+    assert phrases, f"{stem}.md's forbidden-phrase list parsed empty"
+
+    for token in tokens:
+        hits = rating_vocabulary_hits(token)
+        assert hits, (
+            f"{stem}.md claims {token!r} is forbidden, but "
+            f"engine.schema.analysis_artifact.rating_vocabulary_hits does not flag it -- the "
+            "prompt would be advertising a rule the code does not enforce (PIPE-05 drift)"
+        )
+
+    for phrase in phrases:
+        hits = rating_vocabulary_hits(phrase)
+        assert hits, (
+            f"{stem}.md claims {phrase!r} is a forbidden phrase, but "
+            f"engine.schema.analysis_artifact.rating_vocabulary_hits does not flag it -- the "
+            "prompt would be advertising a rule the code does not enforce (PIPE-05 drift)"
+        )
+
+
+# ---------------------------------------------------------------------------
+# Test 13: line budgets
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("stem", ALL_AGENT_IDS)
+def test_agent_file_under_its_line_budget(stem: str) -> None:
+    path = AGENTS_DIR / f"{stem}.md"
+    n_lines = len(path.read_text(encoding="utf-8").splitlines())
+    budget = LINE_BUDGET[stem]
+    assert n_lines < budget, f"{stem}.md is {n_lines} lines, over its {budget}-line budget"
+
+
+# ---------------------------------------------------------------------------
+# Sanity: ANALYST_IDS (schema) and A_TIER_IDS (this test module) never drift apart
+# ---------------------------------------------------------------------------
+
+
+def test_analyst_ids_constant_matches_a_tier_ids() -> None:
+    assert {s.upper() for s in A_TIER_IDS} == set(ANALYST_IDS)

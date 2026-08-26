@@ -421,5 +421,51 @@ All 128 v1 requirements are mapped to exactly one phase. No orphans, no duplicat
 
 ---
 
+## Backlog
+
+Unsequenced ideas parked outside the active phase sequence. Promote with `/gsd-review-backlog` when ready.
+
+### Phase 999.1: Fundamental ratio computation (NIM, CASA, credit cost, net gearing) (BACKLOG)
+
+**Goal:** [Captured for future planning]
+**Requirements:** TBD
+**Plans:** 0 plans
+
+Bank/company fundamental ratio computation (NIM, CASA ratio, credit cost, net gearing) is
+missing from the compute plane. `engine/etl/financial_items.py`'s `KNOWN_GAPS` registry
+documents these as "Compute in Phase 4 from [raw XBRL components]" but Phase 4 (Adjusted
+Series, Indicators & Grading Primitives) never actually built this — its 7 completed plans
+cover only corporate-action-adjusted price series, TA-Lib technical indicators, lot/tick-size
+utilities, and the prediction grader. No phase on the roadmap is scoped to build it.
+
+Discovered during Phase 9's real end-to-end sign-off (09-14): BBCA's stored thesis
+(`positions/BBCA.md`) names four invalidators — NIM below 5.0%, CASA ratio below 75%, credit
+cost above 1.5%, and foreign outflow with earnings deterioration — and three of the four are
+currently untestable by any A-tier analyst because the underlying ratios don't exist anywhere
+in the data. CBDK's net-gearing invalidator has the same problem. A4 (disclosure analyst) has
+`get_financials` access and can pull raw filed components (InterestIncome, InterestExpenses,
+CurrentAccounts, SavingsDeposits, impairment provisions), but per the project's architectural
+constraint ("LLMs never compute numbers that code could compute"), A4 must not compute
+NIM/CASA itself — that math belongs in the compute plane, which has no implementation.
+
+Needed: a Phase 4-style compute step (`engine/compute/` or similar) that derives NIM, CASA
+ratio, credit cost (bank-specific) and net gearing (general) from already-ingested
+`financials.payload` data, stores them (likely alongside or extending the `indicators` table),
+and exposes them through a new or extended MCP tool so A2/A4/A5 (or a future dedicated
+fundamentals analyst) can cite real computed figures instead of leaving these invalidators
+permanently untestable.
+
+Separately (smaller, could be bundled): A4's own execution also has a narrower fixable gap —
+when `get_financials(periods=4, statement=ALL)` returns an oversized payload (~390k chars),
+A4 gives up rather than retrying with a narrower statement filter (`RATIO`/`IS`/`BS`/`CF`) or
+fewer periods. Worth tightening A4's agent instructions to retry narrower on an oversized
+response, independent of whether the ratio-computation gap above is fixed.
+
+Plans:
+- [ ] TBD (promote with /gsd-review-backlog when ready)
+
+---
+
 *Roadmap created: 2026-08-05*
 *Updated 2026-08-07: added STATE-09/10/11 (watchlist/ directory) to Phase 1 after adopting the two-directory watchlist design; Phase 1 replanned into 11 plans across 6 waves.*
+*Updated 2026-08-26: added backlog item 999.1 (fundamental ratio computation) after Phase 9's real end-to-end sign-off surfaced three of BBCA's four thesis invalidators as untestable.*

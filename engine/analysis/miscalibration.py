@@ -179,10 +179,10 @@ def load_escalation_stats(
 ) -> EscalationStats:
     """The only database access in this module. Resolves window_start as the earliest of the
     last `window_trading_days` trading days at or before `day`, using the calendar oracle --
-    never `day - timedelta(days=60)`, which would be weekday arithmetic (IND-06). If the
-    calendar oracle raises CalendarRangeError (the loaded range does not reach back that far),
-    clamps window_start to the earliest loaded trading day rather than failing -- a young
-    database is a thin sample, which `insufficient_sample` already handles."""
+    never plain calendar-day subtraction from `day`, which would be weekday arithmetic
+    (IND-06). If the calendar oracle raises CalendarRangeError (the loaded range does not reach
+    back that far), clamps window_start to the earliest loaded trading day rather than failing
+    -- a young database is a thin sample, which `insufficient_sample` already handles."""
     resolved_routing = routing if routing is not None else load_routing()
 
     try:

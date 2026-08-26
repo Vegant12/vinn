@@ -336,3 +336,62 @@ jobs:
       - run: uv sync --frozen
       - name: TRIG-05 position state without a journal service or a database
         run: uv run pytest engine/tests/test_triggers_git_only.py -q
+
+  # PIPE-01..18 -- the Phase 9 analysis-pipeline gate. Runs every one of the phase's suites on
+  # every push, plus the third enforcement layer (engine/checks/analysis_artifacts.py) and the
+  # requirement-coverage assertions (engine/tests/test_phase9_coverage.py). Deliberately NEVER
+  # invokes the `claude` CLI: engine/tests/test_agent_isolation.py's one live-CLI test is gated
+  # behind both `--run-integration` and `IDX_RUN_LLM_TESTS=1`, neither of which this job sets, so
+  # it reports 1 skipped rather than spending real subscription tokens on every push. No Postgres
+  # service, on the same footing as `trig05-no-journal` above -- every Phase 9 integration test
+  # skips cleanly without IDX_POSTGRES_TEST_DSN, per conftest.py's `pytest_collection_modifyitems`.
+  analysis-pipeline:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v9.0.0
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - name: PIPE-02/03 routing rule file is complete and capped
+        run: uv run pytest engine/tests/test_routing.py -x
+      - name: PIPE-05/06/07/10/11 analyst hard rules are in the type system
+        run: uv run pytest engine/tests/test_analysis_artifact.py engine/tests/test_artifact_io.py -x
+      - name: PIPE-08/09 citations are resolved, not presence-checked
+        run: uv run pytest engine/tests/test_citation_resolver.py -x
+      - name: PIPE-04 agent allowlists and process isolation
+        run: >-
+          uv run pytest engine/tests/test_agent_definitions.py
+          engine/tests/test_agent_isolation.py engine/tests/test_mcp_tier_configs.py -x
+      - name: PIPE-12/13 pending-decision bridge
+        run: uv run pytest engine/tests/test_pending_decision.py -x
+      - name: PIPE-14/15 cooling-off and budget gates
+        run: uv run pytest engine/tests/test_cooling_off.py engine/tests/test_budget_gate.py -x
+      - name: PIPE-16 miscalibration gate
+        run: uv run pytest engine/tests/test_miscalibration.py -x
+      - name: PIPE-17/18 write_analysis_artifact is the only write path
+        run: >-
+          uv run pytest engine/tests/test_write_analysis_artifact.py
+          engine/tests/test_cli_result.py engine/tests/test_dispatch.py -x
+      - name: PIPE-01 the LLM step spends nothing on a quiet day
+        run: uv run pytest engine/tests/test_daily_engine.py -x
+      - name: Committed analysis artifacts still satisfy every hard rule
+        run: uv run python -m engine.checks.analysis_artifacts
+      - name: Phase 9 coverage assertions
+        run: uv run pytest engine/tests/test_phase9_coverage.py -x
+      - name: PIPE-04 gate must not silently skip
+        run: |
+          set -o pipefail
+          # NOTE: no extra `-q` here -- pyproject.toml's [tool.pytest.ini_options] addopts
+          # already carries one `-q`; pytest's quiet flag is cumulative, so a second `-q` on this
+          # CLI raises verbosity to level -qq and pytest suppresses the "N passed, N skipped"
+          # summary line entirely, which would make this guard's grep silently never match.
+          uv run pytest engine/tests/test_agent_isolation.py --no-header -rN | tee /tmp/iso.txt
+          grep -q "7 passed" /tmp/iso.txt || {
+            echo "::error title=PIPE-04::gate did not run as expected -- wanted 7 passed, 1 skipped"
+            exit 1
+          }
+          grep -q "1 skipped" /tmp/iso.txt || {
+            echo "::error title=PIPE-04::gate skipped 0 or >1 tests -- the live-CLI test's own guard changed"
+            exit 1
+          }

@@ -29,11 +29,24 @@ import frontmatter
 import psycopg
 import pytest
 
+from engine.analysis.budget import LlmCeilingError
+from engine.analysis.dispatch import AgentCall, DispatchOutcome
+from engine.analysis.miscalibration import EscalationStats
+from engine.analysis.routing import DispatchPlan, TickerDispatch
 from engine.config import get_settings
 from engine.journal.frontmatter_io import HANDLER
+from engine.ledger.run_log_store import read_run_log
 from engine.ledger.store import LEDGER_PATH, read_predictions
 from engine.schema.prediction import PredictionRow
+from engine.schema.trigger import (
+    ALWAYS_ESCALATING,
+    TRIGGER_CLASS,
+    TriggerId,
+    TriggerRow,
+    TriggerRunRow,
+)
 from engine.tests.conftest import git as scratch_git
+from engine.triggers.engine import TriggerRunOutcome
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "daily_engine.py"
 _spec = importlib.util.spec_from_file_location("daily_engine", SCRIPT)
@@ -137,7 +150,10 @@ def _seed_ticker_flags(conn: psycopg.Connection[Any], *, ticker: str, day: dt.da
     )
 
 
-def _write_position(path: Path, *, ticker: str = TICKER, weight_pct: float = 5.0) -> None:
+def _write_position(
+    path: Path, *, ticker: str = TICKER, weight_pct: float = 5.0,
+    last_reviewed: dt.date = DAY,
+) -> None:
     metadata = {
         "ticker": ticker,
         "security_id": str(uuid.uuid4()),
@@ -145,7 +161,7 @@ def _write_position(path: Path, *, ticker: str = TICKER, weight_pct: float = 5.0
         "sector": SECTOR,
         "status": "HOLDING",
         "first_covered": dt.date(2025, 1, 1),
-        "last_reviewed": DAY,
+        "last_reviewed": last_reviewed,
         "model_version": "test-1.0.0",
         "rating": "HOLD",
         "conviction": 3,
@@ -162,6 +178,102 @@ def _write_position(path: Path, *, ticker: str = TICKER, weight_pct: float = 5.0
     if not text.endswith("\n"):
         text += "\n"
     path.write_text(text, encoding="utf-8", newline="\n")
+
+
+# ---------------------------------------------------------------------------
+# plan 09-12 helpers -- LLM analysis step fixtures
+# ---------------------------------------------------------------------------
+
+
+def _trigger_row(
+    *, ticker: str = TICKER, trigger_id: TriggerId = "T_MOVE", ts: dt.date = DAY,
+    muted: bool = False,
+) -> TriggerRow:
+    return TriggerRow(
+        ticker=ticker,
+        ts=ts,
+        trigger_id=trigger_id,
+        trigger_class=TRIGGER_CLASS[trigger_id],
+        always_escalates=trigger_id in ALWAYS_ESCALATING,
+        muted=muted,
+        evidence={},
+        ruleset_ver="test-1",
+        as_of=ts,
+    )
+
+
+def _trigger_run_outcome(
+    *, fired: tuple[TriggerRow, ...] = (), day: dt.date = DAY, tickers_evaluated: int = 1,
+) -> TriggerRunOutcome:
+    return TriggerRunOutcome(
+        day=day,
+        tickers_evaluated=tickers_evaluated,
+        fired=fired,
+        run=TriggerRunRow(
+            ts=day,
+            tickers_evaluated=tickers_evaluated,
+            trigger_count=len([t for t in fired if not t.muted]),
+            muted_count=len([t for t in fired if t.muted]),
+            unevaluable_count=0,
+            ruleset_ver="test-1",
+            as_of=day,
+        ),
+        results={},
+    )
+
+
+def _dispatch_outcome(
+    *, day: dt.date = DAY, tokens: int = 0, ticker: str = TICKER, agent_id: str = "A2",
+) -> DispatchOutcome:
+    return DispatchOutcome(
+        day=day,
+        calls=(
+            AgentCall(
+                ticker=ticker, agent_id=agent_id, ok=True, tokens=tokens, cost_usd=0.01,
+                error=None,
+            ),
+        ),
+        escalated=(),
+        aborted=False,
+        errors=(),
+    )
+
+
+def _escalation_stats(
+    *, evaluated_days: int, escalated_days: int, day: dt.date = DAY,
+) -> EscalationStats:
+    return EscalationStats(
+        window_start=day - dt.timedelta(days=evaluated_days),
+        window_end=day,
+        evaluated_days=evaluated_days,
+        escalated_days=escalated_days,
+        by_ticker=(),
+        by_class=(),
+    )
+
+
+class _FakeHealth:
+    """Duck-types `mcp_servers.idx_journal.health.JournalHealth`'s two fields that
+    `_llm_analysis_step` reads -- the real model requires many more fields this test has no
+    reason to construct."""
+
+    def __init__(self, *, writable: bool, reasons: list[str]) -> None:
+        self.writable = writable
+        self.reasons = reasons
+
+
+def _spy(return_value: Any = None) -> Any:
+    """A monkeypatch replacement that records every call (args, kwargs) on `.calls` and returns
+    a fixed value -- used everywhere this suite needs to assert a stubbed function was (or was
+    not) invoked, and with what."""
+    calls: list[tuple[tuple[Any, ...], dict[str, Any]]] = []
+
+    def _fn(*args: Any, **kwargs: Any) -> Any:
+        calls.append((args, kwargs))
+        return return_value
+
+    _fn.calls = calls  # type: ignore[attr-defined]
+    return _fn
 
 
 def _copy_config(scratch_repo: Path) -> None:
@@ -224,8 +336,17 @@ def _commit_count(repo: Path) -> int:
 
 def test_zero_token_no_llm_or_mcp_import_anywhere_on_the_brief_path() -> None:
     """BRIEF-02 / T-06-33..39 preamble: a quiet day costs zero tokens because nothing on this
-    path can even import an LLM or MCP client. Fresh interpreter, so this test cannot be fooled
-    by a module some earlier test already imported."""
+    path can even import an LLM client or the MCP protocol SDK. Fresh interpreter, so this test
+    cannot be fooled by a module some earlier test already imported.
+
+    Plan 09-12 / PIPE-17 (09-RESEARCH.md Pitfall 4): `scripts/daily_engine.py` now imports
+    `check_journal` from `mcp_servers.idx_journal.health` at module level, as a direct Python
+    function call rather than a token-spending `claude -p` subprocess -- that is the whole point
+    of the preflight gate. `mcp_servers` is this project's OWN package name, distinct from the
+    `mcp`/`fastmcp` SDKs the filter below still forbids, and `health.py` imports no LLM client
+    (verified: only `pydantic`, `subprocess`, `pathlib` and this project's own `engine.*`
+    modules) -- so allowing it here does not weaken BRIEF-02's zero-token guarantee.
+    """
     repo_root = REAL_REPO_ROOT
     script = "\n".join(
         [
@@ -238,7 +359,9 @@ def test_zero_token_no_llm_or_mcp_import_anywhere_on_the_brief_path() -> None:
             "spec.loader.exec_module(mod)",
             "import engine.brief, engine.ledger",
             "bad = [n for n in sys.modules if 'anthropic' in n or 'openai' in n "
-            "or n.startswith('mcp') or 'claude' in n.lower()]",
+            "or n == 'fastmcp' or n.startswith('fastmcp.') "
+            "or n == 'mcp' or n.startswith('mcp.') "
+            "or 'claude' in n.lower()]",
             "print(bad)",
             "sys.exit(1 if bad else 0)",
         ]
@@ -570,3 +693,288 @@ def test_main_with_start_end_iterates_and_continues_past_a_failing_date(
     out = capsys.readouterr().out
     assert "ERROR" in out
     assert other_day.isoformat() in out
+
+
+# ---------------------------------------------------------------------------
+# plan 09-12 -- D-03's LLM analysis step and its four preflight gates
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.integration
+def test_llm_step_skipped_when_no_triggers(
+    daily_repo: Path, pg_conn: psycopg.Connection[Any], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """PIPE-01: a quiet day (no fired triggers, the default seeded scenario) runs the LLM step
+    and it returns having spawned nothing."""
+    dispatch_spy = _spy(return_value=_dispatch_outcome())
+    monkeypatch.setattr(de, "dispatch", dispatch_spy)
+
+    de.run_date(pg_conn, day=DAY, repo_root=daily_repo)
+
+    assert dispatch_spy.calls == []
+    rows = read_run_log(daily_repo / de.RUN_LOG_PATH)
+    row = next(r for r in rows if r.date == DAY)
+    assert row.token_usage == 0
+
+
+@pytest.mark.integration
+def test_pipe17_preflight_abort(
+    daily_repo: Path, pg_conn: psycopg.Connection[Any], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With `check_journal` stubbed unwritable, dispatch is NOT called, an error naming the
+    journal and its reasons is recorded, and the brief is still written and committed."""
+    monkeypatch.setattr(
+        de, "write_triggers",
+        lambda conn, *, day: _trigger_run_outcome(fired=(_trigger_row(),), day=day),
+    )
+    monkeypatch.setattr(
+        de, "check_journal",
+        lambda repo_root: _FakeHealth(writable=False, reasons=["synthetic: lock held"]),
+    )
+    dispatch_spy = _spy(return_value=_dispatch_outcome())
+    monkeypatch.setattr(de, "dispatch", dispatch_spy)
+
+    outcome = de.run_date(pg_conn, day=DAY, repo_root=daily_repo)
+
+    assert dispatch_spy.calls == []
+    assert any("journal" in e and "unwritable" in e for e in outcome.errors)
+    assert outcome.committed is True
+
+
+@pytest.mark.integration
+def test_pipe15_monthly_budget_exceeded_aborts(
+    daily_repo: Path, pg_conn: psycopg.Connection[Any], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """PIPE-15: a run log whose trailing-month token_usage already exceeds the monthly ceiling
+    (policy/IPS.md's real 12,600,000) aborts before dispatch, naming BudgetExceeded."""
+    prior_day = DAY - dt.timedelta(days=1)
+    started = dt.datetime.combine(prior_day, dt.time(9, 0), tzinfo=de.JAKARTA_TZ)
+    finished = dt.datetime.combine(prior_day, dt.time(9, 30), tzinfo=de.JAKARTA_TZ)
+    # Built directly against RunLogRow (not _build_run_log_row) so this seed does not depend on
+    # plan 09-12 Task 2's token_usage wiring -- Task 1's own gate needs only a prior high-spend
+    # row to exist in the log, regardless of which code path writes token_usage in general.
+    seed_row = de.RunLogRow(
+        schema_version=1, date=prior_day, started_at=started, finished_at=finished,
+        duration_s=(finished - started).total_seconds(), status="OK", tickers_covered=(),
+        quiet=True, decisions=0, blocking_gap=False, graded=0, token_usage=13_000_000,
+        committed=True, commit_sha="deadbeef", errors=(),
+    )
+    de.upsert_run_row(daily_repo / de.RUN_LOG_PATH, seed_row)
+
+    monkeypatch.setattr(
+        de, "write_triggers",
+        lambda conn, *, day: _trigger_run_outcome(fired=(_trigger_row(),), day=day),
+    )
+    dispatch_spy = _spy(return_value=_dispatch_outcome())
+    monkeypatch.setattr(de, "dispatch", dispatch_spy)
+
+    outcome = de.run_date(pg_conn, day=DAY, repo_root=daily_repo)
+
+    assert dispatch_spy.calls == []
+    assert any("BudgetExceeded" in e for e in outcome.errors)
+    assert outcome.committed is True
+
+
+@pytest.mark.integration
+def test_pipe15_unparseable_ceilings_aborts(
+    daily_repo: Path, pg_conn: psycopg.Connection[Any], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """PIPE-15: an IPS.md section that will not parse (LlmCeilingError) skips the LLM step with
+    a recorded error and does not crash the run."""
+
+    def _raise_llm_ceiling_error(path: Path) -> Any:
+        raise LlmCeilingError(f"{path}: synthetic -- no parseable LLM Run Ceilings section")
+
+    monkeypatch.setattr(de, "load_ceilings", _raise_llm_ceiling_error)
+    monkeypatch.setattr(
+        de, "write_triggers",
+        lambda conn, *, day: _trigger_run_outcome(fired=(_trigger_row(),), day=day),
+    )
+    dispatch_spy = _spy(return_value=_dispatch_outcome())
+    monkeypatch.setattr(de, "dispatch", dispatch_spy)
+
+    outcome = de.run_date(pg_conn, day=DAY, repo_root=daily_repo)
+
+    assert dispatch_spy.calls == []
+    assert any("LlmCeilingError" in e for e in outcome.errors)
+    assert outcome.committed is True
+
+
+@pytest.mark.integration
+def test_pipe16_gate_breach_files_report_and_aborts(
+    daily_repo: Path, pg_conn: psycopg.Connection[Any], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """PIPE-16: with `load_escalation_stats` stubbed to a 35% rate (over the 30% gate), dispatch
+    is NOT called, `write_miscalibration_report` IS called, and the error names the rate and
+    the gate."""
+    stats = _escalation_stats(evaluated_days=20, escalated_days=7)  # 35% > 30% gate
+    monkeypatch.setattr(de, "load_escalation_stats", lambda conn, *, day: stats)
+    write_report_spy = _spy(return_value=(True, "abc1234"))
+    monkeypatch.setattr(de, "write_miscalibration_report", write_report_spy)
+    monkeypatch.setattr(
+        de, "write_triggers",
+        lambda conn, *, day: _trigger_run_outcome(fired=(_trigger_row(),), day=day),
+    )
+    dispatch_spy = _spy(return_value=_dispatch_outcome())
+    monkeypatch.setattr(de, "dispatch", dispatch_spy)
+
+    outcome = de.run_date(pg_conn, day=DAY, repo_root=daily_repo)
+
+    assert dispatch_spy.calls == []
+    assert len(write_report_spy.calls) == 1
+    assert any("35.0%" in e and "30% automated gate" in e for e in outcome.errors)
+
+
+@pytest.mark.integration
+def test_pipe16_kpi_breach_under_gate_still_dispatches(
+    daily_repo: Path, pg_conn: psycopg.Connection[Any], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """D-11: a 25% rate breaches the 20% informational KPI but not the 30% gate -- dispatch
+    still happens."""
+    stats = _escalation_stats(evaluated_days=20, escalated_days=5)  # 25%: KPI yes, gate no
+    monkeypatch.setattr(de, "load_escalation_stats", lambda conn, *, day: stats)
+    monkeypatch.setattr(
+        de, "write_triggers",
+        lambda conn, *, day: _trigger_run_outcome(fired=(_trigger_row(),), day=day),
+    )
+    dispatch_spy = _spy(return_value=_dispatch_outcome(tokens=500))
+    monkeypatch.setattr(de, "dispatch", dispatch_spy)
+
+    de.run_date(pg_conn, day=DAY, repo_root=daily_repo)
+
+    assert len(dispatch_spy.calls) == 1
+
+
+@pytest.mark.integration
+def test_dry_run_never_calls_dispatch(
+    daily_repo: Path, pg_conn: psycopg.Connection[Any], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A dry run never spends: `dispatch` is not called even when triggers fired."""
+    monkeypatch.setattr(
+        de, "evaluate_triggers",
+        lambda conn, *, day: _trigger_run_outcome(fired=(_trigger_row(),), day=day),
+    )
+    dispatch_spy = _spy(return_value=_dispatch_outcome())
+    monkeypatch.setattr(de, "dispatch", dispatch_spy)
+
+    outcome = de.run_date(pg_conn, day=DAY, repo_root=daily_repo, dry_run=True)
+
+    assert dispatch_spy.calls == []
+    assert outcome.committed is False
+
+
+@pytest.mark.integration
+def test_triggered_day_dispatches_once_with_plan_and_cooling_off(
+    daily_repo: Path, pg_conn: psycopg.Connection[Any], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """On a triggered day with all gates open, `dispatch` is called exactly once with a
+    `DispatchPlan` built from the fired triggers and the real `policy/routing.yml`, and with a
+    `cooling_off` mapping keyed by ticker."""
+    monkeypatch.setattr(
+        de, "write_triggers",
+        lambda conn, *, day: _trigger_run_outcome(
+            fired=(_trigger_row(trigger_id="T_MOVE"),), day=day,
+        ),
+    )
+    dispatch_spy = _spy(return_value=_dispatch_outcome(tokens=100))
+    monkeypatch.setattr(de, "dispatch", dispatch_spy)
+
+    outcome = de.run_date(pg_conn, day=DAY, repo_root=daily_repo)
+
+    assert len(dispatch_spy.calls) == 1
+    args, kwargs = dispatch_spy.calls[0]
+    plan = args[0]
+    assert isinstance(plan, DispatchPlan)
+    assert [t.ticker for t in plan.dispatching] == [TICKER]
+    assert plan.dispatching[0].analysts == ("A2",)
+    assert kwargs["repo_root"] == daily_repo
+    assert TICKER in kwargs["cooling_off"]
+    assert kwargs["triggers_by_ticker"][TICKER][0].trigger_id == "T_MOVE"
+    assert outcome.committed is True
+
+
+@pytest.mark.integration
+def test_cooling_off_map_suppresses_unless_always_escalating(
+    daily_repo: Path, pg_conn: psycopg.Connection[Any],
+) -> None:
+    """PIPE-14: a position reviewed 2 trading days ago with no always-escalating trigger is
+    suppressed; the same review age with an always-escalating trigger is not."""
+    two_days_ago = DAY - dt.timedelta(days=2)
+    _write_position(daily_repo / "positions" / "AAAA.md", ticker="AAAA", last_reviewed=two_days_ago)
+    _write_position(daily_repo / "positions" / "BBBB.md", ticker="BBBB", last_reviewed=two_days_ago)
+
+    plan = DispatchPlan(
+        day=DAY,
+        tickers=(
+            TickerDispatch(
+                ticker="AAAA", analysts=("A2",), escalated=False,
+                routed_classes=("Price",), always_escalating=False, reason="test",
+            ),
+            TickerDispatch(
+                ticker="BBBB", analysts=("A2",), escalated=False,
+                routed_classes=("Level",), always_escalating=True, reason="test",
+            ),
+        ),
+    )
+
+    cooling = de._cooling_off_map(pg_conn, day=DAY, plan=plan, repo_root=daily_repo)
+
+    assert cooling["AAAA"].suppressed is True
+    assert cooling["BBBB"].suppressed is False
+
+
+@pytest.mark.integration
+def test_llm_step_exception_does_not_suppress_the_brief(
+    daily_repo: Path, pg_conn: psycopg.Connection[Any], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An exception raised inside the LLM step is recorded in errors and the run still produces
+    and commits a brief -- the step() contract holds."""
+
+    def _boom(*args: Any, **kwargs: Any) -> Any:
+        raise RuntimeError("synthetic llm-analysis failure")
+
+    monkeypatch.setattr(de, "_llm_analysis_step", _boom)
+
+    outcome = de.run_date(pg_conn, day=DAY, repo_root=daily_repo)
+
+    assert outcome.committed is True
+    assert any("llm-analysis" in e for e in outcome.errors)
+    brief_path = daily_repo / "reports" / "daily" / "2026-06-15.md"
+    assert brief_path.exists()
+
+
+@pytest.mark.integration
+def test_llm_step_runs_after_risk_and_before_load_brief_inputs(
+    daily_repo: Path, pg_conn: psycopg.Connection[Any], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The LLM step runs AFTER write_risk and BEFORE load_brief_inputs -- call ordering,
+    recorded with spies wrapping the real functions so the rest of the pipeline behaves
+    normally."""
+    order: list[str] = []
+
+    real_write_risk = de.write_risk
+
+    def _write_risk_spy(conn: Any, *, day: dt.date) -> Any:
+        order.append("risk")
+        return real_write_risk(conn, day=day)
+
+    real_llm_step = de._llm_analysis_step
+
+    def _llm_step_spy(conn: Any, **kwargs: Any) -> Any:
+        order.append("llm-analysis")
+        return real_llm_step(conn, **kwargs)
+
+    real_load_brief_inputs = de.load_brief_inputs
+
+    def _load_brief_inputs_spy(conn: Any, **kwargs: Any) -> Any:
+        order.append("load_brief_inputs")
+        return real_load_brief_inputs(conn, **kwargs)
+
+    monkeypatch.setattr(de, "write_risk", _write_risk_spy)
+    monkeypatch.setattr(de, "_llm_analysis_step", _llm_step_spy)
+    monkeypatch.setattr(de, "load_brief_inputs", _load_brief_inputs_spy)
+
+    de.run_date(pg_conn, day=DAY, repo_root=daily_repo)
+
+    assert order == ["risk", "llm-analysis", "load_brief_inputs"]
+

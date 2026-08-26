@@ -51,11 +51,16 @@ def _stub_settings_env(monkeypatch: pytest.MonkeyPatch) -> Generator[None]:
 
 
 class _FakeTriggerOutcome:
-    """Only `.results` (a mapping keyed by ticker) is read by run_date -- everything else about
-    the real TriggerRunOutcome is irrelevant to the run-log step under test."""
+    """`.results` (a mapping keyed by ticker) and `.fired` (plan 09-12's D-03 LLM step reads
+    this for its PIPE-01 empty-trigger-set gate) are the only two attributes `run_date` reads --
+    everything else about the real TriggerRunOutcome is irrelevant to the run-log step under
+    test. `.fired` is empty here deliberately: this file stubs every Postgres-touching call
+    with a throwaway `object()` connection, so the LLM step must return at its first gate,
+    before touching `conn` at all."""
 
     def __init__(self, tickers: tuple[str, ...]) -> None:
         self.results = {t: () for t in tickers}
+        self.fired: tuple[object, ...] = ()
 
 
 def _market(day: dt.date) -> MarketContext:

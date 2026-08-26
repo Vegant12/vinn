@@ -37,6 +37,24 @@ from typing import Any, TypeVar
 
 import psycopg
 
+from engine.analysis.budget import (
+    BudgetExceeded,
+    LlmCeilingError,
+    assert_budget_available,
+    load_ceilings,
+)
+from engine.analysis.cooling_off import (
+    CoolingOffVerdict,
+    evaluate_cooling_off,
+    load_trading_days_since,
+)
+from engine.analysis.dispatch import DispatchOutcome, dispatch
+from engine.analysis.miscalibration import (
+    EscalationStats,
+    load_escalation_stats,
+    write_miscalibration_report,
+)
+from engine.analysis.routing import DispatchPlan, load_routing, plan_dispatch
 from engine.brief.load import load_brief_inputs
 from engine.brief.render import MODEL_VERSION, render_brief
 from engine.brief.scorecard import compute_scorecard, render_scorecard
@@ -47,11 +65,19 @@ from engine.ledger import grading, store
 from engine.ledger.run_log_store import RUN_LOG_PATH, read_run_log, upsert_run_row
 from engine.ops.heartbeat import STATUS_PATH, render_status_markdown
 from engine.risk.engine import evaluate_date as evaluate_risk
+from engine.risk.engine import load_holdings
 from engine.risk.engine import write_date as write_risk
 from engine.schema.run_log import RunLogRow, run_status
+from engine.schema.trigger import TriggerRow
 from engine.triggers.engine import TriggerRunOutcome
 from engine.triggers.engine import evaluate_date as evaluate_triggers
 from engine.triggers.engine import write_date as write_triggers
+
+# D-03 / 09-RESEARCH.md Pitfall 4: check_journal is called as a plain Python function,
+# deliberately -- never through a `claude -p` subprocess. Calling it through a token-spending
+# subprocess would spend real tokens to answer a question code can answer directly, which is
+# the exact judgment/compute boundary violation CLAUDE.md's four-plane rule forbids.
+from mcp_servers.idx_journal.health import check_journal
 from scripts import notify_daily
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -241,6 +267,126 @@ def _build_run_log_row(
     )
 
 
+def _cooling_off_map(
+    conn: psycopg.Connection[Any], *, day: dt.date, plan: DispatchPlan, repo_root: Path
+) -> dict[str, CoolingOffVerdict]:
+    """PIPE-14 per dispatched ticker. Reads `last_reviewed` from `positions/*.md` (the same
+    `load_holdings` the risk engine uses) and counts trading days from the calendar oracle.
+
+    A ticker with no position file (a watchlist name) gets no entry -- `dispatch` already treats
+    a missing key as "no cooling-off constraint". A bad `last_reviewed` on one position must not
+    silence the pipeline for the others, so the per-ticker computation is wrapped in
+    try/except and that ticker is skipped (with no entry) rather than failing the whole map;
+    `evaluate_cooling_off` will already have raised a named `ValueError` naming the file to fix,
+    and that message is swallowed here deliberately -- the caller has no error channel for this
+    helper, matching PIPE-14's "missing key means no constraint" contract rather than treating a
+    single bad position file as fatal to the whole day's dispatch.
+    """
+    last_reviewed_by_ticker = {
+        h.ticker: h.last_reviewed
+        for h in load_holdings(str(repo_root / "positions" / "*.md"))
+    }
+    result: dict[str, CoolingOffVerdict] = {}
+    for td in plan.dispatching:
+        last_reviewed = last_reviewed_by_ticker.get(td.ticker)
+        if last_reviewed is None:
+            continue
+        try:
+            trading_days_since_review = load_trading_days_since(
+                conn, last_reviewed=last_reviewed, day=day
+            )
+            result[td.ticker] = evaluate_cooling_off(
+                ticker=td.ticker,
+                last_reviewed=last_reviewed,
+                trading_days_since_review=trading_days_since_review,
+                always_escalating=td.always_escalating,
+            )
+        except Exception:  # noqa: BLE001 -- one bad position must not silence the whole map
+            continue
+    return result
+
+
+def _llm_analysis_step(
+    conn: psycopg.Connection[Any],
+    *,
+    day: dt.date,
+    repo_root: Path,
+    fired: Sequence[TriggerRow],
+    generated_at: dt.datetime,
+) -> tuple[DispatchOutcome | None, EscalationStats | None, list[str]]:
+    """D-03's LLM analysis step: routing -> analysts -> R3, run synchronously inside run_date
+    between risk evaluation and brief assembly.
+
+    Returns (outcome, escalation_stats, errors). `outcome is None` means the step declined to
+    spend anything, and `errors` says why. Nothing in this function writes a file except
+    write_miscalibration_report, which goes through the journal lock (PIPE-17): all analysis
+    persistence happens inside the dispatched subprocesses, via write_analysis_artifact and
+    append_event.
+
+    The four gates below are NOT wrapped in run_date's step(). step() records an error and
+    continues, which is right for a broken renderer but wrong here: spending tokens after an
+    abort condition is precisely what these gates exist to prevent. Each gate returns early.
+    """
+    # 1. PIPE-01 -- empty trigger set. No error: a quiet day is the normal case, not a failure.
+    # This return happens before check_journal, before load_ceilings, before any import-time
+    # cost of the dispatcher matters, and -- critically -- before anything could spawn a
+    # process. scripts/daily_engine.py's docstring claims zero tokens on a quiet day and a test
+    # asserts it; this gate is what keeps that true.
+    unmuted = [t for t in fired if not t.muted]
+    if not unmuted:
+        return None, None, []
+
+    # 2. PIPE-17 -- journal writable. Blueprint 10.2 [HARD RULE]: if the journal MCP is
+    # unreachable, LLM pipelines abort rather than produce analysis they cannot persist.
+    health = check_journal(repo_root)
+    if not health.writable:
+        return None, None, [
+            f"llm-analysis: journal unwritable, aborting before any token is spent: "
+            f"{'; '.join(health.reasons)}"
+        ]
+
+    # 3. PIPE-15 -- budget.
+    try:
+        ceilings = load_ceilings(repo_root / "policy" / "IPS.md")
+        assert_budget_available(
+            read_run_log(repo_root / RUN_LOG_PATH), as_of=day, ceilings=ceilings
+        )
+    except (LlmCeilingError, BudgetExceeded) as exc:
+        return None, None, [f"llm-analysis: {type(exc).__name__}: {exc}"]
+
+    # 4. PIPE-16 -- escalation gate. A failure inside load_escalation_stats or
+    # write_miscalibration_report must NOT block the run: the gate is a noise-reduction circuit
+    # breaker, not a safety interlock; failing closed on a broken aggregation would silence the
+    # LLM tier over a SQL error, whereas the budget gate above already bounds the worst case.
+    stats: EscalationStats | None = None
+    gate_errors: list[str] = []
+    try:
+        stats = load_escalation_stats(conn, day=day)
+        if stats.gate_breached:
+            write_miscalibration_report(repo_root, stats, generated_at=generated_at)
+            return None, stats, [
+                f"llm-analysis: escalation rate {stats.rate:.1%} over the 30% automated gate "
+                f"(PIPE-16); filed reports/miscalibration/{day:%Y-%m}.md instead of dispatching"
+            ]
+    except Exception as exc:  # noqa: BLE001 -- see docstring: this gate fails OPEN, deliberately
+        stats = None
+        gate_errors = [f"llm-analysis: escalation gate could not be evaluated: {exc}"]
+
+    routing = load_routing(repo_root / "policy" / "routing.yml")
+    plan = plan_dispatch(unmuted, routing=routing, day=day)
+    if not plan.dispatching and not plan.escalated:
+        return None, stats, gate_errors  # every fired class routed to no_analyst -- D-05
+    cooling = _cooling_off_map(conn, day=day, plan=plan, repo_root=repo_root)
+    triggers_by_ticker = {
+        t: tuple(x for x in unmuted if x.ticker == t) for t in {x.ticker for x in unmuted}
+    }
+    outcome = dispatch(
+        plan, repo_root=repo_root, ceilings=ceilings,
+        triggers_by_ticker=triggers_by_ticker, cooling_off=cooling,
+    )
+    return outcome, stats, gate_errors + list(outcome.errors)
+
+
 def run_date(
     conn: psycopg.Connection[Any],
     *,
@@ -326,6 +472,32 @@ def run_date(
         ledger_rows = store.read_predictions()  # re-read so this run's scorecard sees the grades
 
     rule_results = trigger_outcome.results if trigger_outcome is not None else None
+
+    # D-03: the LLM analysis step runs synchronously here -- after triggers/risk are written and
+    # before the brief is assembled -- so one launchd invocation, one script and one commit
+    # sequence cover the whole day. Blueprint 7.4's two-stage "signal a Routine" picture is
+    # explicitly not adopted (09-CONTEXT.md D-01/D-03).
+    llm_outcome: DispatchOutcome | None = None
+    escalation_stats: EscalationStats | None = None
+    if not dry_run:
+        # dry_run skips the step entirely: plan 06-10 made --dry-run a zero-DB-writes gate, and
+        # a dry run that spent subscription tokens and committed artifacts would violate that
+        # contract far more expensively than a database write.
+        llm_result = step(
+            "llm-analysis",
+            lambda: _llm_analysis_step(
+                conn, day=day, repo_root=repo_root,
+                fired=trigger_outcome.fired if trigger_outcome is not None else (),
+                generated_at=resolved_generated_at,
+            ),
+        )
+        # The step() wrapper around the call is deliberate and is NOT a contradiction of the
+        # "gates are not wrapped" rule: the gates return early INSIDE _llm_analysis_step, and
+        # step() here catches only an unexpected crash of the step itself, preserving Phase 6's
+        # guarantee that a broken step never costs the day its brief.
+        if llm_result is not None:
+            llm_outcome, escalation_stats, llm_errors = llm_result
+            errors.extend(llm_errors)
 
     inputs = step(
         "load_brief_inputs",

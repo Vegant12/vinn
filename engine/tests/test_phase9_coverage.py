@@ -1,0 +1,228 @@
+"""engine/tests/test_phase9_coverage.py -- PIPE-01..18 requirement-to-artifact coverage, and the
+THIRD enforcement layer (`engine/checks/analysis_artifacts.py`) that re-validates every
+COMMITTED analysis artifact.
+
+Mirrors test_phase6_coverage.py's/test_phase8_coverage.py's role: a single file asserting the
+phase's own durable guarantees hold against what was actually shipped. Behaviors 1-8 (this
+task) cover the CI check itself; behaviors 9-14 (plan 09-13 Task 3) bind each of the eighteen
+PIPE ids to a test file, a plan, a CI step name and 09-VALIDATION.md's test map.
+"""
+from __future__ import annotations
+
+import datetime as dt
+from pathlib import Path
+
+import frontmatter
+import pytest
+
+import engine.checks.analysis_artifacts as analysis_artifacts_module
+from engine.analysis.artifact_io import artifact_rel_path, render_artifact
+from engine.checks.analysis_artifacts import ANALYSIS_GLOB, check_artifacts, main
+from engine.journal.frontmatter_io import RuamelYAMLHandler
+from engine.schema.analysis_artifact import AnalysisArtifact
+
+_DATE = dt.date(2026, 8, 25)
+_HANDLER = RuamelYAMLHandler()
+
+
+def _finding(**overrides: object) -> dict[str, object]:
+    base: dict[str, object] = {
+        "label": "rsi14",
+        "value": "62.3",
+        "as_of": _DATE,
+        "source": "postgres:indicators",
+    }
+    base.update(overrides)
+    return base
+
+
+def _gap(**overrides: object) -> dict[str, object]:
+    base: dict[str, object] = {"tier": "DEGRADED", "detail": "ownership feed stale"}
+    base.update(overrides)
+    return base
+
+
+def _valid_a2(**overrides: object) -> dict[str, object]:
+    base: dict[str, object] = {
+        "schema_version": 1,
+        "ticker": "BBCA",
+        "date": _DATE,
+        "agent_id": "A2",
+        "data_confidence": 4,
+        "data_asof": _DATE,
+        "sources": ["postgres:indicators"],
+        "findings": [_finding()],
+        "narrative": "RSI14 sits at 62.3, up from 58 last week.",
+        "changes_since_last_run": "RSI crossed above 60.",
+        "data_gaps": [_gap()],
+    }
+    base.update(overrides)
+    return base
+
+
+def _write(tmp_path: Path, *, ticker: str, date: dt.date, agent_id: str, text: str) -> Path:
+    rel = artifact_rel_path(ticker=ticker, date=date, agent_id=agent_id)
+    path = tmp_path / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def _mutate_metadata(rendered: str, **changes: object) -> str:
+    """Simulate a hand edit: parse frontmatter, mutate the metadata dict, re-dump."""
+    post = frontmatter.loads(rendered, handler=_HANDLER)
+    for key, value in changes.items():
+        post.metadata[key] = value
+    return frontmatter.dumps(post, handler=_HANDLER)
+
+
+# ---------------------------------------------------------------------------
+# Test 1 -- one valid artifact, no problems
+# ---------------------------------------------------------------------------
+
+
+def test_one_valid_artifact_no_problems(tmp_path: Path) -> None:
+    artifact = AnalysisArtifact(**_valid_a2())
+    rendered = render_artifact(artifact)
+    _write(tmp_path, ticker="BBCA", date=_DATE, agent_id="A2", text=rendered)
+
+    assert check_artifacts(tmp_path) == []
+
+
+# ---------------------------------------------------------------------------
+# Test 2 -- hand-edited rating vocabulary in narrative -> PIPE-05
+# ---------------------------------------------------------------------------
+
+
+def test_hand_edited_rating_vocabulary_produces_pipe05_problem(tmp_path: Path) -> None:
+    rendered = render_artifact(AnalysisArtifact(**_valid_a2()))
+    corrupted = _mutate_metadata(rendered, narrative="the stock looks undervalued")
+    path = _write(tmp_path, ticker="BBCA", date=_DATE, agent_id="A2", text=corrupted)
+
+    problems = check_artifacts(tmp_path)
+    assert len(problems) == 1
+    assert str(path.relative_to(tmp_path)) in problems[0]
+    assert "PIPE-05" in problems[0]
+    assert "undervalued" in problems[0]
+
+
+# ---------------------------------------------------------------------------
+# Test 3 -- hand-edited data_gaps: [] -> PIPE-07
+# ---------------------------------------------------------------------------
+
+
+def test_hand_edited_empty_data_gaps_produces_pipe07_problem(tmp_path: Path) -> None:
+    rendered = render_artifact(AnalysisArtifact(**_valid_a2()))
+    corrupted = _mutate_metadata(rendered, data_gaps=[])
+    _write(tmp_path, ticker="BBCA", date=_DATE, agent_id="A2", text=corrupted)
+
+    problems = check_artifacts(tmp_path)
+    assert len(problems) == 1
+    assert "PIPE-07" in problems[0]
+
+
+# ---------------------------------------------------------------------------
+# Test 4 -- filename stem disagrees with frontmatter agent_id
+# ---------------------------------------------------------------------------
+
+
+def test_filename_stem_disagrees_with_agent_id(tmp_path: Path) -> None:
+    # Content says A4; the file is committed as a2.md -- read_analysis_artifacts would report
+    # the stem "a2" as the agent id, resolving a citation against the wrong analyst.
+    artifact = AnalysisArtifact(**_valid_a2(agent_id="A4"))
+    rendered = render_artifact(artifact)
+    path = _write(tmp_path, ticker="BBCA", date=_DATE, agent_id="A2", text=rendered)
+
+    problems = check_artifacts(tmp_path)
+    assert len(problems) == 1
+    assert str(path.relative_to(tmp_path)) in problems[0]
+    assert "a2" in problems[0]
+    assert "A4" in problems[0]
+
+
+# ---------------------------------------------------------------------------
+# Test 5 -- directory path disagrees with frontmatter ticker/date
+# ---------------------------------------------------------------------------
+
+
+def test_directory_disagrees_with_ticker_and_date(tmp_path: Path) -> None:
+    artifact = AnalysisArtifact(**_valid_a2(ticker="BBCA", date=_DATE))
+    rendered = render_artifact(artifact)
+    # Committed under BBRI/2026-08-26 while the frontmatter says BBCA/2026-08-25.
+    path = _write(
+        tmp_path, ticker="BBRI", date=dt.date(2026, 8, 26), agent_id="A2", text=rendered
+    )
+
+    problems = check_artifacts(tmp_path)
+    assert len(problems) == 1
+    assert str(path.relative_to(tmp_path)) in problems[0]
+    assert "BBRI" in problems[0] and "BBCA" in problems[0]
+    assert "2026-08-26" in problems[0] and "2026-08-25" in problems[0]
+
+
+# ---------------------------------------------------------------------------
+# Test 6 -- no frontmatter at all -> a problem, never a traceback
+# ---------------------------------------------------------------------------
+
+
+def test_no_frontmatter_produces_a_problem_not_a_traceback(tmp_path: Path) -> None:
+    path = _write(
+        tmp_path,
+        ticker="BBCA",
+        date=_DATE,
+        agent_id="A2",
+        text="# Just a markdown file\n\nNo frontmatter here.\n",
+    )
+
+    problems = check_artifacts(tmp_path)
+    assert len(problems) == 1
+    assert str(path.relative_to(tmp_path)) in problems[0]
+
+
+# ---------------------------------------------------------------------------
+# Test 7 -- empty or absent analysis/ directory -> no problems, no raise
+# ---------------------------------------------------------------------------
+
+
+def test_absent_analysis_directory_is_clean(tmp_path: Path) -> None:
+    assert not (tmp_path / "analysis").exists()
+    assert check_artifacts(tmp_path) == []
+
+
+def test_empty_analysis_directory_is_clean(tmp_path: Path) -> None:
+    (tmp_path / "analysis").mkdir()
+    assert check_artifacts(tmp_path) == []
+
+
+def test_analysis_glob_is_the_documented_shape() -> None:
+    assert ANALYSIS_GLOB == "analysis/*/*/*.md"
+
+
+# ---------------------------------------------------------------------------
+# Test 8 -- main() returns 0/1 and prints each problem on its own line
+# ---------------------------------------------------------------------------
+
+
+def test_main_returns_0_and_prints_ok_when_clean(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(analysis_artifacts_module, "check_artifacts", lambda repo_root: [])
+    rc = main()
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert "OK" in out
+
+
+def test_main_returns_1_and_prints_each_problem_on_its_own_line(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(
+        analysis_artifacts_module,
+        "check_artifacts",
+        lambda repo_root: ["problem one", "problem two"],
+    )
+    rc = main()
+    lines = capsys.readouterr().out.splitlines()
+    assert rc == 1
+    assert "problem one" in lines
+    assert "problem two" in lines

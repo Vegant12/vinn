@@ -154,10 +154,13 @@ def test_directory_disagrees_with_ticker_and_date(tmp_path: Path) -> None:
     )
 
     problems = check_artifacts(tmp_path)
-    assert len(problems) == 1
-    assert str(path.relative_to(tmp_path)) in problems[0]
-    assert "BBRI" in problems[0] and "BBCA" in problems[0]
-    assert "2026-08-26" in problems[0] and "2026-08-25" in problems[0]
+    # Both the directory's ticker AND date disagree with the frontmatter, so two distinct
+    # problems are reported -- one per mismatch, each naming the file.
+    assert len(problems) == 2
+    joined = "\n".join(problems)
+    assert str(path.relative_to(tmp_path)) in joined
+    assert "BBRI" in joined and "BBCA" in joined
+    assert "2026-08-26" in joined and "2026-08-25" in joined
 
 
 # ---------------------------------------------------------------------------

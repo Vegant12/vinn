@@ -978,3 +978,133 @@ def test_llm_step_runs_after_risk_and_before_load_brief_inputs(
 
     assert order == ["risk", "llm-analysis", "load_brief_inputs"]
 
+
+# ---------------------------------------------------------------------------
+# plan 09-12 -- token accounting into RunLogRow and the escalation KPI in status.md
+# ---------------------------------------------------------------------------
+
+
+def test_build_run_log_row_token_usage() -> None:
+    now = dt.datetime(2026, 6, 15, 9, 0, tzinfo=de.JAKARTA_TZ)
+    row = de._build_run_log_row(
+        day=DAY, started_at=now, finished_at=now, skipped=False, skip_reason=None,
+        tickers_covered=(), quiet=True, decisions=0, blocking_gap=False, graded=0,
+        committed=True, commit_sha="abc1234", errors=(), token_usage=12345,
+    )
+    assert row.token_usage == 12345
+
+
+@pytest.mark.integration
+def test_triggered_run_writes_dispatch_token_usage(
+    daily_repo: Path, pg_conn: psycopg.Connection[Any], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        de, "write_triggers",
+        lambda conn, *, day: _trigger_run_outcome(fired=(_trigger_row(),), day=day),
+    )
+    monkeypatch.setattr(de, "dispatch", lambda *a, **kw: _dispatch_outcome(tokens=47_000))
+
+    de.run_date(pg_conn, day=DAY, repo_root=daily_repo)
+
+    rows = read_run_log(daily_repo / de.RUN_LOG_PATH)
+    row = next(r for r in rows if r.date == DAY)
+    assert row.token_usage == 47_000
+
+
+@pytest.mark.integration
+def test_quiet_run_writes_zero_token_usage(
+    daily_repo: Path, pg_conn: psycopg.Connection[Any],
+) -> None:
+    de.run_date(pg_conn, day=DAY, repo_root=daily_repo)
+
+    rows = read_run_log(daily_repo / de.RUN_LOG_PATH)
+    row = next(r for r in rows if r.date == DAY)
+    assert row.token_usage == 0
+
+
+@pytest.mark.integration
+def test_gate_aborted_run_writes_zero_token_usage(
+    daily_repo: Path, pg_conn: psycopg.Connection[Any], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        de, "write_triggers",
+        lambda conn, *, day: _trigger_run_outcome(fired=(_trigger_row(),), day=day),
+    )
+    monkeypatch.setattr(
+        de, "check_journal",
+        lambda repo_root: _FakeHealth(writable=False, reasons=["synthetic: locked"]),
+    )
+    dispatch_spy = _spy(return_value=_dispatch_outcome(tokens=999))
+    monkeypatch.setattr(de, "dispatch", dispatch_spy)
+
+    de.run_date(pg_conn, day=DAY, repo_root=daily_repo)
+
+    assert dispatch_spy.calls == []
+    rows = read_run_log(daily_repo / de.RUN_LOG_PATH)
+    row = next(r for r in rows if r.date == DAY)
+    assert row.token_usage == 0
+
+
+@pytest.mark.integration
+def test_persist_run_log_passes_escalation_to_status_md(
+    daily_repo: Path, pg_conn: psycopg.Connection[Any],
+) -> None:
+    now = dt.datetime(2026, 6, 15, 9, 0, tzinfo=de.JAKARTA_TZ)
+    row = de._build_run_log_row(
+        day=DAY, started_at=now, finished_at=now, skipped=False, skip_reason=None,
+        tickers_covered=(), quiet=True, decisions=0, blocking_gap=False, graded=0,
+        committed=True, commit_sha="deadbeef", errors=(),
+    )
+    stats = _escalation_stats(evaluated_days=20, escalated_days=3)
+
+    de._persist_run_log(repo_root=daily_repo, row=row, generated_at=now, escalation=stats)
+
+    content = (daily_repo / "reports" / "status.md").read_text(encoding="utf-8")
+    assert "## Escalation rate (KPI)" in content
+
+
+@pytest.mark.integration
+def test_persist_run_log_without_escalation_matches_pre_change_render(
+    daily_repo: Path, pg_conn: psycopg.Connection[Any],
+) -> None:
+    """`_persist_run_log` called with `escalation=None` (the default) renders `reports/status.md`
+    exactly as `render_status_markdown` would with no escalation argument -- pre-09-12
+    callers/tests keep working unchanged."""
+    now = dt.datetime(2026, 6, 15, 9, 0, tzinfo=de.JAKARTA_TZ)
+    row = de._build_run_log_row(
+        day=DAY, started_at=now, finished_at=now, skipped=False, skip_reason=None,
+        tickers_covered=(), quiet=True, decisions=0, blocking_gap=False, graded=0,
+        committed=True, commit_sha="deadbeef", errors=(),
+    )
+
+    de._persist_run_log(repo_root=daily_repo, row=row, generated_at=now)
+
+    content = (daily_repo / "reports" / "status.md").read_text(encoding="utf-8")
+    expected = de.render_status_markdown(
+        read_run_log(daily_repo / de.RUN_LOG_PATH), generated_at=now,
+    )
+    assert content == expected
+    assert "## Escalation rate (KPI)" not in content
+
+
+@pytest.mark.integration
+def test_rerun_replaces_token_usage_not_accumulate(
+    daily_repo: Path, pg_conn: psycopg.Connection[Any], monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """`upsert_run_row`'s existing contract, asserted here because a double-counted month would
+    silently move the budget gate: a rerun REPLACES the row for a date, and the second run's
+    token figure is the one that survives."""
+    monkeypatch.setattr(
+        de, "write_triggers",
+        lambda conn, *, day: _trigger_run_outcome(fired=(_trigger_row(),), day=day),
+    )
+
+    monkeypatch.setattr(de, "dispatch", lambda *a, **kw: _dispatch_outcome(tokens=1_000))
+    de.run_date(pg_conn, day=DAY, repo_root=daily_repo)
+
+    monkeypatch.setattr(de, "dispatch", lambda *a, **kw: _dispatch_outcome(tokens=2_000))
+    de.run_date(pg_conn, day=DAY, repo_root=daily_repo)
+
+    rows = [r for r in read_run_log(daily_repo / de.RUN_LOG_PATH) if r.date == DAY]
+    assert len(rows) == 1
+    assert rows[0].token_usage == 2_000

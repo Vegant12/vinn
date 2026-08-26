@@ -175,6 +175,7 @@ def _persist_run_log(
     repo_root: Path,
     row: RunLogRow,
     generated_at: dt.datetime,
+    escalation: EscalationStats | None = None,
 ) -> None:
     """OPS-02/OPS-07. Upsert this run's row, re-render reports/status.md from the whole log, and
     commit both.
@@ -183,6 +184,10 @@ def _persist_run_log(
     `committed` and `commit_sha` of the brief commit -- facts that do not exist until that commit
     has been made, so the row cannot honestly ride inside it. The brief commit stays exactly one
     per day (DELIV-01 is about pushes, not commits); this adds one small ops commit alongside it.
+
+    `escalation` (PIPE-16, D-11) is keyword-only with a `None` default: the SKIPPED-day call site
+    has no stats to pass, and every pre-existing caller/test keeps working unchanged. When
+    supplied, `render_status_markdown` appends the "## Escalation rate (KPI)" section.
     """
     run_log_path = repo_root / RUN_LOG_PATH
     upsert_run_row(run_log_path, row)
@@ -190,7 +195,11 @@ def _persist_run_log(
     status_path = repo_root / STATUS_PATH
     status_path.parent.mkdir(parents=True, exist_ok=True)
     with open(status_path, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(render_status_markdown(read_run_log(run_log_path), generated_at=generated_at))
+        fh.write(
+            render_status_markdown(
+                read_run_log(run_log_path), generated_at=generated_at, escalation=escalation
+            )
+        )
 
     add_paths = [str(run_log_path.relative_to(repo_root)), str(status_path.relative_to(repo_root))]
     # Phase 8 / JRNL-02 (plan 08-10): this is daily_engine's SECOND git-committing path, and
@@ -244,6 +253,7 @@ def _build_run_log_row(
     committed: bool,
     commit_sha: str | None,
     errors: tuple[str, ...],
+    token_usage: int = 0,
 ) -> RunLogRow:
     return RunLogRow(
         schema_version=1,
@@ -258,9 +268,14 @@ def _build_run_log_row(
         decisions=decisions,
         blocking_gap=blocking_gap,
         graded=graded,
-        # BRIEF-02: this pipeline imports no LLM client at all. Zero is the honest value, and
-        # OPS-02 requires the field to be present and honest rather than omitted.
-        token_usage=0,
+        # D-09 / PIPE-15: this is now a LIVE SUM of every agent subprocess this run actually
+        # spawned, read from each `claude -p --output-format json` result's `usage` block
+        # (engine/analysis/cli_result.py). It is 0 on a quiet day, on a dry run, and on any run
+        # whose LLM step aborted at a gate -- all of which are honest zeros, not placeholders.
+        # engine/analysis/budget.py sums this field across the trailing month to decide whether
+        # the next run may start at all, so an inflated or double-counted value here would move
+        # that gate.
+        token_usage=token_usage,
         committed=committed,
         commit_sha=commit_sha,
         errors=errors,
@@ -615,6 +630,17 @@ def run_date(
     # `errors` is snapshotted BEFORE the run-log step runs, so a run-log failure appears in
     # the returned DailyRunOutcome.errors but not inside the row it failed to write -- which
     # is correct, since that row does not exist.
+    # D-09: token_usage is the real summed count of every agent subprocess this run actually
+    # spawned (0 on a quiet day, a dry run, or a run whose LLM step aborted at a gate). This is
+    # deliberately NOT folded into decisions, quiet, or tickers_covered: tickers_covered means
+    # "tickers the trigger engine evaluated", decisions drives the notification, and quiet
+    # drives the push format -- all three are Phase 6/7 semantics that this phase must not
+    # redefine. An analysed ticker whose R3 raised a PENDING_DECISION already surfaces through
+    # plan 09-10's brief section. No cost_usd field is added to RunLogRow either: D-02 makes the
+    # CLI's total_cost_usd an estimate against a subscription, not a charged amount, and
+    # RunLogRow is a Phase 7 schema with an existing extra="forbid" contract and an ack_at-only
+    # mutation guard -- the USD figure's job is the per-invocation --max-budget-usd breaker,
+    # which needs no persistence.
     step(
         "run-log",
         lambda: _persist_run_log(
@@ -625,8 +651,10 @@ def run_date(
                 quiet=quiet, decisions=decisions, blocking_gap=blocking_gap,
                 graded=graded_count, committed=committed, commit_sha=commit_sha,
                 errors=tuple(errors),
+                token_usage=(llm_outcome.total_tokens if llm_outcome is not None else 0),
             ),
             generated_at=resolved_generated_at,
+            escalation=escalation_stats,
         ),
     )
 

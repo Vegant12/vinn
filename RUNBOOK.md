@@ -933,3 +933,51 @@ this in CI, walking the AST of every file under `mcp_servers/` rather than trust
 - **CI never runs the `claude` CLI.** `engine/tests/test_agent_isolation.py`'s live test needs
   `--run-integration` and `IDX_RUN_LLM_TESTS=1`; the real end-to-end proof is the operator
   sign-off in plan 09-14, recorded in `09-SPIKE3.md` and the phase summary.
+
+### Procedures (Phase 999.1)
+
+**Replay the financials extraction after a mapping or context change.** Phase 999.1 changed
+what `financials.payload` means (it now holds the CURRENT reporting period, and carries the
+prior period alongside it). Any change to `engine/etl/financial_items.py` or to
+`engine/etl/financials.py`'s context selection requires the same replay. It reads only
+`var/raw/` and makes ZERO IDX requests, so it is safe to run at any time and does not touch
+the Cloudflare rate budget:
+
+    uv run python -m engine.etl.financials --from-cache \
+        --tickers BBCA,BBRI,CBDK,PANI,PTRO,AMMN,RAJA
+
+If a filing is missing from `var/raw/`, the run reports `PARTIAL / no_cached_archive` for that
+(ticker, year, periode) and continues. Only then fall back to the network path (`--force`
+without `--from-cache`), and expect it to be paced.
+
+**Backfill or recompute the fundamental ratios.** Idempotent -- `ON CONFLICT (ticker, period,
+ratio_key) DO UPDATE` overwrites every column including `engine_ver`, so rerunning after a
+`RATIO_ENGINE_VER` bump updates rows in place rather than duplicating them:
+
+    uv run python -m engine.compute.ratios --tickers BBCA,BBRI,CBDK --dry-run   # inspect first
+    uv run python -m engine.compute.ratios --tickers BBCA,BBRI,CBDK
+
+**Add a ratio.** This is a config change, not a code change:
+
+1. Add the raw components to `engine/etl/financial_items.py` if they are not already mapped,
+   verifying each `@name` against a real filing -- never a plausible-looking guess. The
+   fixture tests in `engine/tests/test_financials_etl.py` iterate the tuples, so an unverified
+   tag fails CI automatically.
+2. Add the ratio to `policy/fundamental-ratios.yml`.
+3. Bump `RATIO_ENGINE_VER` in `engine/compute/version.py` -- the registry is an INPUT to the
+   computation, so editing it is a formula change.
+4. `uv run pytest engine/tests/test_ratios.py --snapshot-update`, then rerun without the flag.
+5. Replay and backfill with the two procedures above.
+
+### Known limits (Phase 999.1)
+
+| # | Limit | Consequence | Why it stands |
+|---|---|---|---|
+| 1 | **Every `financials` row written before 999.1 held the PRIOR reporting period.** `engine/etl/financials.py`'s fact loop was last-write-wins across all XBRL contexts, so a row labelled `2025FY` held FY2024's numbers. CBDK's `revenue` held a nil-valued dimensional export-revenue member. | Any analysis produced before the 999.1 replay cited figures one period stale. The Phase 9 sign-off run (2026-06-15) is affected. | Fixed by 999.1-01 and replayed by 999.1-07. Recorded here so a reader of an older artifact knows not to trust its filed figures. |
+| 2 | **The engine's NIM is a project convention, not BBCA's regulatory one.** The earning-asset basket is 11 mapped components; BBCA's published NIM follows OJK's earning-asset definition, which no XBRL tag exposes (verified: zero `Margin`-named and zero `EarningAsset`-named tags in BBCA's filing). | Computed 6.051% for BBCA FY2025 against a published ~5.8-6.0%. Expect a residual divergence of tens of basis points. The 5.0% invalidator threshold is meaningful at this basket and would be decorative at a narrower one. | The basket is declared in `policy/fundamental-ratios.yml` and signed off in 999.1-04. Changing it is a one-file edit plus a `RATIO_ENGINE_VER` bump. |
+| 3 | **Credit cost is all-in, not ex-restructuring.** `positions/BBCA.md`'s invalidator says "Credit cost above 1.5% ex-restructuring"; no XBRL tag isolates restructuring-related provisioning. | In a restructuring-heavy period the engine reads HIGHER than the figure the 1.5% threshold was written against. It errs toward false alarm, not false silence -- the safer direction, but a real divergence. | No data source exists to fix it. Revisit if IDX's taxonomy ever splits the charge. |
+| 4 | **BBRI's credit-cost numerator is a broader concept than BBCA's.** BBRI does not file `idx-cor:ProvisionDuringTheYearofAllowanceforImpairmentLossesonLoans` at all, so its `any_of` group falls back to `AllowancesForImpairmentLossesOnEarningsAssets`, which covers placements and securities impairment too, while the denominator stays gross loans. | BBRI's credit cost reads slightly high relative to a pure loan-only measure, and is not directly comparable to BBCA's. | The alternative -- leaving BBRI without a credit cost at all -- is worse. The divergence is declared in the registry's comments. |
+| 5 | **BBRI files none of `idx-cor:NonPerformingFinancingGross` / `...Net`.** Pre-existing since Phase 3, unnoticed because no BBRI fixture existed until 999.1. | `npl_gross_ratio` and `npl_net_ratio` resolve for BBCA only. No ratio 999.1 computes consumes them, so nothing downstream breaks. | Recorded as `KNOWN_GAPS["bbri_npl_ratios"]`. Fixing it needs a BBRI-specific NPL tag nobody has identified. |
+| 6 | **`government_bonds` and `other_financial_assets` are filed nil by BBRI.** BBRI carries the same economics inside `marketable_securities_related_parties`. | BBRI's NIM denominator is composed differently from BBCA's even though both use the same registry entry. Cross-bank NIM comparison is approximate. | A nil-filed component contributes zero by design; the alternative (a per-ticker basket) would put ticker-specific logic back into what D-02 made data. |
+| 7 | **Quarterly filings are unverified against these mappings.** Every fixture in the repo is an FY (`audit`) filing. The IDX/Fujitsu generator uses the same context vocabulary for quarterlies, but this has not been measured. | A quarterly period could produce unexpected `missing_inputs`. BBCA's invalidator says "for two consecutive quarters", so quarterly correctness matters. | The 999.1-07 backfill runs over every cached period including quarterlies; check its output for unexpected gaps and record what you find here. |
+| 8 | **DSVC-01's requirement text does not mention fundamental ratios.** `get_fundamental_ratios` is additive beyond DSVC-01's enumerated 13 domains and is deliberately not claimed under it. | The requirements traceability table has no row for this tool. | Phase 999.1 was logged from a Phase 9 sign-off follow-up, bypassing the requirements pass. Retrofitting a REQ-ID was considered and declined (999.1-RESEARCH.md Open Question 3). |

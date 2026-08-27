@@ -135,6 +135,102 @@ def test_financial_item_is_frozen_and_hashable() -> None:
 
 
 # ---------------------------------------------------------------------------
+# 999.1-01: context selection -- the current reporting period, never the prior one
+# ---------------------------------------------------------------------------
+
+_both_fixtures = pytest.mark.skipif(
+    not (BBCA_FIXTURE.exists() and CBDK_FIXTURE.exists()),
+    reason="real captured BBCA/CBDK fixtures not present",
+)
+
+
+def _payload_entries(
+    fixture: Path, member: str, ticker: str, periode: str, tmp_path: Path
+) -> dict[str, dict[str, object]]:
+    archive = _build_zip({member: fixture.read_bytes()})
+    index = _index_payload("inlineXBRL.zip", "/Portals/0/StaticData/x/inlineXBRL.zip")
+    fetcher = _scripted_fetcher(
+        [_FakeCurlResponse(), _json_response(index), _FakeCurlResponse(content=archive)]
+    )
+    conn, fake = _fake_conn()
+    run_for_filing(
+        conn, fetcher, ticker=ticker, year=2025, periode=periode, as_of=AS_OF, raw_dir=tmp_path
+    )
+    merged: dict[str, dict[str, object]] = {}
+    for row in fake.cursor_obj.params_seq:
+        merged.update(_jsonb_obj(row["payload"]))
+    return merged
+
+
+@bbca_only
+def test_payload_selects_current_period_context(tmp_path: Path) -> None:
+    entries = _payload_entries(BBCA_FIXTURE, "4220000.html", "BBCA", "audit", tmp_path)
+    entry = entries["interest_income"]
+    assert entry["value"] == "98912652000000"
+    assert entry["context_ref"] == "CurrentYearDuration"
+
+
+@bbca_only
+def test_payload_carries_prior_period_from_the_same_filing(tmp_path: Path) -> None:
+    entries = _payload_entries(BBCA_FIXTURE, "4220000.html", "BBCA", "audit", tmp_path)
+    entry = entries["interest_income"]
+    assert entry["prior_value"] == "94796454000000"
+    assert entry["prior_context_ref"] == "PriorYearDuration"
+
+
+@bbca_only
+def test_payload_selects_current_instant_for_balance_sheet_items(tmp_path: Path) -> None:
+    entries = _payload_entries(BBCA_FIXTURE, "4220000.html", "BBCA", "audit", tmp_path)
+    entry = entries["current_accounts"]
+    assert entry["value"] == "431010515000000"
+    assert entry["context_ref"] == "CurrentYearInstant"
+
+
+@_both_fixtures
+def test_no_payload_entry_uses_a_dimensional_context(tmp_path: Path) -> None:
+    entries: dict[str, dict[str, object]] = {}
+    entries.update(_payload_entries(BBCA_FIXTURE, "4220000.html", "BBCA", "audit", tmp_path))
+    entries.update(_payload_entries(CBDK_FIXTURE, "instance.xbrl", "CBDK", "tw3", tmp_path))
+    assert entries
+    for entry in entries.values():
+        assert "_" not in cast("str", entry["context_ref"] or "")
+        assert "_" not in cast("str", entry["prior_context_ref"] or "")
+
+
+@cbdk_only
+def test_cbdk_revenue_is_the_consolidated_current_year_value(tmp_path: Path) -> None:
+    entries = _payload_entries(CBDK_FIXTURE, "instance.xbrl", "CBDK", "tw3", tmp_path)
+    entry = entries["revenue"]
+    assert entry["value"] == "2298139383000"
+    assert entry["context_ref"] == "CurrentYearDuration"
+
+
+@bbca_only
+def test_reextract_from_cache_makes_zero_network_requests(tmp_path: Path) -> None:
+    (tmp_path / "BBCA_2025_audit.zip").write_bytes(
+        _build_zip({"4220000.html": BBCA_FIXTURE.read_bytes()})
+    )
+    conn, fake = _fake_conn()
+    outcome = financials.reextract_from_cache(
+        conn, ticker="BBCA", year=2025, periode="audit", as_of=AS_OF, raw_dir=tmp_path
+    )
+    assert outcome.status == "OK"
+    assert outcome.rows_written > 0
+    assert "ON CONFLICT (ticker, period, statement)" in fake.cursor_obj.sql
+
+
+def test_reextract_from_cache_missing_archive_is_partial_not_a_crash(tmp_path: Path) -> None:
+    conn, fake = _fake_conn()
+    outcome = financials.reextract_from_cache(
+        conn, ticker="BBCA", year=2025, periode="audit", as_of=AS_OF, raw_dir=tmp_path
+    )
+    assert outcome.status == "PARTIAL"
+    assert outcome.reason == "no_cached_archive"
+    assert outcome.rows_written == 0
+    assert fake.cursor_obj.sql == ""
+
+
+# ---------------------------------------------------------------------------
 # Task 3: financials.py -- filing discovery, download, extraction, upsert
 # ---------------------------------------------------------------------------
 

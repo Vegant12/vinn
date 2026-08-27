@@ -23,3 +23,35 @@ is harmless but pointless.
 from __future__ import annotations
 
 ENGINE_VER = "1.0.0"
+
+# ---------------------------------------------------------------------------
+# 999.1 -- fundamental ratios
+# ---------------------------------------------------------------------------
+# A SECOND string, deliberately not merged into ENGINE_VER above.
+#
+# ENGINE_VER is one string for adjust.py and indicators.py because those two are coupled: an
+# adjustment-factor change moves every indicator value. Fundamental ratios have no such
+# coupling in either direction -- they are computed from `financials` payloads, never from the
+# corporate-action-adjusted price series, so a ratio-formula change moves no indicator and an
+# indicator-formula change moves no ratio. Sharing one string would mean every ratio tweak
+# forced a re-snapshot of every price and indicator golden file (and vice versa), turning the
+# version stamp into noise and training the reader to regenerate snapshots reflexively -- which
+# is exactly the habit IND-03's mechanism exists to prevent.
+#
+# Semver-shaped, but it versions *numeric output*, not an API:
+#   major -- a change in what a ratio MEANS (e.g. NIM's earning-asset basket redefined)
+#   minor -- a ratio added to or removed from policy/fundamental-ratios.yml
+#   patch -- a numeric correction to an existing ratio's evaluation
+#
+# NOTE: policy/fundamental-ratios.yml is an INPUT to the computation. Editing a basket there
+# changes stored values just as surely as editing Python would, so a registry edit requires a
+# bump here too. engine/tests/test_ratios.py::test_registry_shape_snapshot enforces that
+# mechanically by snapshotting the registry alongside the version.
+#
+# To change a ratio formula or the registry:
+#   1. make the change (engine/compute/ratios.py and/or policy/fundamental-ratios.yml)
+#   2. bump RATIO_ENGINE_VER in this file
+#   3. uv run pytest engine/tests/test_ratios.py --snapshot-update
+# and commit all three together. Steps 1 and 3 without step 2 leave
+# test_ratio_engine_ver_snapshot green while the payload silently changed meaning.
+RATIO_ENGINE_VER = "1.0.0"

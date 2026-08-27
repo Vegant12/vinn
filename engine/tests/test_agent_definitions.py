@@ -197,8 +197,8 @@ def _real_server_tool_names() -> dict[str, frozenset[str]]:
                 {
                     "get_quote", "get_ohlcv", "get_indicators", "get_flags", "get_flow",
                     "get_ownership", "get_macro", "get_index", "get_financials",
-                    "get_announcements", "get_corporate_actions", "get_peers", "get_triggers",
-                    "get_risk_report",
+                    "get_announcements", "get_corporate_actions", "get_fundamental_ratios",
+                    "get_peers", "get_triggers", "get_risk_report",
                 }
             ),
             "idx-journal": frozenset(
@@ -371,3 +371,33 @@ def test_agent_file_under_its_line_budget(stem: str) -> None:
 
 def test_analyst_ids_constant_matches_a_tier_ids() -> None:
     assert {s.upper() for s in A_TIER_IDS} == set(ANALYST_IDS)
+
+
+# ---------------------------------------------------------------------------
+# 999.1: the fundamental-ratio tool is A4's alone, and A4 must cite rather than compute
+# ---------------------------------------------------------------------------
+
+
+def test_only_a4_may_cite_computed_fundamental_ratios() -> None:
+    """999.1 / D-04(e). A2 (price/technical) and A5 (macro) have no filings concern, and R3
+    reads analyst artifacts rather than data tools. Widening this beyond A4 would mean two
+    agents pulling the same figure into two artifacts with no guarantee they cite the same
+    period -- and PIPE-04's isolation means neither would know."""
+    tool_name = "get_fundamental_ratios"  # the mcp-idx-data tool this test scopes to A4
+    holders = [
+        stem for stem in ALL_AGENT_IDS if f"mcp__idx-data__{tool_name}" in _tools(stem)
+    ]
+    assert holders == ["a4"], (
+        f"get_fundamental_ratios is allowlisted for {holders}; 999.1 scoped it to A4 alone. "
+        "Adding another holder is a deliberate decision that belongs in a plan, not a diff."
+    )
+
+
+def test_a4_forbids_self_computed_ratios() -> None:
+    """999.1 / CLAUDE.md's "LLMs never compute numbers that code could compute". The tool
+    returns an ALREADY-COMPUTED value; the prompt must say so, or an analyst handed both raw
+    components and a ratio tool will sometimes derive rather than cite."""
+    text = (REPO_ROOT / ".claude" / "agents" / "a4.md").read_text(encoding="utf-8")
+    assert "HARD RULE 2" in text
+    assert "never compute them" in text
+    assert "policy/fundamental-ratios.yml" in text

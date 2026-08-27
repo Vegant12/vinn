@@ -1,0 +1,189 @@
+# serializer version: 1
+# name: test_ratio_engine_ver_snapshot
+  '1.0.0'
+# ---
+# name: test_ratio_payload_snapshot
+  list([
+    dict({
+      'as_of': datetime.date(2026, 8, 15),
+      'engine_ver': '1.0.0',
+      'missing_inputs': tuple(
+      ),
+      'period': '2025FY',
+      'ratio_key': 'net_interest_margin',
+      'source': 'COMPUTED',
+      'ticker': 'BBCA',
+      'value': Decimal('0.06050590'),
+    }),
+    dict({
+      'as_of': datetime.date(2026, 8, 15),
+      'engine_ver': '1.0.0',
+      'missing_inputs': tuple(
+      ),
+      'period': '2025FY',
+      'ratio_key': 'casa_ratio',
+      'source': 'COMPUTED',
+      'ticker': 'BBCA',
+      'value': Decimal('0.84221984'),
+    }),
+    dict({
+      'as_of': datetime.date(2026, 8, 15),
+      'engine_ver': '1.0.0',
+      'missing_inputs': tuple(
+      ),
+      'period': '2025FY',
+      'ratio_key': 'credit_cost',
+      'source': 'COMPUTED',
+      'ticker': 'BBCA',
+      'value': Decimal('0.00506348'),
+    }),
+    dict({
+      'as_of': datetime.date(2026, 8, 15),
+      'engine_ver': '1.0.0',
+      'missing_inputs': tuple(
+      ),
+      'period': '2025FY',
+      'ratio_key': 'net_interest_margin',
+      'source': 'COMPUTED',
+      'ticker': 'BBRI',
+      'value': Decimal('0.08078103'),
+    }),
+    dict({
+      'as_of': datetime.date(2026, 8, 15),
+      'engine_ver': '1.0.0',
+      'missing_inputs': tuple(
+      ),
+      'period': '2025FY',
+      'ratio_key': 'casa_ratio',
+      'source': 'COMPUTED',
+      'ticker': 'BBRI',
+      'value': Decimal('0.70613483'),
+    }),
+    dict({
+      'as_of': datetime.date(2026, 8, 15),
+      'engine_ver': '1.0.0',
+      'missing_inputs': tuple(
+      ),
+      'period': '2025FY',
+      'ratio_key': 'credit_cost',
+      'source': 'COMPUTED',
+      'ticker': 'BBRI',
+      'value': Decimal('0.03386940'),
+    }),
+    dict({
+      'as_of': datetime.date(2026, 8, 15),
+      'engine_ver': '1.0.0',
+      'missing_inputs': tuple(
+      ),
+      'period': '2025Q3',
+      'ratio_key': 'net_gearing',
+      'source': 'COMPUTED',
+      'ticker': 'CBDK',
+      'value': Decimal('-0.32825514'),
+    }),
+  ])
+# ---
+# name: test_registry_shape_snapshot
+  dict({
+    'ratios': list([
+      dict({
+        'denominator': list([
+          'loans_third_parties',
+          'loans_related_parties',
+          'placements_third_parties',
+          'placements_related_parties',
+          'marketable_securities_third_parties',
+          'marketable_securities_related_parties',
+          'current_accounts_with_bi',
+          'current_accounts_with_banks_third_parties',
+          'current_accounts_with_banks_related_parties',
+          'government_bonds',
+          'other_financial_assets',
+        ]),
+        'denominator_average': True,
+        'description': 'Net interest income over average interest-earning assets. Denominator is the sum of loans, placements, marketable securities, current accounts with BI and other banks, government bonds and other financial assets, averaged across the current and prior period of the same filing.',
+        'key': 'net_interest_margin',
+        'numerator': list([
+          'interest_income',
+        ]),
+        'numerator_less': list([
+          'interest_expense',
+        ]),
+        'sector': 'BANK',
+        'unit': 'ratio',
+      }),
+      dict({
+        'denominator': list([
+          'current_accounts_third_parties',
+          'current_accounts_related_parties',
+          'savings_third_parties',
+          'savings_related_parties',
+          'time_deposits_third_parties',
+          'time_deposits_related_parties',
+        ]),
+        'denominator_average': False,
+        'description': 'Current-account and savings balances as a share of total customer deposits. A point-in-time balance-sheet ratio, not averaged.',
+        'key': 'casa_ratio',
+        'numerator': list([
+          'current_accounts_third_parties',
+          'current_accounts_related_parties',
+          'savings_third_parties',
+          'savings_related_parties',
+        ]),
+        'numerator_less': list([
+        ]),
+        'sector': 'BANK',
+        'unit': 'ratio',
+      }),
+      dict({
+        'denominator': list([
+          'loans_third_parties',
+          'loans_related_parties',
+        ]),
+        'denominator_average': True,
+        'description': 'Period impairment provisioning charge over average gross loans, gross of recoveries. Denominator averaged across the current and prior period of the same filing.',
+        'key': 'credit_cost',
+        'numerator': list([
+          dict({
+            'any_of': list([
+              'loan_impairment_charge',
+              'earning_asset_impairment_charge',
+            ]),
+          }),
+        ]),
+        'numerator_less': list([
+        ]),
+        'sector': 'BANK',
+        'unit': 'ratio',
+      }),
+      dict({
+        'denominator': list([
+          'total_equity',
+        ]),
+        'denominator_average': False,
+        'description': 'Interest-bearing debt less cash and equivalents, over total equity. Negative means a net cash position. A point-in-time balance-sheet ratio, not averaged.',
+        'key': 'net_gearing',
+        'numerator': list([
+          'short_term_bank_loans',
+          'short_term_non_bank_loans',
+          'current_maturities_bank_loans',
+          'long_term_bank_loans',
+          'current_maturities_bonds',
+          'long_term_bonds',
+          'current_maturities_notes',
+          'long_term_notes',
+          'current_maturities_medium_term_notes',
+          'long_term_medium_term_notes',
+          'current_maturities_finance_lease',
+          'long_term_finance_lease',
+        ]),
+        'numerator_less': list([
+          'cash_and_equivalents',
+        ]),
+        'sector': 'GENERAL',
+        'unit': 'ratio',
+      }),
+    ]),
+    'schema_version': 1,
+  })
+# ---

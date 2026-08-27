@@ -41,12 +41,18 @@ from engine.ingest.xbrl import extract_facts
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 BBCA_FIXTURE = FIXTURES / "bbca_inline_xbrl_statement.html"
 CBDK_FIXTURE = FIXTURES / "cbdk_instance.xbrl"
+BBRI_BS_FIXTURE = FIXTURES / "bbri_inline_xbrl_bs.html"
+BBRI_IS_FIXTURE = FIXTURES / "bbri_inline_xbrl_is.html"
 
 bbca_only = pytest.mark.skipif(
     not BBCA_FIXTURE.exists(), reason="real captured BBCA fixture not present"
 )
 cbdk_only = pytest.mark.skipif(
     not CBDK_FIXTURE.exists(), reason="real captured CBDK fixture not present"
+)
+bbri_only = pytest.mark.skipif(
+    not (BBRI_BS_FIXTURE.exists() and BBRI_IS_FIXTURE.exists()),
+    reason="real captured BBRI fixture pair not present",
 )
 
 
@@ -57,6 +63,18 @@ def _bbca_tag_inventory() -> set[str]:
 
 def _cbdk_tag_inventory() -> set[str]:
     result = extract_facts({"instance.xbrl": CBDK_FIXTURE.read_bytes()})
+    return {fact.name for fact in result.facts if fact.name is not None}
+
+
+def _bbri_tag_inventory() -> set[str]:
+    """BBRI's filer splits BS and IS across separate inline-XBRL members, unlike BBCA's
+    single 4220000.html -- extract_facts takes the whole member mapping, so both are passed."""
+    result = extract_facts(
+        {
+            "4220000.html": BBRI_BS_FIXTURE.read_bytes(),
+            "4312000.html": BBRI_IS_FIXTURE.read_bytes(),
+        }
+    )
     return {fact.name for fact in result.facts if fact.name is not None}
 
 
@@ -103,22 +121,87 @@ def test_every_mapped_general_item_name_exists_in_real_cbdk_fixture() -> None:
     assert not missing, f"mapped @name(s) absent from the real CBDK filing: {missing}"
 
 
+# 999.1. BANK_ITEMS entries BBCA files and BBRI does not. Every one is explained in
+# engine/etl/financial_items.py's comments and/or KNOWN_GAPS. This tuple exists so that a
+# NEW, UNDOCUMENTED divergence fails a test instead of silently producing a null ratio.
+BBCA_ONLY_BANK_XBRL_NAMES: frozenset[str] = frozenset(
+    {
+        "idx-cor:CurrentAccounts",
+        "idx-cor:SavingsDeposits",
+        "idx-cor:TimeDeposits",
+        "idx-cor:NonPerformingFinancingGross",
+        "idx-cor:NonPerformingFinancingNet",
+        "idx-cor:ProvisionDuringTheYearofAllowanceforImpairmentLossesonLoans",
+    }
+)
+
+
+@bbri_only
+def test_every_ratio_input_bank_item_exists_in_real_bbri_fixture() -> None:
+    inventory = _bbri_tag_inventory()
+    mapped = {item.xbrl_name for item in (*COMMON_ITEMS, *BANK_ITEMS)}
+    missing = (mapped - BBCA_ONLY_BANK_XBRL_NAMES) - inventory
+    assert not missing, (
+        "mapped @name(s) absent from the real BBRI filing and not on the documented "
+        f"BBCA-only list: {sorted(missing)}"
+    )
+
+
+@bbri_only
+def test_bbri_divergences_are_exactly_the_documented_set() -> None:
+    inventory = _bbri_tag_inventory()
+    mapped = {item.xbrl_name for item in (*COMMON_ITEMS, *BANK_ITEMS)}
+    actual_absent = mapped - inventory
+    assert actual_absent == BBCA_ONLY_BANK_XBRL_NAMES, (
+        "the BBCA/BBRI taxonomy divergence changed. Newly absent from BBRI: "
+        f"{sorted(actual_absent - BBCA_ONLY_BANK_XBRL_NAMES)}; no longer absent: "
+        f"{sorted(BBCA_ONLY_BANK_XBRL_NAMES - actual_absent)}. Update the constant AND the "
+        "explanation in engine/etl/financial_items.py -- do not just widen the constant."
+    )
+
+
 def test_statement_of_returns_one_of_the_four_statement_types() -> None:
     for item in (*COMMON_ITEMS, *BANK_ITEMS, *GENERAL_ITEMS):
         assert statement_of(item) in ("IS", "BS", "CF", "RATIO")
 
 
-def test_known_gaps_names_cbdk_marketing_sales_and_net_gearing() -> None:
+def test_known_gaps_still_names_cbdk_marketing_sales() -> None:
+    # D-03: still out of scope in 999.1 -- pre-sales is not an XBRL fact at all and needs a
+    # manual-entry mechanism, not a compute step. Seeded as its own backlog item by 999.1-07.
     assert "cbdk_marketing_sales" in KNOWN_GAPS
-    assert "cbdk_net_gearing" in KNOWN_GAPS
     assert "pre-sales" in KNOWN_GAPS["cbdk_marketing_sales"].lower()
-    assert "gearing" in KNOWN_GAPS["cbdk_net_gearing"].lower()
 
 
-def test_known_gaps_states_ratios_are_computed_downstream() -> None:
-    assert len(KNOWN_GAPS) >= 5
+def test_known_gaps_no_longer_promises_a_phase_4_computation() -> None:
+    # 999.1 computes all four. Leaving the old deferred-to-Phase-4 entries behind would make
+    # this module lie about work that has now shipped -- documentation drift as a bug.
+    for resolved in (
+        "cbdk_net_gearing",
+        "net_interest_margin",
+        "current_savings_account_ratio",
+        "credit_cost",
+    ):
+        assert resolved not in KNOWN_GAPS, (
+            f"{resolved} is computed by engine/compute/ratios.py as of 999.1; its KNOWN_GAPS "
+            "entry must be removed, not left promising a Phase 4 computation that never happened"
+        )
     for reason in KNOWN_GAPS.values():
         assert isinstance(reason, str) and reason
+        assert "Phase 4" not in reason
+
+
+def test_known_gaps_records_the_bbri_npl_divergence() -> None:
+    assert "bbri_npl_ratios" in KNOWN_GAPS
+    assert "BBRI" in KNOWN_GAPS["bbri_npl_ratios"]
+
+
+def test_module_docstring_records_the_bbri_verification() -> None:
+    # 999.1-RESEARCH.md Pitfall 3: the module's own discipline claims empirical verification.
+    # Until 999.1 that claim covered BBCA only. This asserts the docstring says so.
+    import engine.etl.financial_items as module
+
+    assert module.__doc__ is not None
+    assert "BBRI" in module.__doc__
 
 
 def test_no_mapped_item_maps_a_computed_ratio_to_a_tag() -> None:

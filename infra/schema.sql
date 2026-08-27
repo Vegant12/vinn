@@ -344,6 +344,7 @@ END $$;
 --   indicators                        -> 04-05/06
 --   trigger_runs, triggers            -> 05-01 (DDL) / 05-06 (writer)
 --   risk_verdicts                     -> 05-01 (DDL) / 05-08 (writer)
+--   fundamental_ratios                -> 999.1-02 (DDL) / 999.1-05 (writer)
 
 -- Phase 4 additive migrations. infra/schema.sql is re-applied idempotently on every run
 -- (engine/etl/db.apply_schema), and CREATE TABLE IF NOT EXISTS is a no-op against a table
@@ -359,3 +360,49 @@ BEGIN
             CHECK (action_type <> 'RIGHTS' OR subscription_price IS NOT NULL);
     END IF;
 END $$;
+
+-- Phase 999.1 / D-04(c). DERIVED, not ingested. Follows the same fact-table conventions as
+-- `indicators` (source/as_of NOT NULL, composite natural-key PK, engine_ver NOT NULL with no
+-- default) but is PERIOD-cadence like `financials`, not daily-cadence -- these ratios move
+-- once per filing, not once per trading day.
+--
+-- Why a SEPARATE table rather than extra keys inside financials' statement='RATIO' payload:
+-- Phase 3's XBRL ETL upserts `financials` rows on every re-ingest (engine/etl/financials.py
+-- via db.upsert_many, ON CONFLICT (ticker, period, statement) DO UPDATE). A compute-plane
+-- writer sharing that row means whichever writer ran last wins, silently. That is exactly the
+-- dual-write CLAUDE.md forbids: every fact has exactly one authoritative home.
+--
+-- Why EAV (one row per ratio) rather than a typed column per ratio, deviating from the
+-- `indicators` D-06 typed-column choice: CONTEXT.md D-01/D-02 require that adding a future
+-- ratio is a git-diffable edit to policy/fundamental-ratios.yml. A typed column per ratio
+-- makes every new ratio an ALTER TABLE plus a schema-module edit -- the "redesign, not a
+-- config change" outcome D-01 rules out. The row count is tiny (7 tickers x ~20 periods x ~4
+-- ratios is under 600 rows), so the `indicators` performance rationale for typed columns
+-- (WHERE rsi14 > 70 instead of JSONB extraction on every trigger evaluation) does not apply:
+-- nothing filters ratios by value.
+CREATE TABLE IF NOT EXISTS fundamental_ratios (
+    ticker      TEXT NOT NULL,
+    period      TEXT NOT NULL,        -- '2025FY' | '2025Q1' | ... same vocabulary as financials.period
+    ratio_key   TEXT NOT NULL,        -- 'net_interest_margin' | 'casa_ratio' | 'credit_cost' | 'net_gearing'
+    -- NULL when an input was absent or the denominator was zero. A NULL here is a VISIBLE gap
+    -- paired with a non-empty missing_inputs, never a fabricated zero.
+    value       NUMERIC(24,10),
+    -- The item_keys (or any_of group labels) that could not be resolved for this ticker and
+    -- period. '[]' means the ratio computed cleanly. This is DATA-12's unmapped_tags
+    -- discipline applied to the compute plane: a gap is a typed value, never an omitted key.
+    missing_inputs JSONB NOT NULL DEFAULT '[]'::jsonb,
+    -- RATIO_ENGINE_VER at compute time. NOT NULL with no default -- an unversioned ratio row
+    -- is indistinguishable from a stale one (IND-03's rule, applied here).
+    engine_ver  TEXT NOT NULL,
+    source      TEXT NOT NULL,
+    as_of       DATE NOT NULL,
+    ingested_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (ticker, period, ratio_key),
+    -- A value with an empty gap list, or no value with a named reason. Never both, never neither.
+    CONSTRAINT ratio_value_gap_exclusive CHECK (
+        (value IS NOT NULL AND missing_inputs = '[]'::jsonb)
+        OR (value IS NULL AND missing_inputs <> '[]'::jsonb)
+    )
+);
+CREATE INDEX IF NOT EXISTS fundamental_ratios_ticker_key
+    ON fundamental_ratios (ticker, ratio_key);

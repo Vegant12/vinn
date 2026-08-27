@@ -434,7 +434,7 @@ being permanently untestable.
 **Requirements:** None mapped. Logged from Phase 9's sign-off follow-up rather than the original
 requirements pass; 999.1-RESEARCH.md Open Question 3 resolved as "stay requirement-less". Plans
 trace to CONTEXT.md's locked decisions D-01..D-04 instead.
-**Plans:** 6/7 plans executed
+**Plans:** 7/7 plans complete
 
 Bank/company fundamental ratio computation (NIM, CASA ratio, credit cost, net gearing) is
 missing from the compute plane. `engine/etl/financial_items.py`'s `KNOWN_GAPS` registry
@@ -476,7 +476,7 @@ Plans:
 - [x] 999.1-04-PLAN.md — `policy/fundamental-ratios.yml` + loader, and operator sign-off on the NIM basket, credit-cost basis and debt basket *(blocks on operator)*
 - [x] 999.1-05-PLAN.md — `engine/compute/ratios.py`, a separate `RATIO_ENGINE_VER`, and the three-snapshot version gate
 - [x] 999.1-06-PLAN.md — the `get_fundamental_ratios` MCP tool, A4's allowlist + HARD RULE 2 (cite, never compute), and the oversized-response retry instruction
-- [ ] 999.1-07-PLAN.md — replay + ratio backfill, RUNBOOK procedures and known limits, SEED-002 for D-03, phase coverage suite *(blocks on operator)*
+- [x] 999.1-07-PLAN.md — replay + ratio backfill, RUNBOOK procedures and known limits, SEED-002 for D-03, phase coverage suite *(blocks on operator)*
 
 **Notes (2026-08-27, planning):** planning found a **blocking defect neither RESEARCH.md nor
 PATTERNS.md had caught** — `engine/etl/financials.py`'s fact loop was last-write-wins across all

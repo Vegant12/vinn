@@ -427,9 +427,14 @@ Unsequenced ideas parked outside the active phase sequence. Promote with `/gsd-r
 
 ### Phase 999.1: Fundamental ratio computation (NIM, CASA, credit cost, net gearing) (BACKLOG)
 
-**Goal:** [Captured for future planning]
-**Requirements:** TBD
-**Plans:** 0 plans
+**Goal:** NIM, CASA ratio, credit cost and net gearing are computed by the compute plane from
+already-ingested XBRL components, stored with a version stamp, and reachable by A4 through a
+named MCP tool — so BBCA's three ratio invalidators and CBDK's net-gearing invalidator stop
+being permanently untestable.
+**Requirements:** None mapped. Logged from Phase 9's sign-off follow-up rather than the original
+requirements pass; 999.1-RESEARCH.md Open Question 3 resolved as "stay requirement-less". Plans
+trace to CONTEXT.md's locked decisions D-01..D-04 instead.
+**Plans:** 7 plans
 
 Bank/company fundamental ratio computation (NIM, CASA ratio, credit cost, net gearing) is
 missing from the compute plane. `engine/etl/financial_items.py`'s `KNOWN_GAPS` registry
@@ -461,11 +466,48 @@ A4 gives up rather than retrying with a narrower statement filter (`RATIO`/`IS`/
 fewer periods. Worth tightening A4's agent instructions to retry narrower on an oversized
 response, independent of whether the ratio-computation gap above is fixed.
 
+**Waves:** 1 = {01, 02} · 2 = {03} · 3 = {04} · 4 = {05} · 5 = {06} · 6 = {07}
+
 Plans:
-- [ ] TBD (promote with /gsd-review-backlog when ready)
+
+- [ ] 999.1-01-PLAN.md — context selection in `engine/etl/financials.py` (the current reporting period, not the prior one) plus a zero-network re-extract path over cached archives
+- [ ] 999.1-02-PLAN.md — the `fundamental_ratios` table (EAV, own PK, no dual-write with `financials`) and `engine/schema/fundamental_ratios.py`'s registry + storage-row contracts
+- [ ] 999.1-03-PLAN.md — 19 new `BANK_ITEMS` and 12 new `GENERAL_ITEMS` raw components, a committed BBRI fixture pair, and the four stale `KNOWN_GAPS` entries retired
+- [ ] 999.1-04-PLAN.md — `policy/fundamental-ratios.yml` + loader, and operator sign-off on the NIM basket, credit-cost basis and debt basket *(blocks on operator)*
+- [ ] 999.1-05-PLAN.md — `engine/compute/ratios.py`, a separate `RATIO_ENGINE_VER`, and the three-snapshot version gate
+- [ ] 999.1-06-PLAN.md — the `get_fundamental_ratios` MCP tool, A4's allowlist + HARD RULE 2 (cite, never compute), and the oversized-response retry instruction
+- [ ] 999.1-07-PLAN.md — replay + ratio backfill, RUNBOOK procedures and known limits, SEED-002 for D-03, phase coverage suite *(blocks on operator)*
+
+**Notes (2026-08-27, planning):** planning found a **blocking defect neither RESEARCH.md nor
+PATTERNS.md had caught** — `engine/etl/financials.py`'s fact loop was last-write-wins across all
+XBRL contexts, so every stored `financials.payload` item held the **prior** reporting period
+(BBCA `interest_income` held FY2024's 94,796,454,000,000 under a `2025FY` label) and CBDK's
+`revenue` held a nil-valued dimensional export-revenue member. Every ratio computed from that
+data would have been silently one period stale, so plan 01 fixes it first and plan 07 replays
+every affected row from the 176 archives already cached in `var/raw/` — zero IDX requests.
+Fixing it also yields the prior-period value from the same filing, which is exactly the input a
+two-period average needs, resolving RESEARCH.md Assumption A2 without a cross-period join.
+
+Two RESEARCH.md assumptions were **refuted by measurement**. A4: `idx-cor:TotalBankLoanGross` is
+not an aggregate — 180 dimensional per-lender/per-currency note-schedule occurrences in CBDK's
+filing, no consolidated fact — so it is deliberately unmapped. A5 (BBRI shares BBCA's tags) was
+wrong in six places: BBRI files none of `CurrentAccounts`, `SavingsDeposits`, `TimeDeposits`,
+`NonPerformingFinancingGross`/`Net`, nor the credit-cost tag BBCA uses. CASA therefore maps the
+ThirdParties/RelatedParties **components** (portable across both banks) rather than the
+BBCA-only aggregates, and credit cost uses an `any_of` group. A real BBRI fixture is now
+committed, closing the verification hole `financial_items.py`'s own docstring discipline had
+left open since Phase 3.
+
+Open Question 1 resolved: a **separate** `RATIO_ENGINE_VER`, with `policy/fundamental-ratios.yml`
+counted as a formula input so a registry edit requires the bump too. Open Question 2 resolved:
+one generic formula shape `(SUM(num) - SUM(less)) / DENOM`, not a `formula_kind` enum — an enum
+with one member per ratio is the if/elif ladder D-02 forbids, merely relocated. Open Question 3
+resolved: stay requirement-less; `get_fundamental_ratios` is additive beyond DSVC-01's
+enumerated list and is not claimed under it.
 
 ---
 
 *Roadmap created: 2026-08-05*
 *Updated 2026-08-07: added STATE-09/10/11 (watchlist/ directory) to Phase 1 after adopting the two-directory watchlist design; Phase 1 replanned into 11 plans across 6 waves.*
+*Updated 2026-08-27: planned backlog phase 999.1 into 7 plans across 6 waves.*
 *Updated 2026-08-26: added backlog item 999.1 (fundamental ratio computation) after Phase 9's real end-to-end sign-off surfaced three of BBCA's four thesis invalidators as untestable.*

@@ -11,6 +11,15 @@ the gitignored raw_data_dir, never the repo -- .zip is a GOV-02 forbidden extens
 -> read members in memory with zip-slip/zip-bomb guards -> xbrl.extract_facts ->
 map facts through financial_items.items_for_ticker(ticker) -> group by statement ->
 one upsert row per statement, unmapped facts recorded visibly rather than dropped.
+
+999.1: the fact->item mapping is CONTEXT-AWARE, not last-write-wins. A tag can appear
+at several XBRL contexts in the same filing (current period, prior period, and any
+number of member-scoped dimensional breakdowns); only the undimensioned CURRENT-period
+context is stored as an item's `value`, and the undimensioned PRIOR-period context is
+captured alongside it as `prior_value` so a two-period average needs no cross-period
+join. See `_context_preferences`/`_is_dimensional` below for the exact rule, and
+`reextract_from_cache` for replaying this correction over archives already cached in
+`var/raw/` without a network request.
 """
 from __future__ import annotations
 
@@ -23,7 +32,7 @@ import zipfile
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import psycopg
 from psycopg.types.json import Jsonb
@@ -40,7 +49,7 @@ from engine.ingest.idx_fetch import (
     pace,
 )
 from engine.ingest.result import FetchResult, Ok
-from engine.ingest.xbrl import UnknownXbrlFormat, extract_facts
+from engine.ingest.xbrl import UnknownXbrlFormat, XbrlFact, extract_facts
 
 ETL_SOURCE = "financials"
 SOURCE = "IDX_XBRL"
@@ -197,6 +206,43 @@ def _read_relevant_members_safely(
     return members
 
 
+# 999.1 / D-04(b). Context selection. The pre-999.1 loop was last-write-wins over every
+# context a tag appears in, which stored the PRIOR period for every item (measured: BBCA
+# interest_income held PriorYearDuration 94,796,454,000,000 instead of CurrentYearDuration
+# 98,912,652,000,000) and, for CBDK revenue, a nil-valued dimensional member context
+# (PriorYearDuration_2618000_ExportRevenueMember). Every ratio this phase computes would
+# have been silently one period stale.
+#
+# The IDX/Fujitsu generator emits exactly seven undimensioned context ids across both real
+# fixtures; every member-scoped context contains an underscore. Instant contexts carry
+# balance-sheet and filed-ratio facts; duration contexts carry income-statement and
+# cash-flow facts. `FinancialItem.statement` therefore IS the instant/stock vs
+# duration/flow selector -- which is also what keeps the credit-cost numerator on the P&L
+# provisioning CHARGE rather than the balance-sheet allowance STOCK (999.1-RESEARCH.md
+# Pitfall 2), because the same @name can appear in both context kinds.
+CURRENT_INSTANT_CONTEXT = "CurrentYearInstant"
+CURRENT_DURATION_CONTEXT = "CurrentYearDuration"
+PRIOR_INSTANT_CONTEXTS: tuple[str, ...] = ("PriorEndYearInstant", "PriorYearInstant")
+PRIOR_DURATION_CONTEXTS: tuple[str, ...] = ("PriorYearDuration", "PriorEndYearDuration")
+
+# BS and RATIO facts are instants; IS and CF facts are durations.
+_INSTANT_STATEMENTS: frozenset[str] = frozenset({"BS", "RATIO"})
+
+
+def _context_preferences(statement: str) -> tuple[str, tuple[str, ...]]:
+    """Return (current_context_id, prior_context_ids_in_priority_order) for a statement."""
+    if statement in _INSTANT_STATEMENTS:
+        return CURRENT_INSTANT_CONTEXT, PRIOR_INSTANT_CONTEXTS
+    return CURRENT_DURATION_CONTEXT, PRIOR_DURATION_CONTEXTS
+
+
+def _is_dimensional(context_ref: str | None) -> bool:
+    """Member-scoped contexts carry an underscore-suffixed dimension segment, e.g.
+    'CurrentYearInstant_4621100_RupiahMember_ThirdPartiesMember'. Only the bare context
+    id is a consolidated, whole-entity figure."""
+    return context_ref is None or "_" in context_ref
+
+
 def run_for_filing(
     conn: psycopg.Connection[Any],
     fetcher: Fetcher,
@@ -291,20 +337,49 @@ def run_for_filing(
 
         grouped: dict[str, dict[str, dict[str, object]]] = {s: {} for s in _STATEMENTS}
         unmapped_names: set[str] = set()
+
+        # Pass 1 -- index the undimensioned facts, and record which mapped tags were seen
+        # at all (a tag seen ONLY in dimensional contexts still counts as seen, so it
+        # renders as an explicit null entry rather than vanishing from the payload).
+        by_context: dict[tuple[str, str], XbrlFact] = {}
+        seen_names: set[str] = set()
         for fact in extract_result.facts:
             if fact.name is None:
                 continue
-            item = by_xbrl_name.get(fact.name)
-            if item is None:
+            if by_xbrl_name.get(fact.name) is None:
                 unmapped_names.add(fact.name)
                 continue
+            seen_names.add(fact.name)
+            if _is_dimensional(fact.context_ref):
+                continue
+            key = (fact.name, cast("str", fact.context_ref))
+            # First occurrence wins within a single context id -- the generator emits one
+            # consolidated fact per (tag, context); a repeat is a note-schedule echo.
+            by_context.setdefault(key, fact)
+
+        # Pass 2 -- one payload entry per mapped item that appeared in this filing.
+        for item in item_set:
+            if item.xbrl_name not in seen_names:
+                continue
+            current_ctx, prior_ctxs = _context_preferences(item.statement)
+            current = by_context.get((item.xbrl_name, current_ctx))
+            prior: XbrlFact | None = None
+            prior_ctx_used: str | None = None
+            for candidate_ctx in prior_ctxs:
+                prior = by_context.get((item.xbrl_name, candidate_ctx))
+                if prior is not None:
+                    prior_ctx_used = candidate_ctx
+                    break
+
             grouped[item.statement][item.item_key] = {
-                "value": None if fact.value is None else str(fact.value),
-                "xbrl_name": fact.name,
-                "context_ref": fact.context_ref,
-                "scale": fact.scale,
-                "sign": fact.sign,
-                "raw_text": fact.raw_text,
+                "value": None if current is None or current.value is None else str(current.value),
+                "context_ref": current_ctx if current is not None else None,
+                "prior_value": None if prior is None or prior.value is None else str(prior.value),
+                "prior_context_ref": prior_ctx_used,
+                "xbrl_name": item.xbrl_name,
+                "scale": None if current is None else current.scale,
+                "sign": None if current is None else current.sign,
+                "raw_text": None if current is None else current.raw_text,
             }
 
         unmapped_sorted = sorted(unmapped_names)

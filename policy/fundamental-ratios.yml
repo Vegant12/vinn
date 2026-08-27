@@ -1,0 +1,150 @@
+# Phase 999.1 / D-02. Operator-authored fundamental-ratio definitions.
+#
+# Why this is a git-diffable policy file and not Python functions: adding a ratio must be a
+# reviewable config diff, not a code change requiring redeploy. Same reasoning as
+# policy/routing.yml (trigger class -> analyst) and policy/IPS.md's ## LLM Run Ceilings --
+# operator-tunable values live in a policy file, and the engineering effort goes into the
+# parser, not the contents.
+#
+# Why there is no formula string here: an arithmetic expression in YAML would need an
+# evaluator, and an evaluator is an eval-shaped surface. Instead every ratio is the SAME
+# generic shape, and only its slots differ:
+#
+#     value = ( SUM(numerator) - SUM(numerator_less) ) / DENOM
+#     DENOM = SUM(denominator), or the mean of its current-period and prior-period sums
+#             when denominator_average is true.
+#
+# A slot entry is an item_key from engine/etl/financial_items.py, or an {any_of: [...]}
+# group meaning "the first alternate that resolves to a non-null value wins". Unknown
+# item_keys are a load-time ValidationError, not a silent null (engine/schema/
+# fundamental_ratios.py::RatioDefinition._item_keys_exist).
+#
+# Why "average" is a simple two-period mean and not a trailing-4-quarter one: engine/etl/
+# financials.py stores each item's current AND prior-period value from the same filing
+# (999.1-01), so a two-period mean needs no cross-period join. A trailing-4-quarter mean
+# would smooth differently and is a change to make deliberately, with a RATIO_ENGINE_VER
+# bump, not by accident.
+#
+# Why NIM/CASA/credit_cost are BANK and net_gearing is GENERAL: the idx-cor taxonomy is
+# sector-differentiated within one namespace (03-RESEARCH.md Pitfall 3), and
+# engine/etl/financial_items.py already splits BANK_ITEMS from GENERAL_ITEMS on exactly
+# that boundary. A BANK ratio may only name BANK or COMMON item_keys, enforced at load.
+#
+# STATUS: four ratios, as of 2026-08-27. Baskets and bases signed off by the operator in
+# plan 999.1-04 -- see 999.1-04-SUMMARY.md for the recorded decision and the figures it was
+# made against.
+schema_version: 1
+ratios:
+  # NIM = (interest income - interest expense) / average earning assets.
+  # The denominator is a BASKET, not a tag: no idx-cor:EarningAssets exists in either bank's
+  # real filing (999.1-RESEARCH.md Pitfall 1, confirmed by measurement). government_bonds and
+  # other_financial_assets are in the basket because without them BBCA's computed NIM is
+  # 8.36% against a published ~5.9%, and a 5.0% invalidator threshold calibrated on the
+  # published convention could never trip. With them it is 6.05%.
+  # BBRI files both of those two nil and carries the same economics inside
+  # marketable_securities_related_parties; a nil-filed component contributes 0.
+  - key: net_interest_margin
+    sector: BANK
+    description: >-
+      Net interest income over average interest-earning assets. Denominator is the sum of
+      loans, placements, marketable securities, current accounts with BI and other banks,
+      government bonds and other financial assets, averaged across the current and prior
+      period of the same filing.
+    numerator: [interest_income]
+    numerator_less: [interest_expense]
+    denominator:
+      - loans_third_parties
+      - loans_related_parties
+      - placements_third_parties
+      - placements_related_parties
+      - marketable_securities_third_parties
+      - marketable_securities_related_parties
+      - current_accounts_with_bi
+      - current_accounts_with_banks_third_parties
+      - current_accounts_with_banks_related_parties
+      - government_bonds
+      - other_financial_assets
+    denominator_average: true
+
+  # CASA = (current accounts + savings) / total customer deposits.
+  # Uses the ThirdParties/RelatedParties COMPONENTS, not the current_accounts /
+  # savings_deposits / time_deposits aggregates, because BBRI files none of those three
+  # aggregates at all (measured against var/raw/BBRI_2025_audit.zip, 2026-08-27). Only the
+  # components are portable across both tickers in BANK_TICKERS.
+  - key: casa_ratio
+    sector: BANK
+    description: >-
+      Current-account and savings balances as a share of total customer deposits. A
+      point-in-time balance-sheet ratio, not averaged.
+    numerator:
+      - current_accounts_third_parties
+      - current_accounts_related_parties
+      - savings_third_parties
+      - savings_related_parties
+    numerator_less: []
+    denominator:
+      - current_accounts_third_parties
+      - current_accounts_related_parties
+      - savings_third_parties
+      - savings_related_parties
+      - time_deposits_third_parties
+      - time_deposits_related_parties
+    denominator_average: false
+
+  # Credit cost = period impairment charge / average gross loans.
+  # The numerator is an any_of group because the two banks file DIFFERENT tags for the same
+  # concept: BBCA files ProvisionDuringTheYearofAllowanceforImpairmentLossesonLoans and does
+  # not file AllowancesForImpairmentLossesOnEarningsAssets with a duration value; BBRI is the
+  # exact inverse. Both item_keys are typed IS in financial_items.py, so 999.1-01's context
+  # selection resolves them at CurrentYearDuration -- the period CHARGE, never the cumulative
+  # balance-sheet allowance stock (999.1-RESEARCH.md Pitfall 2).
+  # Order matters: the loan-specific charge is preferred where filed, because the earning-
+  # asset charge is a broader concept covering placements and securities too.
+  # GROSS of recoveries: RecoveriesOfWrittenOffofAllowanceforImpairmentLossesonLoans is filed
+  # 0 for BBCA FY2025 so it makes no difference today, but the basis is declared rather than
+  # defaulted. positions/BBCA.md says "ex-restructuring", which no XBRL tag isolates -- that
+  # residual divergence is recorded in RUNBOOK's 999.1 known limits.
+  - key: credit_cost
+    sector: BANK
+    description: >-
+      Period impairment provisioning charge over average gross loans, gross of recoveries.
+      Denominator averaged across the current and prior period of the same filing.
+    numerator:
+      - any_of: [loan_impairment_charge, earning_asset_impairment_charge]
+    numerator_less: []
+    denominator:
+      - loans_third_parties
+      - loans_related_parties
+    denominator_average: true
+
+  # Net gearing = (interest-bearing debt - cash) / total equity.
+  # Debt basket EXCLUDES trade payables, taxes payable, dividends payable, project payables
+  # and retention payables -- non-interest-bearing operating liabilities. It INCLUDES finance-
+  # lease liabilities, which IFRS 16 makes genuinely debatable; that is an operator decision
+  # recorded in 999.1-04-SUMMARY.md, not a default.
+  # idx-cor:TotalBankLoanGross is deliberately absent: it looks like an aggregate and is not
+  # (180 dimensional per-lender/per-currency note-schedule occurrences in CBDK's filing, no
+  # undimensioned fact). This refutes 999.1-RESEARCH.md Assumption A4.
+  # A negative value is a NET CASH position and is correct, not an error: CBDK FY2025 computes
+  # -0.328 because its cash exceeds its borrowings roughly fifteen-fold.
+  - key: net_gearing
+    sector: GENERAL
+    description: >-
+      Interest-bearing debt less cash and equivalents, over total equity. Negative means a
+      net cash position. A point-in-time balance-sheet ratio, not averaged.
+    numerator:
+      - short_term_bank_loans
+      - short_term_non_bank_loans
+      - current_maturities_bank_loans
+      - long_term_bank_loans
+      - current_maturities_bonds
+      - long_term_bonds
+      - current_maturities_notes
+      - long_term_notes
+      - current_maturities_medium_term_notes
+      - long_term_medium_term_notes
+      - current_maturities_finance_lease
+      - long_term_finance_lease
+    numerator_less: [cash_and_equivalents]
+    denominator: [total_equity]
+    denominator_average: false

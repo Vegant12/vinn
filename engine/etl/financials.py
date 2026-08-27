@@ -243,6 +243,129 @@ def _is_dimensional(context_ref: str | None) -> bool:
     return context_ref is None or "_" in context_ref
 
 
+def _extract_and_upsert(
+    conn: psycopg.Connection[Any],
+    archive_bytes: bytes,
+    *,
+    ticker: str,
+    year: int,
+    periode: str,
+    as_of: dt.date,
+) -> tuple[RunStatus, str | None, int]:
+    """999.1. The post-download half of the pipeline: safe member extraction ->
+    xbrl.extract_facts -> context-aware fact->item mapping -> upsert. Shared by
+    `run_for_filing` (network path) and `reextract_from_cache` (cache-only replay path,
+    999.1) so the two cannot drift apart. Returns (status, reason, rows_written)."""
+    members = _read_relevant_members_safely(archive_bytes, max_member_bytes=MAX_MEMBER_BYTES)
+    if members is None or not members:
+        return "STALE", "zip_read_failed_or_no_relevant_members", 0
+
+    try:
+        extract_result = extract_facts(members)
+    except UnknownXbrlFormat as exc:
+        return "PARTIAL", f"unknown_xbrl_format: {exc}", 0
+
+    item_set = items_for_ticker(ticker)
+    by_xbrl_name = {item.xbrl_name: item for item in item_set}
+    expected_statements = {item.statement for item in item_set}
+    period = period_label(year, periode)
+
+    grouped: dict[str, dict[str, dict[str, object]]] = {s: {} for s in _STATEMENTS}
+    unmapped_names: set[str] = set()
+
+    # Pass 1 -- index the undimensioned facts, and record which mapped tags were seen
+    # at all (a tag seen ONLY in dimensional contexts still counts as seen, so it
+    # renders as an explicit null entry rather than vanishing from the payload).
+    by_context: dict[tuple[str, str], XbrlFact] = {}
+    seen_names: set[str] = set()
+    for fact in extract_result.facts:
+        if fact.name is None:
+            continue
+        if by_xbrl_name.get(fact.name) is None:
+            unmapped_names.add(fact.name)
+            continue
+        seen_names.add(fact.name)
+        if _is_dimensional(fact.context_ref):
+            continue
+        key = (fact.name, cast("str", fact.context_ref))
+        # First occurrence wins within a single context id -- the generator emits one
+        # consolidated fact per (tag, context); a repeat is a note-schedule echo.
+        by_context.setdefault(key, fact)
+
+    # Pass 2 -- one payload entry per mapped item that appeared in this filing.
+    for item in item_set:
+        if item.xbrl_name not in seen_names:
+            continue
+        current_ctx, prior_ctxs = _context_preferences(item.statement)
+        current = by_context.get((item.xbrl_name, current_ctx))
+        prior: XbrlFact | None = None
+        prior_ctx_used: str | None = None
+        for candidate_ctx in prior_ctxs:
+            prior = by_context.get((item.xbrl_name, candidate_ctx))
+            if prior is not None:
+                prior_ctx_used = candidate_ctx
+                break
+
+        grouped[item.statement][item.item_key] = {
+            "value": None if current is None or current.value is None else str(current.value),
+            "context_ref": current_ctx if current is not None else None,
+            "prior_value": None if prior is None or prior.value is None else str(prior.value),
+            "prior_context_ref": prior_ctx_used,
+            "xbrl_name": item.xbrl_name,
+            "scale": None if current is None else current.scale,
+            "sign": None if current is None else current.sign,
+            "raw_text": None if current is None else current.raw_text,
+        }
+
+    unmapped_sorted = sorted(unmapped_names)
+    if len(unmapped_sorted) > UNMAPPED_TAGS_CAP:
+        unmapped_payload: list[str] = [
+            *unmapped_sorted[:UNMAPPED_TAGS_CAP],
+            "...(truncated)",
+        ]
+    else:
+        unmapped_payload = unmapped_sorted
+
+    empty_expected = sorted(s for s in expected_statements if not grouped[s])
+
+    rows: list[dict[str, object]] = []
+    for statement in _STATEMENTS:
+        payload = grouped[statement]
+        if not payload:
+            continue
+        rows.append(
+            {
+                "ticker": ticker,
+                "period": period,
+                "statement": statement,
+                "payload": Jsonb(payload),
+                "xbrl_format": extract_result.xbrl_format,
+                "unmapped_tags": Jsonb(unmapped_payload),
+                "filed_at": as_of,
+                "source": SOURCE,
+                "as_of": as_of,
+            }
+        )
+
+    if not rows:
+        reason = f"no_items_matched:{','.join(empty_expected) or '*'}"
+        return "PARTIAL", reason, 0
+
+    written = db.upsert_many(
+        conn,
+        table="financials",
+        columns=FINANCIALS_COLUMNS,
+        conflict_key=("ticker", "period", "statement"),
+        rows=rows,
+    )
+
+    if empty_expected:
+        reason = f"no_items_matched:{','.join(empty_expected)}"
+        return "PARTIAL", reason, written
+
+    return "OK", None, written
+
+
 def run_for_filing(
     conn: psycopg.Connection[Any],
     fetcher: Fetcher,
@@ -305,139 +428,18 @@ def run_for_filing(
         raw_dir.mkdir(parents=True, exist_ok=True)
         (raw_dir / f"{ticker}_{year}_{periode}.zip").write_bytes(archive_bytes)
 
-        members = _read_relevant_members_safely(archive_bytes, max_member_bytes=MAX_MEMBER_BYTES)
-        if members is None or not members:
-            handle.status = "STALE"
-            handle.detail = {"reason": "zip_read_failed_or_no_relevant_members"}
-            return RunOutcome(
-                ticker=ticker,
-                year=year,
-                periode=periode,
-                status="STALE",
-                reason="zip_read_failed_or_no_relevant_members",
-            )
-
-        try:
-            extract_result = extract_facts(members)
-        except UnknownXbrlFormat as exc:
-            handle.status = "PARTIAL"
-            handle.detail = {"reason": f"unknown_xbrl_format: {exc}"}
-            return RunOutcome(
-                ticker=ticker,
-                year=year,
-                periode=periode,
-                status="PARTIAL",
-                reason="unknown_xbrl_format",
-            )
-
-        item_set = items_for_ticker(ticker)
-        by_xbrl_name = {item.xbrl_name: item for item in item_set}
-        expected_statements = {item.statement for item in item_set}
-        period = period_label(year, periode)
-
-        grouped: dict[str, dict[str, dict[str, object]]] = {s: {} for s in _STATEMENTS}
-        unmapped_names: set[str] = set()
-
-        # Pass 1 -- index the undimensioned facts, and record which mapped tags were seen
-        # at all (a tag seen ONLY in dimensional contexts still counts as seen, so it
-        # renders as an explicit null entry rather than vanishing from the payload).
-        by_context: dict[tuple[str, str], XbrlFact] = {}
-        seen_names: set[str] = set()
-        for fact in extract_result.facts:
-            if fact.name is None:
-                continue
-            if by_xbrl_name.get(fact.name) is None:
-                unmapped_names.add(fact.name)
-                continue
-            seen_names.add(fact.name)
-            if _is_dimensional(fact.context_ref):
-                continue
-            key = (fact.name, cast("str", fact.context_ref))
-            # First occurrence wins within a single context id -- the generator emits one
-            # consolidated fact per (tag, context); a repeat is a note-schedule echo.
-            by_context.setdefault(key, fact)
-
-        # Pass 2 -- one payload entry per mapped item that appeared in this filing.
-        for item in item_set:
-            if item.xbrl_name not in seen_names:
-                continue
-            current_ctx, prior_ctxs = _context_preferences(item.statement)
-            current = by_context.get((item.xbrl_name, current_ctx))
-            prior: XbrlFact | None = None
-            prior_ctx_used: str | None = None
-            for candidate_ctx in prior_ctxs:
-                prior = by_context.get((item.xbrl_name, candidate_ctx))
-                if prior is not None:
-                    prior_ctx_used = candidate_ctx
-                    break
-
-            grouped[item.statement][item.item_key] = {
-                "value": None if current is None or current.value is None else str(current.value),
-                "context_ref": current_ctx if current is not None else None,
-                "prior_value": None if prior is None or prior.value is None else str(prior.value),
-                "prior_context_ref": prior_ctx_used,
-                "xbrl_name": item.xbrl_name,
-                "scale": None if current is None else current.scale,
-                "sign": None if current is None else current.sign,
-                "raw_text": None if current is None else current.raw_text,
-            }
-
-        unmapped_sorted = sorted(unmapped_names)
-        if len(unmapped_sorted) > UNMAPPED_TAGS_CAP:
-            unmapped_payload: list[str] = [
-                *unmapped_sorted[:UNMAPPED_TAGS_CAP],
-                "...(truncated)",
-            ]
-        else:
-            unmapped_payload = unmapped_sorted
-
-        empty_expected = sorted(s for s in expected_statements if not grouped[s])
-
-        rows: list[dict[str, object]] = []
-        for statement in _STATEMENTS:
-            payload = grouped[statement]
-            if not payload:
-                continue
-            rows.append(
-                {
-                    "ticker": ticker,
-                    "period": period,
-                    "statement": statement,
-                    "payload": Jsonb(payload),
-                    "xbrl_format": extract_result.xbrl_format,
-                    "unmapped_tags": Jsonb(unmapped_payload),
-                    "filed_at": as_of,
-                    "source": SOURCE,
-                    "as_of": as_of,
-                }
-            )
-
-        if not rows:
-            reason = f"no_items_matched:{','.join(empty_expected) or '*'}"
-            handle.status = "PARTIAL"
-            handle.detail = {"reason": reason}
-            return RunOutcome(
-                ticker=ticker, year=year, periode=periode, status="PARTIAL", reason=reason
-            )
-
-        written = db.upsert_many(
-            conn,
-            table="financials",
-            columns=FINANCIALS_COLUMNS,
-            conflict_key=("ticker", "period", "statement"),
-            rows=rows,
+        status, reason, written = _extract_and_upsert(
+            conn, archive_bytes, ticker=ticker, year=year, periode=periode, as_of=as_of
         )
         handle.rows_written = written
-
-        if empty_expected:
-            reason = f"no_items_matched:{','.join(empty_expected)}"
-            handle.status = "PARTIAL"
-            handle.detail = {"reason": reason}
+        if status != "OK":
+            handle.status = status
+            handle.detail = {"reason": reason} if reason is not None else None
             return RunOutcome(
                 ticker=ticker,
                 year=year,
                 periode=periode,
-                status="PARTIAL",
+                status=status,
                 reason=reason,
                 rows_written=written,
             )
@@ -445,6 +447,56 @@ def run_for_filing(
         return RunOutcome(
             ticker=ticker, year=year, periode=periode, status="OK", rows_written=written
         )
+
+
+def reextract_from_cache(
+    conn: psycopg.Connection[Any],
+    *,
+    ticker: str,
+    year: int,
+    periode: str,
+    as_of: dt.date,
+    raw_dir: Path,
+) -> RunOutcome:
+    """999.1. Replay the fact->item mapping over an archive already cached in `raw_dir`,
+    with NO network access at all -- no Fetcher, no IDX request, no `etl_run_log` gate.
+
+    Exists because 999.1's context-selection fix changes what every existing
+    `financials.payload` MEANS, and re-deriving that from cached bytes must not cost 176
+    paced requests against a Cloudflare-gated origin (CLAUDE.md, engine/ingest/idx_fetch.py).
+
+    Returns status 'PARTIAL' with reason 'no_cached_archive' when the zip is absent -- the
+    caller decides whether to fall back to `run_for_filing`; this function never fetches.
+    """
+    path = raw_dir / f"{ticker}_{year}_{periode}.zip"
+    if not path.exists():
+        return RunOutcome(
+            ticker=ticker,
+            year=year,
+            periode=periode,
+            status="PARTIAL",
+            reason="no_cached_archive",
+        )
+    if path.stat().st_size > MAX_ARCHIVE_BYTES:
+        return RunOutcome(
+            ticker=ticker,
+            year=year,
+            periode=periode,
+            status="STALE",
+            reason="cached_archive_oversized",
+        )
+
+    status, reason, written = _extract_and_upsert(
+        conn, path.read_bytes(), ticker=ticker, year=year, periode=periode, as_of=as_of
+    )
+    return RunOutcome(
+        ticker=ticker,
+        year=year,
+        periode=periode,
+        status=status,
+        reason=reason,
+        rows_written=written,
+    )
 
 
 def backfill(
@@ -503,6 +555,14 @@ def main(argv: list[str]) -> int:
         "--periodes", default=",".join(PERIODES), help="comma-separated, e.g. audit,tw1,tw2,tw3"
     )
     parser.add_argument("--force", action="store_true", help="re-run even if already OK")
+    parser.add_argument(
+        "--from-cache",
+        action="store_true",
+        help=(
+            "re-extract from archives already cached in IDX_RAW_DATA_DIR; "
+            "makes zero network requests"
+        ),
+    )
     args = parser.parse_args(argv)
 
     tickers = [t.upper() for t in _parse_csv(args.tickers)]
@@ -510,20 +570,38 @@ def main(argv: list[str]) -> int:
     periodes = _parse_csv(args.periodes)
 
     settings = get_settings()
-    fetcher = FETCHER_FACTORY(settings)
     as_of = dt.date.today()
 
     with db.connect() as conn:
-        outcomes = backfill(
-            conn,
-            fetcher,
-            tickers=tickers,
-            years=years,
-            periodes=periodes,
-            as_of=as_of,
-            raw_dir=settings.raw_data_dir,
-            force=args.force,
-        )
+        if args.from_cache:
+            # 999.1: cache-only replay -- do not construct a Fetcher at all, because
+            # `_default_fetcher_factory` performs an IDX session warm-up request and this
+            # path must make zero network requests.
+            outcomes = [
+                reextract_from_cache(
+                    conn,
+                    ticker=ticker,
+                    year=year,
+                    periode=periode,
+                    as_of=as_of,
+                    raw_dir=settings.raw_data_dir,
+                )
+                for ticker in tickers
+                for year in years
+                for periode in periodes
+            ]
+        else:
+            fetcher = FETCHER_FACTORY(settings)
+            outcomes = backfill(
+                conn,
+                fetcher,
+                tickers=tickers,
+                years=years,
+                periodes=periodes,
+                as_of=as_of,
+                raw_dir=settings.raw_data_dir,
+                force=args.force,
+            )
 
     for outcome in outcomes:
         print(outcome)

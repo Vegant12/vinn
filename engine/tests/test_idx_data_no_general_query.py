@@ -12,8 +12,9 @@ session (even just to call `list_tools()`, never a tool) always runs
 egress_label Field required` the moment no `.env`/env var supplies it, which is exactly the
 environment this file's own `pytestmark`-free requirement guarantees it will run in (CI's
 `tests` job sets no `IDX_*` variable at all). Calling `mcp.list_tools()` directly never touches
-`lifespan_context` or Settings -- confirmed to return all 14 tools with zero environment
-variables set. This is a corrected implementation detail of 08-04-PLAN.md's Task 3 action
+`lifespan_context` or Settings -- confirmed to return all registered tools with zero
+environment variables set. This is a corrected implementation detail of 08-04-PLAN.md's Task 3
+action
 text ("no Postgres needed -- schema generation does not touch the pool"): the pool truly isn't
 touched by this path, but the plan's literal `Client(mcp)` suggestion would not have achieved
 that in this codebase, because of the unrelated required `egress_label` setting. Documented as
@@ -48,6 +49,7 @@ EXPECTED_TOOL_NAMES = [
     "get_financials",
     "get_flags",
     "get_flow",
+    "get_fundamental_ratios",
     "get_index",
     "get_indicators",
     "get_macro",

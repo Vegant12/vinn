@@ -36,6 +36,9 @@ SRC_FLAGS = "postgres:ticker_flags"
 SRC_MACRO = "postgres:macro"
 SRC_INDEX = "postgres:index_daily"
 SRC_FINANCIALS = "postgres:financials"
+# 999.1. DERIVED, not filed -- distinct from SRC_FINANCIALS so a reader of an analysis
+# artifact can tell a computed ratio from a reported fact.
+SRC_FUNDAMENTAL_RATIOS = "postgres:fundamental_ratios"
 SRC_ANNOUNCEMENTS = "postgres:announcements"
 SRC_CORPORATE_ACTIONS = "postgres:corporate_actions"
 SRC_TRIGGERS = "postgres:trigger_runs+triggers"

@@ -5,6 +5,8 @@ and engine/risk/engine.py are two separate CLIs, each opening its own connection
 them, adds LEDGER-04's maturity scan and the brief/scorecard render, and makes one commit.
 
 Order is fixed:
+    0. ingest (ingest=True only) -- ihsg top-up BEFORE the trading-day gate, then
+       ohlcv_flow / ticker_flags / announcements / reconcile / adjust / indicators after it
     1. triggers.write_date -- persists triggers / trigger_runs (Phase 5)
     2. risk.write_date     -- persists risk_verdicts (Phase 5)
     3. LEDGER-04           -- maturity scan, grade(), write the six graded fields back
@@ -28,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import functools
 import subprocess
 import sys
 from collections.abc import Callable, Sequence
@@ -58,7 +61,18 @@ from engine.analysis.routing import DispatchPlan, load_routing, plan_dispatch
 from engine.brief.load import load_brief_inputs
 from engine.brief.render import MODEL_VERSION, render_brief
 from engine.brief.scorecard import compute_scorecard, render_scorecard
-from engine.etl import calendar, db
+from engine.compute import adjust, indicators  # noqa: F401 -- consumed by Task 2
+from engine.config import Settings, load_settings  # noqa: F401 -- consumed by Task 2
+from engine.etl import (  # noqa: F401 -- ihsg/ohlcv_flow/reconcile/run_log/ticker_flags consumed by Task 2
+    announcements,
+    calendar,
+    db,
+    ihsg,
+    ohlcv_flow,
+    reconcile,
+    run_log,
+    ticker_flags,
+)
 from engine.etl.announcements import JAKARTA_TZ
 from engine.journal.cas import JournalLockUnavailable, journal_lock
 from engine.ledger import grading, store
@@ -68,6 +82,7 @@ from engine.risk.engine import evaluate_date as evaluate_risk
 from engine.risk.engine import load_holdings
 from engine.risk.engine import write_date as write_risk
 from engine.schema.run_log import RunLogRow, run_status
+from engine.schema.tracked_universe import load_tracked_universe  # noqa: F401 -- consumed by Task 2
 from engine.schema.trigger import TriggerRow
 from engine.triggers.engine import TriggerRunOutcome
 from engine.triggers.engine import evaluate_date as evaluate_triggers
@@ -83,6 +98,20 @@ from scripts import notify_daily
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
 T = TypeVar("T")
+
+
+@dataclass(frozen=True)
+class DataStepContext:  # replaced in full by Task 2
+    conn: Any
+    day: dt.date
+
+
+def _data_step_context(conn: psycopg.Connection[Any], *, day: dt.date) -> DataStepContext:
+    return DataStepContext(conn=conn, day=day)
+
+
+def _data_step_ihsg(ctx: DataStepContext) -> object:
+    raise NotImplementedError("plan 11-01 Task 2")
 
 
 @dataclass(frozen=True)
@@ -108,10 +137,16 @@ def brief_path_for(day: dt.date, *, repo_root: Path = REPO_ROOT) -> Path:
     return repo_root / "reports" / "daily" / f"{day.isoformat()}.md"
 
 
-def _empty_outcome(day: dt.date, *, skip_reason: str) -> DailyRunOutcome:
+def _empty_outcome(
+    day: dt.date,
+    *,
+    skip_reason: str | None,
+    errors: tuple[str, ...] = (),
+    skipped: bool = True,
+) -> DailyRunOutcome:
     return DailyRunOutcome(
         day=day,
-        skipped=True,
+        skipped=skipped,
         skip_reason=skip_reason,
         quiet=False,
         decisions=0,
@@ -122,7 +157,7 @@ def _empty_outcome(day: dt.date, *, skip_reason: str) -> DailyRunOutcome:
         skipped_grades=0,
         committed=False,
         commit_sha=None,
-        errors=(),
+        errors=errors,
     )
 
 
@@ -410,6 +445,7 @@ def run_date(
     generated_at: dt.datetime | None = None,
     dry_run: bool = False,
     notify: bool = True,
+    ingest: bool = False,
 ) -> DailyRunOutcome:
     """Compose triggers -> risk -> grading -> brief -> scorecard -> one commit for `day`.
 
@@ -423,34 +459,14 @@ def run_date(
     backfill sets this False for any multi-date run -- a range spanning even one such day would
     otherwise stall the whole backfill for a click that may not be physically possible to give
     once per date in the range.
+
+    `ingest=True` (Phase 11 / OPS-01, D-04): also run the ETL/compute half of the chain in this
+    same process -- the `ihsg` top-up BEFORE the trading-day gate (it is what makes that gate
+    answerable at all), then ohlcv_flow / ticker_flags / announcements / reconcile / adjust /
+    indicators after it. Off by default so a historical re-run or a --dry-run never issues a
+    network fetch or a write.
     """
     started_at = dt.datetime.now(JAKARTA_TZ)
-
-    if not calendar.is_trading_day(conn, day):
-        outcome = _empty_outcome(day, skip_reason=f"{day.isoformat()} is not a trading day")
-        if not dry_run:
-            # OPS-02/OPS-09: a market holiday must still leave a SKIPPED row, otherwise the
-            # OPS-04 watchdog cannot tell a holiday from a Mac that never woke.
-            try:
-                _persist_run_log(
-                    repo_root=repo_root,
-                    row=_build_run_log_row(
-                        day=day, started_at=started_at, finished_at=dt.datetime.now(JAKARTA_TZ),
-                        skipped=True, skip_reason=outcome.skip_reason, tickers_covered=(),
-                        quiet=False, decisions=0, blocking_gap=False, graded=0,
-                        committed=False, commit_sha=None, errors=(),
-                    ),
-                    generated_at=generated_at or dt.datetime.now(JAKARTA_TZ),
-                )
-                # CR-01: a SKIPPED row must reach the remote too, or the OPS-04 watchdog cannot
-                # tell "holiday" from "Mac never woke" -- see _push's docstring.
-                _push(repo_root)
-            except Exception as exc:  # noqa: BLE001 -- a skip must still return cleanly
-                print(f"{day.isoformat()}: failed to persist/push SKIPPED run-log row: {exc}",
-                      file=sys.stderr)
-        return outcome
-
-    resolved_generated_at = generated_at or dt.datetime.now(JAKARTA_TZ)
 
     errors: list[str] = []
 
@@ -460,6 +476,101 @@ def run_date(
         except Exception as exc:  # noqa: BLE001 -- a broken step must not cost the day its brief
             errors.append(f"{name}: {exc}")
             return None
+
+    resolved_generated_at = generated_at or dt.datetime.now(JAKARTA_TZ)
+
+    # Phase 11 / OPS-01. The ihsg top-up runs BEFORE the trading-day gate, not after it: the
+    # gate IS index_daily, and calendar.is_trading_day RAISES CalendarRangeError for any date
+    # past the loaded range. With the top-up after the gate, a stale oracle aborts the date with
+    # no run-log row at all -- which is exactly how the calendar went 18 months stale unnoticed.
+    data_ctx: DataStepContext | None = None
+    oracle_refreshed = False
+    if ingest:
+        data_ctx = step("ingest-context", lambda: _data_step_context(conn, day=day))
+        if data_ctx is not None:
+            ihsg_outcome = step("ingest-ihsg", functools.partial(_data_step_ihsg, data_ctx))
+            # 'SKIPPED' means engine/etl/run_log.already_done() already saw an OK run for
+            # chart:{day} -- the oracle was refreshed by an earlier invocation today, which is
+            # just as authoritative as refreshing it again.
+            oracle_refreshed = (
+                ihsg_outcome is not None
+                and getattr(ihsg_outcome, "status", None) in ("OK", "SKIPPED")
+            )
+
+    def _finish_without_brief(
+        *, skipped: bool, skip_reason: str | None, do_notify: bool
+    ) -> DailyRunOutcome:
+        """The two no-brief exits: a non-trading day, and an oracle that cannot answer for
+        `day`.
+
+        OPS-02/OPS-09 + CR-01: both must leave a run-log row on the REMOTE. The
+        .github/workflows/daily-watchdog.yml dead-man's switch checks out the remote repo, so a
+        row that never reaches origin is indistinguishable from a Mac that never woke -- which
+        is why the push happens here and not only on the brief path. Never a bare raise.
+        """
+        outcome = _empty_outcome(
+            day, skip_reason=skip_reason, errors=tuple(errors), skipped=skipped
+        )
+        if dry_run:
+            return outcome
+        try:
+            _persist_run_log(
+                repo_root=repo_root,
+                row=_build_run_log_row(
+                    day=day, started_at=started_at, finished_at=dt.datetime.now(JAKARTA_TZ),
+                    skipped=skipped, skip_reason=skip_reason, tickers_covered=(),
+                    quiet=False, decisions=0, blocking_gap=False, graded=0,
+                    committed=False, commit_sha=None, errors=tuple(errors),
+                ),
+                generated_at=resolved_generated_at,
+            )
+            _push(repo_root)
+        except Exception as exc:  # noqa: BLE001 -- a skip/abort must still return cleanly
+            print(f"{day.isoformat()}: failed to persist/push run-log row: {exc}",
+                  file=sys.stderr)
+        if do_notify:
+            notify_rc = step(
+                "notify",
+                lambda: notify_daily.main(
+                    ["--date", day.isoformat(), "--repo-root", str(repo_root)]
+                ),
+            )
+            if notify_rc:
+                errors.append(f"notify: exit code {notify_rc}")
+        return outcome
+
+    try:
+        trading_day = calendar.is_trading_day(conn, day)
+    except calendar.CalendarRangeError as exc:
+        if not ingest:
+            # Historical/manual path, unchanged: asking for a date outside the loaded oracle is
+            # a caller error, and main()'s per-date try/except already reports it.
+            raise
+        errors.append(f"calendar: {exc}")
+        if oracle_refreshed:
+            # The oracle WAS refreshed this run and still has no row at or after `day`: the
+            # market did not trade. Same silent SKIPPED path as any holiday (D-06) -- the
+            # CalendarRangeError text still rides in the row's `errors` for forensics, and
+            # run_status() returns SKIPPED because `skipped` wins over `errors`.
+            return _finish_without_brief(
+                skipped=True,
+                skip_reason=(
+                    f"{day.isoformat()} has no index_daily row after the ihsg top-up -- the "
+                    "market did not trade, or the IHSG chart had not published at run time"
+                ),
+                do_notify=False,
+            )
+        # The oracle could not be refreshed and cannot answer for `day`. This is the failure
+        # this phase exists to close: record it FAILED, push it, and tell the operator (D-05:
+        # "prevents the brief from committing at all").
+        return _finish_without_brief(skipped=False, skip_reason=None, do_notify=notify)
+
+    if not trading_day:
+        return _finish_without_brief(
+            skipped=True,
+            skip_reason=f"{day.isoformat()} is not a trading day",
+            do_notify=False,
+        )
 
     trigger_outcome: TriggerRunOutcome | None = step(
         "triggers",
@@ -723,7 +834,34 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument(
         "--dsn", type=str, default=None, help="Postgres DSN, default: IDX_POSTGRES_DSN"
     )
+    parser.add_argument(
+        "--ingest",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="run the ETL/compute half of the chain in-process (OPS-01). Default: on only for "
+             "a single-date, non-dry run whose date is today in Asia/Jakarta.",
+    )
     return parser.parse_args(argv)
+
+
+def _resolve_ingest(
+    flag: bool | None, *, dates: Sequence[dt.date], dry_run: bool, today: dt.date
+) -> bool:
+    """OPS-01 / D-04. The ETL+compute half runs only for the scheduled shape: one date,
+    that date is today in Asia/Jakarta, and writes are allowed.
+
+    - `--dry-run` is a zero-DB-writes gate (plan 06-10); ETL writes rows, so it is off.
+    - A multi-date `--start/--end` backfill must not run it: ihsg.top_up fetches a TRAILING
+      chart window and keys its run_log row `chart:{as_of}`, so labelling today's chart with
+      a 2024 date would poison the oracle's provenance.
+    - A single historical date is the same problem with one row.
+    An explicit `--ingest` / `--no-ingest` overrides all of it.
+    """
+    if flag is not None:
+        return flag
+    if dry_run:
+        return False
+    return len(dates) == 1 and dates[0] == today
 
 
 def _summarize(outcome: DailyRunOutcome) -> str:
@@ -760,9 +898,18 @@ def main(argv: Sequence[str]) -> int:
         # WR-02: a multi-date backfill never notifies -- see run_date's `notify` docstring.
         notify = len(dates) <= 1
 
+        ingest = _resolve_ingest(
+            args.ingest,
+            dates=dates,
+            dry_run=args.dry_run,
+            today=dt.datetime.now(JAKARTA_TZ).date(),
+        )
+
         for day in dates:
             try:
-                outcome = run_date(conn, day=day, dry_run=args.dry_run, notify=notify)
+                outcome = run_date(
+                    conn, day=day, dry_run=args.dry_run, notify=notify, ingest=ingest
+                )
                 print(_summarize(outcome))
                 if outcome.errors:
                     had_error = True

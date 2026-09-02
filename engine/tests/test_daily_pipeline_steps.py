@@ -12,6 +12,7 @@ matching engine/tests/test_daily_engine.py's loader.
 """
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import importlib.util
 import sys
@@ -173,3 +174,189 @@ def test_calendar_range_error_without_ingest_propagates(
 
     with pytest.raises(de.calendar.CalendarRangeError):
         de.run_date(object(), day=DAY, ingest=False)
+
+
+# ---------------------------------------------------------------------------
+# Task 2: DATA_STEPS order and per-runner argument wiring
+# ---------------------------------------------------------------------------
+
+
+def test_data_steps_exact_order() -> None:
+    assert [name for name, _ in de.DATA_STEPS] == [
+        "ohlcv_flow",
+        "ticker_flags",
+        "announcements",
+        "reconcile",
+        "adjust",
+        "indicators",
+    ]
+
+
+def test_ihsg_not_in_data_steps() -> None:
+    assert "ihsg" not in [name for name, _ in de.DATA_STEPS]
+
+
+def test_adjust_precedes_indicators() -> None:
+    names = [name for name, _ in de.DATA_STEPS]
+    assert names.index("adjust") < names.index("indicators"), (
+        "adjust must run before indicators: adjust.adjusted_bars() raises AdjustmentError "
+        "on a NULL adj_factor row that ohlcv_flow just inserted"
+    )
+
+
+def _ctx(**overrides: Any) -> Any:
+    base: dict[str, Any] = {
+        "conn": object(),
+        "settings": object(),
+        "day": DAY,
+        "tickers": ("AAAA", "BBBB", "CCCC"),
+        "as_of": DAY,
+    }
+    base.update(overrides)
+    return de.DataStepContext(**base)
+
+
+def test_data_step_ohlcv_flow_passes_expected_args(monkeypatch: pytest.MonkeyPatch) -> None:
+    recorded: dict[str, Any] = {}
+
+    def _fake_run_for_date(
+        conn: Any, fetcher: Any, day: Any, *, tickers: Any, as_of: Any
+    ) -> Any:
+        recorded["day"] = day
+        recorded["tickers"] = tickers
+        recorded["as_of"] = as_of
+        return object()
+
+    monkeypatch.setattr(de.ohlcv_flow, "run_for_date", _fake_run_for_date)
+    monkeypatch.setattr(de.ohlcv_flow, "FETCHER_FACTORY", lambda settings: object())
+
+    ctx = _ctx()
+    de._data_step_ohlcv_flow(ctx)
+
+    assert recorded["day"] == ctx.day
+    assert recorded["tickers"] == ctx.tickers
+    assert recorded["as_of"] == ctx.as_of
+
+
+def test_data_step_announcements_lookback_window(monkeypatch: pytest.MonkeyPatch) -> None:
+    recorded: dict[str, Any] = {}
+
+    def _fake_run_for_window(
+        conn: Any, fetcher: Any, *, date_from: Any, date_to: Any, tickers: Any, as_of: Any
+    ) -> Any:
+        recorded["date_from"] = date_from
+        recorded["date_to"] = date_to
+        return object()
+
+    monkeypatch.setattr(de.announcements, "run_for_window", _fake_run_for_window)
+    monkeypatch.setattr(de.announcements, "FETCHER_FACTORY", lambda settings: object())
+
+    ctx = _ctx()
+    de._data_step_announcements(ctx)
+
+    assert recorded["date_from"] == ctx.day - dt.timedelta(days=1)
+    assert recorded["date_to"] == ctx.day
+
+
+def test_data_step_reconcile_window(monkeypatch: pytest.MonkeyPatch) -> None:
+    recorded: dict[str, Any] = {}
+
+    def _fake_backfill(conn: Any, *, tickers: Any, start: Any, end: Any) -> Any:
+        recorded["start"] = start
+        recorded["end"] = end
+        return []
+
+    monkeypatch.setattr(de.reconcile, "backfill", _fake_backfill)
+
+    ctx = _ctx()
+    de._data_step_reconcile(ctx)
+
+    assert recorded["start"] == ctx.day - dt.timedelta(days=30)
+    assert recorded["end"] == ctx.day
+
+
+class _FakeRunHandle:
+    def __init__(self, *, source: str, run_key: str) -> None:
+        self.source = source
+        self.run_key = run_key
+        self.skipped = False
+        self.rows_written = 0
+        self.status = "OK"
+        self.detail: dict[str, object] | None = None
+
+
+def _fake_run_log_run(handles: list[_FakeRunHandle]) -> Any:
+    @contextlib.contextmanager
+    def _run(conn: Any, *, source: str, run_key: str, skip_if_done: bool = True) -> Any:
+        handle = _FakeRunHandle(source=source, run_key=run_key)
+        handles.append(handle)
+        yield handle
+
+    return _run
+
+
+def test_data_step_adjust_isolates_per_ticker_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    handles: list[_FakeRunHandle] = []
+    monkeypatch.setattr(de.run_log, "run", _fake_run_log_run(handles))
+
+    calls: list[str] = []
+
+    def _fake_write_adj_factors(conn: Any, *, ticker: str) -> int:
+        calls.append(ticker)
+        if ticker == "BBBB":
+            raise de.adjust.AdjustmentError(f"NULL adj_factor for {ticker}")
+        return 1
+
+    monkeypatch.setattr(de.adjust, "write_adj_factors", _fake_write_adj_factors)
+
+    ctx = _ctx()
+    de._data_step_adjust(ctx)  # must not raise
+
+    assert calls == ["AAAA", "BBBB", "CCCC"]  # first and third still attempted
+    assert len(handles) == 1
+    assert handles[0].status == "PARTIAL"
+    assert handles[0].detail is not None
+    assert "BBBB" in handles[0].detail["failed"][0]
+
+
+def test_data_step_indicators_isolates_per_ticker_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    handles: list[_FakeRunHandle] = []
+    monkeypatch.setattr(de.run_log, "run", _fake_run_log_run(handles))
+
+    calls: list[str] = []
+
+    def _fake_write_indicators(
+        conn: Any, *, ticker: str, start: Any, end: Any, as_of: Any
+    ) -> int:
+        calls.append(ticker)
+        if ticker == "AAAA":
+            raise ValueError(f"boom for {ticker}")
+        return 1
+
+    monkeypatch.setattr(de.indicators, "write_indicators", _fake_write_indicators)
+
+    ctx = _ctx()
+    de._data_step_indicators(ctx)  # must not raise
+
+    assert calls == ["AAAA", "BBBB", "CCCC"]
+    assert len(handles) == 1
+    assert handles[0].status == "PARTIAL"
+    assert handles[0].detail is not None
+    assert "AAAA" in handles[0].detail["failed"][0]
+
+
+def test_data_step_adjust_propagates_dead_run_log(monkeypatch: pytest.MonkeyPatch) -> None:
+    @contextlib.contextmanager
+    def _raising_run(
+        conn: Any, *, source: str, run_key: str, skip_if_done: bool = True
+    ) -> Any:
+        raise ConnectionError("database is unreachable")
+        yield  # pragma: no cover -- unreachable, keeps this a generator function
+
+    monkeypatch.setattr(de.run_log, "run", _raising_run)
+
+    ctx = _ctx()
+    with pytest.raises(ConnectionError):
+        de._data_step_adjust(ctx)

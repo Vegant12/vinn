@@ -61,9 +61,9 @@ from engine.analysis.routing import DispatchPlan, load_routing, plan_dispatch
 from engine.brief.load import load_brief_inputs
 from engine.brief.render import MODEL_VERSION, render_brief
 from engine.brief.scorecard import compute_scorecard, render_scorecard
-from engine.compute import adjust, indicators  # noqa: F401 -- consumed by Task 2
-from engine.config import Settings, load_settings  # noqa: F401 -- consumed by Task 2
-from engine.etl import (  # noqa: F401 -- ihsg/ohlcv_flow/reconcile/run_log/ticker_flags consumed by Task 2
+from engine.compute import adjust, indicators
+from engine.config import Settings, load_settings
+from engine.etl import (
     announcements,
     calendar,
     db,
@@ -82,7 +82,7 @@ from engine.risk.engine import evaluate_date as evaluate_risk
 from engine.risk.engine import load_holdings
 from engine.risk.engine import write_date as write_risk
 from engine.schema.run_log import RunLogRow, run_status
-from engine.schema.tracked_universe import load_tracked_universe  # noqa: F401 -- consumed by Task 2
+from engine.schema.tracked_universe import load_tracked_universe
 from engine.schema.trigger import TriggerRow
 from engine.triggers.engine import TriggerRunOutcome
 from engine.triggers.engine import evaluate_date as evaluate_triggers
@@ -99,19 +99,186 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 
 T = TypeVar("T")
 
+# -----------------------------------------------------------------------
+# Phase 11 / OPS-01, D-04: the ingestion + compute half of the daily chain.
+#
+# These run IN-PROCESS inside run_date's existing step() wrapper -- not as a shell addition
+# to run_daily.sh, and not as subprocesses. One Python process, one run-log row, one failure
+# channel. Each runner calls the module's own public callable with the same arguments
+# RUNBOOK.md's "daily-cadence subset" recipe passes on the command line; no ETL or compute
+# module is refactored for this (D-04).
+#
+# Failure semantics (D-05/D-06), and they are deliberate:
+#   - EXPECTED degradation (a Cloudflare STALE, a PARTIAL window, one bad ticker) never
+#     reaches `errors`. It is already recorded in etl_run_log, and engine/brief/load.py's
+#     load_stale_feeds() turns that into a DEGRADED gap in today's brief. Silent
+#     operationally, visible in the brief -- exactly OPS-06's ~1-alert-per-week budget.
+#   - An UNEXPECTED raise (dead database, import error, bad config) escapes to step(), lands
+#     in `errors`, and run_status() makes the day PARTIAL/FAILED -> Phase 7's existing
+#     OPS-05 alert condition. No third failure-recording path is invented.
+# -----------------------------------------------------------------------
+
+# engine/etl/ihsg.py::_parse_args --period default. VALID_CHART_PERIODS caps at "1Y", which
+# is why D-01's historical catch-up is a separate operator-run script, not this step.
+IHSG_TOP_UP_PERIOD = "1M"
+# RUNBOOK.md "daily-cadence subset": announcements --start <yesterday> --end <today>
+ANNOUNCEMENTS_LOOKBACK_DAYS = 1
+# engine/etl/reconcile.py::_parse_args: --start defaults to --end minus 30 days. Matched
+# here rather than re-picked, so the scheduled step and the manual CLI cover one window.
+RECONCILE_WINDOW_DAYS = 30
+# etl_run_log.source values for the two compute steps. engine/brief/gaps.py's
+# FEED_TO_NAMESPACES already declares "indicators"; plan 11-02 adds "adjust".
+ADJUST_SOURCE = "adjust"
+INDICATORS_SOURCE = "indicators"
+
 
 @dataclass(frozen=True)
-class DataStepContext:  # replaced in full by Task 2
-    conn: Any
+class DataStepContext:
+    """Everything the ETL/compute runners need. `conn` is the connection run_date already
+    holds -- no runner opens a second one, matching how evaluate_triggers / write_risk are
+    called with the same conn."""
+
+    conn: psycopg.Connection[Any]
+    settings: Settings
     day: dt.date
+    tickers: tuple[str, ...]
+    as_of: dt.date
 
 
 def _data_step_context(conn: psycopg.Connection[Any], *, day: dt.date) -> DataStepContext:
-    return DataStepContext(conn=conn, day=day)
+    return DataStepContext(
+        conn=conn,
+        settings=load_settings(),
+        day=day,
+        tickers=load_tracked_universe().codes(),
+        as_of=day,
+    )
 
 
 def _data_step_ihsg(ctx: DataStepContext) -> object:
-    raise NotImplementedError("plan 11-01 Task 2")
+    """DATA-08's oracle. Called BEFORE the trading-day gate (see run_date) because
+    calendar.is_trading_day raises CalendarRangeError for any date past index_daily's max."""
+    return ihsg.top_up(
+        ctx.conn,
+        ihsg.FETCHER_FACTORY(ctx.settings),
+        as_of=ctx.as_of,
+        period=IHSG_TOP_UP_PERIOD,
+    )
+
+
+def _data_step_ohlcv_flow(ctx: DataStepContext) -> object:
+    return ohlcv_flow.run_for_date(
+        ctx.conn,
+        ohlcv_flow.FETCHER_FACTORY(ctx.settings),
+        ctx.day,
+        tickers=ctx.tickers,
+        as_of=ctx.as_of,
+    )
+
+
+def _data_step_ticker_flags(ctx: DataStepContext) -> object:
+    return ticker_flags.run_for_date(
+        ctx.conn,
+        ticker_flags.FETCHER_FACTORY(ctx.settings),
+        ctx.day,
+        tickers=ctx.tickers,
+        as_of=ctx.as_of,
+    )
+
+
+def _data_step_announcements(ctx: DataStepContext) -> object:
+    return announcements.run_for_window(
+        ctx.conn,
+        announcements.FETCHER_FACTORY(ctx.settings),
+        date_from=ctx.day - dt.timedelta(days=ANNOUNCEMENTS_LOOKBACK_DAYS),
+        date_to=ctx.day,
+        tickers=ctx.tickers,
+        as_of=ctx.as_of,
+    )
+
+
+def _data_step_reconcile(ctx: DataStepContext) -> object:
+    """DATA-18 cross-check, not a write-of-record: it never sources a fact, it only reports
+    IDX-vs-yfinance divergence as a stored number. Needs no fetcher (yfinance is its own
+    client)."""
+    return reconcile.backfill(
+        ctx.conn,
+        tickers=ctx.tickers,
+        start=ctx.day - dt.timedelta(days=RECONCILE_WINDOW_DAYS),
+        end=ctx.day,
+    )
+
+
+def _data_step_adjust(ctx: DataStepContext) -> object:
+    """DATA-06/DATA-07. write_adj_factors recomputes adj_factor for a ticker's ENTIRE ohlcv
+    history -- there is no date range -- so this step is self-healing: the first run after an
+    ingest fills every NULL that ever existed for the tracked universe.
+
+    MUST run before _data_step_indicators: adjust.adjusted_bars() raises AdjustmentError on a
+    NULL adj_factor, and every row ohlcv_flow just inserted has one.
+
+    One etl_run_log row per DAY (not per ticker), keyed on the plain ISO date, so
+    engine/brief/load.py's default `_match_exact_day` matcher recognises it with no change to
+    _SOURCE_MATCHERS. A per-ticker failure is a PARTIAL row, never a raise (D-06).
+    """
+    written = 0
+    failed: list[str] = []
+    with run_log.run(
+        ctx.conn, source=ADJUST_SOURCE, run_key=ctx.day.isoformat(), skip_if_done=False
+    ) as handle:
+        for ticker in ctx.tickers:
+            try:
+                written += adjust.write_adj_factors(ctx.conn, ticker=ticker)
+            except Exception as exc:  # noqa: BLE001 -- one bad ticker must not abort the rest
+                failed.append(f"{ticker}: {type(exc).__name__}: {exc}")
+        handle.rows_written = written
+        if failed:
+            handle.status = "PARTIAL"
+            handle.detail = {"failed": failed}
+    return {"source": ADJUST_SOURCE, "rows_written": written, "failed": tuple(failed)}
+
+
+def _data_step_indicators(ctx: DataStepContext) -> object:
+    """IND-01/03/06 for this date only. compute_indicators resolves its own warm-up start
+    (WARMUP_ROWS=260 prior ohlcv rows), so a single-day [start, end] still produces a correct
+    sma200 and 52-week structure. The HISTORICAL gap is closed by the one-time catch-up
+    (scripts/catchup_phase11.py, D-03), not by widening this window -- the daily job stays
+    small and fast (D-02)."""
+    written = 0
+    failed: list[str] = []
+    with run_log.run(
+        ctx.conn, source=INDICATORS_SOURCE, run_key=ctx.day.isoformat(), skip_if_done=False
+    ) as handle:
+        for ticker in ctx.tickers:
+            try:
+                written += indicators.write_indicators(
+                    ctx.conn, ticker=ticker, start=ctx.day, end=ctx.day, as_of=ctx.as_of
+                )
+            except Exception as exc:  # noqa: BLE001 -- one bad ticker must not abort the rest
+                failed.append(f"{ticker}: {type(exc).__name__}: {exc}")
+        handle.rows_written = written
+        if failed:
+            handle.status = "PARTIAL"
+            handle.detail = {"failed": failed}
+    return {"source": INDICATORS_SOURCE, "rows_written": written, "failed": tuple(failed)}
+
+
+# ORDER IS LOAD-BEARING, twice over:
+#   ohlcv_flow before adjust/indicators -- they read the bars it writes;
+#   adjust before indicators            -- indicators calls adjusted_bars(), which raises
+#                                          AdjustmentError on the NULL adj_factor ohlcv_flow
+#                                          just inserted.
+# `ihsg` is absent on purpose: it runs pre-gate in run_date, before is_trading_day can
+# answer at all. Kept as a module-level tuple, mirroring scripts/backfill_phase3.py's
+# STAGE_RUNNERS, so a test can assert the order and monkeypatch a single entry.
+DATA_STEPS: tuple[tuple[str, Callable[[DataStepContext], object]], ...] = (
+    ("ohlcv_flow", _data_step_ohlcv_flow),
+    ("ticker_flags", _data_step_ticker_flags),
+    ("announcements", _data_step_announcements),
+    ("reconcile", _data_step_reconcile),
+    ("adjust", _data_step_adjust),
+    ("indicators", _data_step_indicators),
+)
 
 
 @dataclass(frozen=True)
@@ -571,6 +738,13 @@ def run_date(
             skip_reason=f"{day.isoformat()} is not a trading day",
             do_notify=False,
         )
+
+    # The whole point of Phase 11: these run before triggers/risk read ohlcv/indicators, in the
+    # same process and through the same step() wrapper, so one launchd invocation covers
+    # ingest -> compute -> decide -> persist -> notify (OPS-01, ROADMAP criterion 1).
+    if ingest and data_ctx is not None:
+        for _step_name, _runner in DATA_STEPS:
+            step(f"ingest-{_step_name}", functools.partial(_runner, data_ctx))
 
     trigger_outcome: TriggerRunOutcome | None = step(
         "triggers",

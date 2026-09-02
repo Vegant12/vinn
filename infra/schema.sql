@@ -159,6 +159,9 @@ CREATE TABLE IF NOT EXISTS macro (
 CREATE TABLE IF NOT EXISTS etl_run_log (
     source       TEXT NOT NULL,  -- 'ohlcv_flow'|'ihsg'|'ticker_flags'|'announcements'
                                  -- |'ownership'|'macro'|'financials'|'corporate_actions'|'reconcile'
+                                 -- Phase 11 adds two COMPUTE sources (not ingested feeds), so a
+                                 -- failed recompute degrades the brief exactly the way a failed
+                                 -- fetch does: |'adjust'|'indicators'
     run_key      TEXT NOT NULL,  -- 'YYYY-MM-DD' daily | 'YYYY-MM' monthly | 'TICKER:YYYY:tw3'
     status       TEXT NOT NULL CHECK (status IN ('OK','PARTIAL','FAILED','STALE')),
     started_at   TIMESTAMPTZ NOT NULL DEFAULT now(),

@@ -106,7 +106,7 @@ Reaching IDX at all is the highest-risk engineering problem in this milestone.
 - [x] **TRIG-03**: Always-escalating triggers appear in the daily brief even when the LLM tier fails
 - [x] **TRIG-04**: Move and volume triggers apply absolute floors alongside their ratio thresholds, so thin names do not produce hair-trigger firing
 - [x] **TRIG-05**: The trigger engine reads position files directly from git without depending on the journal service, filtered to `positions/` entries with `status: HOLDING` — `watchlist/` is never read by the trigger engine in v1
-- [ ] **TRIG-06**: Trigger thresholds are calibrated against replayed history until the quiet-day rate exceeds eighty percent, before any LLM tier is wired
+- [x] **TRIG-06**: Trigger thresholds are calibrated against replayed history until the quiet-day rate exceeds eighty percent, before any LLM tier is wired
 - [ ] **TRIG-07**: A trigger can be muted for a named ticker with an expiry, never permanently
 
 ### Risk
@@ -355,7 +355,7 @@ Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phas
 | TRIG-03 | Phase 5 | Complete |
 | TRIG-04 | Phase 5 | Complete |
 | TRIG-05 | Phase 5 | Complete |
-| TRIG-06 | Phase 10 | Pending |
+| TRIG-06 | Phase 10 | Complete |
 | TRIG-07 | Phase 5 | Pending |
 | RISK-01 | Phase 5 | Complete |
 | RISK-02 | Phase 5 | Complete |

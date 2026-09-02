@@ -354,11 +354,11 @@ Plans:
 1. Either a fresh replay clears the 80% floor with a real, checked-in change (a position gaining levels, commodity data landing, or a further threshold pass within the existing D-04 discipline), or the operator has given a new, dated, explicit decision to proceed with Phase 9 already built on the sub-80% rate — recorded the same way 05-12's sign-off was, not implied.
 2. `05-CALIBRATION.md` (or a successor record) and `STATE.md`'s blockers section reflect whichever outcome actually happened — no silent overwrite of the prior honest result.
 
-**Plans:** 2 plans
+**Plans:** 1/2 plans executed
 
 Plans:
 
-- [ ] 10-01-PLAN.md — Append the dated 2026-09-02 `## Phase 10 Operator Re-Sign-off` section to `05-CALIBRATION.md` (accept-as-is at 68.25%, explicit Phase 9 sequencing-bypass acknowledgement per D-03/D-04/D-05) and repoint STATE.md's single `TRIG-06 is a gate` blocker line at it (D-06)
+- [x] 10-01-PLAN.md — Append the dated 2026-09-02 `## Phase 10 Operator Re-Sign-off` section to `05-CALIBRATION.md` (accept-as-is at 68.25%, explicit Phase 9 sequencing-bypass acknowledgement per D-03/D-04/D-05) and repoint STATE.md's single `TRIG-06 is a gate` blocker line at it (D-06)
 - [ ] 10-02-PLAN.md — Operator checkpoint: the recorded wording is presented verbatim with diff proof, confirmed as the operator's real decision, and any requested revision applied *(blocks on operator)*
 
 **Waves:** 1 = {01} · 2 = {02}
@@ -453,7 +453,7 @@ Phases execute in numeric order, with Phase 8 permitted to run concurrently with
 | 7. Scheduling, Delivery & Operations                | 0/6            | Planned     | -          |
 | 8. MCP Services (idx-data, idx-journal)             | 0/9            | Planned     | -          |
 | 9. Analysis Pipeline                                | 0/14           | Planned     | -          |
-| 10. Trigger Calibration & Phase 9 Gate Resolution   | 0/2            | Planned     | -          |
+| 10. Trigger Calibration & Phase 9 Gate Resolution   | 1/2 | In Progress|  |
 | 11. Schedule the Data & Compute Pipeline            | 0/4            | Planned     | -          |
 | 12. Ledger Write Safety & Grading Fix               | 0/3            | Planned     | -          |
 

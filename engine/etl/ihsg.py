@@ -16,10 +16,22 @@ discovered in 03-RESEARCH.md (2026-08-14):
   not guarded against. `fetch_chart` therefore raises ValueError for any period outside
   VALID_CHART_PERIODS rather than let a typo produce empty-but-plausible data.
 
-Neither endpoint sits behind idx.co.id's Cloudflare bot management (03-RESEARCH.md, confirmed
-live) so both are fetched via engine.ingest.httpx_fetch.HttpxFetcher, not the TLS-impersonating
-CurlCffiFetcher -- reaching for the heavier tool here would encode a threat model that does not
-apply to these two paths.
+CORRECTION (2026-09-02, live-reproduced): both endpoints ARE behind idx.co.id's Cloudflare bot
+management. Plain httpx now gets HTTP 403 with a cf-ray header and a "Just a moment..." JS
+challenge body on DigitalStatistic/GetApiData AND on helper/GetIndexChart. The claim that stood
+here -- that neither path was gated, so plain httpx was the right-sized tool -- was true when
+03-RESEARCH.md was written and is false now. Both are therefore fetched via
+engine.ingest.idx_fetch.CurlCffiFetcher, the same TLS-impersonating fetcher every other IDX
+module uses (CLAUDE.md section 3.1). Until this was corrected, the plain-httpx fetcher silently
+degraded scripts/daily_engine.py's nightly pre-gate ihsg.top_up() to STALE every run, freezing
+the trading-day oracle at 2026-07-31. This is exactly the swap engine/ingest/httpx_fetch.py's own
+module docstring pre-authorised: "swap in engine.ingest.idx_fetch's TLS-impersonating fetcher
+for that specific base URL. Same domain, same Fetcher protocol, no redesign required."
+
+Retry and pacing still route through httpx_fetch.default_httpx_retrying / pace_httpx (a 0.5-1.5s
+floor, against idx_fetch.pace()'s 2-5s). Fine for top_up, which makes one request per run; a
+known under-pace for backfill()'s 60-month walk now that the endpoint is gated. Deliberately left
+unchanged by this fix and tracked as a separate follow-up rather than bundled in.
 """
 from __future__ import annotations
 
@@ -38,8 +50,8 @@ import psycopg
 
 from engine.config import Settings, load_settings
 from engine.etl import db, run_log
-from engine.ingest.httpx_fetch import HttpxFetcher, default_httpx_retrying, pace_httpx
-from engine.ingest.idx_fetch import Fetcher
+from engine.ingest.httpx_fetch import default_httpx_retrying, pace_httpx
+from engine.ingest.idx_fetch import CurlCffiFetcher, Fetcher
 from engine.ingest.result import FetchResult, StaleData
 
 INDEX_CODE = "COMPOSITE"  # IHSG
@@ -370,7 +382,7 @@ def backfill(
 
 
 def _default_fetcher_factory(settings: Settings) -> Fetcher:
-    return HttpxFetcher(base_url=settings.base_url)
+    return CurlCffiFetcher(base_url=settings.base_url)
 
 
 # Module-level seams the test suite monkeypatches -- no network access and no real wall-clock

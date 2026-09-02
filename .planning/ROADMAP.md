@@ -354,7 +354,7 @@ Plans:
 1. Either a fresh replay clears the 80% floor with a real, checked-in change (a position gaining levels, commodity data landing, or a further threshold pass within the existing D-04 discipline), or the operator has given a new, dated, explicit decision to proceed with Phase 9 already built on the sub-80% rate — recorded the same way 05-12's sign-off was, not implied.
 2. `05-CALIBRATION.md` (or a successor record) and `STATE.md`'s blockers section reflect whichever outcome actually happened — no silent overwrite of the prior honest result.
 
-**Plans:** 2/2 plans complete
+**Plans:** 3/3 plans complete
 
 Plans:
 
@@ -453,7 +453,7 @@ Phases execute in numeric order, with Phase 8 permitted to run concurrently with
 | 7. Scheduling, Delivery & Operations                | 0/6            | Planned     | -          |
 | 8. MCP Services (idx-data, idx-journal)             | 0/9            | Planned     | -          |
 | 9. Analysis Pipeline                                | 0/14           | Planned     | -          |
-| 10. Trigger Calibration & Phase 9 Gate Resolution   | 2/2 | Complete   | 2026-09-02 |
+| 10. Trigger Calibration & Phase 9 Gate Resolution   | 3/3 | Complete   | 2026-09-02 |
 | 11. Schedule the Data & Compute Pipeline            | 0/4            | Planned     | -          |
 | 12. Ledger Write Safety & Grading Fix               | 0/3            | Planned     | -          |
 

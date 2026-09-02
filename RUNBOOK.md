@@ -376,8 +376,14 @@ oracle — never a weekday calculation):
 uv run python scripts/backfill_phase3.py --coverage-only
 ```
 
-**The daily-cadence subset Phase 7 will schedule** (the full 5-year backfill is a one-time
-or occasional operation; the daily job only needs to top up the trailing window):
+**The daily-cadence subset — now wired IN-PROCESS, not run as shell commands.** As of Phase
+11 (OPS-01, D-04) `scripts/daily_engine.py` runs these itself, in this order, when `--ingest`
+resolves on: `ihsg --top-up` BEFORE the trading-day gate, then `ohlcv_flow`, `ticker_flags`,
+`announcements`, `reconcile`, then `engine.compute.adjust` and `engine.compute.indicators`,
+then the trigger/risk/brief/notify chain. `scripts/run_daily.sh` and the `launchd` plist are
+unchanged; the new steps live inside the same `.venv`-bound process. The commands below are
+the manual equivalents, kept for debugging a single feed in isolation — running them by hand
+is not part of the daily procedure any more:
 
 ```bash
 uv run python -m engine.etl.ihsg --top-up
@@ -385,6 +391,8 @@ uv run python -m engine.etl.ohlcv_flow --start <yesterday> --end <today>
 uv run python -m engine.etl.ticker_flags --start <yesterday> --end <today>
 uv run python -m engine.etl.announcements --start <yesterday> --end <today>
 uv run python -m engine.etl.reconcile
+uv run python -m engine.compute.adjust
+uv run python -m engine.compute.indicators
 ```
 
 **Backup** — a `pg_dump` writing OUTSIDE the repo (a dump is not committable: GOV-02's
@@ -394,6 +402,73 @@ the 1 MiB cap alone would reject a real dump of this size regardless):
 ```bash
 pg_dump "$IDX_POSTGRES_DSN" -Fc -f ~/idx-backups/idx-$(date +%Y%m%d).dump
 ```
+
+## Phase 11 — closing the historical gap (one-time, operator-run)
+
+Run this ONCE, before letting the newly-wired daily job take over. It is deliberately not
+part of the scheduled run (D-02): closing a multi-month hole is hundreds to thousands of
+paced IDX requests and one to two hours of wall clock, and the unattended 17:15 job must
+never launch that on its own.
+
+**1. Measure the gap. Do not assume it.**
+
+```bash
+uv run python scripts/catchup_phase11.py --coverage-only
+```
+
+Read `RESOLVED CATCH-UP RANGE:` and the per-ticker table. If it reports an empty database,
+stop — that is a first backfill (`scripts/backfill_phase3.py`), not a catch-up.
+
+**2. See the plan before spending an hour on it.**
+
+```bash
+uv run python scripts/catchup_phase11.py --dry-run
+```
+
+**3. Run it. Interrupt it freely.**
+
+```bash
+uv run python scripts/catchup_phase11.py 2>&1 | tee -a var/catchup.out
+```
+
+Ctrl-C is safe. Every ETL stage gates on `(source, run_key)` in `etl_run_log`, and
+`already_done()` returns True only for `status='OK'` — so re-running retries exactly the
+work that did not complete and re-issues no request for work that did. Expect to run it
+several times across a Cloudflare cooldown. A stage that fails is recorded and the others
+continue; resume a single stage with `--only <stage>`.
+
+Narrative log: `.planning/phases/11-schedule-data-compute-pipeline/catchup-log.jsonl`
+(one flushed JSON object per stage attempt).
+
+**4. Confirm the two criteria that define "closed".** Both are literal SQL checks, not
+judgement calls:
+
+```bash
+uv run python scripts/catchup_phase11.py --coverage-only
+```
+
+- **Criterion 2** — the oracle and `ohlcv` are within one trading day of each other, and
+  `ohlcv adj_factor NULL:` is `0`.
+- **Criterion 3** — `indicators high_52w/low_52w NULL:` is `0` for every ticker-date the
+  52-week window should cover.
+
+If either still fails, re-run step 3 with `--only` for the stage that is short. Do not
+proceed to the live-schedule handover (`.planning/phases/11-schedule-data-compute-pipeline/11-04-PLAN.md`)
+until both read clean.
+
+### Known limits (Phase 11)
+
+- **corporate_actions is not in the daily chain or the catch-up.** 11-CONTEXT.md D-01
+  names four ETL sources plus the two compute steps and nothing else. `adjust` reads
+  `corporate_actions`, so a stale CA table produces a stale adjustment even when
+  `adj_factor` is non-NULL. Refresh it manually
+  (`uv run python -m engine.etl.corporate_actions --start ... --end ...`) whenever a tracked
+  name announces a rights issue, split or bonus, and re-run
+  `uv run python -m engine.compute.adjust`.
+- **A late IHSG chart publication looks like a market holiday.** If `index_daily` has no row
+  for today at 17:15 WIB, the run records a SKIPPED row with a `skip_reason` naming both
+  possibilities rather than guessing. A SKIPPED row does not alert (OPS-06), so check
+  `reports/status.md` if briefs stop appearing on days the market was open.
 
 ## Phase 5 — the trigger and risk engine
 

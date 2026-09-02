@@ -453,7 +453,7 @@ Phases execute in numeric order, with Phase 8 permitted to run concurrently with
 | 7. Scheduling, Delivery & Operations                | 0/6            | Planned     | -          |
 | 8. MCP Services (idx-data, idx-journal)             | 0/9            | Planned     | -          |
 | 9. Analysis Pipeline                                | 0/14           | Planned     | -          |
-| 10. Trigger Calibration & Phase 9 Gate Resolution   | 3/3 | Complete   | 2026-09-02 |
+| 10. Trigger Calibration & Phase 9 Gate Resolution   | 3/3 | Complete    | 2026-09-02 |
 | 11. Schedule the Data & Compute Pipeline            | 0/4            | Planned     | -          |
 | 12. Ledger Write Safety & Grading Fix               | 0/3            | Planned     | -          |
 

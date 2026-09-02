@@ -387,12 +387,12 @@ Plans:
 3. `high_52w`/`low_52w` are non-NULL for every ticker-date the 52-week window should cover, once the oracle is current (IND-06).
 4. A full unattended run is observed reaching the push/notify step for real, at least once, closing OPS-04/DELIV-01..04's "never observed in production" gap.
 
-**Plans:** 4 plans
+**Plans:** 3/4 plans executed
 
 Plans:
-- [ ] 11-01-PLAN.md — Wire the ETL/compute half into `run_date()`: `ihsg` top-up before the trading-day gate, `ohlcv_flow`/`ticker_flags`/`announcements`/`reconcile`/`adjust`/`indicators` after it, and a `CalendarRangeError` that records a run-log row instead of aborting silently
-- [ ] 11-02-PLAN.md — Route ETL/compute failures into exactly two channels: always a brief gap tier, conditionally the existing OPS-05/06 alert gate (`adjust` -> `ohlcv`, `reconcile` -> nothing)
-- [ ] 11-03-PLAN.md — `scripts/catchup_phase11.py`: measure the real staleness, then close the whole historical gap with month/date-range ETL plus a full-range `adjust`/`indicators` recompute
+- [x] 11-01-PLAN.md — Wire the ETL/compute half into `run_date()`: `ihsg` top-up before the trading-day gate, `ohlcv_flow`/`ticker_flags`/`announcements`/`reconcile`/`adjust`/`indicators` after it, and a `CalendarRangeError` that records a run-log row instead of aborting silently
+- [x] 11-02-PLAN.md — Route ETL/compute failures into exactly two channels: always a brief gap tier, conditionally the existing OPS-05/06 alert gate (`adjust` -> `ohlcv`, `reconcile` -> nothing)
+- [x] 11-03-PLAN.md — `scripts/catchup_phase11.py`: measure the real staleness, then close the whole historical gap with month/date-range ETL plus a full-range `adjust`/`indicators` recompute
 - [ ] 11-04-PLAN.md — BLOCKING: run the catch-up for real, then observe one unattended overnight `launchd` fire reaching push and notify, and record the evidence
 
 **Notes:** RUNBOOK.md's "daily-cadence subset Phase 7 will schedule" section already names most of the ETL commands needed — this phase is mostly wiring what was documented but never actually installed, plus adding the two compute steps RUNBOOK's own list omitted.
@@ -469,7 +469,7 @@ Phases execute in numeric order, with Phase 8 permitted to run concurrently with
 | 8. MCP Services (idx-data, idx-journal)             | 0/9            | Planned  | -          |
 | 9. Analysis Pipeline                                | 0/14           | Planned  | -          |
 | 10. Trigger Calibration & Phase 9 Gate Resolution   | 3/3            | Complete | 2026-09-02 |
-| 11. Schedule the Data & Compute Pipeline            | 0/4            | Planned  | -          |
+| 11. Schedule the Data & Compute Pipeline            | 3/4 | In Progress|  |
 | 12. Ledger Write Safety & Grading Fix               | 0/3            | Planned  | -          |
 
 

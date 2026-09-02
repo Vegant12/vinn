@@ -425,7 +425,7 @@ Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phas
 - Mapped to phases: 128 ✓
 - Unmapped: 0
 - Duplicated across phases: 0
-- Checked off `[x]`: 78 of 128 — the checkbox list has never fully tracked completion (many `[ ]` items are independently confirmed satisfied by their phase's VERIFICATION.md/SUMMARY.md despite the box; see each phase's VERIFICATION.md "staleness" notes). The 14 IDs newly reassigned to Phases 10-12 are the ones a fresh cross-phase audit found genuinely unsatisfied, not merely unchecked — see `v1.0-MILESTONE-AUDIT.md`.
+- Checked off `[x]`: 79 of 128 — the checkbox list has never fully tracked completion (many `[ ]` items are independently confirmed satisfied by their phase's VERIFICATION.md/SUMMARY.md despite the box; see each phase's VERIFICATION.md "staleness" notes). The 14 IDs newly reassigned to Phases 10-12 are the ones a fresh cross-phase audit found genuinely unsatisfied, not merely unchecked — see `v1.0-MILESTONE-AUDIT.md`.
 
 ---
 *Requirements defined: 2026-08-05*

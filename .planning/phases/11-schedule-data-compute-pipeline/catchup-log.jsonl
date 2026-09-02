@@ -1,0 +1,13 @@
+{"ts": "2026-09-02T06:25:49.404895+00:00", "stage": "ihsg", "status": "PARTIAL", "rows_written": 0, "reason": null, "elapsed_s": 2.049}
+{"ts": "2026-09-02T06:27:16.048843+00:00", "stage": "ohlcv_flow", "status": "PARTIAL", "rows_written": 140, "reason": null, "elapsed_s": 86.586}
+{"ts": "2026-09-02T06:28:23.361266+00:00", "stage": "ticker_flags", "status": "OK", "rows_written": 119, "reason": null, "elapsed_s": 67.304}
+{"ts": "2026-09-02T06:28:29.003559+00:00", "stage": "announcements", "status": "OK", "rows_written": 3, "reason": null, "elapsed_s": 5.635}
+{"ts": "2026-09-02T06:28:29.310543+00:00", "stage": "adjust", "status": "OK", "rows_written": 7178, "reason": null, "elapsed_s": 0.306}
+{"ts": "2026-09-02T06:28:30.317603+00:00", "stage": "indicators", "status": "OK", "rows_written": 6668, "reason": null, "elapsed_s": 1.007}
+{"ts": "2026-09-02T06:29:59.565888+00:00", "stage": "ihsg", "status": "PARTIAL", "rows_written": 0, "reason": null, "elapsed_s": 0.958}
+{"ts": "2026-09-02T06:30:47.988418+00:00", "stage": "ohlcv_flow", "status": "PARTIAL", "rows_written": 0, "reason": null, "elapsed_s": 48.419}
+{"ts": "2026-09-02T06:30:48.015745+00:00", "stage": "ticker_flags", "status": "OK", "rows_written": 0, "reason": null, "elapsed_s": 0.024}
+{"ts": "2026-09-02T06:30:52.866816+00:00", "stage": "announcements", "status": "OK", "rows_written": 0, "reason": null, "elapsed_s": 4.849}
+{"ts": "2026-09-02T06:30:53.160473+00:00", "stage": "adjust", "status": "OK", "rows_written": 7178, "reason": null, "elapsed_s": 0.293}
+{"ts": "2026-09-02T06:30:54.128046+00:00", "stage": "indicators", "status": "OK", "rows_written": 6668, "reason": null, "elapsed_s": 0.967}
+{"ts": "2026-09-02T06:34:29.773266+00:00", "stage": "ihsg", "status": "PARTIAL", "rows_written": 0, "reason": null, "elapsed_s": 1.697}

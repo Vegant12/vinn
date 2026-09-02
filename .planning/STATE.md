@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-08-05)
 Phase: 11 (schedule-data-compute-pipeline) — EXECUTING
 Plan: 1 of 4
 Status: Executing Phase 11
-Last activity: 2026-09-02 -- Phase 11 execution started
+Last activity: 2026-09-02 -- Completed quick task 260902-j5z: Fix engine/etl/ihsg.py stale Cloudflare assumption
 
 Progress: [██████████] 100%
 
@@ -98,6 +98,12 @@ None yet.
 - **IND-05 is a gate, not a task.** The corporate-action replay test must pass before the data plane is considered complete — an unadjusted rights issue corrupts every indicator silently.
 - **TRIG-06 gate — RESOLVED 2026-09-02 by operator accept-as-is.** Quiet-day rate is 68.25%, below the 80% floor; the operator re-signed off on 2026-09-02 accepting it and letting Phase 9 (already built and run on it) stand. Rationale and the Phase 9 sequencing-bypass acknowledgement: `.planning/phases/05-trigger-risk-engine/05-CALIBRATION.md` § `Phase 10 Operator Re-Sign-off`. Reopens if a position gains `buy_zone`/`stop`/`targets`, DATA-15 lands, or the book grows past three positions.
 - Nothing is provisioned — no host, no database, no accounts. Phase 2 makes the hosting decision on Spike 1 evidence.
+
+### Quick Tasks Completed
+
+| # | Description | Date | Commit | Directory |
+|---|-------------|------|--------|-----------|
+| 260902-j5z | Fix engine/etl/ihsg.py stale Cloudflare assumption: swap default fetcher from HttpxFetcher to CurlCffiFetcher, correct docstring | 2026-09-02 | 7c30849 | [260902-j5z-fix-engine-etl-ihsg-py-stale-cloudflare-](./quick/260902-j5z-fix-engine-etl-ihsg-py-stale-cloudflare-/) |
 
 ## Deferred Items
 

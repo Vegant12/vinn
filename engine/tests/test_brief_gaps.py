@@ -1,6 +1,7 @@
 """engine/tests/test_brief_gaps.py -- BRIEF-08/09 coverage for engine.brief.gaps."""
 from __future__ import annotations
 
+import datetime as dt
 import re
 
 from engine.brief.gaps import (
@@ -16,7 +17,10 @@ from engine.brief.gaps import (
     classify_gaps,
     merge,
 )
-from engine.schema.trigger import TRIGGER_IDS
+from engine.checks.alert_gate import alert_reasons
+from engine.etl.announcements import JAKARTA_TZ
+from engine.schema.run_log import RunLogRow, run_status
+from engine.schema.trigger import TRIGGER_IDS, TriggerId
 from engine.triggers.context import fired, not_applicable, unevaluable
 
 _FIELD_RE = re.compile(r"^[a-z_]+\.[a-zA-Z_0-9*]+$")
@@ -188,3 +192,134 @@ def test_classify_gaps_is_deterministic() -> None:
 def test_gap_item_and_report_types_exist() -> None:
     assert GapItem is not None
     assert GapReport is not None
+
+
+# ---------------------------------------------------------------------------
+# Phase 11 / D-05, D-06: where an ETL or compute failure surfaces, and where it does not.
+#
+# D-05 gives a failure exactly two channels:
+#   1. always -> a gap tier in the brief, via etl_run_log -> load_stale_feeds ->
+#      FEED_TO_NAMESPACES -> classify_gaps
+#   2. conditionally -> Phase 7's existing OPS-05/06 alert gate, but ONLY when it cascades
+#      into a BLOCKING gap (a rating change refused) or stops the brief committing at all
+# D-06 says the in-between case -- a single-feed or single-ticker hiccup the brief renders
+# and commits around -- stays operationally silent. These tests are what make that
+# mechanical rather than aspirational.
+# ---------------------------------------------------------------------------
+
+# T_STOP's required fields are ("ohlcv.close", "position.stop") -- the first field starts
+# with "ohlcv.", making it the trigger this section uses to prove a stale `adjust` source
+# escalates to BLOCKING (Test 2).
+OHLCV_TRIGGER: TriggerId = "T_STOP"
+
+# T_RSI's sole required field is "indicators.rsi14" -- making it the trigger this section
+# uses to prove a stale `indicators` source escalates to BLOCKING (Test 3).
+INDICATORS_TRIGGER: TriggerId = "T_RSI"
+
+_DAY = dt.date(2026, 8, 20)
+
+
+def _run_dt(hour: int, minute: int = 0) -> dt.datetime:
+    return dt.datetime(2026, 8, 20, hour, minute, tzinfo=JAKARTA_TZ)
+
+
+def _run_row(**overrides: object) -> RunLogRow:
+    payload: dict[str, object] = {
+        "schema_version": 1,
+        "date": _DAY,
+        "started_at": _run_dt(17, 0),
+        "finished_at": _run_dt(17, 15),
+        "duration_s": 900.0,
+        "status": "OK",
+        "skip_reason": None,
+        "tickers_covered": ("BBRI",),
+        "quiet": False,
+        "decisions": 0,
+        "blocking_gap": False,
+        "graded": 0,
+        "token_usage": 0,
+        "committed": True,
+        "commit_sha": "a" * 40,
+        "errors": (),
+        "ack_at": None,
+    }
+    payload.update(overrides)
+    return RunLogRow.model_validate(payload)
+
+
+def test_stale_adjust_alone_produces_one_degraded_ohlcv_gap_and_no_blocking() -> None:
+    # D-05 channel 1: a stale `adjust` compute step, with no fired trigger, is a DEGRADED
+    # note on ohlcv.* -- not a blocking refusal.
+    items = classify_gaps(ticker="BBRI", results=[], stale_feeds={"adjust"})
+    assert len(items) == 1
+    assert items[0].tier == "DEGRADED"
+    assert items[0].field == "ohlcv.*"
+    assert items[0].reason.startswith("STALE_DATA:")
+    report = merge([items])
+    assert report.blocking == ()
+
+
+def test_stale_adjust_with_fired_ohlcv_trigger_blocks_the_rating_change() -> None:
+    # D-05 channel 2: the same stale `adjust` source, but a level trigger FIRED on the
+    # (possibly unadjusted) price series -- this must escalate to BLOCKING (T-11-08).
+    results = [fired(OHLCV_TRIGGER, {"close": 100, "stop": 90})]
+    items = classify_gaps(ticker="BBRI", results=results, stale_feeds={"adjust"})
+    blocking = [i for i in items if i.tier == "BLOCKING"]
+    assert len(blocking) == 1
+    assert blocking[0].trigger_id == OHLCV_TRIGGER
+    assert blocking[0].field.startswith("ohlcv.")
+    report = merge([items])
+    assert report.rating_change_refused("BBRI") is True
+
+
+def test_stale_indicators_with_fired_indicators_trigger_blocks_the_rating_change() -> None:
+    # Same D-05 channel 2 escalation, this time through the `indicators` compute source
+    # rather than `adjust`.
+    results = [fired(INDICATORS_TRIGGER, {"rsi14": 80})]
+    items = classify_gaps(ticker="BBRI", results=results, stale_feeds={"indicators"})
+    blocking = [i for i in items if i.tier == "BLOCKING"]
+    assert len(blocking) == 1
+    assert blocking[0].trigger_id == INDICATORS_TRIGGER
+    assert blocking[0].field.startswith("indicators.")
+    report = merge([items])
+    assert report.rating_change_refused("BBRI") is True
+
+
+def test_stale_reconcile_never_manufactures_a_gap() -> None:
+    # D-06: reconcile is a cross-check, never a source of record. Even with a FIRED trigger
+    # on the same ticker/date, a stale `reconcile` run produces zero gap items of its own --
+    # no `reconcile.*` namespace, no spurious DEGRADED note, no BLOCKING escalation.
+    results = [fired(OHLCV_TRIGGER, {"close": 100, "stop": 90})]
+    items = classify_gaps(ticker="BBRI", results=results, stale_feeds={"reconcile"})
+    assert not any(i.field.startswith("reconcile") for i in items)
+    report = merge([items])
+    assert report.blocking_for("BBRI") == ()
+
+
+def test_ok_day_with_only_degraded_gaps_stays_alert_silent() -> None:
+    # D-06, alert side: a day whose brief still rendered and committed around a DEGRADED
+    # ETL/compute hiccup (status OK, no blocking gap) raises no operational alert.
+    row = _run_row(status="OK", blocking_gap=False, errors=())
+    assert alert_reasons(row, day=_DAY) == []
+
+
+def test_blocking_gap_day_alerts_with_brief_09() -> None:
+    # D-05 channel 2, alert side: a BLOCKING gap (rating change refused) is loud even when
+    # the run otherwise completed OK.
+    row = _run_row(status="OK", blocking_gap=True, errors=())
+    reasons = alert_reasons(row, day=_DAY)
+    assert any("BRIEF-09" in r for r in reasons)
+
+
+def test_partial_run_day_alerts_with_ops_05() -> None:
+    # D-05 channel 2, alert side: a PARTIAL run (e.g. the adjust or indicators step itself
+    # raised) is as loud as a FAILED one, independent of the gap tier it produced.
+    row = _run_row(status="PARTIAL", errors=("ingest-adjust: recompute failed",))
+    reasons = alert_reasons(row, day=_DAY)
+    assert any("OPS-05" in r for r in reasons)
+
+
+def test_run_status_ok_when_committed_with_no_errors() -> None:
+    # Regression guard for D-06's mechanical basis: an ETL/compute step that degraded
+    # without raising an error leaves the day's run_status OK, not PARTIAL/FAILED.
+    assert run_status(skipped=False, committed=True, errors=()) == "OK"

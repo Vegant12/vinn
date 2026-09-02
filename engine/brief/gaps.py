@@ -88,6 +88,9 @@ STRUCTURAL_FIELD_PREFIXES: tuple[str, ...] = ("ownership.", "vendor.")
 # Maps an etl_run_log.source value to the field namespaces it feeds, so a STALE/FAILED/PARTIAL
 # run for a date can be traced to the specific fields it degraded. Plan 06-07's loader builds the
 # stale_feeds set from etl_run_log; this mapping is what turns it into field namespaces.
+#
+# An entry mapping to an EMPTY tuple means the source is deliberately not a gap signal at
+# all -- distinct from being absent, which falls through to the source's own name.
 FEED_TO_NAMESPACES: Mapping[str, tuple[str, ...]] = {
     "ohlcv_flow": ("ohlcv", "flow"),
     "ihsg": ("index_daily",),
@@ -97,7 +100,26 @@ FEED_TO_NAMESPACES: Mapping[str, tuple[str, ...]] = {
     "financials": ("financials",),
     "ownership": ("ownership",),
     "macro": ("macro",),
-    "indicators": ("indicators",),
+    "indicators": ("indicators",),        # already declared; nothing wrote it until Phase 11
+    # Phase 11 / D-05. Two COMPUTE sources, not ingested feeds. scripts/daily_engine.py's
+    # DATA_STEPS writes both into etl_run_log with run_key = day.isoformat(), so
+    # engine/brief/load.py's default _match_exact_day matcher picks them up unchanged.
+    #
+    # adjust -> ohlcv, NOT "adjust": a failed adj_factor recompute does not degrade some
+    # abstract "adjust" namespace, it degrades the PRICE SERIES itself. Every level-based
+    # trigger reads ohlcv.close/high/low, so mapping it here is what makes a fired T_ZONE_IN
+    # or T_STOP on an unadjusted series a BLOCKING gap (classify_gaps step 7) instead of a
+    # cosmetic note. This is DATA-06/DATA-07 enforced at the brief boundary: an unadjusted
+    # rights issue must never drive a rating change.
+    "adjust": ("ohlcv",),
+    # reconcile -> NOTHING, deliberately. DATA-18 is a cross-check that reports IDX-vs-
+    # yfinance divergence as a stored number; it is never a source of record for any field.
+    # Its run_for_window returns PARTIAL for any breach OR gap, which is a routine and useful
+    # outcome, so letting _stale_namespaces' fall-through invent a "reconcile" namespace
+    # would put a spurious `reconcile.*` DEGRADED gap in the brief on ordinary days and
+    # erode OPS-06's ~1-alert-per-week budget (D-06). An empty tuple makes
+    # `out.update(FEED_TO_NAMESPACES.get(feed, (feed,)))` a no-op for this source.
+    "reconcile": (),
 }
 
 # Namespaces that are NOT fed by an ETL job -- they come from git-committed position files or

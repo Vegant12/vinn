@@ -11,3 +11,4 @@
 {"ts": "2026-09-02T06:30:53.160473+00:00", "stage": "adjust", "status": "OK", "rows_written": 7178, "reason": null, "elapsed_s": 0.293}
 {"ts": "2026-09-02T06:30:54.128046+00:00", "stage": "indicators", "status": "OK", "rows_written": 6668, "reason": null, "elapsed_s": 0.967}
 {"ts": "2026-09-02T06:34:29.773266+00:00", "stage": "ihsg", "status": "PARTIAL", "rows_written": 0, "reason": null, "elapsed_s": 1.697}
+{"ts": "2026-09-02T07:00:21.086322+00:00", "stage": "indicators", "status": "OK", "rows_written": 6808, "reason": null, "elapsed_s": 1.074}

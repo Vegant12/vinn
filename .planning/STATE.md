@@ -4,14 +4,14 @@ milestone: v1.0
 milestone_name: milestone
 status: executing
 stopped_at: Phase 10 context gathered
-last_updated: "2026-09-02T03:09:47.545Z"
-last_activity: 2026-08-27
+last_updated: "2026-09-02T03:31:46.199Z"
+last_activity: 2026-09-02 -- Phase 10 execution started
 progress:
   total_phases: 13
   completed_phases: 10
-  total_plans: 102
+  total_plans: 104
   completed_plans: 102
-  percent: 100
+  percent: 98
 ---
 
 # Project State
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-08-05)
 
 **Core value:** Never lose a thesis or the reasoning behind it — every position has a written, falsifiable rationale in git, and every rated call is logged so decision quality becomes measurable rather than remembered.
-**Current focus:** Phase 999.1 — fundamental-ratio-computation-nim-casa-credit-cost-net-geari
+**Current focus:** Phase 10 — trigger-calibration-phase9-gate-resolution
 
 ## Current Position
 
-Phase: 999.1
-Plan: Not started
-Status: Executing Phase 999.1
-Last activity: 2026-08-27
+Phase: 10 (trigger-calibration-phase9-gate-resolution) — EXECUTING
+Plan: 1 of 2
+Status: Executing Phase 10
+Last activity: 2026-09-02 -- Phase 10 execution started
 
 Progress: [██████████] 100%
 
@@ -90,7 +90,7 @@ None yet.
 - **Spike 2 (Phase 2) — unresolved.** Whether the IDX `Remarks` fixed-width field decodes reliably. Blocks DATA-09/DATA-10 and `T_FLAG`. Fallback: `ListingBoard == "Watchlist"` plus announcement filtering.
 - **Spike 3 (Phase 9) — unresolved.** Whether a scheduled Claude routine reaches a project MCP server without a blocking approval prompt. Blocks all agent definitions. Fallback: Agent SDK over localhost on the same host.
 - **IND-05 is a gate, not a task.** The corporate-action replay test must pass before the data plane is considered complete — an unadjusted rights issue corrupts every indicator silently.
-- **TRIG-06 is a gate.** Quiet-day rate must exceed 80% on replayed history before the LLM tier is wired in Phase 9.
+- **TRIG-06 gate — RESOLVED 2026-09-02 by operator accept-as-is.** Quiet-day rate is 68.25%, below the 80% floor; the operator re-signed off on 2026-09-02 accepting it and letting Phase 9 (already built and run on it) stand. Rationale and the Phase 9 sequencing-bypass acknowledgement: `.planning/phases/05-trigger-risk-engine/05-CALIBRATION.md` § `Phase 10 Operator Re-Sign-off`. Reopens if a position gains `buy_zone`/`stop`/`targets`, DATA-15 lands, or the book grows past three positions.
 - Nothing is provisioned — no host, no database, no accounts. Phase 2 makes the hosting decision on Spike 1 evidence.
 
 ## Deferred Items

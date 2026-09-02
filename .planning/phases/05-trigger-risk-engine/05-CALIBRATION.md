@@ -233,3 +233,45 @@ honest `xfail(strict=True)` rather than forced green. This does not block Phases
 deterministic daily brief). It does block Phase 9 (LLM tier) per STATE.md's TRIG-06 gate rule,
 until revisited — expected triggers for revisiting: a position gaining `buy_zone`/`stop`/`targets`
 values, commodity data landing (DATA-15), or the book growing past three positions.
+
+## Phase 10 Operator Re-Sign-off
+
+- **Date:** 2026-09-02
+- **Decision:** `accept-as-is` — no recalibration attempted. The 68.25% quiet-day rate stands as
+  measured, and Phase 9, already built and run on it, is allowed to stand with it.
+- **`TRIGGER_RULESET_VER` in force:** 1.1.0 (unchanged)
+- **Quiet-day rate:** 68.25% (172 quiet / 252 evaluated dates) — unchanged. No replay was re-run,
+  no fixture recaptured, no `engine/triggers/thresholds.py` constant touched, and
+  `engine/tests/test_trigger_replay.py::test_trigger_replay_quiet_day_rate` remains
+  `xfail(strict=True)` exactly as this document left it.
+
+**Why no recalibration was attempted.** All three of this document's own
+`## What would invalidate this calibration` triggers were checked on 2026-09-02 and none has
+fired. `positions/BBCA.md`, `positions/BBRI.md` and `positions/CBDK.md` still carry
+`buy_zone: null`, `stop: null`, `targets: []`, so the Level-class rules
+(`T_ZONE_IN`/`T_STOP`/`T_TARGET`) are still permanently NOT_APPLICABLE. `DATA-15` (commodity
+series ingestion) is still `Pending` in `.planning/REQUIREMENTS.md`, so `T_COMMODITY` is still
+permanently UNEVALUABLE. The book is still three holdings. The one remaining untested lever —
+recapturing the replay fixture window to include Aug–Sep 2026 data — was considered and
+declined: it is as likely to pull in another BI-rate-change window as to drop one, and this
+record has already measured the structural ceiling at 81.35% with every tunable rule suppressed
+to zero fires. A fixture reshuffle is not a path to 80%; it is only a different number.
+
+**On the Phase 9 sequencing bypass.** This belongs on the record plainly. The 2026-08-20 sign-off
+above says, in its own words, that the sub-80% rate "does block Phase 9 (LLM tier) per STATE.md's
+TRIG-06 gate rule, until revisited." Phase 9 was then built and run for real on 2026-08-25/26 —
+see `.planning/phases/09-analysis-pipeline/09-SIGNOFF.md` (operator-accepted end-to-end run,
+executed 2026-08-26) and `.planning/phases/09-analysis-pipeline/09-VERIFICATION.md` (status:
+passed, verified 2026-08-26) — with no recalibration, no fresh replay, and no waiver recorded
+against this specific gate in between. The gate was not cleared and it was not consciously waived
+at the time; it was passed over, and `.planning/v1.0-MILESTONE-AUDIT.md` is what caught it. This
+section is the retroactive, explicit operator decision to let that stand: Phase 9's work is
+accepted as built, on a quiet-day rate of 68.25%, with the shortfall understood and not
+corrected. It is not a forward-looking note about future phases, and it does not claim the
+sequencing was fine at the time — it says the sequencing skipped a gate, and that the operator,
+shown this on 2026-09-02, chose to accept the outcome rather than unwind or recalibrate it.
+
+**What would reopen this.** Unchanged from `## What would invalidate this calibration` above: a
+real position gaining `buy_zone`/`stop`/`targets` values, DATA-15 landing, or the book growing
+past three positions. Any of those is a reason to recapture the fixture and re-run the replay.
+None of them had happened as of 2026-09-02.

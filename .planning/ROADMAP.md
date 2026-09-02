@@ -26,7 +26,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 7: Scheduling, Delivery & Operations** - It runs itself, reaches your phone once a day, and its silence is alarmed
 - [ ] **Phase 8: MCP Services (idx-data, idx-journal)** - State becomes interrogable in chat and writable through a single doorway that cannot silently overwrite
 - [x] **Phase 9: Analysis Pipeline** - On a triggered day, isolated analysts extract evidence and a research manager emits a thesis status (Spike 3)
-- [ ] **Phase 10: Trigger Calibration & Phase 9 Gate Resolution** (GAP CLOSURE) - TRIG-06's 80% quiet-day floor was not cleared and Phase 9 shipped anyway; get an explicit, current operator decision or a real recalibration
+- [x] **Phase 10: Trigger Calibration & Phase 9 Gate Resolution** (GAP CLOSURE) - TRIG-06's 80% quiet-day floor was not cleared and Phase 9 shipped anyway; get an explicit, current operator decision or a real recalibration (completed 2026-09-02)
 - [ ] **Phase 11: Schedule the Data & Compute Pipeline** (GAP CLOSURE) - Only the decide/persist/notify half of the daily run is actually scheduled; wire ETL and indicator/adjustment compute in so the system is unattended for real
 - [ ] **Phase 12: Ledger Write Safety & Grading Fix** (GAP CLOSURE) - Automatic prediction grading has never been observed to work, and its write path bypasses the journal lock
 
@@ -354,12 +354,12 @@ Plans:
 1. Either a fresh replay clears the 80% floor with a real, checked-in change (a position gaining levels, commodity data landing, or a further threshold pass within the existing D-04 discipline), or the operator has given a new, dated, explicit decision to proceed with Phase 9 already built on the sub-80% rate — recorded the same way 05-12's sign-off was, not implied.
 2. `05-CALIBRATION.md` (or a successor record) and `STATE.md`'s blockers section reflect whichever outcome actually happened — no silent overwrite of the prior honest result.
 
-**Plans:** 1/2 plans executed
+**Plans:** 2/2 plans complete
 
 Plans:
 
 - [x] 10-01-PLAN.md — Append the dated 2026-09-02 `## Phase 10 Operator Re-Sign-off` section to `05-CALIBRATION.md` (accept-as-is at 68.25%, explicit Phase 9 sequencing-bypass acknowledgement per D-03/D-04/D-05) and repoint STATE.md's single `TRIG-06 is a gate` blocker line at it (D-06)
-- [ ] 10-02-PLAN.md — Operator checkpoint: the recorded wording is presented verbatim with diff proof, confirmed as the operator's real decision, and any requested revision applied *(blocks on operator)*
+- [x] 10-02-PLAN.md — Operator checkpoint: the recorded wording is presented verbatim with diff proof, confirmed as the operator's real decision, and any requested revision applied *(blocks on operator)*
 
 **Waves:** 1 = {01} · 2 = {02}
 
@@ -453,7 +453,7 @@ Phases execute in numeric order, with Phase 8 permitted to run concurrently with
 | 7. Scheduling, Delivery & Operations                | 0/6            | Planned     | -          |
 | 8. MCP Services (idx-data, idx-journal)             | 0/9            | Planned     | -          |
 | 9. Analysis Pipeline                                | 0/14           | Planned     | -          |
-| 10. Trigger Calibration & Phase 9 Gate Resolution   | 1/2 | In Progress|  |
+| 10. Trigger Calibration & Phase 9 Gate Resolution   | 2/2 | Complete   | 2026-09-02 |
 | 11. Schedule the Data & Compute Pipeline            | 0/4            | Planned     | -          |
 | 12. Ledger Write Safety & Grading Fix               | 0/3            | Planned     | -          |
 

@@ -75,8 +75,8 @@ Reaching IDX at all is the highest-risk engineering problem in this milestone.
 - [ ] **DATA-03**: Per-ticker foreign buy and sell values are ingested daily
 - [ ] **DATA-04**: Monthly ownership data is ingested from KSEI
 - [x] **DATA-05**: Corporate actions are ingested with ratios parsed into structured integer pairs
-- [x] **DATA-06**: Adjustment factors are computed and stored by this system, never copied from a source
-- [x] **DATA-07**: Adjusted series are correct across rights issues, splits, reverse splits, and bonus shares
+- [ ] **DATA-06**: Adjustment factors are computed and stored by this system, never copied from a source
+- [ ] **DATA-07**: Adjusted series are correct across rights issues, splits, reverse splits, and bonus shares
 - [ ] **DATA-08**: IHSG is ingested as a first-class series and serves as the trading-day oracle
 - [ ] **DATA-09**: Ticker flags — unusual market activity, suspension, special notation, full call auction — are stored daily with full history
 - [ ] **DATA-10**: Special notation is stored as a set of codes, not a single value or raw string
@@ -96,7 +96,7 @@ Reaching IDX at all is the highest-risk engineering problem in this milestone.
 - [x] **IND-03**: Indicator output is versioned, and a formula change without a version bump fails CI
 - [x] **IND-04**: Golden-file tests cover every indicator
 - [x] **IND-05**: A corporate-action replay test runs on every engine change and asserts that adjusted turnover equals raw turnover across at least three real historical rights issues
-- [x] **IND-06**: Rolling windows count trading days from the calendar oracle, never weekdays
+- [ ] **IND-06**: Rolling windows count trading days from the calendar oracle, never weekdays
 - [ ] **IND-07**: Lot and tick-size utilities exist with golden tests
 
 ### Triggers
@@ -106,7 +106,7 @@ Reaching IDX at all is the highest-risk engineering problem in this milestone.
 - [x] **TRIG-03**: Always-escalating triggers appear in the daily brief even when the LLM tier fails
 - [x] **TRIG-04**: Move and volume triggers apply absolute floors alongside their ratio thresholds, so thin names do not produce hair-trigger firing
 - [x] **TRIG-05**: The trigger engine reads position files directly from git without depending on the journal service, filtered to `positions/` entries with `status: HOLDING` — `watchlist/` is never read by the trigger engine in v1
-- [x] **TRIG-06**: Trigger thresholds are calibrated against replayed history until the quiet-day rate exceeds eighty percent, before any LLM tier is wired
+- [ ] **TRIG-06**: Trigger thresholds are calibrated against replayed history until the quiet-day rate exceeds eighty percent, before any LLM tier is wired
 - [ ] **TRIG-07**: A trigger can be muted for a named ticker with an expiry, never permanently
 
 ### Risk
@@ -134,10 +134,10 @@ The deterministic minimum viable product. This works with no MCP server and no L
 
 ### Scheduling and Operations
 
-- [x] **OPS-01**: The deterministic pipeline runs automatically after close on every trading day
+- [ ] **OPS-01**: The deterministic pipeline runs automatically after close on every trading day
 - [x] **OPS-02**: Every run is logged with status, timing, tickers, and token usage
-- [x] **OPS-03**: Pipelines are keyed so that a rerun for the same date produces the same result
-- [x] **OPS-04**: An external dead-man's switch alerts on the absence of a successful run, not the presence of a failure
+- [ ] **OPS-03**: Pipelines are keyed so that a rerun for the same date produces the same result
+- [ ] **OPS-04**: An external dead-man's switch alerts on the absence of a successful run, not the presence of a failure
 - [x] **OPS-05**: A partial run is surfaced as loudly as a failed run
 - [x] **OPS-06**: Alert volume is bounded to roughly one per week in normal operation
 - [x] **OPS-07**: A committed status file gives a human-readable heartbeat
@@ -145,15 +145,15 @@ The deterministic minimum viable product. This works with no MCP server and no L
 
 ### Delivery
 
-- [x] **DELIV-01**: One consolidated push per day, never one per trigger
-- [x] **DELIV-02**: The quiet-day push is self-contained and requires no tap to read
-- [x] **DELIV-03**: The action-day push is short and deep-links to the full report
-- [x] **DELIV-04**: An action day requires an acknowledgement, making the read-rate measurable
+- [ ] **DELIV-01**: One consolidated push per day, never one per trigger
+- [ ] **DELIV-02**: The quiet-day push is self-contained and requires no tap to read
+- [ ] **DELIV-03**: The action-day push is short and deep-links to the full report
+- [ ] **DELIV-04**: An action day requires an acknowledgement, making the read-rate measurable
 
 ### Journal Service
 
 - [ ] **JRNL-01**: Reads expose position state, policy, and prior analysis artifacts
-- [x] **JRNL-02**: Writes use compare-and-swap against the expected commit, so a concurrent write fails loudly instead of clobbering
+- [ ] **JRNL-02**: Writes use compare-and-swap against the expected commit, so a concurrent write fails loudly instead of clobbering
 - [ ] **JRNL-03**: Field-level patches carry the expected prior blob, so a stale read cannot silently overwrite
 - [ ] **JRNL-04**: A single transactional call writes a rating change and its prediction row atomically, or neither
 - [ ] **JRNL-05**: A position update that touches rating or conviction outside that transaction is rejected
@@ -279,12 +279,15 @@ Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phas
 - **Phase 1 — Governance, Policy & Thesis Foundation** — 23 requirements
 - **Phase 2 — IDX Access & Host Foundation** — 7 requirements
 - **Phase 3 — Market Data Ingestion** — 16 requirements
-- **Phase 4 — Adjusted Series, Indicators & Grading Primitives** — 10 requirements
-- **Phase 5 — Trigger & Risk Engine** — 13 requirements
-- **Phase 6 — Daily Brief & Ledger Automation** — 16 requirements
-- **Phase 7 — Scheduling, Delivery & Operations** — 11 requirements
-- **Phase 8 — MCP Services (idx-data, idx-journal)** — 14 requirements
+- **Phase 4 — Adjusted Series, Indicators & Grading Primitives** — 7 requirements (3 reassigned to Phase 11 by gap closure, 2026-09-02)
+- **Phase 5 — Trigger & Risk Engine** — 12 requirements (1 reassigned to Phase 10 by gap closure, 2026-09-02)
+- **Phase 6 — Daily Brief & Ledger Automation** — 14 requirements (2 reassigned to Phase 12 by gap closure, 2026-09-02)
+- **Phase 7 — Scheduling, Delivery & Operations** — 4 requirements (7 reassigned to Phases 11/12 by gap closure, 2026-09-02)
+- **Phase 8 — MCP Services (idx-data, idx-journal)** — 13 requirements (1 reassigned to Phase 12 by gap closure, 2026-09-02)
 - **Phase 9 — Analysis Pipeline** — 18 requirements
+- **Phase 10 — Trigger Calibration & Phase 9 Gate Resolution (GAP CLOSURE)** — 1 requirement
+- **Phase 11 — Schedule the Data & Compute Pipeline (GAP CLOSURE)** — 9 requirements
+- **Phase 12 — Ledger Write Safety & Grading Fix (GAP CLOSURE)** — 4 requirements
 
 | Requirement | Phase | Status |
 |---|---|---|
@@ -312,8 +315,8 @@ Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phas
 | LEDGER-01 | Phase 1 | Complete |
 | LEDGER-02 | Phase 1 | Complete |
 | LEDGER-03 | Phase 4 | Pending |
-| LEDGER-04 | Phase 6 | Pending |
-| LEDGER-05 | Phase 6 | Pending |
+| LEDGER-04 | Phase 12 | Pending |
+| LEDGER-05 | Phase 12 | Pending |
 | LEDGER-06 | Phase 6 | Pending |
 | LEDGER-07 | Phase 6 | Pending |
 | ACCESS-01 | Phase 2 | Complete |
@@ -327,8 +330,8 @@ Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phas
 | DATA-03 | Phase 3 | Pending |
 | DATA-04 | Phase 3 | Pending |
 | DATA-05 | Phase 3 | Complete |
-| DATA-06 | Phase 4 | Complete |
-| DATA-07 | Phase 4 | Complete |
+| DATA-06 | Phase 11 | Pending |
+| DATA-07 | Phase 11 | Pending |
 | DATA-08 | Phase 3 | Pending |
 | DATA-09 | Phase 3 | Pending |
 | DATA-10 | Phase 3 | Pending |
@@ -345,14 +348,14 @@ Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phas
 | IND-03 | Phase 4 | Complete |
 | IND-04 | Phase 4 | Complete |
 | IND-05 | Phase 4 | Complete |
-| IND-06 | Phase 4 | Complete |
+| IND-06 | Phase 11 | Pending |
 | IND-07 | Phase 4 | Pending |
 | TRIG-01 | Phase 5 | Complete |
 | TRIG-02 | Phase 5 | Complete |
 | TRIG-03 | Phase 5 | Complete |
 | TRIG-04 | Phase 5 | Complete |
 | TRIG-05 | Phase 5 | Complete |
-| TRIG-06 | Phase 5 | Complete |
+| TRIG-06 | Phase 10 | Pending |
 | TRIG-07 | Phase 5 | Pending |
 | RISK-01 | Phase 5 | Complete |
 | RISK-02 | Phase 5 | Complete |
@@ -369,20 +372,20 @@ Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phas
 | BRIEF-07 | Phase 6 | Complete |
 | BRIEF-08 | Phase 6 | Complete |
 | BRIEF-09 | Phase 6 | Pending |
-| OPS-01 | Phase 7 | Complete |
+| OPS-01 | Phase 11 | Pending |
 | OPS-02 | Phase 7 | Complete |
-| OPS-03 | Phase 7 | Complete |
-| OPS-04 | Phase 7 | Complete |
+| OPS-03 | Phase 12 | Pending |
+| OPS-04 | Phase 11 | Pending |
 | OPS-05 | Phase 7 | Complete |
 | OPS-06 | Phase 7 | Complete |
 | OPS-07 | Phase 7 | Complete |
 | OPS-08 | Phase 2 | Complete |
-| DELIV-01 | Phase 7 | Complete |
-| DELIV-02 | Phase 7 | Complete |
-| DELIV-03 | Phase 7 | Complete |
-| DELIV-04 | Phase 7 | Complete |
+| DELIV-01 | Phase 11 | Pending |
+| DELIV-02 | Phase 11 | Pending |
+| DELIV-03 | Phase 11 | Pending |
+| DELIV-04 | Phase 11 | Pending |
 | JRNL-01 | Phase 8 | Pending |
-| JRNL-02 | Phase 8 | Complete |
+| JRNL-02 | Phase 12 | Pending |
 | JRNL-03 | Phase 8 | Pending |
 | JRNL-04 | Phase 8 | Pending |
 | JRNL-05 | Phase 8 | Pending |
@@ -422,7 +425,9 @@ Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phas
 - Mapped to phases: 128 ✓
 - Unmapped: 0
 - Duplicated across phases: 0
+- Checked off `[x]`: 78 of 128 — the checkbox list has never fully tracked completion (many `[ ]` items are independently confirmed satisfied by their phase's VERIFICATION.md/SUMMARY.md despite the box; see each phase's VERIFICATION.md "staleness" notes). The 14 IDs newly reassigned to Phases 10-12 are the ones a fresh cross-phase audit found genuinely unsatisfied, not merely unchecked — see `v1.0-MILESTONE-AUDIT.md`.
 
 ---
 *Requirements defined: 2026-08-05*
 *Last updated: 2026-08-07 — added STATE-09/10/11 (watchlist/ directory, git-mv promotion, sold-holding archive) after adopting the two-directory watchlist design; see PROJECT.md Key Decisions*
+*Last updated: 2026-09-02 — `/gsd-plan-milestone-gaps` reassigned 14 requirement IDs (TRIG-06; DATA-06/07, IND-06, OPS-01, OPS-04, DELIV-01..04; LEDGER-04/05, JRNL-02, OPS-03) to new gap-closure Phases 10-12 after the v1.0 milestone audit found each unsatisfied or contradicted by fresh cross-phase evidence, independent of the phase that originally marked it Complete. See `.planning/v1.0-MILESTONE-AUDIT.md`.

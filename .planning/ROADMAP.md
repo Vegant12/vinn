@@ -26,6 +26,9 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 7: Scheduling, Delivery & Operations** - It runs itself, reaches your phone once a day, and its silence is alarmed
 - [ ] **Phase 8: MCP Services (idx-data, idx-journal)** - State becomes interrogable in chat and writable through a single doorway that cannot silently overwrite
 - [x] **Phase 9: Analysis Pipeline** - On a triggered day, isolated analysts extract evidence and a research manager emits a thesis status (Spike 3)
+- [ ] **Phase 10: Trigger Calibration & Phase 9 Gate Resolution** (GAP CLOSURE) - TRIG-06's 80% quiet-day floor was not cleared and Phase 9 shipped anyway; get an explicit, current operator decision or a real recalibration
+- [ ] **Phase 11: Schedule the Data & Compute Pipeline** (GAP CLOSURE) - Only the decide/persist/notify half of the daily run is actually scheduled; wire ETL and indicator/adjustment compute in so the system is unattended for real
+- [ ] **Phase 12: Ledger Write Safety & Grading Fix** (GAP CLOSURE) - Automatic prediction grading has never been observed to work, and its write path bypasses the journal lock
 
 
 
@@ -340,6 +343,53 @@ Plans:
 
 **2026-08-25 (planning):** four decisions were made that CONTEXT.md left open, and each is recorded in the plan that makes it. (1) **D-10's 100k-token ceiling is per-agent, not per-run.** 09-RESEARCH.md measured 44k–69k tokens of pure MCP schema-loading overhead per fresh headless session against this repo's actual `.mcp.json`; three subprocesses on one ticker therefore start at ~150k–210k before any analysis, so a 100k whole-pipeline ceiling would have aborted every run on connection cost. `policy/IPS.md` now declares per-agent 100k, per-run 600k and monthly 6M with the arithmetic written down, and plan 09-07 revises them against the operator's own measurement. (2) **A >2-analyst-class collision dispatches nobody** (RESEARCH Pitfall 5 / Assumption A2, unresolved there): blueprint 9.2's escalation target is pipeline P3, which is M4 scope, and dispatching two of three by an invented priority would silently drop evidence — so the collision surfaces as a deterministic zero-token escalation in the brief and the operator decides. (3) **One write tool, not two** (RESEARCH Open Question 1): `write_analysis_artifact` ships; `write_report`, which RUNBOOK's Phase 8 limits list named as Phase 9 work, does not — the only other report this phase produces is pure Python aggregation with no LLM involved and goes through `journal_lock` directly, so an MCP tool no model calls would be stdio surface for no guarantee. (4) **An open `PENDING_DECISION` renders in every brief but does not re-alarm**: it stays visible per D-08 without flipping the quiet-day classification or the notifier's decision count, because Phase 7 names alert volume as a design constraint rather than an ops detail. Planning also found that **PIPE-06's "every analyst figure carries an as-of date" is not satisfiable by blueprint 8.4's single artifact-level `data_asof`** — so `findings` is a list of `Finding(label, value, as_of, source)` and the per-figure date is a property of the type, which additionally makes PIPE-09's citation resolution an exact label lookup rather than a regex over prose.
 
+### Phase 10: Trigger Calibration & Phase 9 Gate Resolution (GAP CLOSURE)
+
+**Goal**: The TRIG-06 quiet-day floor is either genuinely cleared or explicitly, currently re-accepted by the operator — Phase 9 is not left standing on a gate its own record says was never cleared.
+**Depends on**: Phase 5 (05-CALIBRATION.md), Phase 9 (already built and run on the unresolved gate)
+**Requirements**: TRIG-06
+**Gap Closure**: Closes the `v1.0-MILESTONE-AUDIT.md` finding that 05-12-SUMMARY.md's operator sign-off (2026-08-20) explicitly recorded the 68.25% quiet-day rate as "blocks Phase 9," and that Phase 9 was built and run for real on 2026-08-25/26 with nothing the calibration record named as a path to 80% having changed in between.
+**Success Criteria** (what must be TRUE):
+
+1. Either a fresh replay clears the 80% floor with a real, checked-in change (a position gaining levels, commodity data landing, or a further threshold pass within the existing D-04 discipline), or the operator has given a new, dated, explicit decision to proceed with Phase 9 already built on the sub-80% rate — recorded the same way 05-12's sign-off was, not implied.
+2. `05-CALIBRATION.md` (or a successor record) and `STATE.md`'s blockers section reflect whichever outcome actually happened — no silent overwrite of the prior honest result.
+
+**Plans:** 1-2 plans (a targeted recalibration attempt if there's a real lever left, otherwise a single operator-checkpoint plan)
+
+**Notes:** This is fundamentally a decision checkpoint, not a rebuild — 05-CALIBRATION.md already proved the 80% floor is close to the achievable ceiling (81.35%) once the `_load_macro` bug was fixed, given today's 3-position book with no levels set. Do not re-litigate the whole calibration; confirm whether anything material has changed since 2026-08-20 first.
+
+### Phase 11: Schedule the Data & Compute Pipeline (GAP CLOSURE)
+
+**Goal**: The daily pipeline is unattended end to end — ingestion and compute run on the same schedule as decide/persist/notify, not just the second half.
+**Depends on**: Phase 3 (ETL scripts), Phase 4 (indicator/adjustment compute), Phase 7 (the existing `launchd` + `run_daily.sh` scheduling surface)
+**Requirements**: OPS-01, DATA-06, DATA-07, IND-06, OPS-04, DELIV-01, DELIV-02, DELIV-03, DELIV-04
+**Gap Closure**: Closes the integration-checker finding that `run_daily.sh` (the only installed scheduled job) runs only `daily_engine.py` — no ETL step, no indicator compute, no `adj_factor` backfill — which is why the calendar oracle was stuck 18+ months stale and `adj_factor` NULL on every row in the one environment this was live-tested against, and why the push/notification path (OPS-04, DELIV-01..04) has never been observed to fire in real production.
+**Success Criteria** (what must be TRUE):
+
+1. A single scheduled invocation runs the full chain — `ihsg`/`ohlcv_flow`/`ticker_flags`/`announcements`/`reconcile`, then `engine.compute.indicators` and `engine.compute.adjust`, then `daily_engine.py` — in that order, with each step's failure surfaced through the existing run-log/alert machinery rather than silently blocking the next.
+2. Run against a real trading date, the calendar oracle (`index_daily`) and `ohlcv` stay within one trading day of each other, and `ohlcv.adj_factor` is non-NULL for every row a level-based trigger reads.
+3. `high_52w`/`low_52w` are non-NULL for every ticker-date the 52-week window should cover, once the oracle is current (IND-06).
+4. A full unattended run is observed reaching the push/notify step for real, at least once, closing OPS-04/DELIV-01..04's "never observed in production" gap.
+
+**Plans:** 3-4 plans
+
+**Notes:** RUNBOOK.md's "daily-cadence subset Phase 7 will schedule" section already names most of the ETL commands needed — this phase is mostly wiring what was documented but never actually installed, plus adding the two compute steps RUNBOOK's own list omitted.
+
+### Phase 12: Ledger Write Safety & Grading Fix (GAP CLOSURE)
+
+**Goal**: Automatic prediction grading actually works against a real matured prediction, and every writer of `ledger/predictions.jsonl` — including the grading step — goes through the same lock as `commit_decision`.
+**Depends on**: Phase 6 (grading step), Phase 8 (`journal_lock`, `commit_decision`)
+**Requirements**: LEDGER-04, LEDGER-05, JRNL-02, OPS-03
+**Gap Closure**: Closes the integration-checker finding that `scripts/daily_engine.py` calls `store.write_graded_fields()` with no `journal_lock` held — a real race against `commit_decision()`'s locked `append_prediction` on the same file — and the two-phase-old, never-diagnosed `test_ledger04_grades_a_matured_prediction_and_the_scorecard_reflects_it` failure (`outcome.graded == 0`). Also closes the undiagnosed `OPS-03` rerun-idempotency failure (`test_rerun_with_identical_content_makes_no_commit`) logged in 09-12's deferred-items.md.
+**Success Criteria** (what must be TRUE):
+
+1. `store.write_graded_fields()` runs inside the same `journal_lock` every other writer of `ledger/predictions.jsonl` uses; a concurrent `commit_decision()` call during grading fails loudly rather than losing either writer's change.
+2. `test_ledger04_grades_a_matured_prediction_and_the_scorecard_reflects_it` passes live against a real matured prediction — the root cause of `outcome.graded == 0` is diagnosed and fixed, not worked around with a deeper test fixture.
+3. `test_rerun_with_identical_content_makes_no_commit` passes live, with the cause (test-state leakage vs. a real duplicate-commit bug) identified rather than left as "tentative."
+4. `reports/scorecard.md` reflects a real graded row after a live run (LEDGER-05, downstream of LEDGER-04).
+
+**Plans:** 3 plans
+
 ## Dependencies and Parallel Tracks
 
 **Strict chain (each blocks the next):**
@@ -396,6 +446,9 @@ Phases execute in numeric order, with Phase 8 permitted to run concurrently with
 | 7. Scheduling, Delivery & Operations                | 0/6            | Planned     | -          |
 | 8. MCP Services (idx-data, idx-journal)             | 0/9            | Planned     | -          |
 | 9. Analysis Pipeline                                | 0/14           | Planned     | -          |
+| 10. Trigger Calibration & Phase 9 Gate Resolution   | 0/2            | Planned     | -          |
+| 11. Schedule the Data & Compute Pipeline            | 0/4            | Planned     | -          |
+| 12. Ledger Write Safety & Grading Fix               | 0/3            | Planned     | -          |
 
 
 
@@ -403,21 +456,28 @@ Phases execute in numeric order, with Phase 8 permitted to run concurrently with
 ## Coverage
 
 
-| Phase     | Requirements                                               | Count   |
-| --------- | ---------------------------------------------------------- | ------- |
-| 1         | GOV-01..05, POL-01..05, STATE-01..11, LEDGER-01, LEDGER-02 | 23      |
-| 2         | ACCESS-01..06, OPS-08                                      | 7       |
-| 3         | DATA-01..05, DATA-08..18                                   | 16      |
-| 4         | DATA-06, DATA-07, IND-01..07, LEDGER-03                    | 10      |
-| 5         | TRIG-01..07, RISK-01..06                                   | 13      |
-| 6         | BRIEF-01..09, LEDGER-04..07, OVR-01..03                    | 16      |
-| 7         | OPS-01..07, DELIV-01..04                                   | 11      |
-| 8         | DSVC-01..05, JRNL-01..07, INT-01, INT-02                   | 14      |
-| 9         | PIPE-01..18                                                | 18      |
-| **Total** |                                                            | **125** |
+| Phase     | Requirements                                                       | Count   |
+| --------- | -------------------------------------------------------------------- | ------- |
+| 1         | GOV-01..05, POL-01..05, STATE-01..11, LEDGER-01, LEDGER-02         | 23      |
+| 2         | ACCESS-01..06, OPS-08                                              | 7       |
+| 3         | DATA-01..05, DATA-08..18                                           | 16      |
+| 4         | IND-01, IND-02, IND-03, IND-04, IND-05, IND-07, LEDGER-03          | 7       |
+| 5         | TRIG-01, TRIG-02, TRIG-03, TRIG-04, TRIG-05, TRIG-07, RISK-01..06  | 12      |
+| 6         | BRIEF-01..09, LEDGER-06, LEDGER-07, OVR-01..03                     | 14      |
+| 7         | OPS-02, OPS-05, OPS-06, OPS-07                                     | 4       |
+| 8         | DSVC-01..05, JRNL-01, JRNL-03..07, INT-01, INT-02                  | 13      |
+| 9         | PIPE-01..18                                                        | 18      |
+| 10        | TRIG-06 (reassigned from Phase 5 — gap closure)                    | 1       |
+| 11        | DATA-06, DATA-07, IND-06, OPS-01, OPS-04, DELIV-01..04 (reassigned from Phases 4/7 — gap closure) | 9 |
+| 12        | LEDGER-04, LEDGER-05, JRNL-02, OPS-03 (reassigned from Phases 6/7/8 — gap closure) | 4 |
+| **Total** |                                                                     | **128** |
 
 
-All 128 v1 requirements are mapped to exactly one phase. No orphans, no duplicates.
+All 128 v1 requirements are mapped to exactly one phase. No orphans, no duplicates. Phases
+10–12 (added 2026-09-02 by `/gsd-plan-milestone-gaps` after the v1.0 audit) reassign 14
+requirement IDs out of their original phases where the audit found the original phase's
+"Complete"/"Pending" status did not hold up under cross-phase inspection — see
+`v1.0-MILESTONE-AUDIT.md` for the evidence behind each reassignment.
 
 ---
 

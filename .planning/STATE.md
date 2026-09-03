@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Phase 11 context gathered
-last_updated: "2026-09-02T05:32:02.283Z"
-last_activity: 2026-09-02 -- Phase 11 execution started
+stopped_at: "Completed quick task 260903-ejy: Fix launchd PATH so uv resolves in scheduled pre-commit hooks"
+last_updated: "2026-09-03T03:44:20.526Z"
+last_activity: "2026-09-02 -- Completed quick task 260902-j5z: Fix engine/etl/ihsg.py stale Cloudflare assumption"
 progress:
   total_phases: 13
   completed_phases: 11
   total_plans: 109
-  completed_plans: 105
-  percent: 96
+  completed_plans: 108
+  percent: 99
 ---
 
 # Project State
@@ -83,6 +83,7 @@ Recent decisions affecting current work:
 - [Phase 10]: Accept the 68.25% quiet-day rate as-is; no recalibration attempted (all three invalidation triggers unfired as of 2026-09-02)
 - [Phase 10]: Phase 9 sequencing bypass named plainly in a new dated 05-CALIBRATION.md section rather than softened or hidden
 - [Phase 10]: Operator approved the TRIG-06 re-sign-off text unchanged (verbatim response: 'approved'); Task 2's no-op branch applied, no file edits made
+- [Phase quick-260903-ejy]: launchd EnvironmentVariables PATH gains a third install-time token, __UV_BIN_DIR__ (derived via dirname $(which uv), never hand-typed), fixing silent automated-commit failures caused by launchd's minimal default PATH not resolving bare uv in pre-commit hooks
 
 ### Pending Todos
 
@@ -104,6 +105,7 @@ None yet.
 | # | Description | Date | Commit | Directory |
 |---|-------------|------|--------|-----------|
 | 260902-j5z | Fix engine/etl/ihsg.py stale Cloudflare assumption: swap default fetcher from HttpxFetcher to CurlCffiFetcher, correct docstring | 2026-09-02 | 7c30849 | [260902-j5z-fix-engine-etl-ihsg-py-stale-cloudflare-](./quick/260902-j5z-fix-engine-etl-ihsg-py-stale-cloudflare-/) |
+| 260903-ejy | Fix launchd PATH so uv resolves in scheduled pre-commit hooks: add __UV_BIN_DIR__ token + EnvironmentVariables dict to plist template, update RUNBOOK install sed and README | 2026-09-03 | 1c1e52c, 1bec549 | [260903-ejy-fix-launchd-path-uv-not-resolvable-in-sc](./quick/260903-ejy-fix-launchd-path-uv-not-resolvable-in-sc/) |
 
 ## Deferred Items
 
@@ -115,6 +117,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-09-02T04:35:32.455Z
-Stopped at: Phase 11 context gathered
-Resume file: .planning/phases/11-schedule-data-compute-pipeline/11-CONTEXT.md
+Last session: 2026-09-03T03:43:47.641Z
+Stopped at: Completed quick task 260903-ejy: Fix launchd PATH so uv resolves in scheduled pre-commit hooks
+Resume file: None

@@ -16,6 +16,23 @@
 
   Hour/Minute are SYSTEM LOCAL TIME -- launchd has no timezone key. 17:15 here means 17:15 WIB
   only if this Mac's timezone is Asia/Jakarta; convert otherwise. See RUNBOOK.md.
+
+  __UV_BIN_DIR__ is a third token, substituted the same way as the other two at install time.
+  It exists because five local hooks in .pre-commit-config.yaml shell out to a bare `uv`
+  (entry: uv run python -m engine.checks.*), and launchd's default environment for this job
+  is only PATH=/usr/bin:/bin:/usr/sbin:/sbin -- which contains neither of the two common uv
+  install locations (~/.local/bin, /opt/homebrew/bin). Without it, `git commit` from
+  daily_engine.py exits 1 with "Executable `uv` not found", so the run-log row and
+  reports/status.md heartbeat are written to disk but never committed or pushed -- which
+  OPS-04's remote-only watchdog cannot distinguish from the Mac never having woken up. This
+  was found from a real overnight launchd fire on 2026-09-02 (the fire itself was on time,
+  17:15:08 against a 17:15:00 target -- the scheduler was fine, only its commit failed),
+  root-caused 2026-09-03 and reproduced with
+  `env -i PATH="/usr/bin:/bin:/usr/sbin:/sbin" HOME="$HOME" bash -c '.git/hooks/pre-commit'`.
+  As with the other two tokens: a plist performs no shell or environment expansion of its
+  own, so $HOME, ~ and $(...) do NOT expand inside these strings -- that is exactly why a
+  token plus install-time sed is the mechanism, and why this value cannot simply be written
+  as $HOME/.local/bin.
 -->
 <plist version="1.0">
 <dict>
@@ -27,6 +44,12 @@
         <string>/bin/sh</string>
         <string>__REPO_ROOT__/scripts/run_daily.sh</string>
     </array>
+
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key>
+        <string>__UV_BIN_DIR__:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    </dict>
 
     <key>StartCalendarInterval</key>
     <array>

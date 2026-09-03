@@ -697,13 +697,28 @@ explicitly and record the decision here.
 
 ```bash
 mkdir -p "$HOME/Library/Logs/idxresearch"
-sed -e "s|__REPO_ROOT__|$(pwd)|g" -e "s|__LOG_DIR__|$HOME/Library/Logs/idxresearch|g" \
+sed -e "s|__REPO_ROOT__|$(pwd)|g" \
+    -e "s|__LOG_DIR__|$HOME/Library/Logs/idxresearch|g" \
+    -e "s|__UV_BIN_DIR__|$(dirname "$(which uv)")|g" \
   launchd/com.idxresearch.dailyengine.plist > ~/Library/LaunchAgents/com.idxresearch.dailyengine.plist
 launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.idxresearch.dailyengine.plist
 launchctl print gui/$(id -u)/com.idxresearch.dailyengine | head -20
 sudo pmset repeat wakeorpoweron MTWRF 17:10:00
 pmset -g sched
 ```
+
+The `__UV_BIN_DIR__` substitution exists because the local `.pre-commit-config.yaml` hooks invoke
+a bare `uv`, and launchd's default `PATH` for this agent is only
+`/usr/bin:/bin:/usr/sbin:/sbin` — so without it every automated `git commit` from
+`daily_engine.py` exits 1 with "Executable `uv` not found", writing the run-log row and status
+heartbeat to disk but never committing or pushing them. `which -a uv` on this machine returns
+both `/Users/hovegant/.local/bin/uv` and `/opt/homebrew/bin/uv`; `dirname "$(which uv)"` picks
+whichever the operator's shell actually resolves, so the command stays correct on a machine with
+a different uv install. **Run the `sed` from a shell where `uv` is on PATH.** If `which uv` finds
+nothing the token substitutes to an empty string, producing a leading `:` in PATH (which POSIX
+reads as "current directory") — sanity-check the installed file with
+`grep -A2 EnvironmentVariables ~/Library/LaunchAgents/com.idxresearch.dailyengine.plist`
+before bootstrapping.
 
 **If the repo lives on an external/removable volume** (confirmed on this machine,
 07-OPS-RECORD.md "Observed integrations"): `launchd`'s `posix_spawn` refuses to open
@@ -750,7 +765,7 @@ code must never drift apart.
 
 | Alert | What it means | First thing to check | Fix |
 |---|---|---|---|
-| **`OPS-04: no run_log row for <date>`** | The pipeline did not run at all, **or it ran and committed locally but the push to `origin` failed** (07-REVIEW.md CR-01 — the watchdog only ever sees the remote) | In this order: was the Mac awake (`pmset -g log | grep -i wake | tail`); did `launchd` fire (`launchctl print gui/$(id -u)/com.idxresearch.dailyengine`); did the run crash (`tail -50 ~/Library/Logs/idxresearch/daily_engine.err.log`); **did it commit locally but fail to push** (`git log --format='%H %s' -3` locally vs. `git ls-remote origin main` — if local is ahead, it's a push failure, not a missed run — check `git push origin main` manually for the actual auth/network error) | Re-run manually with `uv run python scripts/daily_engine.py --date <date>`; the run is idempotent and will replace, not duplicate, the row. If local is already ahead of `origin`, a bare `git push origin main` is enough — no need to re-run the pipeline |
+| **`OPS-04: no run_log row for <date>`** | The pipeline did not run at all, **or it ran and committed locally but the push to `origin` failed** (07-REVIEW.md CR-01 — the watchdog only ever sees the remote), **or it ran fine but the automated `git commit` itself was rejected by a pre-commit hook (e.g. `uv` unresolvable under launchd's minimal PATH), so nothing was even committed locally** | In this order: was the Mac awake (`pmset -g log | grep -i wake | tail`); did `launchd` fire (`launchctl print gui/$(id -u)/com.idxresearch.dailyengine`); did the run crash (`tail -50 ~/Library/Logs/idxresearch/daily_engine.err.log`); **did it commit locally but fail to push** (`git log --format='%H %s' -3` locally vs. `git ls-remote origin main` — if local is ahead, it's a push failure, not a missed run — check `git push origin main` manually for the actual auth/network error); **did the commit itself fail** — check `git status --porcelain` for dirty `reports/status.md` / `ledger/run_log.jsonl` with no matching commit, the tell that a pre-commit hook rejected the automated commit | Re-run manually with `uv run python scripts/daily_engine.py --date <date>`; the run is idempotent and will replace, not duplicate, the row. If local is already ahead of `origin`, a bare `git push origin main` is enough — no need to re-run the pipeline |
 | **`OPS-05: run for <date> finished PARTIAL/FAILED`** | A step broke; the brief may still have been committed with a degraded section | The `errors` array in that row of `ledger/run_log.jsonl` and the `## Errors` block in `reports/status.md` | Address the named step (Postgres down, a stale feed, a render error), then re-run the date |
 | **`BRIEF-09: run for <date> hit a BLOCKING data gap`** | A fired trigger's own evidence field was missing, so a rating change was refused | The brief's gap section for the named ticker and field | Backfill the missing data and re-run, or record a deliberate override with `scripts/record_override.py` (category `GAP_REFUSAL`). This is the rarest of the three and is the reason D-08 chose it as an alert condition |
 
@@ -775,6 +790,7 @@ Check the current acknowledgement rate monthly with `uv run python scripts/ack_c
 | GitHub Actions `schedule:` is best-effort and can be minutes-to-an-hour late | Documented GitHub platform behaviour | The 18:35 WIB cutoff absorbs this but a very late run could still produce a false absence alert | Cannot be closed by this system |
 | `launchd` refuses to write `StandardOutPath`/`StandardErrorPath` to a file on an external/removable volume — confirmed on this machine (07-OPS-RECORD.md) | macOS `posix_spawn` behaviour for launchd-spawned processes on non-boot volumes | If the repo ever moves back to the boot volume, the `__LOG_DIR__` substitution can safely point at `__REPO_ROOT__/logs` again — but on an external volume it must stay on the boot volume | Fixed for this machine by installing logs to `~/Library/Logs/idxresearch/`; re-evaluate if the hosting setup changes |
 | `token_usage` is always 0 in this LLM-free phase | Phase 7 has no LLM/MCP step on the brief path (BRIEF-02) | The field exists so Phase 9 has somewhere honest to write | Phase 9's analysis pipeline |
+| `launchd` gives a spawned agent a minimal `PATH` (`/usr/bin:/bin:/usr/sbin:/sbin`) that excludes both common `uv` install directories (`~/.local/bin`, `/opt/homebrew/bin`), and the local pre-commit hooks shell out to a bare `uv` | launchd's default environment for this job, confirmed via `launchctl print gui/501/com.idxresearch.dailyengine` (2026-09-03) | `daily_engine.py` logs `failed to persist/push run-log row: Command '['git', 'commit', ...]' returned non-zero exit status 1` in `daily_engine.err.log`, while `reports/status.md` and `ledger/run_log.jsonl` show uncommitted working-tree changes and OPS-04 reports a missing run; first observed on the 2026-09-02 overnight fire | The `__UV_BIN_DIR__` PATH substitution in the plist (this task) |
 | `git push` from an unattended `launchd`-triggered run relies on the same cached HTTPS credential (`osxkeychain`) as an interactive session — this has been unit/integration-tested (a real push against a scratch remote) but **not yet observed from an actual unattended `launchd` firing on this machine**, since the market-data staleness gap (07-OPS-RECORD.md) has so far prevented a real run from reaching the push step | 07-REVIEW.md CR-01's fix is new; the market-data gap and the push-from-launchd path haven't yet overlapped in a single observed run | If the keychain credential is ever inaccessible from the `launchd` GUI session context (untested), the run would commit locally but never push — indistinguishable from OPS-04's "no run" alert until `git log` vs. `git ls-remote origin main` is checked by hand (see the alert-response table above) | The first real trading-day run once the data gap closes; if it fails to push, switch to an SSH deploy key (`IDX_SSH_KEY_PATH` already exists in `engine/config.py` for exactly this) rather than debugging keychain access from a background session |
 
 ## MCP Services (idx-data, idx-journal)

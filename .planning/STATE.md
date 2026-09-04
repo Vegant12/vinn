@@ -3,8 +3,8 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: "Completed quick task 260903-ejy: Fix launchd PATH so uv resolves in scheduled pre-commit hooks"
-last_updated: "2026-09-03T03:44:20.526Z"
+stopped_at: "Completed quick task 260904-d60: Push daily_engine launchd fire time from 17:15 WIB to 20:00 WIB (provisional); realigned watchdog cutoff to 21:20 WIB; live agent reinstalled at 20:00; operator must still run sudo pmset repeat wakeorpoweron MTWRF 19:55:00"
+last_updated: "2026-09-04T02:50:22.906Z"
 last_activity: "2026-09-02 -- Completed quick task 260902-j5z: Fix engine/etl/ihsg.py stale Cloudflare assumption"
 progress:
   total_phases: 13
@@ -84,6 +84,7 @@ Recent decisions affecting current work:
 - [Phase 10]: Phase 9 sequencing bypass named plainly in a new dated 05-CALIBRATION.md section rather than softened or hidden
 - [Phase 10]: Operator approved the TRIG-06 re-sign-off text unchanged (verbatim response: 'approved'); Task 2's no-op branch applied, no file edits made
 - [Phase quick-260903-ejy]: launchd EnvironmentVariables PATH gains a third install-time token, __UV_BIN_DIR__ (derived via dirname $(which uv), never hand-typed), fixing silent automated-commit failures caused by launchd's minimal default PATH not resolving bare uv in pre-commit hooks
+- [Phase quick-260904-d60]: daily_engine launchd fire moved from 17:15 WIB to a provisional 20:00 WIB after two consecutive real overnight SKIPPED runs (2026-09-02, 2026-09-03) confirmed IDX's IHSG chart endpoint publishes with a ~1-day lag; watchdog cutoff moved with it (18:35 -> 21:20 WIB) to avoid a false OPS-04 alert every weekday; operator must still run sudo pmset repeat wakeorpoweron MTWRF 19:55:00 (interactive password required, cannot be automated)
 
 ### Pending Todos
 
@@ -106,6 +107,7 @@ None yet.
 |---|-------------|------|--------|-----------|
 | 260902-j5z | Fix engine/etl/ihsg.py stale Cloudflare assumption: swap default fetcher from HttpxFetcher to CurlCffiFetcher, correct docstring | 2026-09-02 | 7c30849 | [260902-j5z-fix-engine-etl-ihsg-py-stale-cloudflare-](./quick/260902-j5z-fix-engine-etl-ihsg-py-stale-cloudflare-/) |
 | 260903-ejy | Fix launchd PATH so uv resolves in scheduled pre-commit hooks: add __UV_BIN_DIR__ token + EnvironmentVariables dict to plist template, update RUNBOOK install sed and README | 2026-09-03 | 1c1e52c, 1bec549 | [260903-ejy-fix-launchd-path-uv-not-resolvable-in-sc](./quick/260903-ejy-fix-launchd-path-uv-not-resolvable-in-sc/) |
+| 260904-d60 | Push daily_engine launchd fire time from 17:15 WIB to a provisional 20:00 WIB (IHSG chart publish lag confirmed on 2 consecutive nights); realign watchdog cutoff to 21:20 WIB and every dependent doc; reinstall live agent | 2026-09-04 | 03fc0f7, 3a5239f | [260904-d60-push-daily-engine-launchd-fire-time-from](./quick/260904-d60-push-daily-engine-launchd-fire-time-from/) |
 
 ## Deferred Items
 
@@ -117,6 +119,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-09-03T03:43:47.641Z
-Stopped at: Completed quick task 260903-ejy: Fix launchd PATH so uv resolves in scheduled pre-commit hooks
+Last session: 2026-09-04T02:50:17.597Z
+Stopped at: Completed quick task 260904-d60: Push daily_engine launchd fire time from 17:15 WIB to 20:00 WIB (provisional); realigned watchdog cutoff to 21:20 WIB; live agent reinstalled at 20:00; operator must still run sudo pmset repeat wakeorpoweron MTWRF 19:55:00
 Resume file: None

@@ -14,8 +14,21 @@
   permitted" -- even for a fully-trusted binary. WorkingDirectory and the executed script
   CAN stay on the external volume; only the launchd-level stdout/stderr targets cannot.
 
-  Hour/Minute are SYSTEM LOCAL TIME -- launchd has no timezone key. 17:15 here means 17:15 WIB
+  Hour/Minute are SYSTEM LOCAL TIME -- launchd has no timezone key. 20:00 here means 20:00 WIB
   only if this Mac's timezone is Asia/Jakarta; convert otherwise. See RUNBOOK.md.
+
+  20:00 WIB is a PROVISIONAL FIRST EMPIRICAL ESTIMATE, not a proven threshold -- roughly 3h45m
+  after IDX's ~16:15 WIB close. It was moved from 17:15 because two consecutive real overnight
+  fires (2026-09-02 and 2026-09-03) both recorded SKIPPED: `helper/GetIndexChart` had not yet
+  published that day's own close. Both were confirmed real trading days (IHSG closed 6595.776
+  and 6667.891 respectively) whose data WAS available by ~09:26 WIB the following morning -- a
+  genuine ~1-day chart publish lag, not a data fault and not a code bug. 20:00 was chosen because
+  it sits well past the two known "not yet published" observations (17:15 WIB) and comfortably
+  before the one known "definitely published" observation (~09:26 WIB next day). If the next
+  overnight observation still shows a SKIPPED "chart had not published" result at 20:00, the time
+  may need to move later still -- e.g. 21:00 or 22:00. Whenever this time changes,
+  .github/workflows/daily-watchdog.yml's cron and RUNBOOK.md's `pmset repeat` wake time must move
+  with it.
 
   __UV_BIN_DIR__ is a third token, substituted the same way as the other two at install time.
   It exists because five local hooks in .pre-commit-config.yaml shell out to a bare `uv`
@@ -57,41 +70,41 @@
             <key>Weekday</key>
             <integer>1</integer>
             <key>Hour</key>
-            <integer>17</integer>
+            <integer>20</integer>
             <key>Minute</key>
-            <integer>15</integer>
+            <integer>0</integer>
         </dict>
         <dict>
             <key>Weekday</key>
             <integer>2</integer>
             <key>Hour</key>
-            <integer>17</integer>
+            <integer>20</integer>
             <key>Minute</key>
-            <integer>15</integer>
+            <integer>0</integer>
         </dict>
         <dict>
             <key>Weekday</key>
             <integer>3</integer>
             <key>Hour</key>
-            <integer>17</integer>
+            <integer>20</integer>
             <key>Minute</key>
-            <integer>15</integer>
+            <integer>0</integer>
         </dict>
         <dict>
             <key>Weekday</key>
             <integer>4</integer>
             <key>Hour</key>
-            <integer>17</integer>
+            <integer>20</integer>
             <key>Minute</key>
-            <integer>15</integer>
+            <integer>0</integer>
         </dict>
         <dict>
             <key>Weekday</key>
             <integer>5</integer>
             <key>Hour</key>
-            <integer>17</integer>
+            <integer>20</integer>
             <key>Minute</key>
-            <integer>15</integer>
+            <integer>0</integer>
         </dict>
     </array>
 

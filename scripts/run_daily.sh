@@ -7,7 +7,7 @@
 # "today" literal. Resolving the date here keeps Phase 6's tested CLI untouched.
 #
 # caffeinate -s prevents an idle system sleep from truncating the run itself. It does NOT wake a
-# sleeping Mac -- that is `sudo pmset repeat wakeorpoweron MTWRF 17:10:00`, see RUNBOOK.md.
+# sleeping Mac -- that is `sudo pmset repeat wakeorpoweron MTWRF 19:55:00`, see RUNBOOK.md.
 set -eu
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"

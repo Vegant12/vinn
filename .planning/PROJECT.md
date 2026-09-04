@@ -100,7 +100,7 @@ Scoped to blueprint milestones **M0–M3**. M4–M6 (debate tier, feedback loop,
 - [ ] Position frontmatter schema validation in CI
 - [ ] Trigger engine — all 16 rules from §7.2
 - [ ] Risk limit checker (§7.3)
-- [x] Scheduled P0 job on trading days at 17:15 WIB — via `launchd`, validated in Phase 7 (see Validated section above)
+- [x] Scheduled P0 job on trading days at 20:00 WIB — via `launchd`, validated in Phase 7 (see Validated section above)
 - [ ] `reports/daily/` written by the engine even when the LLM tier is off
 
 **M3 — Delta pipeline**

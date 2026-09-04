@@ -5,7 +5,7 @@ daily top-up (scripts/daily_engine.py --ingest, plan 11-01) has something to top
 
 Why this is a separate script and not logic inside the daily orchestrator (D-02): closing an
 18-month hole is ~1,250 paced IDX requests, one to two hours of wall clock, and very likely
-to be interrupted. The daily job runs unattended at 17:15 WIB and must stay small and fast;
+to be interrupted. The daily job runs unattended at 20:00 WIB and must stay small and fast;
 it must never self-detect staleness and launch a multi-hour backfill nobody is watching.
 
 Why --top-up cannot do this (D-01): engine/etl/ihsg.py's VALID_CHART_PERIODS caps the

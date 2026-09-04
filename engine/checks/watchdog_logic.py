@@ -26,7 +26,7 @@ def watchdog_decision(rows: Sequence[RunLogRow], *, today: dt.date) -> list[str]
 
 
 def today_wib(now: dt.datetime | None = None) -> dt.date:
-    """The WIB calendar date. The GitHub runner is UTC; at the 18:35 WIB cutoff that is 11:35 UTC
+    """The WIB calendar date. The GitHub runner is UTC; at the 21:20 WIB cutoff that is 14:20 UTC
     on the SAME date, but resolving in Asia/Jakarta explicitly removes the class of bug where a
     cutoff shifted past midnight UTC checks the wrong day."""
     return (now or dt.datetime.now(JAKARTA_TZ)).astimezone(JAKARTA_TZ).date()

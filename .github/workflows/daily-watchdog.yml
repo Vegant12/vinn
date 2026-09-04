@@ -8,11 +8,14 @@ name: daily-watchdog
 
 on:
   schedule:
-    # 18:35 WIB (UTC+7) == 11:35 UTC, Mon-Fri. Deliberately 80 minutes after the 17:15 WIB
+    # 21:20 WIB (UTC+7) == 14:20 UTC, Mon-Fri. Deliberately 80 minutes after the 20:00 WIB
     # launchd trigger and deliberately off the hour boundary: GitHub's `schedule:` event is
     # best-effort and is worst at :00, so a tight or on-the-hour cutoff produces false absence
     # alerts on days the brief landed slightly late (07-RESEARCH.md Pitfall 4).
-    - cron: "35 11 * * 1-5"
+    # This cutoff must move whenever the launchd fire time moves, because watchdog_logic
+    # resolves "today" in Asia/Jakarta and a cutoff earlier than the fire guarantees a false
+    # absence alert.
+    - cron: "20 14 * * 1-5"
   workflow_dispatch:
 
 permissions:

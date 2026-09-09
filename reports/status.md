@@ -1,5 +1,5 @@
 ---
-generated_at: 2026-09-03T17:15:15+07:00
+generated_at: 2026-09-09T20:00:08+07:00
 pipeline: daily-engine-heartbeat
 ---
 
@@ -7,11 +7,11 @@ pipeline: daily-engine-heartbeat
 
 ## Last run
 
-- **date:** 2026-09-03
+- **date:** 2026-09-09
 - **status:** SKIPPED
-- **skipped:** 2026-09-03 has no index_daily row after the ihsg top-up -- the market did not trade, or the IHSG chart had not published at run time
-- **started:** 2026-09-03T17:15:15+07:00
-- **finished:** 2026-09-03T17:15:16+07:00
+- **skipped:** 2026-09-09 has no index_daily row after the ihsg top-up -- the market did not trade, or the IHSG chart had not published at run time
+- **started:** 2026-09-09T20:00:08+07:00
+- **finished:** 2026-09-09T20:00:08+07:00
 - **duration:** 0.2s
 - **tickers covered:** — (0)
 - **decisions:** 0
@@ -23,12 +23,13 @@ pipeline: daily-engine-heartbeat
 
 ## Errors
 
-- calendar: 2026-09-03 is outside the loaded range 2021-12-01..2026-09-02
+- calendar: 2026-09-09 is outside the loaded range 2021-12-01..2026-09-08
 
 ## Recent runs
 
 | date | status | duration | decisions | blocking gap | acknowledged |
 |------|--------|----------|-----------|--------------|--------------|
+| 2026-09-09 | SKIPPED | 0.2s | 0 | no | — |
 | 2026-09-03 | SKIPPED | 0.2s | 0 | no | — |
 | 2026-09-02 | SKIPPED | 0.1s | 0 | no | — |
 | 2026-08-24 | OK | 90.0s | 1 | no | 2026-08-24T12:54:37+07:00 |

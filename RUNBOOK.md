@@ -407,7 +407,7 @@ pg_dump "$IDX_POSTGRES_DSN" -Fc -f ~/idx-backups/idx-$(date +%Y%m%d).dump
 
 Run this ONCE, before letting the newly-wired daily job take over. It is deliberately not
 part of the scheduled run (D-02): closing a multi-month hole is hundreds to thousands of
-paced IDX requests and one to two hours of wall clock, and the unattended 20:00 job must
+paced IDX requests and one to two hours of wall clock, and the unattended 20:00/22:00 job must
 never launch that on its own.
 
 **1. Measure the gap. Do not assume it.**
@@ -466,16 +466,20 @@ until both read clean.
   name announces a rights issue, split or bonus, and re-run
   `uv run python -m engine.compute.adjust`.
 - **A late IHSG chart publication looks like a market holiday — confirmed empirically, not
-  hypothetical.** Two consecutive real overnight fires, 2026-09-02 and 2026-09-03, both
-  recorded a SKIPPED row at the then-current 17:15 WIB fire time because `index_daily` had no
-  row for today: `helper/GetIndexChart` had not yet published that day's own close. Both dates
-  were confirmed real trading sessions (IHSG closed 6595.776 and 6667.891 respectively) whose
-  data WAS present by ~09:26 WIB the following morning — a genuine ~1-day chart publish lag,
-  not a data fault. The SKIPPED rows were the self-heal working exactly as designed, not a
-  fault. **As a result, the schedule was moved from 17:15 to 20:00 WIB** (see
-  `launchd/com.idxresearch.dailyengine.plist` header for the full rationale). 20:00 WIB is
-  itself a provisional estimate and may need to move later still (21:00/22:00) if a future
-  overnight fire still shows a SKIPPED "chart had not published" result. A SKIPPED row does not
+  hypothetical, on THREE separate overnight fires.** 2026-09-02 and 2026-09-03 both recorded a
+  SKIPPED row at the then-current 17:15 WIB fire time because `index_daily` had no row for
+  today: `helper/GetIndexChart` had not yet published that day's own close. Both dates were
+  confirmed real trading sessions (IHSG closed 6595.776 and 6667.891 respectively) whose data
+  WAS present by ~09:26 WIB the following morning — a genuine ~1-day chart publish lag, not a
+  data fault. **As a result the schedule was moved from 17:15 to 20:00 WIB — and on 2026-09-09
+  the 20:00 WIB fire ALSO recorded SKIPPED** (`ledger/run_log.jsonl` row
+  `started_at: 2026-09-09T20:00:08.752569+07:00`, `status: SKIPPED`), yet the chart WAS
+  available by ~21:47 WIB on a manual check, putting the observed publish window at
+  **20:00–21:47 WIB**. The SKIPPED rows were the self-heal working exactly as designed, not a
+  fault. Guessing a fourth fixed time would repeat the same failure mode, so the mitigation
+  actually taken is a **second fire at 22:00 WIB**, made safe by `run_date`'s
+  `skip_if_complete` guard (see `launchd/com.idxresearch.dailyengine.plist` header for the full
+  rationale, and Phase 7 step 3 below for the guard's own contract). A SKIPPED row does not
   alert (OPS-06), so check `reports/status.md` if briefs stop appearing on days the market was
   open.
 
@@ -688,9 +692,9 @@ bypass actor, or a `claude/`-prefixed branch plus auto-merge) rather than discov
 sudo systemsetup -gettimezone     # expect: Time Zone: Asia/Jakarta
 ```
 
-If this is NOT `Asia/Jakarta`, convert 20:00 WIB into local wall-clock time and change the
-plist's five `Hour`/`Minute` pairs accordingly before installing. `launchd` has no timezone key;
-`StartCalendarInterval` is always system local time.
+If this is NOT `Asia/Jakarta`, convert both 20:00 WIB and 22:00 WIB into local wall-clock time
+and change the plist's ten `Hour`/`Minute` pairs accordingly before installing. `launchd` has no
+timezone key; `StartCalendarInterval` is always system local time.
 
 2. **Check for an existing repeating wake schedule first** (07-RESEARCH.md Pitfall 2 — `pmset`
 allows exactly ONE repeating pair system-wide, and setting a new one silently replaces it):
@@ -704,13 +708,20 @@ explicitly and record the decision here.
 
 3. **Install:**
 
-**20:00 WIB is a provisional first estimate**, moved from 17:15 WIB on the same two-night
-empirical rationale recorded in `launchd/com.idxresearch.dailyengine.plist`'s header and in the
-Phase 11 known-limit bullet below — it may need to move later still (21:00/22:00) if a future
-overnight fire still shows a SKIPPED "chart had not published" result. `sudo pmset` requires an
-interactive password and **cannot be run by automation** — the operator must run it themselves,
-and its wake time must always be set five minutes before whatever the plist's fire time
-currently is.
+**The job fires twice each weekday: 20:00 WIB is the primary fire, 22:00 WIB the fallback.**
+The fallback was added rather than moving a single fixed time a third time, because three
+separate observations — 2026-09-02, 2026-09-03, and 2026-09-09 — have each shown the IHSG
+chart unpublished at whatever fixed hour was chosen (full rationale in
+`launchd/com.idxresearch.dailyengine.plist`'s header and the Phase 11 known-limit bullet
+above). The second fire is safe alongside the first specifically because `run_date`'s
+`skip_if_complete` guard (`scripts/daily_engine.py`) exits before any network call,
+recomputation, commit or notification when the date's `ledger/run_log.jsonl` row is already
+`OK` — and it still retries a `SKIPPED`/`PARTIAL`/`FAILED` date, which is exactly what the
+fallback exists to do. Pass `--force` to `scripts/daily_engine.py` to defeat the guard and
+re-run a date manually even though it is already `OK`. `sudo pmset` requires an interactive
+password and **cannot be run by automation** — the operator must run it themselves, and its
+wake time must always be set five minutes before the EARLIEST of the plist's fire times —
+`MTWRF 19:55:00`, unchanged by this fallback fire.
 
 ```bash
 mkdir -p "$HOME/Library/Logs/idxresearch"
@@ -762,6 +773,16 @@ wake. Three layers, stated plainly:
   and the machine is in standby beyond `pmset`'s reach, the run does not happen — and that is
   precisely the case the OPS-04 GitHub Actions watchdog exists to catch.
   A missed run is detected, not prevented. **Do not treat the scheduler as a guarantee.**
+- **The two daily fires (20:00 and 22:00 WIB) are two independent `launchd` invocations, each
+  wrapped in its own `caffeinate -s` for its own duration — there is no coverage gap WITHIN
+  either run.** But nothing holds the Mac awake BETWEEN them: `pmset repeat` allows exactly one
+  system-wide repeating wake pair, already spent on the 19:55 wake, so a second ~21:55 wake
+  cannot be added alongside it. If the Mac idle-sleeps after the 20:00 run finishes, `launchd`
+  defers the 22:00 fire to the next wake — 19:55 the FOLLOWING day, by which point
+  `run_daily.sh` computes a different `$TODAY`, so the fallback silently does not happen. This
+  is a real, unclosed residual risk, stated plainly rather than softened: the operator-side
+  mitigation is to keep the Mac on mains power with automatic sleep disabled from 19:55 through
+  22:00; OPS-04 catches the resulting absence either way, but does not prevent it.
 
 5. **Uninstall / test:**
 
@@ -782,7 +803,7 @@ code must never drift apart.
 
 | Alert | What it means | First thing to check | Fix |
 |---|---|---|---|
-| **`OPS-04: no run_log row for <date>`** | The pipeline did not run at all, **or it ran and committed locally but the push to `origin` failed** (07-REVIEW.md CR-01 — the watchdog only ever sees the remote), **or it ran fine but the automated `git commit` itself was rejected by a pre-commit hook (e.g. `uv` unresolvable under launchd's minimal PATH), so nothing was even committed locally** | In this order: was the Mac awake (`pmset -g log | grep -i wake | tail`); did `launchd` fire (`launchctl print gui/$(id -u)/com.idxresearch.dailyengine`); did the run crash (`tail -50 ~/Library/Logs/idxresearch/daily_engine.err.log`); **did it commit locally but fail to push** (`git log --format='%H %s' -3` locally vs. `git ls-remote origin main` — if local is ahead, it's a push failure, not a missed run — check `git push origin main` manually for the actual auth/network error); **did the commit itself fail** — check `git status --porcelain` for dirty `reports/status.md` / `ledger/run_log.jsonl` with no matching commit, the tell that a pre-commit hook rejected the automated commit | Re-run manually with `uv run python scripts/daily_engine.py --date <date>`; the run is idempotent and will replace, not duplicate, the row. If local is already ahead of `origin`, a bare `git push origin main` is enough — no need to re-run the pipeline |
+| **`OPS-04: no run_log row for <date>`** | The pipeline did not run at all, **or it ran and committed locally but the push to `origin` failed** (07-REVIEW.md CR-01 — the watchdog only ever sees the remote), **or it ran fine but the automated `git commit` itself was rejected by a pre-commit hook (e.g. `uv` unresolvable under launchd's minimal PATH), so nothing was even committed locally** | In this order: was the Mac awake (`pmset -g log | grep -i wake | tail`); did `launchd` fire (`launchctl print gui/$(id -u)/com.idxresearch.dailyengine`); did the run crash (`tail -50 ~/Library/Logs/idxresearch/daily_engine.err.log`); **did it commit locally but fail to push** (`git log --format='%H %s' -3` locally vs. `git ls-remote origin main` — if local is ahead, it's a push failure, not a missed run — check `git push origin main` manually for the actual auth/network error); **did the commit itself fail** — check `git status --porcelain` for dirty `reports/status.md` / `ledger/run_log.jsonl` with no matching commit, the tell that a pre-commit hook rejected the automated commit | Re-run manually with `uv run python scripts/daily_engine.py --date <date>`; the run is idempotent and will replace, not duplicate, the row. If local is already ahead of `origin`, a bare `git push origin main` is enough — no need to re-run the pipeline. **For TODAY's date specifically**, a completed-`OK` run is now short-circuited by the `skip_if_complete` guard (quick-260909-ubs) — add `--force` to actually re-run it: `uv run python scripts/daily_engine.py --date <date> --force`. A past date is unaffected by the guard, since it only triggers when `<date>` equals today in Asia/Jakarta |
 | **`OPS-05: run for <date> finished PARTIAL/FAILED`** | A step broke; the brief may still have been committed with a degraded section | The `errors` array in that row of `ledger/run_log.jsonl` and the `## Errors` block in `reports/status.md` | Address the named step (Postgres down, a stale feed, a render error), then re-run the date |
 | **`BRIEF-09: run for <date> hit a BLOCKING data gap`** | A fired trigger's own evidence field was missing, so a rating change was refused | The brief's gap section for the named ticker and field | Backfill the missing data and re-run, or record a deliberate override with `scripts/record_override.py` (category `GAP_REFUSAL`). This is the rarest of the three and is the reason D-08 chose it as an alert condition |
 
@@ -803,8 +824,8 @@ Check the current acknowledgement rate monthly with `uv run python scripts/ack_c
 | Limit | Cause | Consequence | Closed by |
 |---|---|---|---|
 | The notification only reaches the operator at that machine | D-04's accepted tradeoff — no push vendor in v1 | A brief nobody is near the Mac for is committed and logged, but nobody is pinged elsewhere | A push-notification vendor, out of Phase 7 scope |
-| `launchd` cannot wake a powered-off Mac; `pmset repeat` allows one system-wide pair | macOS/`pmset` constraints, not a code defect | A missed run is detected by the watchdog, not prevented (07-OPS-RECORD.md: sleep/wake was not exercised on this machine — the watchdog is the verified real safety net) | Cannot be closed by this system; treat OPS-04 as the guarantee, not the scheduler |
-| GitHub Actions `schedule:` is best-effort and can be minutes-to-an-hour late | Documented GitHub platform behaviour | The 21:20 WIB cutoff absorbs this but a very late run could still produce a false absence alert | Cannot be closed by this system |
+| `launchd` cannot wake a powered-off Mac; `pmset repeat` allows one system-wide pair, already spent on the 19:55 wake for the 20:00 primary fire — so nothing wakes the Mac again for the 22:00 fallback, and each fire's `caffeinate -s` only covers its own run, not the gap between the two | macOS/`pmset` constraints, not a code defect | A missed run is detected by the watchdog, not prevented (07-OPS-RECORD.md: sleep/wake was not exercised on this machine — the watchdog is the verified real safety net). If the Mac idle-sleeps between 20:00 and 22:00, the fallback fire is deferred to the next day's 19:55 wake and silently does not happen for today | Cannot be closed by this system; treat OPS-04 as the guarantee, not the scheduler. Operator mitigation: keep the Mac on mains with automatic sleep disabled from 19:55 through 22:00 |
+| GitHub Actions `schedule:` is best-effort and can be minutes-to-an-hour late | Documented GitHub platform behaviour | The 23:20 WIB cutoff absorbs this but a very late run could still produce a false absence alert | Cannot be closed by this system |
 | `launchd` refuses to write `StandardOutPath`/`StandardErrorPath` to a file on an external/removable volume — confirmed on this machine (07-OPS-RECORD.md) | macOS `posix_spawn` behaviour for launchd-spawned processes on non-boot volumes | If the repo ever moves back to the boot volume, the `__LOG_DIR__` substitution can safely point at `__REPO_ROOT__/logs` again — but on an external volume it must stay on the boot volume | Fixed for this machine by installing logs to `~/Library/Logs/idxresearch/`; re-evaluate if the hosting setup changes |
 | `token_usage` is always 0 in this LLM-free phase | Phase 7 has no LLM/MCP step on the brief path (BRIEF-02) | The field exists so Phase 9 has somewhere honest to write | Phase 9's analysis pipeline |
 | `launchd` gives a spawned agent a minimal `PATH` (`/usr/bin:/bin:/usr/sbin:/sbin`) that excludes both common `uv` install directories (`~/.local/bin`, `/opt/homebrew/bin`), and the local pre-commit hooks shell out to a bare `uv` | launchd's default environment for this job, confirmed via `launchctl print gui/501/com.idxresearch.dailyengine` (2026-09-03) | `daily_engine.py` logs `failed to persist/push run-log row: Command '['git', 'commit', ...]' returned non-zero exit status 1` in `daily_engine.err.log`, while `reports/status.md` and `ledger/run_log.jsonl` show uncommitted working-tree changes and OPS-04 reports a missing run; first observed on the 2026-09-02 overnight fire | The `__UV_BIN_DIR__` PATH substitution in the plist (this task) |

@@ -3,47 +3,56 @@
 <!--
   OPS-01. This is a versioned TEMPLATE, not the file launchd reads. The literal tokens
   __REPO_ROOT__ and __LOG_DIR__ below are substituted at install time (see RUNBOOK.md
-  "Phase 7 -- unattended scheduling"); the substituted copy is written to
+  "Phase 7 — unattended scheduling"); the substituted copy is written to
   ~/Library/LaunchAgents/, which is where launchd actually looks.
 
   ProgramArguments names /bin/sh explicitly rather than the script directly, and
   StandardOutPath/StandardErrorPath point at __LOG_DIR__ (a boot-volume path, NOT
   __REPO_ROOT__/logs) because of a confirmed failure mode (07-OPS-RECORD.md "Observed
   integrations"): when the repo lives on an external volume, launchd's posix_spawn refuses
-  to redirect stdout/stderr to a file on that volume -- exit 78 (EX_CONFIG), "Operation not
-  permitted" -- even for a fully-trusted binary. WorkingDirectory and the executed script
+  to redirect stdout/stderr to a file on that volume — exit 78 (EX_CONFIG), "Operation not
+  permitted" — even for a fully-trusted binary. WorkingDirectory and the executed script
   CAN stay on the external volume; only the launchd-level stdout/stderr targets cannot.
 
-  Hour/Minute are SYSTEM LOCAL TIME -- launchd has no timezone key. 20:00 here means 20:00 WIB
-  only if this Mac's timezone is Asia/Jakarta; convert otherwise. See RUNBOOK.md.
+  Hour/Minute are SYSTEM LOCAL TIME — launchd has no timezone key. 20:00 and 22:00 here mean
+  WIB only if this Mac's timezone is Asia/Jakarta; convert otherwise. See RUNBOOK.md.
 
-  20:00 WIB is a PROVISIONAL FIRST EMPIRICAL ESTIMATE, not a proven threshold -- roughly 3h45m
-  after IDX's ~16:15 WIB close. It was moved from 17:15 because two consecutive real overnight
-  fires (2026-09-02 and 2026-09-03) both recorded SKIPPED: `helper/GetIndexChart` had not yet
-  published that day's own close. Both were confirmed real trading days (IHSG closed 6595.776
-  and 6667.891 respectively) whose data WAS available by ~09:26 WIB the following morning -- a
-  genuine ~1-day chart publish lag, not a data fault and not a code bug. 20:00 was chosen because
-  it sits well past the two known "not yet published" observations (17:15 WIB) and comfortably
-  before the one known "definitely published" observation (~09:26 WIB next day). If the next
-  overnight observation still shows a SKIPPED "chart had not published" result at 20:00, the time
-  may need to move later still -- e.g. 21:00 or 22:00. Whenever this time changes,
-  .github/workflows/daily-watchdog.yml's cron and RUNBOOK.md's `pmset repeat` wake time must move
-  with it.
+  THE JOB NOW FIRES TWICE PER WEEKDAY: 20:00 is the PRIMARY fire, 22:00 is the FALLBACK.
+
+  Why a second fire replaced guessing a fourth fixed time: three real chart-timing observations
+  have each shown the same-day IHSG chart unpublished at whatever hour was chosen —
+  2026-09-02 and 2026-09-03 at the then-current 17:15 WIB fire time (IHSG closed 6595.776 and
+  6667.891 respectively; data present by ~09:26 WIB the next morning), and, after the fire was
+  moved to 20:00 WIB, 2026-09-09 at 20:00 WIB: the fire correctly recorded SKIPPED
+  (`helper/GetIndexChart` had not yet published), but the chart WAS available by ~21:47 WIB on
+  a manual check — putting the publish window somewhere in 20:00-21:47 WIB. A fourth guessed
+  fixed time would repeat the same failure mode; two fires covering a window does not.
+
+  The 22:00 fire is a SAFETY-NET RETRY, not a duplicate run, and here is precisely why it is
+  safe: `scripts/daily_engine.py::run_date`'s `skip_if_complete` guard (added by the same task
+  that added this second interval) exits immediately — before any network call, recomputation,
+  commit or notification — when `day`'s `ledger/run_log.jsonl` row is already `status=OK`. It
+  deliberately does NOT skip a SKIPPED, PARTIAL or FAILED row, because retrying exactly those
+  rows is what the fallback fire exists for.
+
+  Whenever either fire time changes, .github/workflows/daily-watchdog.yml's cron must move
+  behind the LATER of the two, and RUNBOOK.md's `pmset repeat` wake time must stay five minutes
+  before the EARLIER of the two.
 
   __UV_BIN_DIR__ is a third token, substituted the same way as the other two at install time.
   It exists because five local hooks in .pre-commit-config.yaml shell out to a bare `uv`
   (entry: uv run python -m engine.checks.*), and launchd's default environment for this job
-  is only PATH=/usr/bin:/bin:/usr/sbin:/sbin -- which contains neither of the two common uv
+  is only PATH=/usr/bin:/bin:/usr/sbin:/sbin — which contains neither of the two common uv
   install locations (~/.local/bin, /opt/homebrew/bin). Without it, `git commit` from
   daily_engine.py exits 1 with "Executable `uv` not found", so the run-log row and
-  reports/status.md heartbeat are written to disk but never committed or pushed -- which
+  reports/status.md heartbeat are written to disk but never committed or pushed — which
   OPS-04's remote-only watchdog cannot distinguish from the Mac never having woken up. This
   was found from a real overnight launchd fire on 2026-09-02 (the fire itself was on time,
-  17:15:08 against a 17:15:00 target -- the scheduler was fine, only its commit failed),
+  17:15:08 against a 17:15:00 target — the scheduler was fine, only its commit failed),
   root-caused 2026-09-03 and reproduced with
   `env -i PATH="/usr/bin:/bin:/usr/sbin:/sbin" HOME="$HOME" bash -c '.git/hooks/pre-commit'`.
   As with the other two tokens: a plist performs no shell or environment expansion of its
-  own, so $HOME, ~ and $(...) do NOT expand inside these strings -- that is exactly why a
+  own, so $HOME, ~ and $(...) do NOT expand inside these strings — that is exactly why a
   token plus install-time sed is the mechanism, and why this value cannot simply be written
   as $HOME/.local/bin.
 -->
@@ -103,6 +112,46 @@
             <integer>5</integer>
             <key>Hour</key>
             <integer>20</integer>
+            <key>Minute</key>
+            <integer>0</integer>
+        </dict>
+        <dict>
+            <key>Weekday</key>
+            <integer>1</integer>
+            <key>Hour</key>
+            <integer>22</integer>
+            <key>Minute</key>
+            <integer>0</integer>
+        </dict>
+        <dict>
+            <key>Weekday</key>
+            <integer>2</integer>
+            <key>Hour</key>
+            <integer>22</integer>
+            <key>Minute</key>
+            <integer>0</integer>
+        </dict>
+        <dict>
+            <key>Weekday</key>
+            <integer>3</integer>
+            <key>Hour</key>
+            <integer>22</integer>
+            <key>Minute</key>
+            <integer>0</integer>
+        </dict>
+        <dict>
+            <key>Weekday</key>
+            <integer>4</integer>
+            <key>Hour</key>
+            <integer>22</integer>
+            <key>Minute</key>
+            <integer>0</integer>
+        </dict>
+        <dict>
+            <key>Weekday</key>
+            <integer>5</integer>
+            <key>Hour</key>
+            <integer>22</integer>
             <key>Minute</key>
             <integer>0</integer>
         </dict>

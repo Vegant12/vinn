@@ -613,6 +613,7 @@ def run_date(
     dry_run: bool = False,
     notify: bool = True,
     ingest: bool = False,
+    skip_if_complete: bool = False,
 ) -> DailyRunOutcome:
     """Compose triggers -> risk -> grading -> brief -> scorecard -> one commit for `day`.
 
@@ -632,6 +633,15 @@ def run_date(
     answerable at all), then ohlcv_flow / ticker_flags / announcements / reconcile / adjust /
     indicators after it. Off by default so a historical re-run or a --dry-run never issues a
     network fetch or a write.
+
+    `skip_if_complete=False` (quick-260909-ubs / OPS-01): the guard that makes the 22:00 WIB
+    fallback launchd fire safe alongside the 20:00 WIB primary. When True and `day`'s
+    `ledger/run_log.jsonl` row already has `status == "OK"`, this returns immediately -- before
+    the ihsg pre-gate, before any network call, before any commit or notification -- with a
+    diagnosable `skip_reason`. It deliberately does NOT skip a SKIPPED/PARTIAL/FAILED row: that
+    retry is the entire point of the fallback fire. Off by default so every existing caller
+    (a historical re-run, a `--start`/`--end` backfill, `--dry-run`) is unaffected; `main` resolves
+    it via `_resolve_skip_if_complete` and `--force` overrides it back to False.
     """
     started_at = dt.datetime.now(JAKARTA_TZ)
 
@@ -645,6 +655,51 @@ def run_date(
             return None
 
     resolved_generated_at = generated_at or dt.datetime.now(JAKARTA_TZ)
+
+    # quick-260909-ubs / OPS-01: the repeat same-day fallback fire (22:00 WIB) exists to retry a
+    # SKIPPED/PARTIAL/FAILED day, not to re-run an already-OK one. Without this guard a second
+    # same-day invocation would (1) re-commit the brief -- `generated_at` differs between fires
+    # so `git diff --cached --quiet` inside `_commit_brief` does NOT suppress a second
+    # `brief(BRIEF-01)` commit for the same date; (2) re-fire the desktop notification --
+    # `notify_daily.compose` returns None only for a SKIPPED row, so an OK/ACTION row re-composes
+    # and re-fires the banner (a DELIV-01 violation), and a click on that second banner hits
+    # `write_ack`'s re-acknowledge raise if the first banner was already acknowledged; (3)
+    # re-spend real LLM tokens via `_llm_analysis_step`, whose gate is "no unmuted triggers", not
+    # "already analysed today". Placed here, before the `if ingest:` pre-gate below, so an
+    # already-complete day makes NO network call at all -- `_data_step_ihsg` would be the first.
+    #
+    # Four deliberate restrictions:
+    #   1. Returns `_empty_outcome` and writes NOTHING. Calling `_persist_run_log` here would
+    #      upsert a SKIPPED row over the day's real OK row, destroying the record OPS-04's
+    #      watchdog reads off the remote.
+    #   2. Triggers only on `status == "OK"`. SKIPPED/PARTIAL/FAILED all fall through and
+    #      re-run -- that retry IS the entire point of the 22:00 fallback: 2026-09-09's row is
+    #      SKIPPED, and a second fire that refused to retry it would deliver nothing.
+    #   3. Fails OPEN on an unreadable log: proceed with the full run rather than skip the day.
+    #      `engine/checks/watchdog_logic.py` already fails CLOSED on a corrupt log and alerts; a
+    #      guard that ALSO refused to run would turn one alert into a missing brief.
+    #   4. The skip_reason is diagnosable: names the date, that this was the repeat same-day
+    #      fire, the existing row's status and its `started_at` -- `main`'s `_summarize` prints
+    #      this straight into the launchd log, which is where the operator will read it.
+    if skip_if_complete:
+        try:
+            existing = next(
+                (r for r in read_run_log(repo_root / RUN_LOG_PATH) if r.date == day), None
+            )
+        except Exception as exc:  # noqa: BLE001 -- fail OPEN, see comment above
+            print(
+                f"{day.isoformat()}: skip_if_complete could not read the run log, proceeding "
+                f"with a full run instead of skipping: {exc}",
+                file=sys.stderr,
+            )
+            existing = None
+        if existing is not None and existing.status == "OK":
+            skip_reason = (
+                f"{day.isoformat()} already completed OK at "
+                f"{existing.started_at.isoformat(timespec='seconds')} -- repeat same-day run "
+                "exited before any work (use --force to re-run)"
+            )
+            return _empty_outcome(day, skip_reason=skip_reason, skipped=True)
 
     # Phase 11 / OPS-01. The ihsg top-up runs BEFORE the trading-day gate, not after it: the
     # gate IS index_daily, and calendar.is_trading_day RAISES CalendarRangeError for any date
@@ -1015,6 +1070,12 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
         help="run the ETL/compute half of the chain in-process (OPS-01). Default: on only for "
              "a single-date, non-dry run whose date is today in Asia/Jakarta.",
     )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="re-run a date even if its ledger/run_log.jsonl row is already OK (defeats the "
+             "same-day repeat-fire guard)",
+    )
     return parser.parse_args(argv)
 
 
@@ -1036,6 +1097,28 @@ def _resolve_ingest(
     if dry_run:
         return False
     return len(dates) == 1 and dates[0] == today
+
+
+def _resolve_skip_if_complete(
+    force: bool, *, dates: Sequence[dt.date], dry_run: bool, today: dt.date
+) -> bool:
+    """quick-260909-ubs / OPS-01. The repeat same-day fallback fire's guard resolver, mirroring
+    `_resolve_ingest`'s shape.
+
+    Returns True only for the narrow scheduled shape the guard exists to protect: a single date
+    equal to today in Asia/Jakarta, with writes enabled and no explicit override.
+
+    - A `--start`/`--end` backfill must never be short-circuited per-date -- a range is an
+      operator-initiated historical pass, not a repeat fire, so `len(dates) == 1` excludes it.
+    - `--dry-run` writes nothing and costs nothing, so there is nothing for the guard to protect
+      -- and `run_date`'s own `dry_run` branch never reaches the guard's write paths anyway.
+    - A historical single date is RUNBOOK's own documented manual-repair path (the OPS-04
+      troubleshooting row) and must keep working exactly as it does today -- only a date equal to
+      `today` is in scope, hence `dates[0] == today`.
+    - `--force` is the explicit escape hatch for deliberately re-running today even though it is
+      already OK.
+    """
+    return not force and not dry_run and len(dates) == 1 and dates[0] == today
 
 
 def _summarize(outcome: DailyRunOutcome) -> str:
@@ -1072,17 +1155,27 @@ def main(argv: Sequence[str]) -> int:
         # WR-02: a multi-date backfill never notifies -- see run_date's `notify` docstring.
         notify = len(dates) <= 1
 
+        today = dt.datetime.now(JAKARTA_TZ).date()
         ingest = _resolve_ingest(
             args.ingest,
             dates=dates,
             dry_run=args.dry_run,
-            today=dt.datetime.now(JAKARTA_TZ).date(),
+            today=today,
+        )
+        # Resolved independently of `ingest` -- do not reuse that boolean. `--no-ingest` on
+        # today should still get the guard; the two flags answer different questions.
+        skip_if_complete = _resolve_skip_if_complete(
+            args.force,
+            dates=dates,
+            dry_run=args.dry_run,
+            today=today,
         )
 
         for day in dates:
             try:
                 outcome = run_date(
-                    conn, day=day, dry_run=args.dry_run, notify=notify, ingest=ingest
+                    conn, day=day, dry_run=args.dry_run, notify=notify, ingest=ingest,
+                    skip_if_complete=skip_if_complete,
                 )
                 print(_summarize(outcome))
                 if outcome.errors:

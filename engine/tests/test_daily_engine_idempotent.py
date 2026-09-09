@@ -24,7 +24,8 @@ from engine.brief.contracts import BriefInputs, MarketContext
 from engine.brief.gaps import GapItem, GapReport
 from engine.config import get_settings
 from engine.ledger.grading import GradingOutcome
-from engine.ledger.run_log_store import RUN_LOG_PATH, read_run_log, write_ack
+from engine.ledger.run_log_store import RUN_LOG_PATH, read_run_log, upsert_run_row, write_ack
+from engine.schema.run_log import RunLogRow, RunStatus
 from engine.tests.conftest import git as scratch_git
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "daily_engine.py"
@@ -363,3 +364,158 @@ def test_notify_zero_exit_not_recorded_as_error(
     outcome = de.run_date(object(), day=DAY, repo_root=repo)
 
     assert not any("notify" in e for e in outcome.errors)
+
+
+# ==========================================================================================
+# quick-260909-ubs -- the 22:00 WIB fallback fire's repeat-same-day guard.
+#
+# `_resolve_skip_if_complete` is a pure function, tested directly. `run_date`'s
+# `skip_if_complete` parameter is tested against the `patched` harness above: an OK row must
+# make the guarded re-run a total no-op (no commit, no notify, no ihsg touch, unchanged row);
+# a SKIPPED/PARTIAL/FAILED row must still run in full -- that retry is the entire point of the
+# fallback fire.
+# ==========================================================================================
+
+TODAY = dt.date(2026, 9, 9)
+YESTERDAY = dt.date(2026, 9, 8)
+
+
+def test_resolve_skip_if_complete_true_for_default_single_today() -> None:
+    assert de._resolve_skip_if_complete(
+        False, dates=[TODAY], dry_run=False, today=TODAY
+    ) is True
+
+
+def test_resolve_skip_if_complete_false_when_forced() -> None:
+    assert de._resolve_skip_if_complete(
+        True, dates=[TODAY], dry_run=False, today=TODAY
+    ) is False
+
+
+def test_resolve_skip_if_complete_false_on_dry_run() -> None:
+    assert de._resolve_skip_if_complete(
+        False, dates=[TODAY], dry_run=True, today=TODAY
+    ) is False
+
+
+def test_resolve_skip_if_complete_false_for_backfill_range() -> None:
+    assert de._resolve_skip_if_complete(
+        False, dates=[YESTERDAY, TODAY], dry_run=False, today=TODAY
+    ) is False
+
+
+def test_resolve_skip_if_complete_false_for_historical_single_date() -> None:
+    assert de._resolve_skip_if_complete(
+        False, dates=[YESTERDAY], dry_run=False, today=TODAY
+    ) is False
+
+
+def _seed_row(path: Path, *, day: dt.date, status: RunStatus) -> RunLogRow:
+    """Seed a run_log.jsonl row directly, without going through `run_date`, for the
+    SKIPPED/PARTIAL/FAILED re-run cases -- those only need a row of the right status already on
+    disk, not a full prior run."""
+    started = dt.datetime(2026, 9, 9, 20, 0, 0, tzinfo=dt.UTC)
+    row = RunLogRow(
+        schema_version=1,
+        date=day,
+        started_at=started,
+        finished_at=started + dt.timedelta(seconds=5),
+        duration_s=5.0,
+        status=status,
+        skip_reason="synthetic: market did not trade" if status == "SKIPPED" else None,
+        errors=("synthetic error",) if status in ("PARTIAL", "FAILED") else (),
+    )
+    upsert_run_row(path, row)
+    return row
+
+
+def test_guarded_rerun_on_ok_day_makes_no_commit_and_leaves_row_unchanged(
+    repo: Path, patched: None
+) -> None:
+    de.run_date(object(), day=DAY, repo_root=repo)
+    first_row = read_run_log(repo / RUN_LOG_PATH)[0]
+    commits_before = scratch_git(repo, "log", "--format=%H").splitlines()
+
+    outcome = de.run_date(object(), day=DAY, repo_root=repo, skip_if_complete=True)
+
+    assert outcome.skipped is True
+    assert outcome.skip_reason is not None
+    assert "already completed OK" in outcome.skip_reason
+    assert outcome.committed is False
+    rows_after = read_run_log(repo / RUN_LOG_PATH)
+    assert len(rows_after) == 1
+    assert rows_after[0] == first_row
+    commits_after = scratch_git(repo, "log", "--format=%H").splitlines()
+    assert commits_after == commits_before
+
+
+def test_guarded_rerun_on_ok_day_does_not_notify(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, patched: None
+) -> None:
+    de.run_date(object(), day=DAY, repo_root=repo)
+
+    calls: list[list[str]] = []
+
+    def _notify(argv: list[str]) -> int:
+        calls.append(argv)
+        return 0
+
+    monkeypatch.setattr(de.notify_daily, "main", _notify)
+
+    de.run_date(object(), day=DAY, repo_root=repo, skip_if_complete=True)
+
+    assert calls == []
+
+
+def test_guarded_rerun_on_ok_day_never_reaches_ihsg(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, patched: None
+) -> None:
+    de.run_date(object(), day=DAY, repo_root=repo)
+
+    calls: list[object] = []
+    monkeypatch.setattr(de, "_data_step_ihsg", lambda ctx: calls.append(ctx))
+
+    de.run_date(object(), day=DAY, repo_root=repo, skip_if_complete=True, ingest=True)
+
+    assert calls == []
+
+
+@pytest.mark.parametrize("status", ["SKIPPED", "PARTIAL", "FAILED"])
+def test_guarded_rerun_on_non_ok_day_runs_in_full_and_notifies(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, patched: None, status: RunStatus
+) -> None:
+    _seed_row(repo / RUN_LOG_PATH, day=DAY, status=status)
+
+    calls: list[list[str]] = []
+
+    def _notify(argv: list[str]) -> int:
+        calls.append(argv)
+        return 0
+
+    monkeypatch.setattr(de.notify_daily, "main", _notify)
+
+    outcome = de.run_date(object(), day=DAY, repo_root=repo, skip_if_complete=True)
+
+    assert outcome.skipped is False
+    assert outcome.committed is True
+    assert len(calls) == 1
+    rows_after = read_run_log(repo / RUN_LOG_PATH)
+    assert len(rows_after) == 1
+    assert rows_after[0].status == "OK"
+
+
+def test_skip_if_complete_defaults_to_false(repo: Path, patched: None) -> None:
+    """`run_date`'s default matches today's behaviour exactly: a repeat same-day run with no
+    explicit `skip_if_complete` still runs in full -- it is NOT short-circuited by the guard.
+    (Phase 7's pre-existing `test_rerun_same_date_leaves_one_row` already covers the
+    row-replacement contract; whether the second run's brief content happens to produce a new
+    commit is a `git diff --cached --quiet` matter unrelated to this guard, which is why this
+    test asserts `skipped is False` -- the guard's own no-op signature -- rather than
+    `committed`.)"""
+    de.run_date(object(), day=DAY, repo_root=repo)
+
+    outcome = de.run_date(object(), day=DAY, repo_root=repo)
+
+    assert outcome.skipped is False
+    rows_after = read_run_log(repo / RUN_LOG_PATH)
+    assert len(rows_after) == 1

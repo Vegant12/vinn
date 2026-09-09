@@ -3,9 +3,9 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: "Completed quick task 260904-d60: Push daily_engine launchd fire time from 17:15 WIB to 20:00 WIB (provisional); realigned watchdog cutoff to 21:20 WIB; live agent reinstalled at 20:00; operator must still run sudo pmset repeat wakeorpoweron MTWRF 19:55:00"
-last_updated: "2026-09-04T02:50:22.906Z"
-last_activity: "2026-09-02 -- Completed quick task 260902-j5z: Fix engine/etl/ihsg.py stale Cloudflare assumption"
+stopped_at: "Completed quick task 260909-ubs: Added 22:00 WIB fallback launchd fire alongside 20:00, guarded by a new run_date skip_if_complete idempotency check; watchdog cutoff realigned to 23:20 WIB; live agent reinstalled with 10 calendar-interval entries"
+last_updated: "2026-09-09T15:35:00.000Z"
+last_activity: "2026-09-09 -- Completed quick task 260909-ubs: Add fallback launchd fire time at 22:00 WIB + skip_if_complete guard"
 progress:
   total_phases: 13
   completed_phases: 11
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-08-05)
 Phase: 11 (schedule-data-compute-pipeline) — EXECUTING
 Plan: 1 of 4
 Status: Executing Phase 11
-Last activity: 2026-09-02 -- Completed quick task 260902-j5z: Fix engine/etl/ihsg.py stale Cloudflare assumption
+Last activity: 2026-09-09 -- Completed quick task 260909-ubs: Add fallback launchd fire time at 22:00 WIB + skip_if_complete guard
 
 Progress: [██████████] 100%
 
@@ -85,6 +85,7 @@ Recent decisions affecting current work:
 - [Phase 10]: Operator approved the TRIG-06 re-sign-off text unchanged (verbatim response: 'approved'); Task 2's no-op branch applied, no file edits made
 - [Phase quick-260903-ejy]: launchd EnvironmentVariables PATH gains a third install-time token, __UV_BIN_DIR__ (derived via dirname $(which uv), never hand-typed), fixing silent automated-commit failures caused by launchd's minimal default PATH not resolving bare uv in pre-commit hooks
 - [Phase quick-260904-d60]: daily_engine launchd fire moved from 17:15 WIB to a provisional 20:00 WIB after two consecutive real overnight SKIPPED runs (2026-09-02, 2026-09-03) confirmed IDX's IHSG chart endpoint publishes with a ~1-day lag; watchdog cutoff moved with it (18:35 -> 21:20 WIB) to avoid a false OPS-04 alert every weekday; operator must still run sudo pmset repeat wakeorpoweron MTWRF 19:55:00 (interactive password required, cannot be automated)
+- [Phase quick-260909-ubs]: 20:00 WIB alone still missed the chart on its first real test (2026-09-09: SKIPPED at 20:00, chart available by 21:47) -- rather than guess a fourth fixed time, added a second launchd fire at 22:00 WIB as a same-evening fallback. This required a real code change first: `run_date` had no already-done guard, so a second same-day fire would have re-committed the brief and re-sent the DELIV-01 notification. Added `skip_if_complete` (default False, resolved True only for a single non-dry-run date equal to today with no --force) that exits before any network call on a date whose run_log row is already status=OK; SKIPPED/PARTIAL/FAILED rows still retry in full (that retry is the self-heal the fallback exists for). Watchdog cutoff moved again (21:20 -> 23:20 WIB) to sit after the later fire. Residual risk named plainly in RUNBOOK: nothing keeps the Mac awake between 20:00 and 22:00 if it re-sleeps (each launchd fire's caffeinate only covers its own invocation) -- not yet closed.
 
 ### Pending Todos
 
@@ -108,6 +109,7 @@ None yet.
 | 260902-j5z | Fix engine/etl/ihsg.py stale Cloudflare assumption: swap default fetcher from HttpxFetcher to CurlCffiFetcher, correct docstring | 2026-09-02 | 7c30849 | [260902-j5z-fix-engine-etl-ihsg-py-stale-cloudflare-](./quick/260902-j5z-fix-engine-etl-ihsg-py-stale-cloudflare-/) |
 | 260903-ejy | Fix launchd PATH so uv resolves in scheduled pre-commit hooks: add __UV_BIN_DIR__ token + EnvironmentVariables dict to plist template, update RUNBOOK install sed and README | 2026-09-03 | 1c1e52c, 1bec549 | [260903-ejy-fix-launchd-path-uv-not-resolvable-in-sc](./quick/260903-ejy-fix-launchd-path-uv-not-resolvable-in-sc/) |
 | 260904-d60 | Push daily_engine launchd fire time from 17:15 WIB to a provisional 20:00 WIB (IHSG chart publish lag confirmed on 2 consecutive nights); realign watchdog cutoff to 21:20 WIB and every dependent doc; reinstall live agent | 2026-09-04 | 03fc0f7, 3a5239f | [260904-d60-push-daily-engine-launchd-fire-time-from](./quick/260904-d60-push-daily-engine-launchd-fire-time-from/) |
+| 260909-ubs | Add fallback launchd fire at 22:00 WIB alongside 20:00 (chart still not ready at 20:00 on first real test); added run_date's skip_if_complete guard so the second fire can't re-commit a brief or re-send DELIV-01's notification on an already-OK day; watchdog cutoff realigned to 23:20 WIB; live agent reinstalled with 10 calendar-interval entries | 2026-09-09 | 3570a22, 86db5c9 | [260909-ubs-add-fallback-launchd-fire-time-at-22-00-](./quick/260909-ubs-add-fallback-launchd-fire-time-at-22-00-/) |
 
 ## Deferred Items
 
@@ -119,6 +121,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-09-04T02:50:17.597Z
-Stopped at: Completed quick task 260904-d60: Push daily_engine launchd fire time from 17:15 WIB to 20:00 WIB (provisional); realigned watchdog cutoff to 21:20 WIB; live agent reinstalled at 20:00; operator must still run sudo pmset repeat wakeorpoweron MTWRF 19:55:00
+Last session: 2026-09-09T15:35:00.000Z
+Stopped at: Completed quick task 260909-ubs: Added 22:00 WIB fallback launchd fire alongside 20:00, guarded by a new run_date skip_if_complete idempotency check; watchdog cutoff realigned to 23:20 WIB; live agent reinstalled with 10 calendar-interval entries
 Resume file: None

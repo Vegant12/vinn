@@ -3,9 +3,9 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: "Completed quick task 260909-ubs: Added 22:00 WIB fallback launchd fire alongside 20:00, guarded by a new run_date skip_if_complete idempotency check; watchdog cutoff realigned to 23:20 WIB; live agent reinstalled with 10 calendar-interval entries"
-last_updated: "2026-09-09T15:35:00.000Z"
-last_activity: "2026-09-09 -- Completed quick task 260909-ubs: Add fallback launchd fire time at 22:00 WIB + skip_if_complete guard"
+stopped_at: "Completed quick task 260910-tb3: Added /opt/homebrew/bin to launchd plist EnvironmentVariables PATH (second instance of the 260903-ejy root cause) so alerter resolves for DELIV-01 notifications; documented the failure mode in RUNBOOK Phase 11 and Phase 7 known-limits; live agent reinstalled and alerter resolution proved under the corrected PATH. DELIV-01 re-fire and human Acknowledge-banner click remain outstanding, left to the orchestrator."
+last_updated: "2026-09-10T14:13:00.000Z"
+last_activity: "2026-09-10 -- Completed quick task 260910-tb3: Fix launchd plist PATH -- add /opt/homebrew/bin so alerter resolves"
 progress:
   total_phases: 13
   completed_phases: 11
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-08-05)
 Phase: 11 (schedule-data-compute-pipeline) — EXECUTING
 Plan: 1 of 4
 Status: Executing Phase 11
-Last activity: 2026-09-09 -- Completed quick task 260909-ubs: Add fallback launchd fire time at 22:00 WIB + skip_if_complete guard
+Last activity: 2026-09-10 -- Completed quick task 260910-tb3: Fix launchd plist PATH -- add /opt/homebrew/bin so alerter resolves
 
 Progress: [██████████] 100%
 
@@ -86,6 +86,7 @@ Recent decisions affecting current work:
 - [Phase quick-260903-ejy]: launchd EnvironmentVariables PATH gains a third install-time token, __UV_BIN_DIR__ (derived via dirname $(which uv), never hand-typed), fixing silent automated-commit failures caused by launchd's minimal default PATH not resolving bare uv in pre-commit hooks
 - [Phase quick-260904-d60]: daily_engine launchd fire moved from 17:15 WIB to a provisional 20:00 WIB after two consecutive real overnight SKIPPED runs (2026-09-02, 2026-09-03) confirmed IDX's IHSG chart endpoint publishes with a ~1-day lag; watchdog cutoff moved with it (18:35 -> 21:20 WIB) to avoid a false OPS-04 alert every weekday; operator must still run sudo pmset repeat wakeorpoweron MTWRF 19:55:00 (interactive password required, cannot be automated)
 - [Phase quick-260909-ubs]: 20:00 WIB alone still missed the chart on its first real test (2026-09-09: SKIPPED at 20:00, chart available by 21:47) -- rather than guess a fourth fixed time, added a second launchd fire at 22:00 WIB as a same-evening fallback. This required a real code change first: `run_date` had no already-done guard, so a second same-day fire would have re-committed the brief and re-sent the DELIV-01 notification. Added `skip_if_complete` (default False, resolved True only for a single non-dry-run date equal to today with no --force) that exits before any network call on a date whose run_log row is already status=OK; SKIPPED/PARTIAL/FAILED rows still retry in full (that retry is the self-heal the fallback exists for). Watchdog cutoff moved again (21:20 -> 23:20 WIB) to sit after the later fire. Residual risk named plainly in RUNBOOK: nothing keeps the Mac awake between 20:00 and 22:00 if it re-sleeps (each launchd fire's caffeinate only covers its own invocation) -- not yet closed.
+- [Phase quick-260910-tb3]: The 2026-09-10 20:00 WIB fire was the first full OK-day chain to complete end-to-end (commit c04ed0d, decisions: 4, status: OK), but daily_engine.err.log ended with "notify: `alerter` not found" and ack_at stayed null -- the DELIV-01 banner never displayed on an ACTION REQUIRED day. Second instance of the same launchd-minimal-PATH root cause __UV_BIN_DIR__ was added for (260903-ejy): `alerter` lives at /opt/homebrew/bin/alerter and is invoked by bare name via subprocess.run in scripts/notify_daily.py, which was absent from the plist's PATH string. Appended /opt/homebrew/bin as a literal path (not a new install-time token) immediately after __UV_BIN_DIR__; documented in RUNBOOK Phase 11 and Phase 7 known-limits sections; live agent reinstalled and alerter resolution proved via `env -i PATH="<corrected>" which alerter` -> /opt/homebrew/bin/alerter. The DELIV-01 re-fire and the human Acknowledge-banner click are explicitly NOT done by this task -- left as the orchestrator's next deliberate follow-up before Phase 11 plan 11-04 Task 2's observation is complete.
 
 ### Pending Todos
 
@@ -110,6 +111,7 @@ None yet.
 | 260903-ejy | Fix launchd PATH so uv resolves in scheduled pre-commit hooks: add __UV_BIN_DIR__ token + EnvironmentVariables dict to plist template, update RUNBOOK install sed and README | 2026-09-03 | 1c1e52c, 1bec549 | [260903-ejy-fix-launchd-path-uv-not-resolvable-in-sc](./quick/260903-ejy-fix-launchd-path-uv-not-resolvable-in-sc/) |
 | 260904-d60 | Push daily_engine launchd fire time from 17:15 WIB to a provisional 20:00 WIB (IHSG chart publish lag confirmed on 2 consecutive nights); realign watchdog cutoff to 21:20 WIB and every dependent doc; reinstall live agent | 2026-09-04 | 03fc0f7, 3a5239f | [260904-d60-push-daily-engine-launchd-fire-time-from](./quick/260904-d60-push-daily-engine-launchd-fire-time-from/) |
 | 260909-ubs | Add fallback launchd fire at 22:00 WIB alongside 20:00 (chart still not ready at 20:00 on first real test); added run_date's skip_if_complete guard so the second fire can't re-commit a brief or re-send DELIV-01's notification on an already-OK day; watchdog cutoff realigned to 23:20 WIB; live agent reinstalled with 10 calendar-interval entries | 2026-09-09 | 3570a22, 86db5c9 | [260909-ubs-add-fallback-launchd-fire-time-at-22-00-](./quick/260909-ubs-add-fallback-launchd-fire-time-at-22-00-/) |
+| 260910-tb3 | Fix launchd plist PATH so alerter resolves (2026-09-10's first full OK-day chain silently never showed the DELIV-01 banner on an ACTION REQUIRED day): add /opt/homebrew/bin after __UV_BIN_DIR__ in EnvironmentVariables PATH, second instance of the 260903-ejy root cause; document in RUNBOOK Phase 11/Phase 7 known-limits; live agent reinstalled and alerter resolution proved under the corrected PATH | 2026-09-10 | 81bd398, d304202 | [260910-tb3-fix-launchd-plist-path-add-opt-homebrew-](./quick/260910-tb3-fix-launchd-plist-path-add-opt-homebrew-/) |
 
 ## Deferred Items
 
@@ -121,6 +123,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-09-09T15:35:00.000Z
-Stopped at: Completed quick task 260909-ubs: Added 22:00 WIB fallback launchd fire alongside 20:00, guarded by a new run_date skip_if_complete idempotency check; watchdog cutoff realigned to 23:20 WIB; live agent reinstalled with 10 calendar-interval entries
+Last session: 2026-09-10T14:13:00.000Z
+Stopped at: Completed quick task 260910-tb3: Added /opt/homebrew/bin to launchd plist EnvironmentVariables PATH (second instance of the 260903-ejy root cause) so alerter resolves for DELIV-01 notifications; documented the failure mode in RUNBOOK Phase 11 and Phase 7 known-limits; live agent reinstalled and alerter resolution proved under the corrected PATH. DELIV-01 re-fire and human Acknowledge-banner click remain outstanding, left to the orchestrator.
 Resume file: None

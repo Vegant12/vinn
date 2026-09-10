@@ -140,11 +140,15 @@ def test_every_journal_writer_imports_the_lock_from_cas_py() -> None:
 
 
 def test_daily_engine_has_no_unlocked_git_commit() -> None:
-    """JRNL-02 / 08-VERIFICATION.md gap: daily_engine.py has TWO git-committing paths
-    (_commit_brief and _persist_run_log). Both must sit inside `with journal_lock(repo_root):`.
-    Counting is the cheap invariant -- a third, unlocked commit path added later fails here."""
+    """JRNL-02 / 08-VERIFICATION.md gap, extended by Phase 12: daily_engine.py has TWO
+    git-committing paths (_commit_brief, _persist_run_log) but THREE journal_lock blocks as of
+    Phase 12 -- the grading write (`_write_graded` -> store.write_graded_fields) locks a plain
+    file rewrite without itself calling `git commit`; that file's commit happens later, inside
+    _commit_brief's own lock scope. The two counts were only ever coincidentally equal, so they
+    are asserted independently now. A fourth, unlocked commit path added later still fails here."""
     text = (REPO_ROOT / "scripts" / "daily_engine.py").read_text(encoding="utf-8")
-    assert text.count('"commit", "-m"') == text.count("with journal_lock(repo_root):") == 2
+    assert text.count('"commit", "-m"') == 2
+    assert text.count("with journal_lock(repo_root):") == 3
     assert "FileLock(" not in text
 
 

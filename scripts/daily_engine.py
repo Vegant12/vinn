@@ -812,6 +812,31 @@ def run_date(
 
     ledger_path = repo_root / store.LEDGER_PATH
 
+    def _write_graded(updates: dict[Any, Any]) -> int:
+        """Phase 12 / JRNL-02: the THIRD writer of ledger/predictions.jsonl, and plan 08-10's
+        retrofit closed only the other two (_commit_brief, _persist_run_log).
+        store.write_graded_fields does its own read_predictions() -> compute -> full-file rewrite
+        internally (engine/ledger/store.py:87, :106-124), so unlocked it can overwrite a
+        concurrent, already-committed commit_decision() append with a stale snapshot -- silently
+        reverting it in the working tree, where _commit_brief's own (locked) commit then stages
+        the reverted state. Same shared advisory lock as every other writer
+        (engine/journal/cas.py), never a second FileLock.
+
+        Lock scope is deliberately exactly this call and no wider: the earlier
+        store.read_predictions() above stays OUTSIDE the lock (a concurrent append landing between
+        that read and this write is simply graded next run -- a delay, not data loss), and the
+        whole run_date() body stays outside it (widening would block an interactive
+        commit_decision() MCP call for the LLM-analysis step's full duration).
+        """
+        try:
+            with journal_lock(repo_root):
+                return store.write_graded_fields(ledger_path, updates)
+        except JournalLockUnavailable as exc:
+            raise JournalLockUnavailable(
+                f"{day.isoformat()} ledger grading write could not acquire the journal lock: "
+                f"{exc}"
+            ) from exc
+
     ledger_rows = store.read_predictions()
     grading_outcome = step(
         "grading", lambda: grading.grade_matured(conn, ledger_rows, today=day)
@@ -819,9 +844,8 @@ def run_date(
     if grading_outcome is not None and grading_outcome.graded and not dry_run:
         step(
             "ledger-write",
-            lambda: store.write_graded_fields(
-                ledger_path,
-                {g.prediction.id: g.patch() for g in grading_outcome.graded},
+            lambda: _write_graded(
+                {g.prediction.id: g.patch() for g in grading_outcome.graded}
             ),
         )
         ledger_rows = store.read_predictions()  # re-read so this run's scorecard sees the grades

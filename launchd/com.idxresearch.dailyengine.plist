@@ -55,6 +55,27 @@
   own, so $HOME, ~ and $(...) do NOT expand inside these strings — that is exactly why a
   token plus install-time sed is the mechanism, and why this value cannot simply be written
   as $HOME/.local/bin.
+
+  /opt/homebrew/bin was appended after __UV_BIN_DIR__ on 2026-09-10 for a SECOND real
+  regression with the IDENTICAL root cause above, not a new category of bug: another
+  Homebrew-installed tool invoked by bare name, absent from launchd's minimal default
+  PATH=/usr/bin:/bin:/usr/sbin:/sbin AND absent from the PATH string this same header
+  paragraph previously described as fixing the launchd PATH problem -- it fixed one
+  instance of it, not the class. The tool is alerter (brew install vjeantet/tap/alerter),
+  installed at /opt/homebrew/bin/alerter on this machine, invoked via ALERTER = "alerter"
+  in scripts/notify_daily.py and resolved by bare name through subprocess.run. The
+  observation: the 2026-09-10 20:00 WIB fire was the first full OK-day chain to complete
+  end-to-end -- ETL and compute ran, the brief committed and pushed as c04ed0d, status: OK,
+  decisions: 4 -- and daily_engine.err.log (mtime matching the run's finished_at of
+  20:06:02) ended with the exact line: notify: alerter not found -- install it with brew
+  install vjeantet/tap/alerter; the run itself is unaffected. notify_daily.py swallows the
+  FileNotFoundError by design (T-07-24: a missing alerter is a non-event, not a failure),
+  so the run correctly recorded OK while the DELIV-01 banner silently never displayed on a
+  day that genuinely needed one. ack_at is null in that row, consistent with no banner ever
+  appearing. The generalisable lesson, stated without hedging: any Homebrew-installed
+  executable this pipeline invokes by bare name must be on this PATH string. The PATH key
+  is now the single place that contract lives, and this is the second time it has been
+  extended for it.
 -->
 <plist version="1.0">
 <dict>
@@ -70,7 +91,7 @@
     <key>EnvironmentVariables</key>
     <dict>
         <key>PATH</key>
-        <string>__UV_BIN_DIR__:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+        <string>__UV_BIN_DIR__:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
     </dict>
 
     <key>StartCalendarInterval</key>

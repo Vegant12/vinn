@@ -24,9 +24,14 @@ import pytest
 
 from engine.etl.announcements import JAKARTA_TZ
 from engine.journal.cas import JournalLockUnavailable, journal_lock
+from engine.ledger.store import LEDGER_PATH, read_predictions
 from engine.schema.override import OverrideEntryAdapter
 from engine.tests.conftest import git as scratch_git
-from engine.tests.test_daily_engine import DAY, daily_repo  # noqa: F401 -- fixture reuse
+from engine.tests.test_daily_engine import (  # noqa: F401 -- fixture reuse
+    DAY,
+    _prediction_row,
+    daily_repo,
+)
 
 SCRIPT_DE = Path(__file__).resolve().parents[2] / "scripts" / "daily_engine.py"
 _spec_de = importlib.util.spec_from_file_location("daily_engine_retrofit", SCRIPT_DE)
@@ -249,3 +254,55 @@ def test_held_lock_cannot_sweep_another_writers_staged_file(
     assert rel_staged in still_staged, (
         "the concurrent writer's staged file was swept into a daily_engine commit"
     )
+
+
+# --- 8. Phase 12 / JRNL-02: the GRADING write is the THIRD writer, and it must lock too ---
+
+
+@pytest.mark.integration
+def test_grading_write_takes_the_lock(
+    daily_repo: Path,  # noqa: F811 -- imported fixture, pytest parameter shadowing is expected
+    pg_conn: psycopg.Connection[Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """JRNL-02 / 12-RESEARCH.md Summary #1: `store.write_graded_fields()` is the third writer of
+    ledger/predictions.jsonl (after commit_decision's append_prediction and _commit_brief's
+    stage+commit) and plan 08-10's retrofit left it unlocked. It does its own read -> compute ->
+    full-file-rewrite internally, so an unlocked run can overwrite a concurrent, already-committed
+    append with a stale snapshot. With the lock held externally the write must be refused before
+    it starts: no torn file, no partial rewrite, graded_at untouched, and the refusal recorded in
+    outcome.errors by step() rather than crashing the run out of its brief."""
+    monkeypatch.setattr("engine.journal.cas.get_settings", lambda: _FastLockSettings())
+
+    # made_at MUST sit inside the daily_repo fixture's seeded window (_calendar_dates(DAY, 200)
+    # = DAY-199 .. DAY) or grade_matured returns SkippedGrade and write_graded_fields is never
+    # reached -- see 12-RESEARCH.md Summary #2 and grading.MAX_PRICE_LOOKBACK_DAYS = 10.
+    row = _prediction_row(
+        id_="22222222-2222-2222-2222-222222222222",
+        made_at=DAY - dt.timedelta(days=180),
+        matures_at=DAY,
+    )
+    ledger_path = daily_repo / LEDGER_PATH
+    ledger_path.parent.mkdir(parents=True, exist_ok=True)
+    ledger_path.write_text(row.model_dump_json() + "\n", encoding="utf-8", newline="\n")
+    scratch_git(daily_repo, "add", str(LEDGER_PATH))
+    scratch_git(daily_repo, "commit", "-qm", "seed one matured prediction")
+
+    before_bytes = ledger_path.read_bytes()
+    before_commits = _commit_count(daily_repo)
+
+    with journal_lock(daily_repo, timeout=5.0):
+        outcome = de.run_date(pg_conn, day=DAY, repo_root=daily_repo)
+
+    assert any(e.startswith("ledger-write:") for e in outcome.errors), (
+        f"the grading write did not go through step('ledger-write', ...) with the lock held: "
+        f"{outcome.errors}"
+    )
+    assert any(
+        "ledger grading write could not acquire the journal lock" in e for e in outcome.errors
+    ), f"the refusal did not name the date and the step: {outcome.errors}"
+    assert ledger_path.read_bytes() == before_bytes, (
+        "the grading write mutated ledger/predictions.jsonl while another writer held the lock"
+    )
+    assert read_predictions(ledger_path)[0].graded_at is None
+    assert _commit_count(daily_repo) == before_commits

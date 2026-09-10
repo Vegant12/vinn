@@ -412,6 +412,34 @@ Plans:
 
 **Plans:** 3 plans
 
+**Waves:** 1 = {01, 02} · 2 = {03}
+
+Plans:
+
+- [ ] 12-01-PLAN.md — JRNL-02: wrap `store.write_graded_fields()` (the third, unlocked writer of `ledger/predictions.jsonl`) in the same `journal_lock` as `_commit_brief`/`_persist_run_log`, proven by a new held-lock concurrency test, with the static 2-commits/3-lock-blocks invariant updated in the same commit
+- [ ] 12-02-PLAN.md — LEDGER-04/LEDGER-05: move `test_ledger04_...`'s seeded `made_at` from `DAY - 365` (outside the `daily_repo` fixture's 200-day `index_daily` window, so `grade_matured` correctly skipped it) to `DAY - 180`, no fixture widening and no grading-code change; plus two scope-adjacent red-test corrections in the same file (no requirement ID, cited from 12-RESEARCH.md Open Question 2)
+- [ ] 12-03-PLAN.md — OPS-03: exclude `RunLogRow`'s three wall-clock fields from `_persist_run_log`'s commit-suppression comparison (anchored on git HEAD's row, `git add` skipped entirely when suppressed) and carry `committed`/`commit_sha` forward in `upsert_run_row` so a no-commit rerun cannot null the day's brief-commit sha
+
+**Notes (2026-09-10, planning):** no `/gsd-discuss-phase` ran for this phase, so 12-RESEARCH.md's
+Open Questions were resolved by the planner and recorded as explicit, citable decisions rather than
+left blocking. **OQ1** (OPS-03 semantics) adopted as plan 12-03 **D-01**: timing-only differences
+never earn a commit, business fields are derived by exclusion so a future field defaults to
+"meaningful", and the comparison is HEAD-anchored so a lock-refused commit still gets retried.
+Needs eventual operator confirmation — it is a product-semantics call, not a bug fix. **OQ2**
+adopted: the two scope-adjacent red tests (`test_quiet_day_..._makes_one_commit`,
+`test_non_trading_date_is_a_clean_skip`) are fixed in plan 12-02 Task 2, tagged in frontmatter as
+`scope_adjacent` and mapped to no requirement ID. **OQ3** adopted: no real matured prediction exists
+in production (earliest `matures_at` 2026-12-19), so integration-test-live against real Postgres is
+this phase's verification ceiling for LEDGER-05; seeding a synthetic prediction into the real ledger
+was rejected as a LEDGER-01/02 violation.
+
+Planning also found a second, coupled OPS-03 defect that 12-RESEARCH.md had not: on a rerun whose
+brief was byte-identical, `_commit_brief` returns `(False, None)` and the rebuilt run-log row
+**overwrites the day's real brief-commit sha with null** — a fact `engine/ops/heartbeat.py` renders
+into `reports/status.md` and OPS-04's watchdog reads. Excluding only the timing fields would not
+have made the rerun suppress, because `committed`/`commit_sha` also differ. Both are fixed together
+in plan 12-03.
+
 ## Dependencies and Parallel Tracks
 
 **Strict chain (each blocks the next):**

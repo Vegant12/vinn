@@ -109,6 +109,34 @@ def test_upsert_preserves_existing_ack_at_when_incoming_is_none(tmp_path: Path) 
     assert rows[0].decisions == 9
 
 
+def test_upsert_preserves_existing_commit_sha_when_rerun_made_no_commit(tmp_path: Path) -> None:
+    """OPS-03 (plan 12-03 D-01): a rerun whose brief was byte-identical makes no new commit and
+    reports committed=False/commit_sha=None. That must not null out the day's real brief-commit
+    sha -- the same reasoning as the ack_at carry-forward above."""
+    path = tmp_path / "run_log.jsonl"
+    upsert_run_row(path, _row(20))                                   # committed=True, "a"*40
+    upsert_run_row(path, _row(20, committed=False, commit_sha=None))
+    rows = read_run_log(path)
+    assert len(rows) == 1
+    assert rows[0].committed is True
+    assert rows[0].commit_sha == "a" * 40
+
+
+def test_upsert_lets_a_real_new_commit_sha_overwrite(tmp_path: Path) -> None:
+    path = tmp_path / "run_log.jsonl"
+    upsert_run_row(path, _row(20))
+    upsert_run_row(path, _row(20, commit_sha="b" * 40))
+    assert read_run_log(path)[0].commit_sha == "b" * 40
+
+
+def test_upsert_has_nothing_to_carry_forward_on_a_first_run(tmp_path: Path) -> None:
+    path = tmp_path / "run_log.jsonl"
+    upsert_run_row(path, _row(20, committed=False, commit_sha=None))
+    rows = read_run_log(path)
+    assert rows[0].committed is False
+    assert rows[0].commit_sha is None
+
+
 def test_upsert_keeps_rows_sorted_ascending_by_date(tmp_path: Path) -> None:
     path = tmp_path / "run_log.jsonl"
     upsert_run_row(path, _row(22))
@@ -167,3 +195,19 @@ def test_write_ack_already_acknowledged_raises(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="already acknowledged"):
         write_ack(path, {dt.date(2026, 8, 20): {"ack_at": _dt(20, 19, 0)}})
     assert path.read_bytes() == before
+
+
+def test_run_log_timing_and_business_fields_partition_the_schema() -> None:
+    """OPS-03 (plan 12-03 D-01): the two constants must be an exact, disjoint partition of
+    RunLogRow's fields, and the business set must be derived by exclusion -- so a field added to
+    RunLogRow later lands in the compared set automatically and causes a commit rather than being
+    silently suppressed."""
+    from engine.schema.run_log import (
+        RUN_LOG_BUSINESS_FIELDS,
+        RUN_LOG_COLUMNS,
+        RUN_LOG_TIMING_FIELDS,
+    )
+
+    assert RUN_LOG_TIMING_FIELDS == ("started_at", "finished_at", "duration_s")
+    assert set(RUN_LOG_TIMING_FIELDS) | set(RUN_LOG_BUSINESS_FIELDS) == set(RUN_LOG_COLUMNS)
+    assert set(RUN_LOG_TIMING_FIELDS) & set(RUN_LOG_BUSINESS_FIELDS) == set()

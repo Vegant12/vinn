@@ -66,8 +66,10 @@ def read_run_log(path: Path = RUN_LOG_PATH) -> tuple[RunLogRow, ...]:
 
 def upsert_run_row(path: Path, row: RunLogRow) -> Literal["appended", "replaced"]:
     """OPS-03's idempotency guarantee. Replace the existing row for `row.date` if one exists
-    (carrying forward its `ack_at` when the incoming row's `ack_at` is None), otherwise insert
-    and re-sort ascending by `date`. Returns whether the row was appended or replaced."""
+    (carrying forward its `ack_at` when the incoming row's `ack_at` is None, and carrying forward
+    its `committed`/`commit_sha` when the incoming row records no commit of its own -- plan 12-03
+    D-01), otherwise insert and re-sort ascending by `date`. Returns whether the row was appended
+    or replaced."""
     rows = read_run_log(path)
 
     existing_index: int | None = None
@@ -80,6 +82,19 @@ def upsert_run_row(path: Path, row: RunLogRow) -> Literal["appended", "replaced"
         existing = rows[existing_index]
         if row.ack_at is None and existing.ack_at is not None:
             row = row.model_copy(update={"ack_at": existing.ack_at})
+        # OPS-03 (Phase 12, plan 12-03 D-01): `committed`/`commit_sha` record THE DAY's brief
+        # commit, not "did this particular invocation commit". A rerun whose brief was
+        # byte-identical makes no new commit and arrives with committed=False/commit_sha=None;
+        # letting that overwrite the day's row would null out the sha of a commit that
+        # demonstrably exists -- a fact engine/ops/heartbeat.py renders into reports/status.md and
+        # OPS-04's watchdog reads off the remote. Carry the existing pair forward, exactly as
+        # ack_at is carried forward above. A rerun that DOES make a new commit arrives with
+        # commit_sha set and overwrites normally. The invocation-level fact is not lost: it stays
+        # on DailyRunOutcome.committed, which is what the caller and its tests assert.
+        if not row.committed and row.commit_sha is None and existing.commit_sha is not None:
+            row = row.model_copy(
+                update={"committed": existing.committed, "commit_sha": existing.commit_sha}
+            )
         new_rows = list(rows)
         new_rows[existing_index] = row
         outcome: Literal["appended", "replaced"] = "replaced"

@@ -95,3 +95,17 @@ def run_status(*, skipped: bool, committed: bool, errors: Sequence[str]) -> RunS
 
 RUN_LOG_COLUMNS: tuple[str, ...] = tuple(RunLogRow.model_fields)
 RunLogRowAdapter: TypeAdapter[RunLogRow] = TypeAdapter(RunLogRow)
+
+# OPS-03 (Phase 12, plan 12-03 D-01). These three wall-clock fields are captured fresh on every
+# run_date() invocation, so a rerun of an already-logged date produces a row whose CONTENT always
+# differs even when nothing meaningful about the run changed -- which is why _persist_run_log's
+# `git diff --cached --quiet` check never suppressed the ops(OPS-02) commit on a rerun. They are
+# excluded from that "did anything change" comparison. They are still WRITTEN to disk every run:
+# the file always reflects the latest run's timing, it just does not by itself earn a commit.
+RUN_LOG_TIMING_FIELDS: tuple[str, ...] = ("started_at", "finished_at", "duration_s")
+
+# Derived by EXCLUSION on purpose: a field added to RunLogRow later is business-relevant by
+# default, so an unclassified new field causes a commit rather than being silently suppressed.
+RUN_LOG_BUSINESS_FIELDS: tuple[str, ...] = tuple(
+    name for name in RUN_LOG_COLUMNS if name not in RUN_LOG_TIMING_FIELDS
+)

@@ -81,7 +81,7 @@ from engine.ops.heartbeat import STATUS_PATH, render_status_markdown
 from engine.risk.engine import evaluate_date as evaluate_risk
 from engine.risk.engine import load_holdings
 from engine.risk.engine import write_date as write_risk
-from engine.schema.run_log import RunLogRow, run_status
+from engine.schema.run_log import RUN_LOG_TIMING_FIELDS, RunLogRow, run_status
 from engine.schema.tracked_universe import load_tracked_universe
 from engine.schema.trigger import TriggerRow
 from engine.triggers.engine import TriggerRunOutcome
@@ -372,6 +372,48 @@ def _degraded_brief_markdown(
     return "\n".join(lines)
 
 
+def _committed_run_row(repo_root: Path, day: dt.date) -> RunLogRow | None:
+    """OPS-03 (plan 12-03 D-01). The run-log row for `day` as it exists in git HEAD, or None when
+    HEAD has no run log, no row for that date, or is unreadable.
+
+    Anchored on HEAD, not on the working-tree file, because the question _persist_run_log needs
+    answered is "does git history already hold this row?" -- and the working-tree file has already
+    been rewritten by this very run. HEAD-anchoring also keeps the refused-commit case correct: if
+    an earlier invocation's commit was blocked by a held journal lock, HEAD has no row for the date
+    and the next run commits rather than suppressing forever.
+    """
+    proc = subprocess.run(
+        ["git", "show", f"HEAD:{RUN_LOG_PATH.as_posix()}"],
+        cwd=repo_root, capture_output=True, text=True,
+    )
+    if proc.returncode != 0:          # no HEAD yet, or the path is absent in HEAD
+        return None
+    for line in proc.stdout.splitlines():
+        if not line.strip():
+            continue
+        try:
+            candidate = RunLogRow.model_validate_json(line)
+        except Exception:  # noqa: BLE001 -- a malformed historical row must never block a commit
+            continue
+        if candidate.date == day:
+            return candidate
+    return None
+
+
+def _same_run_row_ignoring_timing(left: RunLogRow, right: RunLogRow) -> bool:
+    """OPS-03 (plan 12-03 D-01). Equality on every RunLogRow field EXCEPT the three wall-clock
+    fields in RUN_LOG_TIMING_FIELDS, which differ on every invocation by construction and are the
+    sole reason a rerun's row was never byte-identical. Every other field -- including any field
+    added to RunLogRow in future -- is compared, so an unclassified new field causes a commit
+    rather than a silent suppression."""
+    left_fields = left.model_dump()
+    right_fields = right.model_dump()
+    for name in RUN_LOG_TIMING_FIELDS:
+        left_fields.pop(name, None)
+        right_fields.pop(name, None)
+    return left_fields == right_fields
+
+
 def _persist_run_log(
     *,
     repo_root: Path,
@@ -392,16 +434,36 @@ def _persist_run_log(
     supplied, `render_status_markdown` appends the "## Escalation rate (KPI)" section.
     """
     run_log_path = repo_root / RUN_LOG_PATH
+    prior_committed = _committed_run_row(repo_root, row.date)
     upsert_run_row(run_log_path, row)
+
+    rows = read_run_log(run_log_path)
+    effective_row = next((r for r in rows if r.date == row.date), row)
 
     status_path = repo_root / STATUS_PATH
     status_path.parent.mkdir(parents=True, exist_ok=True)
     with open(status_path, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(
-            render_status_markdown(
-                read_run_log(run_log_path), generated_at=generated_at, escalation=escalation
-            )
+            render_status_markdown(rows, generated_at=generated_at, escalation=escalation)
         )
+
+    # OPS-03 (plan 12-03 D-01): "a rerun for the same date produces the same result". Both files
+    # above are ALWAYS written -- the run log and status page always reflect the latest run's
+    # timing. But git history only gains a commit when something meaningful changed. The three
+    # wall-clock fields differ on every invocation by construction, so the `git diff --cached
+    # --quiet` check below could never suppress the rerun's ops(OPS-02) commit, and a rerun
+    # produced a brand-new sha every time.
+    #
+    # `git add` is skipped ENTIRELY on the suppressed path rather than staged-then-reverted:
+    # _commit_brief's `git commit -m` carries no pathspec and therefore commits the whole index,
+    # so a staged-but-suppressed run_log.jsonl would be swept into the next brief(BRIEF-01) commit
+    # under the wrong subject. Unstaged content cannot be. The files stay modified-but-unstaged
+    # until the next run whose row differs meaningfully, which stages and commits both -- the
+    # working tree self-heals rather than drifting.
+    if prior_committed is not None and _same_run_row_ignoring_timing(
+        prior_committed, effective_row
+    ):
+        return
 
     add_paths = [str(run_log_path.relative_to(repo_root)), str(status_path.relative_to(repo_root))]
     # Phase 8 / JRNL-02 (plan 08-10): this is daily_engine's SECOND git-committing path, and

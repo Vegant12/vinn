@@ -482,6 +482,23 @@ until both read clean.
   rationale, and Phase 7 step 3 below for the guard's own contract). A SKIPPED row does not
   alert (OPS-06), so check `reports/status.md` if briefs stop appearing on days the market was
   open.
+- **A missing `alerter` binary silently kills the DELIV-01 desktop banner even on an
+  otherwise-successful run — first observed on the 2026-09-10 20:00 WIB fire, which was
+  otherwise the first fully successful end-to-end chain** (`commit_sha: c04ed0d`,
+  `decisions: 4`, `status: OK`). Symptom: `~/Library/Logs/idxresearch/daily_engine.err.log`
+  contains `notify: \`alerter\` not found -- install it with \`brew install
+  vjeantet/tap/alerter\`; the run itself is unaffected`; `ack_at` stays `null` in that
+  date's `ledger/run_log.jsonl` row even on an ACTION REQUIRED day; no banner ever appeared.
+  It is easy to miss precisely because the run still records `status: OK` and the brief
+  still commits and pushes — `notify_daily.py` treats a missing `alerter` as a non-event by
+  design (T-07-24), so nothing in the run log, `reports/status.md`, or the OPS-04 watchdog
+  flags it. The only in-band evidence is that one stderr line. **`ack_at: null` alone does
+  NOT prove this failure** — an operator can simply not click a banner that did display —
+  so the err.log line is the discriminating evidence, and it is what to check first. Cause:
+  launchd's minimal `PATH` plus the plist's own PATH string omitting `/opt/homebrew/bin`,
+  where `alerter` is installed. Fixed by adding `/opt/homebrew/bin` to the plist's
+  `EnvironmentVariables` PATH (quick-260910-tb3) — the same root cause as the `uv` PATH fix
+  above, a second instance of it.
 
 ## Phase 5 — the trigger and risk engine
 
@@ -748,6 +765,17 @@ reads as "current directory") — sanity-check the installed file with
 `grep -A2 EnvironmentVariables ~/Library/LaunchAgents/com.idxresearch.dailyengine.plist`
 before bootstrapping.
 
+The PATH string must also carry `/opt/homebrew/bin`, because `alerter` (DELIV-01's desktop
+notifier) is invoked by bare name (`ALERTER = "alerter"` in `scripts/notify_daily.py`,
+resolved via `subprocess.run`) and is installed there on this machine
+(`brew install vjeantet/tap/alerter`). More generally: any Homebrew-installed executable
+this pipeline calls by bare name belongs on this PATH — the `uv` and `alerter` entries are
+two instances of the same rule, not two separate problems. Unlike `__UV_BIN_DIR__`,
+`/opt/homebrew/bin` is a literal path, not a substituted token, so the `sed` command above
+is unchanged by this fix. Use the same `grep -A2 EnvironmentVariables
+~/Library/LaunchAgents/com.idxresearch.dailyengine.plist` sanity-check to confirm the
+installed copy carries it.
+
 **If the repo lives on an external/removable volume** (confirmed on this machine,
 07-OPS-RECORD.md "Observed integrations"): `launchd`'s `posix_spawn` refuses to open
 `StandardOutPath`/`StandardErrorPath` on that volume — it fails with exit 78 (`EX_CONFIG`,
@@ -829,6 +857,7 @@ Check the current acknowledgement rate monthly with `uv run python scripts/ack_c
 | `launchd` refuses to write `StandardOutPath`/`StandardErrorPath` to a file on an external/removable volume — confirmed on this machine (07-OPS-RECORD.md) | macOS `posix_spawn` behaviour for launchd-spawned processes on non-boot volumes | If the repo ever moves back to the boot volume, the `__LOG_DIR__` substitution can safely point at `__REPO_ROOT__/logs` again — but on an external volume it must stay on the boot volume | Fixed for this machine by installing logs to `~/Library/Logs/idxresearch/`; re-evaluate if the hosting setup changes |
 | `token_usage` is always 0 in this LLM-free phase | Phase 7 has no LLM/MCP step on the brief path (BRIEF-02) | The field exists so Phase 9 has somewhere honest to write | Phase 9's analysis pipeline |
 | `launchd` gives a spawned agent a minimal `PATH` (`/usr/bin:/bin:/usr/sbin:/sbin`) that excludes both common `uv` install directories (`~/.local/bin`, `/opt/homebrew/bin`), and the local pre-commit hooks shell out to a bare `uv` | launchd's default environment for this job, confirmed via `launchctl print gui/501/com.idxresearch.dailyengine` (2026-09-03) | `daily_engine.py` logs `failed to persist/push run-log row: Command '['git', 'commit', ...]' returned non-zero exit status 1` in `daily_engine.err.log`, while `reports/status.md` and `ledger/run_log.jsonl` show uncommitted working-tree changes and OPS-04 reports a missing run; first observed on the 2026-09-02 overnight fire | The `__UV_BIN_DIR__` PATH substitution in the plist (this task) |
+| launchd's minimal `PATH` also excluded `/opt/homebrew/bin`, where `alerter` lives, and `scripts/notify_daily.py` invokes it by bare name (`ALERTER = "alerter"`) — the same root cause as the `uv` row above it, second instance | The PATH string added by quick-260903-ejy covered `uv` only; confirmed 2026-09-10 via `which alerter` -> `/opt/homebrew/bin/alerter` | `daily_engine.err.log` logs `notify: \`alerter\` not found -- install it with \`brew install vjeantet/tap/alerter\`; the run itself is unaffected`; the run still records `OK` and commits, but the DELIV-01 banner never displays and `ack_at` stays `null`. First observed on the 2026-09-10 fire — an ACTION REQUIRED day with 4 decisions | Appending `/opt/homebrew/bin` to the plist's `EnvironmentVariables` PATH (quick-260910-tb3) |
 | `git push` from an unattended `launchd`-triggered run relies on the same cached HTTPS credential (`osxkeychain`) as an interactive session — this has been unit/integration-tested (a real push against a scratch remote) but **not yet observed from an actual unattended `launchd` firing on this machine**, since the market-data staleness gap (07-OPS-RECORD.md) has so far prevented a real run from reaching the push step | 07-REVIEW.md CR-01's fix is new; the market-data gap and the push-from-launchd path haven't yet overlapped in a single observed run | If the keychain credential is ever inaccessible from the `launchd` GUI session context (untested), the run would commit locally but never push — indistinguishable from OPS-04's "no run" alert until `git log` vs. `git ls-remote origin main` is checked by hand (see the alert-response table above) | The first real trading-day run once the data gap closes; if it fails to push, switch to an SSH deploy key (`IDX_SSH_KEY_PATH` already exists in `engine/config.py` for exactly this) rather than debugging keychain access from a background session |
 
 ## MCP Services (idx-data, idx-journal)

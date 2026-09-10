@@ -393,11 +393,16 @@ def test_main_with_no_date_and_no_range_prints_usage_and_returns_1(capsys: Any) 
 def test_quiet_day_writes_brief_and_scorecard_and_makes_one_commit(
     daily_repo: Path, pg_conn: psycopg.Connection[Any]
 ) -> None:
+    """One BRIEF commit per day, plus the ops(OPS-02) run-log commit that has followed it since
+    Phase 7 -- two commits total, in that order. The function name predates that second commit and
+    is kept for the audit trail in .planning/phases/06-* and 09-*; the contract asserted here is
+    the real one. Sibling: test_journal_lock_retrofit.py::
+    test_daily_engine_commit_succeeds_when_lock_is_free, corrected to +2 in plan 08-10."""
     before = _commit_count(daily_repo)
     outcome = de.run_date(pg_conn, day=DAY, repo_root=daily_repo)
 
     assert outcome.committed is True
-    assert _commit_count(daily_repo) == before + 1
+    assert _commit_count(daily_repo) == before + 2
 
     brief_path = daily_repo / "reports" / "daily" / "2026-06-15.md"
     scorecard_path = daily_repo / "reports" / "scorecard.md"
@@ -408,11 +413,12 @@ def test_quiet_day_writes_brief_and_scorecard_and_makes_one_commit(
     assert lines[0] == "---"
     assert lines[1] == "model_version: deterministic"
 
-    subject = _git_log_subjects(daily_repo)[0]
-    assert subject.startswith("brief(BRIEF-01): 2026-06-15 ")
-    assert "NO CHANGE" in subject or "ACTION REQUIRED" in subject
+    subjects = _git_log_subjects(daily_repo)
+    assert subjects[0].startswith("ops(OPS-02): 2026-06-15 run ")
+    assert subjects[1].startswith("brief(BRIEF-01): 2026-06-15 ")
+    assert "NO CHANGE" in subjects[1] or "ACTION REQUIRED" in subjects[1]
 
-    show = scratch_git(daily_repo, "show", "--name-only", "--format=", "HEAD")
+    show = scratch_git(daily_repo, "show", "--name-only", "--format=", "HEAD~1")
     named = {line for line in show.splitlines() if line}
     assert "reports/daily/2026-06-15.md" in named
     assert "reports/scorecard.md" in named
@@ -483,16 +489,31 @@ def test_dry_run_writes_no_trigger_or_risk_rows_to_postgres(
 def test_non_trading_date_is_a_clean_skip(
     daily_repo: Path, pg_conn: psycopg.Connection[Any]
 ) -> None:
-    non_trading = dt.date(2026, 1, 1)  # never inserted into index_daily, but inside
-    # index_daily's loaded [min, max] range (DAY - 199 days .. DAY covers this).
+    """DATA-08: 'not a trading day' is answered by ROW ABSENCE in the trading_days view, never a
+    weekday calculation. The daily_repo fixture seeds index_daily for EVERY calendar day in
+    _calendar_dates(DAY, 200) -- weekends and holidays included -- so 2026-01-01 genuinely WAS a
+    trading day for this fixture and the old comment ('never inserted into index_daily') was wrong
+    about its own fixture (12-RESEARCH.md Pitfall 4). Punch the hole explicitly instead: delete the
+    interior COMPOSITE row so the date is truly absent while loaded_range's [min, max] is unchanged
+    (2026-01-01 is interior to 2025-11-28 .. 2026-06-15, so is_trading_day answers False rather
+    than raising CalendarRangeError). A clean skip still writes and COMMITS its SKIPPED run-log row
+    -- OPS-02/OPS-09: a skipped day that never reaches the remote is indistinguishable from a Mac
+    that never woke."""
+    non_trading = dt.date(2026, 1, 1)
+    pg_conn.execute(
+        "DELETE FROM index_daily WHERE index_code = 'COMPOSITE' AND ts = %(ts)s",
+        {"ts": non_trading},
+    )
     before = _commit_count(daily_repo)
+
     outcome = de.run_date(pg_conn, day=non_trading, repo_root=daily_repo)
 
     assert outcome.skipped is True
     assert outcome.skip_reason is not None
     assert "not a trading day" in outcome.skip_reason
     assert not (daily_repo / "reports" / "daily" / "2026-01-01.md").exists()
-    assert _commit_count(daily_repo) == before
+    assert _commit_count(daily_repo) == before + 1
+    assert _git_log_subjects(daily_repo)[0].startswith("ops(OPS-02): 2026-01-01 run SKIPPED")
 
 
 @pytest.mark.integration
@@ -637,7 +658,16 @@ def _prediction_row(
 def test_ledger04_grades_a_matured_prediction_and_the_scorecard_reflects_it(
     daily_repo: Path, pg_conn: psycopg.Connection[Any]
 ) -> None:
-    made_at = DAY - dt.timedelta(days=365)
+    # 12-RESEARCH.md Summary #2 / LEDGER-04: made_at MUST fall inside the daily_repo fixture's
+    # seeded index_daily window, _calendar_dates(DAY, 200) = 2025-11-28 .. 2026-06-15. At
+    # DAY - 365 the benchmark leg's _index_close_on_or_before() finds no row within
+    # grading.MAX_PRICE_LOOKBACK_DAYS (10 calendar days) and grade_matured correctly returns a
+    # SkippedGrade per its D-11 contract ("a prediction with no usable price is left UNGRADED,
+    # never graded against a substituted price") -- so outcome.graded was 0 because the test asked
+    # for a price the fixture never had, not because grading is broken. 180 days still exercises
+    # the real maturity + benchmark-return path and needs no fixture change (ROADMAP phase-12
+    # success criterion 2 forbids widening the fixture).
+    made_at = DAY - dt.timedelta(days=180)
     row = _prediction_row(
         id_="11111111-1111-1111-1111-111111111111", made_at=made_at, matures_at=DAY
     )

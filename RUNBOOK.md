@@ -500,6 +500,43 @@ until both read clean.
   `EnvironmentVariables` PATH (quick-260910-tb3) — the same root cause as the `uv` PATH fix
   above, a second instance of it.
 
+### Phase 11 handover — what a normal evening now looks like
+
+19:55 WIB the Mac wakes (`pmset repeat wakeorpoweron MTWRF`). At 20:00 `launchd` fires
+`scripts/run_daily.sh`, which resolves today's WIB date and execs `daily_engine.py --date`. That
+one process runs: `ihsg` top-up (before the trading-day gate), then `ohlcv_flow`,
+`ticker_flags`, `announcements`, `reconcile`, `adjust`, `indicators`, then triggers, risk,
+grading, the LLM step, the brief, the scorecard, one commit, the run-log row, the push, and one
+notification. If the IHSG chart has not published yet, the run self-heals to a SKIPPED row (not
+a crash) and a **second fire at 22:00 WIB** retries the whole thing — safe against duplicating
+work because `run_date`'s `skip_if_complete` guard exits immediately on a date whose row is
+already `status: OK`.
+
+Observed duration on 2026-09-10 (the first fully successful end-to-end chain): **348s**
+(the pre-Phase-11 baseline, without the ETL half, was 717s — faster here because this run had
+fewer LLM decisions to analyse, not because the added ETL/compute work is free). Full evidence:
+`.planning/phases/11-schedule-data-compute-pipeline/11-OPS-RECORD.md`.
+
+If briefs stop appearing, check in this order:
+1. `reports/status.md` — the last run's status and `skip_reason`. A run of SKIPPED days on
+   weekdays the market was open, at BOTH the 20:00 and 22:00 fires, means the IHSG chart is
+   publishing later than 22:00; the fallback time may need to move again.
+2. `~/Library/Logs/idxresearch/daily_engine.err.log` — a `ModuleNotFoundError` here means
+   `.venv` drifted; run `uv sync`. A `psycopg.OperationalError: connection refused` means the
+   local Postgres container is down (confirmed to happen for real after a host reboot despite
+   `restart: unless-stopped` — `docker compose up -d` recovers it, then re-run the catch-up
+   before the next scheduled fire). A `notify: \`alerter\` not found` line means the desktop
+   banner did not display even though everything else succeeded — check the plist's installed
+   `EnvironmentVariables` PATH.
+3. `uv run python scripts/catchup_phase11.py --coverage-only` — if the oracle has fallen more
+   than a quarter behind again, the daily `--top-up` cannot recover it alone; re-run the
+   catch-up.
+
+**Known open items, not yet closed:** nothing keeps the Mac awake *between* the 20:00 and 22:00
+fires if it re-sleeps (each fire's `caffeinate -s` covers only its own invocation); Docker
+Desktop is not configured to launch at login, so the 2026-09-04–09-08 outage can recur after any
+future reboot.
+
 ## Phase 5 — the trigger and risk engine
 
 **Running it.**

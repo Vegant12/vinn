@@ -136,7 +136,7 @@ The deterministic minimum viable product. This works with no MCP server and no L
 
 - [x] **OPS-01**: The deterministic pipeline runs automatically after close on every trading day
 - [x] **OPS-02**: Every run is logged with status, timing, tickers, and token usage
-- [ ] **OPS-03**: Pipelines are keyed so that a rerun for the same date produces the same result
+- [x] **OPS-03**: Pipelines are keyed so that a rerun for the same date produces the same result
 - [x] **OPS-04**: An external dead-man's switch alerts on the absence of a successful run, not the presence of a failure
 - [x] **OPS-05**: A partial run is surfaced as loudly as a failed run
 - [x] **OPS-06**: Alert volume is bounded to roughly one per week in normal operation
@@ -374,7 +374,7 @@ Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phas
 | BRIEF-09 | Phase 6 | Pending |
 | OPS-01 | Phase 11 | Complete |
 | OPS-02 | Phase 7 | Complete |
-| OPS-03 | Phase 12 | Pending |
+| OPS-03 | Phase 12 | Complete |
 | OPS-04 | Phase 11 | Complete |
 | OPS-05 | Phase 7 | Complete |
 | OPS-06 | Phase 7 | Complete |

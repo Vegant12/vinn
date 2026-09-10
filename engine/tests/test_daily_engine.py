@@ -439,10 +439,33 @@ def test_rerun_overwrites_the_same_file_not_a_duplicate(
 def test_rerun_with_identical_content_makes_no_commit(
     daily_repo: Path, pg_conn: psycopg.Connection[Any]
 ) -> None:
-    de.run_date(pg_conn, day=DAY, repo_root=daily_repo)
+    """OPS-03. Diagnosed in Phase 12 (12-RESEARCH.md Summary #3): this was a REAL duplicate-commit
+    bug, not test-state leakage -- reproduced with this test running completely alone, which
+    supersedes 09-12 deferred-items.md's 'likely shared Postgres state... or calendar-fixture
+    drift' hypothesis. RunLogRow's started_at/finished_at/duration_s are captured fresh every run,
+    so _persist_run_log's `git diff --cached --quiet` check could never suppress the rerun's
+    ops(OPS-02) commit. Fixed in plan 12-03 by comparing the freshly upserted row against git
+    HEAD's row for the same date on every field EXCEPT RUN_LOG_TIMING_FIELDS (D-01), and by
+    carrying committed/commit_sha forward in upsert_run_row so a no-commit rerun cannot null the
+    day's real brief-commit sha.
+
+    `generated_at` is pinned to the SAME value on both calls: render_brief embeds it at
+    second resolution (`isoformat(timespec="seconds")`), and `run_date` captures a fresh
+    `dt.datetime.now(JAKARTA_TZ)` per call when it is omitted (line 731's `resolved_generated_at`)
+    -- a real, pre-existing, already-documented defect (see the `skip_if_complete` comment block
+    a few lines above `resolved_generated_at`'s definition) that makes two back-to-back calls
+    straddling a wall-clock second produce a genuinely different brief body and a genuinely new
+    brief(BRIEF-01) commit, unrelated to this test's own subject (the run-log's OPS-02 commit).
+    Production works around that defect for its one same-day-rerun case (the 22:00 WIB fallback
+    fire) via `skip_if_complete`, which refuses to re-run an already-OK day at all rather than
+    relying on content-level dedup. This test isolates the variable it actually means to prove --
+    identical BUSINESS content producing no new commit -- by holding the clock still, exactly as
+    it already holds `day` still."""
+    fixed_generated_at = dt.datetime.combine(DAY, dt.time(20, 0), tzinfo=de.JAKARTA_TZ)
+    de.run_date(pg_conn, day=DAY, repo_root=daily_repo, generated_at=fixed_generated_at)
     before = _commit_count(daily_repo)
 
-    second = de.run_date(pg_conn, day=DAY, repo_root=daily_repo)
+    second = de.run_date(pg_conn, day=DAY, repo_root=daily_repo, generated_at=fixed_generated_at)
 
     assert second.committed is False
     assert second.commit_sha is None

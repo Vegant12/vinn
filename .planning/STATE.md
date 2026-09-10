@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: "Completed quick task 260910-tb3: Added /opt/homebrew/bin to launchd plist EnvironmentVariables PATH (second instance of the 260903-ejy root cause) so alerter resolves for DELIV-01 notifications; documented the failure mode in RUNBOOK Phase 11 and Phase 7 known-limits; live agent reinstalled and alerter resolution proved under the corrected PATH. DELIV-01 re-fire and human Acknowledge-banner click remain outstanding, left to the orchestrator."
-last_updated: "2026-09-10T14:13:00.000Z"
-last_activity: "2026-09-10 -- Completed quick task 260910-tb3: Fix launchd plist PATH -- add /opt/homebrew/bin so alerter resolves"
+stopped_at: "Phase 11 complete: real overnight launchd fire reached the full ETL/compute/trigger/risk/brief/notify/acknowledge chain (2026-09-10); five production defects found and fixed live; 11-OPS-RECORD.md and 11-REVIEW.md recorded; verification human_needed (2 UAT items pending, operator approved proceeding)"
+last_updated: "2026-09-10T15:20:00.000Z"
+last_activity: "2026-09-10 -- Completed phase 11: schedule-data-compute-pipeline"
 progress:
   total_phases: 13
-  completed_phases: 11
+  completed_phases: 12
   total_plans: 109
-  completed_plans: 108
-  percent: 99
+  completed_plans: 109
+  percent: 100
 ---
 
 # Project State
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-08-05)
 
 **Core value:** Never lose a thesis or the reasoning behind it — every position has a written, falsifiable rationale in git, and every rated call is logged so decision quality becomes measurable rather than remembered.
-**Current focus:** Phase 11 — schedule-data-compute-pipeline
+**Current focus:** Phase 12 — ledger-write-safety-grading-fix
 
 ## Current Position
 
-Phase: 11 (schedule-data-compute-pipeline) — EXECUTING
-Plan: 1 of 4
-Status: Executing Phase 11
-Last activity: 2026-09-10 -- Completed quick task 260910-tb3: Fix launchd plist PATH -- add /opt/homebrew/bin so alerter resolves
+Phase: 12
+Plan: Not started
+Status: Ready to plan Phase 12
+Last activity: 2026-09-10 -- Completed phase 11: schedule-data-compute-pipeline
 
 Progress: [██████████] 100%
 
@@ -36,7 +36,7 @@ Progress: [██████████] 100%
 
 **Velocity:**
 
-- Total plans completed: 58
+- Total plans completed: 62
 - Average duration: —
 - Total execution time: 0.0 hours
 
@@ -51,6 +51,7 @@ Progress: [██████████] 100%
 | 09 | 14 | - | - |
 | 999.1 | 7 | - | - |
 | 10 | 3 | - | - |
+| 11 | 4 | - | - |
 
 **Recent Trend:**
 

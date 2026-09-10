@@ -410,14 +410,14 @@ Plans:
 3. `test_rerun_with_identical_content_makes_no_commit` passes live, with the cause (test-state leakage vs. a real duplicate-commit bug) identified rather than left as "tentative."
 4. `reports/scorecard.md` reflects a real graded row after a live run (LEDGER-05, downstream of LEDGER-04).
 
-**Plans:** 3 plans
+**Plans:** 2/3 plans executed
 
 **Waves:** 1 = {01, 02} · 2 = {03}
 
 Plans:
 
-- [ ] 12-01-PLAN.md — JRNL-02: wrap `store.write_graded_fields()` (the third, unlocked writer of `ledger/predictions.jsonl`) in the same `journal_lock` as `_commit_brief`/`_persist_run_log`, proven by a new held-lock concurrency test, with the static 2-commits/3-lock-blocks invariant updated in the same commit
-- [ ] 12-02-PLAN.md — LEDGER-04/LEDGER-05: move `test_ledger04_...`'s seeded `made_at` from `DAY - 365` (outside the `daily_repo` fixture's 200-day `index_daily` window, so `grade_matured` correctly skipped it) to `DAY - 180`, no fixture widening and no grading-code change; plus two scope-adjacent red-test corrections in the same file (no requirement ID, cited from 12-RESEARCH.md Open Question 2)
+- [x] 12-01-PLAN.md — JRNL-02: wrap `store.write_graded_fields()` (the third, unlocked writer of `ledger/predictions.jsonl`) in the same `journal_lock` as `_commit_brief`/`_persist_run_log`, proven by a new held-lock concurrency test, with the static 2-commits/3-lock-blocks invariant updated in the same commit
+- [x] 12-02-PLAN.md — LEDGER-04/LEDGER-05: move `test_ledger04_...`'s seeded `made_at` from `DAY - 365` (outside the `daily_repo` fixture's 200-day `index_daily` window, so `grade_matured` correctly skipped it) to `DAY - 180`, no fixture widening and no grading-code change; plus two scope-adjacent red-test corrections in the same file (no requirement ID, cited from 12-RESEARCH.md Open Question 2)
 - [ ] 12-03-PLAN.md — OPS-03: exclude `RunLogRow`'s three wall-clock fields from `_persist_run_log`'s commit-suppression comparison (anchored on git HEAD's row, `git add` skipped entirely when suppressed) and carry `committed`/`commit_sha` forward in `upsert_run_row` so a no-commit rerun cannot null the day's brief-commit sha
 
 **Notes (2026-09-10, planning):** no `/gsd-discuss-phase` ran for this phase, so 12-RESEARCH.md's
@@ -498,7 +498,7 @@ Phases execute in numeric order, with Phase 8 permitted to run concurrently with
 | 9. Analysis Pipeline                                | 0/14           | Planned  | -          |
 | 10. Trigger Calibration & Phase 9 Gate Resolution   | 3/3            | Complete | 2026-09-02 |
 | 11. Schedule the Data & Compute Pipeline            | 4/4 | Complete    | 2026-09-10 |
-| 12. Ledger Write Safety & Grading Fix               | 0/3            | Planned  | -          |
+| 12. Ledger Write Safety & Grading Fix               | 2/3 | In Progress|  |
 
 
 

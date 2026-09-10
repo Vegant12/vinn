@@ -637,7 +637,16 @@ def _prediction_row(
 def test_ledger04_grades_a_matured_prediction_and_the_scorecard_reflects_it(
     daily_repo: Path, pg_conn: psycopg.Connection[Any]
 ) -> None:
-    made_at = DAY - dt.timedelta(days=365)
+    # 12-RESEARCH.md Summary #2 / LEDGER-04: made_at MUST fall inside the daily_repo fixture's
+    # seeded index_daily window, _calendar_dates(DAY, 200) = 2025-11-28 .. 2026-06-15. At
+    # DAY - 365 the benchmark leg's _index_close_on_or_before() finds no row within
+    # grading.MAX_PRICE_LOOKBACK_DAYS (10 calendar days) and grade_matured correctly returns a
+    # SkippedGrade per its D-11 contract ("a prediction with no usable price is left UNGRADED,
+    # never graded against a substituted price") -- so outcome.graded was 0 because the test asked
+    # for a price the fixture never had, not because grading is broken. 180 days still exercises
+    # the real maturity + benchmark-return path and needs no fixture change (ROADMAP phase-12
+    # success criterion 2 forbids widening the fixture).
+    made_at = DAY - dt.timedelta(days=180)
     row = _prediction_row(
         id_="11111111-1111-1111-1111-111111111111", made_at=made_at, matures_at=DAY
     )

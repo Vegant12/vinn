@@ -12,15 +12,15 @@ conviction: 4
 thesis_status: INTACT
 analyst_coverage: BROAD
 horizon_days: 365
-fair_value: null
-fv_method: null
-fv_updated: null
-buy_zone: null
-stop: null
+fair_value:
+fv_method:
+fv_updated:
+buy_zone:
+stop:
 targets: []
 position_cap_pct: 30
 current_weight_pct: 42.2
-adtv20_idr: null
+adtv20_idr:
 flags: []
 invalidators:
   - "Dividend cut or guided down"
@@ -63,6 +63,7 @@ Undervalued relative to fundamentals, with an attractive dividend yield (~12%).
 | Date | Type | Note | Report |
 |---|---|---|---|
 | 2026-08-10 | COVERAGE | Thesis file created at first ledger construction; backdated to first_covered 2026-06-10. Not a contemporaneous record. Invalidators drafted with Claude assistance and confirmed by the operator against filings. | — |
+| 2026-09-10 | PENDING_DECISION | R3 SYNTHESIS (2026-09-10): thesis_status = BROKEN. The stored invalidator "NIM compressing meaningfully below current level" has fired -- A4's fundamental-ratios pull (as_of 2026-08-27, surfaced since the thesis's 2026-08-10 last_reviewed date) shows net_interest_margin falling from 0.0595795 to 0.02026175 across its two most recent quarters, a ~66% relative decline in BRI's core profitability metric. Caveats on record: only two NIM data points (middle quarter truncated), and casa_ratio/credit_cost both improved over the same window -- see analysis/BBRI/2026-09-10/r3.md disconfirming_evidence for the full counter-case. Human decision required: no commit_decision tool is available to this pipeline; BUY rating and conviction 4 stand unchanged pending operator review. | — |
 
 ## Data gaps
 - `fair_value`, `fv_method`, `fv_updated`, `buy_zone`, `stop`, `targets`: all null/empty — the

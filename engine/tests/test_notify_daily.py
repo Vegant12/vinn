@@ -114,7 +114,12 @@ def test_compose_partial_or_failed_has_ack_and_status_in_title() -> None:
 
 def test_compose_failed_message_truncates_first_error_to_80_chars() -> None:
     long_error = "x" * 200
-    row = _row(status="FAILED", errors=(long_error,), decisions=0)
+    # Phase 12 plan 12-04: FAILED implies committed=False (RunLogRow._coherent), so this
+    # fixture must override committed/commit_sha alongside status rather than relying on
+    # _row's OK-day defaults.
+    row = _row(
+        status="FAILED", committed=False, commit_sha=None, errors=(long_error,), decisions=0
+    )
 
     notification = nd.compose(row, brief_path=None)
 

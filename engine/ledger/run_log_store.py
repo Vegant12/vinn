@@ -67,9 +67,9 @@ def read_run_log(path: Path = RUN_LOG_PATH) -> tuple[RunLogRow, ...]:
 def upsert_run_row(path: Path, row: RunLogRow) -> Literal["appended", "replaced"]:
     """OPS-03's idempotency guarantee. Replace the existing row for `row.date` if one exists
     (carrying forward its `ack_at` when the incoming row's `ack_at` is None, and carrying forward
-    its `committed`/`commit_sha` when the incoming row records no commit of its own -- plan 12-03
-    D-01), otherwise insert and re-sort ascending by `date`. Returns whether the row was appended
-    or replaced."""
+    its `committed`/`commit_sha` when the incoming row records no commit of its own AND is not
+    itself FAILED -- plan 12-03 D-01, narrowed by plan 12-04 D-02), otherwise insert and re-sort
+    ascending by `date`. Returns whether the row was appended or replaced."""
     rows = read_run_log(path)
 
     existing_index: int | None = None
@@ -91,7 +91,24 @@ def upsert_run_row(path: Path, row: RunLogRow) -> Literal["appended", "replaced"
         # ack_at is carried forward above. A rerun that DOES make a new commit arrives with
         # commit_sha set and overwrites normally. The invocation-level fact is not lost: it stays
         # on DailyRunOutcome.committed, which is what the caller and its tests assert.
-        if not row.committed and row.commit_sha is None and existing.commit_sha is not None:
+        # OPS-03 gap-closure (Phase 12, plan 12-04 D-02; 12-VERIFICATION.md truth #8): the rule
+        # above is a NO-OP-RERUN rule, not an unconditional one. `row.status == "FAILED"` means
+        # THIS invocation made no commit because it FAILED -- e.g. a journal-lock refusal inside
+        # _commit_brief on the 22:00 WIB fallback fire, which by design re-runs exactly the
+        # SKIPPED/PARTIAL/FAILED days most likely to already carry a real commit_sha. Inheriting
+        # the earlier invocation's committed=True/commit_sha there would persist a combination
+        # run_status() can never produce ("errors and not committed -> FAILED"; committed with
+        # errors is PARTIAL), and because `status` differs from HEAD's row,
+        # _persist_run_log's no-op check lets it through and COMMITS the lie to git history --
+        # after which reports/status.md and OPS-04's watchdog read a valid committed brief off a
+        # day whose own status says FAILED. The day's earlier brief commit is not lost (it is in
+        # git log, and alert_gate.py alerts on FAILED regardless); the row just stops claiming it.
+        if (
+            row.status != "FAILED"
+            and not row.committed
+            and row.commit_sha is None
+            and existing.commit_sha is not None
+        ):
             row = row.model_copy(
                 update={"committed": existing.committed, "commit_sha": existing.commit_sha}
             )

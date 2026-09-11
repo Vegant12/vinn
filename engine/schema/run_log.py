@@ -66,6 +66,14 @@ class RunLogRow(BaseModel):
                 "unexplained partial run is indistinguishable from success"
             )
 
+        if self.status == "FAILED" and self.committed:
+            raise ValueError(
+                "OPS-03: a FAILED run cannot claim committed=True -- run_status()'s own rule is "
+                "'errors and not committed -> FAILED' (a committed run with errors is PARTIAL), "
+                "so this combination is unreachable honestly and would make reports/status.md "
+                "and OPS-04's watchdog present a failed day as having a valid committed brief"
+            )
+
         if self.status == "SKIPPED" and not (self.skip_reason or "").strip():
             raise ValueError(
                 "SKIPPED requires skip_reason naming why (e.g. 'not a trading day')"

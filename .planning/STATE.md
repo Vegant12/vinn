@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: "Completed quick task 260910-tb3: Added /opt/homebrew/bin to launchd plist EnvironmentVariables PATH (second instance of the 260903-ejy root cause) so alerter resolves for DELIV-01 notifications; documented the failure mode in RUNBOOK Phase 11 and Phase 7 known-limits; live agent reinstalled and alerter resolution proved under the corrected PATH. DELIV-01 re-fire and human Acknowledge-banner click remain outstanding, left to the orchestrator."
-last_updated: "2026-09-10T15:55:38.792Z"
-last_activity: 2026-09-10 -- Phase 12 execution started
+stopped_at: "Completed 12-04-PLAN.md: closed OPS-03's remaining gap (12-VERIFICATION.md truth #8) -- upsert_run_row's carry-forward is now gated on row.status != FAILED, and RunLogRow._coherent rejects FAILED+committed=True at validation time. 133/133 Phase 12 tests pass, ruff/mypy clean. Findings #2/#3 from 12-VERIFICATION.md remain open, carried forward."
+last_updated: "2026-09-11T03:10:04.965Z"
+last_activity: 2026-09-11
 progress:
   total_phases: 13
-  completed_phases: 12
-  total_plans: 112
-  completed_plans: 109
-  percent: 97
+  completed_phases: 13
+  total_plans: 113
+  completed_plans: 113
+  percent: 100
 ---
 
 # Project State
@@ -25,10 +25,10 @@ See: .planning/PROJECT.md (updated 2026-08-05)
 
 ## Current Position
 
-Phase: 12 (ledger-write-safety-grading-fix) — EXECUTING
-Plan: 1 of 3
-Status: Executing Phase 12
-Last activity: 2026-09-10 -- Phase 12 execution started
+Phase: 12 (ledger-write-safety-grading-fix) — COMPLETE
+Plan: 4 of 4
+Status: Phase complete — ready for verification
+Last activity: 2026-09-11
 
 Progress: [██████████] 100%
 
@@ -63,6 +63,7 @@ Progress: [██████████] 100%
 | Phase 01 P11 | 12min | 3 tasks | 5 files |
 | Phase 10 P01 | 2min | 2 tasks | 2 files |
 | Phase 10 P02 | 3min | 2 tasks | 1 files |
+| Phase 12 P04 | 25min | 3 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -88,6 +89,8 @@ Recent decisions affecting current work:
 - [Phase quick-260904-d60]: daily_engine launchd fire moved from 17:15 WIB to a provisional 20:00 WIB after two consecutive real overnight SKIPPED runs (2026-09-02, 2026-09-03) confirmed IDX's IHSG chart endpoint publishes with a ~1-day lag; watchdog cutoff moved with it (18:35 -> 21:20 WIB) to avoid a false OPS-04 alert every weekday; operator must still run sudo pmset repeat wakeorpoweron MTWRF 19:55:00 (interactive password required, cannot be automated)
 - [Phase quick-260909-ubs]: 20:00 WIB alone still missed the chart on its first real test (2026-09-09: SKIPPED at 20:00, chart available by 21:47) -- rather than guess a fourth fixed time, added a second launchd fire at 22:00 WIB as a same-evening fallback. This required a real code change first: `run_date` had no already-done guard, so a second same-day fire would have re-committed the brief and re-sent the DELIV-01 notification. Added `skip_if_complete` (default False, resolved True only for a single non-dry-run date equal to today with no --force) that exits before any network call on a date whose run_log row is already status=OK; SKIPPED/PARTIAL/FAILED rows still retry in full (that retry is the self-heal the fallback exists for). Watchdog cutoff moved again (21:20 -> 23:20 WIB) to sit after the later fire. Residual risk named plainly in RUNBOOK: nothing keeps the Mac awake between 20:00 and 22:00 if it re-sleeps (each launchd fire's caffeinate only covers its own invocation) -- not yet closed.
 - [Phase quick-260910-tb3]: The 2026-09-10 20:00 WIB fire was the first full OK-day chain to complete end-to-end (commit c04ed0d, decisions: 4, status: OK), but daily_engine.err.log ended with "notify: `alerter` not found" and ack_at stayed null -- the DELIV-01 banner never displayed on an ACTION REQUIRED day. Second instance of the same launchd-minimal-PATH root cause __UV_BIN_DIR__ was added for (260903-ejy): `alerter` lives at /opt/homebrew/bin/alerter and is invoked by bare name via subprocess.run in scripts/notify_daily.py, which was absent from the plist's PATH string. Appended /opt/homebrew/bin as a literal path (not a new install-time token) immediately after __UV_BIN_DIR__; documented in RUNBOOK Phase 11 and Phase 7 known-limits sections; live agent reinstalled and alerter resolution proved via `env -i PATH="<corrected>" which alerter` -> /opt/homebrew/bin/alerter. The DELIV-01 re-fire and the human Acknowledge-banner click are explicitly NOT done by this task -- left as the orchestrator's next deliberate follow-up before Phase 11 plan 11-04 Task 2's observation is complete.
+- [Phase 12]: [Phase 12-04]: D-02 gates upsert_run_row's committed/commit_sha carry-forward on row.status != FAILED rather than reconciling status upward to PARTIAL -- a FAILED rerun's row now honestly reports committed=False/commit_sha=None even though the earlier commit still exists in git log, and alert_gate.py's ALERT_STATUSES still fires on FAILED regardless
+- [Phase 12]: [Phase 12-04]: D-03 adds the FAILED-implies-not-committed invariant to RunLogRow._coherent as well as the upsert_run_row call-site gate -- confirmed live that pydantic v2's model_copy(update=...) does not re-run validators, so the schema invariant alone would not have caught the original bug at the call site; it is defence-in-depth for every other RunLogRow constructor path
 
 ### Pending Todos
 
@@ -124,6 +127,6 @@ Items acknowledged and carried forward from previous milestone close:
 
 ## Session Continuity
 
-Last session: 2026-09-10T14:13:00.000Z
-Stopped at: Completed quick task 260910-tb3: Added /opt/homebrew/bin to launchd plist EnvironmentVariables PATH (second instance of the 260903-ejy root cause) so alerter resolves for DELIV-01 notifications; documented the failure mode in RUNBOOK Phase 11 and Phase 7 known-limits; live agent reinstalled and alerter resolution proved under the corrected PATH. DELIV-01 re-fire and human Acknowledge-banner click remain outstanding, left to the orchestrator.
+Last session: 2026-09-11T03:09:12.157Z
+Stopped at: Completed 12-04-PLAN.md: closed OPS-03's remaining gap (12-VERIFICATION.md truth #8) -- upsert_run_row's carry-forward is now gated on row.status != FAILED, and RunLogRow._coherent rejects FAILED+committed=True at validation time. 133/133 Phase 12 tests pass, ruff/mypy clean. Findings #2/#3 from 12-VERIFICATION.md remain open, carried forward.
 Resume file: None

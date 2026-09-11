@@ -52,8 +52,8 @@ Unbackfillable if skipped. Capture starts before any automation exists.
 - [x] **LEDGER-01**: Every existing position has a prediction row, honestly backdated
 - [x] **LEDGER-02**: A prediction row records ticker, date, rating, conviction, horizon, reference price, and the thesis hash at decision time
 - [ ] **LEDGER-03**: Mechanical grading computes raw return, benchmark return, alpha versus IHSG, and hit for any matured prediction
-- [ ] **LEDGER-04**: Grading runs automatically in the daily engine when a prediction matures
-- [ ] **LEDGER-05**: `reports/scorecard.md` regenerates daily with raw counts and no interpretation
+- [x] **LEDGER-04**: Grading runs automatically in the daily engine when a prediction matures
+- [x] **LEDGER-05**: `reports/scorecard.md` regenerates daily with raw counts and no interpretation
 - [ ] **LEDGER-06**: Reports carry an UNCALIBRATED banner until the graded-prediction count passes a declared threshold
 - [ ] **LEDGER-07**: CI warns when a HELD position has no open prediction
 
@@ -153,7 +153,7 @@ The deterministic minimum viable product. This works with no MCP server and no L
 ### Journal Service
 
 - [ ] **JRNL-01**: Reads expose position state, policy, and prior analysis artifacts
-- [ ] **JRNL-02**: Writes use compare-and-swap against the expected commit, so a concurrent write fails loudly instead of clobbering
+- [x] **JRNL-02**: Writes use compare-and-swap against the expected commit, so a concurrent write fails loudly instead of clobbering
 - [ ] **JRNL-03**: Field-level patches carry the expected prior blob, so a stale read cannot silently overwrite
 - [ ] **JRNL-04**: A single transactional call writes a rating change and its prediction row atomically, or neither
 - [ ] **JRNL-05**: A position update that touches rating or conviction outside that transaction is rejected
@@ -315,8 +315,8 @@ Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phas
 | LEDGER-01 | Phase 1 | Complete |
 | LEDGER-02 | Phase 1 | Complete |
 | LEDGER-03 | Phase 4 | Pending |
-| LEDGER-04 | Phase 12 | Pending |
-| LEDGER-05 | Phase 12 | Pending |
+| LEDGER-04 | Phase 12 | Complete |
+| LEDGER-05 | Phase 12 | Complete |
 | LEDGER-06 | Phase 6 | Pending |
 | LEDGER-07 | Phase 6 | Pending |
 | ACCESS-01 | Phase 2 | Complete |
@@ -385,7 +385,7 @@ Mapped during roadmap creation (2026-08-05). See `.planning/ROADMAP.md` for phas
 | DELIV-03 | Phase 11 | Pending |
 | DELIV-04 | Phase 11 | Complete |
 | JRNL-01 | Phase 8 | Pending |
-| JRNL-02 | Phase 12 | Pending |
+| JRNL-02 | Phase 12 | Complete |
 | JRNL-03 | Phase 8 | Pending |
 | JRNL-04 | Phase 8 | Pending |
 | JRNL-05 | Phase 8 | Pending |

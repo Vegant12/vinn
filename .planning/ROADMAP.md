@@ -499,7 +499,7 @@ Phases execute in numeric order, with Phase 8 permitted to run concurrently with
 | 9. Analysis Pipeline                                | 0/14           | Planned  | -          |
 | 10. Trigger Calibration & Phase 9 Gate Resolution   | 3/3            | Complete | 2026-09-02 |
 | 11. Schedule the Data & Compute Pipeline            | 4/4 | Complete    | 2026-09-10 |
-| 12. Ledger Write Safety & Grading Fix               | 4/4 | Complete   | 2026-09-11 |
+| 12. Ledger Write Safety & Grading Fix               | 4/4 | Complete    | 2026-09-11 |
 
 
 

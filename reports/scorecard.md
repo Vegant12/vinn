@@ -1,6 +1,6 @@
 ---
 model_version: deterministic
-generated_at: 2026-09-11T10:05:56+07:00
+generated_at: 2026-09-11T10:55:30+07:00
 pipeline: scorecard
 ---
 
@@ -14,7 +14,7 @@ pipeline: scorecard
 
 | Metric | Value |
 |---|---|
-| Predictions in ledger | 0 |
+| Predictions in ledger | 3 |
 | Graded (matured) | 0 |
 | Scored (directional; HOLD excluded) | 0 |
 | Hits | 0 |

@@ -739,6 +739,15 @@ def test_main_with_start_end_iterates_and_continues_past_a_failing_date(
         "--start", other_day.isoformat(),
         "--end", DAY.isoformat(),
         "--dsn", os.environ["IDX_POSTGRES_TEST_DSN"],
+        # Root-cause fix (post-12-04 verification): main() defaults repo_root to REPO_ROOT (the
+        # real checkout) when unset. This is the only test in the file that calls de.main()
+        # end-to-end rather than de.run_date(..., repo_root=daily_repo) directly, and it was
+        # silently reading/writing/committing into the live repository -- confirmed live,
+        # corrupting the real ledger/run_log.jsonl row and reports for 2026-06-15 four times in a
+        # row during phase-12 verification (restored in commit e7d715d, then again after this
+        # bug recurred). --repo-root closes the hole for every future caller of main(), not just
+        # this test.
+        "--repo-root", str(daily_repo),
     ]
     result = de.main(argv)
 

@@ -1162,6 +1162,15 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
         help="re-run a date even if its ledger/run_log.jsonl row is already OK (defeats the "
              "same-day repeat-fire guard)",
     )
+    parser.add_argument(
+        "--repo-root",
+        type=str,
+        default=None,
+        help="path to the git-backed journal repo to read/write/commit into, default: this "
+             "script's own checkout (REPO_ROOT). Tests exercising main() end-to-end MUST pass "
+             "this pointed at an isolated scratch repo -- run_date's every write and `git commit` "
+             "targets this path, and the bare default is the live production repo.",
+    )
     return parser.parse_args(argv)
 
 
@@ -1229,6 +1238,8 @@ def main(argv: Sequence[str]) -> int:
         print("one of --date or --start/--end is required")
         return 1
 
+    repo_root = Path(args.repo_root) if args.repo_root else REPO_ROOT
+
     had_error = False
     with db.connect(args.dsn) as conn:
         if args.date:
@@ -1261,7 +1272,7 @@ def main(argv: Sequence[str]) -> int:
             try:
                 outcome = run_date(
                     conn, day=day, dry_run=args.dry_run, notify=notify, ingest=ingest,
-                    skip_if_complete=skip_if_complete,
+                    skip_if_complete=skip_if_complete, repo_root=repo_root,
                 )
                 print(_summarize(outcome))
                 if outcome.errors:

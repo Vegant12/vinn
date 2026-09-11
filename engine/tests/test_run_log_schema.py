@@ -74,6 +74,30 @@ def test_failed_without_errors_rejected() -> None:
         RunLogRow.model_validate(_base(status="FAILED", errors=()))
 
 
+# --- FAILED implies not committed ---
+
+
+def test_failed_with_committed_true_rejected() -> None:
+    """OPS-03 gap-closure (12-VERIFICATION.md truth #8, plan 12-04 D-03). run_status()'s own rule
+    is "errors and not committed -> FAILED"; a committed run with errors is PARTIAL. FAILED plus
+    committed=True is therefore unreachable honestly, and encoding that here stops any call site
+    -- not just upsert_run_row -- from constructing one."""
+    with pytest.raises(ValidationError):
+        RunLogRow.model_validate(
+            _base(status="FAILED", committed=True, commit_sha="a" * 40, errors=("boom",))
+        )
+
+
+def test_partial_with_committed_true_accepted() -> None:
+    """The invariant above must not over-reach: PARTIAL is exactly what run_status() returns for a
+    committed run that also recorded errors."""
+    row = RunLogRow.model_validate(
+        _base(status="PARTIAL", committed=True, commit_sha="a" * 40, errors=("boom",))
+    )
+    assert row.status == "PARTIAL"
+    assert row.committed is True
+
+
 # --- SKIPPED / skip_reason coherence ---
 
 

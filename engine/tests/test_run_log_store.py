@@ -137,6 +137,52 @@ def test_upsert_has_nothing_to_carry_forward_on_a_first_run(tmp_path: Path) -> N
     assert rows[0].commit_sha is None
 
 
+def test_upsert_does_not_carry_commit_forward_onto_a_failed_rerun(tmp_path: Path) -> None:
+    """OPS-03 gap-closure (12-VERIFICATION.md truth #8, plan 12-04 D-02). The committed/commit_sha
+    carry-forward added by 12-03 is a NO-OP-RERUN rule. A rerun whose own status is FAILED made no
+    commit because it FAILED, not because nothing changed -- inheriting the previous invocation's
+    committed=True/commit_sha would persist a combination run_status() can never produce ("errors
+    and not committed -> FAILED"; committed with errors is PARTIAL), and _persist_run_log commits
+    that row to git history because its status differs from HEAD's. reports/status.md and OPS-04's
+    watchdog would then read a valid committed brief off a day whose own status says FAILED."""
+    path = tmp_path / "run_log.jsonl"
+    upsert_run_row(path, _row(20, status="PARTIAL", errors=("grading: boom",)))
+    upsert_run_row(
+        path,
+        _row(
+            20,
+            status="FAILED",
+            committed=False,
+            commit_sha=None,
+            errors=("ledger-write: 2026-08-20 could not acquire the journal lock",),
+        ),
+    )
+
+    rows = read_run_log(path)
+    assert len(rows) == 1
+    assert rows[0].status == "FAILED"
+    assert rows[0].committed is False
+    assert rows[0].commit_sha is None
+
+
+def test_upsert_still_carries_commit_forward_onto_a_partial_rerun(tmp_path: Path) -> None:
+    """The gate above must be narrow: PARTIAL (and OK, covered by
+    test_upsert_preserves_existing_commit_sha_when_rerun_made_no_commit) are combinations
+    run_status() DOES produce alongside committed=True, so 12-03's carry-forward still applies."""
+    path = tmp_path / "run_log.jsonl"
+    upsert_run_row(path, _row(20))                                   # OK, committed=True, "a"*40
+    upsert_run_row(
+        path,
+        _row(20, status="PARTIAL", committed=False, commit_sha=None, errors=("risk: boom",)),
+    )
+
+    rows = read_run_log(path)
+    assert len(rows) == 1
+    assert rows[0].status == "PARTIAL"
+    assert rows[0].committed is True
+    assert rows[0].commit_sha == "a" * 40
+
+
 def test_upsert_keeps_rows_sorted_ascending_by_date(tmp_path: Path) -> None:
     path = tmp_path / "run_log.jsonl"
     upsert_run_row(path, _row(22))

@@ -28,7 +28,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 9: Analysis Pipeline** - On a triggered day, isolated analysts extract evidence and a research manager emits a thesis status (Spike 3)
 - [x] **Phase 10: Trigger Calibration & Phase 9 Gate Resolution** (GAP CLOSURE) - TRIG-06's 80% quiet-day floor was not cleared and Phase 9 shipped anyway; get an explicit, current operator decision or a real recalibration (completed 2026-09-02)
 - [x] **Phase 11: Schedule the Data & Compute Pipeline** (GAP CLOSURE) - Only the decide/persist/notify half of the daily run is actually scheduled; wire ETL and indicator/adjustment compute in so the system is unattended for real (completed 2026-09-10)
-- [x] **Phase 12: Ledger Write Safety & Grading Fix** (GAP CLOSURE) - Automatic prediction grading has never been observed to work, and its write path bypasses the journal lock (completed 2026-09-10)
+- [ ] **Phase 12: Ledger Write Safety & Grading Fix** (GAP CLOSURE) - Automatic prediction grading has never been observed to work, and its write path bypasses the journal lock (12-01..03 completed 2026-09-10; reopened 2026-09-11 — verification found 9/10 truths, gap-closure plan 12-04 pending)
 
 
 
@@ -410,15 +410,16 @@ Plans:
 3. `test_rerun_with_identical_content_makes_no_commit` passes live, with the cause (test-state leakage vs. a real duplicate-commit bug) identified rather than left as "tentative."
 4. `reports/scorecard.md` reflects a real graded row after a live run (LEDGER-05, downstream of LEDGER-04).
 
-**Plans:** 3/3 plans complete
+**Plans:** 3/4 plans complete (12-04 added 2026-09-11 by `/gsd-plan-phase --gaps`)
 
-**Waves:** 1 = {01, 02} · 2 = {03}
+**Waves:** 1 = {01, 02} · 2 = {03} · 3 = {04}
 
 Plans:
 
 - [x] 12-01-PLAN.md — JRNL-02: wrap `store.write_graded_fields()` (the third, unlocked writer of `ledger/predictions.jsonl`) in the same `journal_lock` as `_commit_brief`/`_persist_run_log`, proven by a new held-lock concurrency test, with the static 2-commits/3-lock-blocks invariant updated in the same commit
 - [x] 12-02-PLAN.md — LEDGER-04/LEDGER-05: move `test_ledger04_...`'s seeded `made_at` from `DAY - 365` (outside the `daily_repo` fixture's 200-day `index_daily` window, so `grade_matured` correctly skipped it) to `DAY - 180`, no fixture widening and no grading-code change; plus two scope-adjacent red-test corrections in the same file (no requirement ID, cited from 12-RESEARCH.md Open Question 2)
 - [x] 12-03-PLAN.md — OPS-03: exclude `RunLogRow`'s three wall-clock fields from `_persist_run_log`'s commit-suppression comparison (anchored on git HEAD's row, `git add` skipped entirely when suppressed) and carry `committed`/`commit_sha` forward in `upsert_run_row` so a no-commit rerun cannot null the day's brief-commit sha
+- [ ] 12-04-PLAN.md — OPS-03 gap closure (12-VERIFICATION.md truth #8): gate `upsert_run_row`'s `committed`/`commit_sha` carry-forward on the incoming row's own status so a genuinely FAILED rerun cannot inherit a previous invocation's commit, and encode `FAILED implies not committed` as a `RunLogRow._coherent` invariant so no call site can construct the combination
 
 **Notes (2026-09-10, planning):** no `/gsd-discuss-phase` ran for this phase, so 12-RESEARCH.md's
 Open Questions were resolved by the planner and recorded as explicit, citable decisions rather than

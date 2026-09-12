@@ -4,8 +4,8 @@ milestone: v1.0
 milestone_name: milestone
 status: verifying
 stopped_at: "Completed 12-04-PLAN.md: closed OPS-03's remaining gap (12-VERIFICATION.md truth #8) -- upsert_run_row's carry-forward is now gated on row.status != FAILED, and RunLogRow._coherent rejects FAILED+committed=True at validation time. 133/133 Phase 12 tests pass, ruff/mypy clean. Findings #2/#3 from 12-VERIFICATION.md remain open, carried forward."
-last_updated: "2026-09-11T04:39:21.870Z"
-last_activity: 2026-09-11
+last_updated: "2026-09-12T03:22:36.097Z"
+last_activity: 2026-09-12
 progress:
   total_phases: 13
   completed_phases: 13
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-08-05)
 Phase: 999.1
 Plan: Not started
 Status: Phase complete — ready for verification
-Last activity: 2026-09-11
+Last activity: 2026-09-12
 
 Progress: [██████████] 100%
 
@@ -120,11 +120,19 @@ None yet.
 
 ## Deferred Items
 
-Items acknowledged and carried forward from previous milestone close:
+Items acknowledged and deferred at v1.0 milestone close on 2026-09-12 (see `.planning/v1.0-MILESTONE-AUDIT.md` for full detail; pre-close `audit-open` scan showed 13 open items after the `indicators-golden-snapshot-failure` debug session was marked resolved in this pass):
 
 | Category | Item | Status | Deferred At |
 |----------|------|--------|-------------|
-| *(none)* | | | |
+| uat_gap | Phase 06 06-HUMAN-UAT.md | diagnosed, 0 pending scenarios; substantively superseded by Phase 10/11/12 fixes (calendar backfill, adj_factor) | 2026-09-12 |
+| uat_gap | Phase 11 11-HUMAN-UAT.md | partial — DELIV-02 (quiet-day push) and DELIV-03 (deep-link visual confirmation) not yet observed; needs a real quiet trading day, not more engineering | 2026-09-12 |
+| verification_gap | Phase 06 06-VERIFICATION.md | human_needed — its LEDGER-04 verdict is stale (superseded by 12-VERIFICATION.md, which independently re-ran the test live: 34/34 passed) | 2026-09-12 |
+| verification_gap | Phase 11 11-VERIFICATION.md | human_needed — same DELIV-02/03 root cause as the UAT gap above | 2026-09-12 |
+| verification_gap (process) | Phases 04, 05 have no VERIFICATION.md at all | orphaned per milestone audit; strong secondary evidence (UAT/REVIEW/passing tests, independently confirmed live-wired by the integration checker), low risk | 2026-09-12 |
+| integration | scripts/build_ledger.py writes ledger/predictions.jsonl with no journal_lock | one-shot manual bootstrap CLI, not in any automated path; low practical risk | 2026-09-12 |
+| tool false-positive | audit-open flags 5 quick-task dirs "missing" SUMMARY.md | scanner looks for a bare `SUMMARY.md`; actual files are `<slug>-SUMMARY.md` (naming-convention mismatch in the tool, not incomplete work — all 5 have real commits, see Quick Tasks Completed table above) | 2026-09-12 |
+| tool false-positive | audit-open flags `.planning/debug/knowledge-base.md` as an open debug session ("unknown" status) | it's the resolved-sessions index file itself, not a session; directory-walk false positive | 2026-09-12 |
+| seed (backlog) | SEED-001, SEED-002, SEED-003 | dormant, intentionally deferred to next milestone's backlog review | 2026-09-12 |
 
 ## Session Continuity
 

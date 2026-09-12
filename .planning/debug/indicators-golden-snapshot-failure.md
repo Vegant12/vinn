@@ -1,8 +1,8 @@
 ---
-status: diagnosed
+status: resolved
 trigger: "UAT gap: uv run pytest engine/tests/test_indicators.py -q reports '1 snapshot failed. 8 snapshots passed.' -- must be root-caused, not blindly re-approved."
 created: 2026-08-17T00:00:00Z
-updated: 2026-08-17T00:00:00Z
+updated: 2026-09-12T10:21:00+07:00
 ---
 
 ## Current Focus

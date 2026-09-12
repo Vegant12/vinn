@@ -117,6 +117,7 @@ None yet.
 | 260904-d60 | Push daily_engine launchd fire time from 17:15 WIB to a provisional 20:00 WIB (IHSG chart publish lag confirmed on 2 consecutive nights); realign watchdog cutoff to 21:20 WIB and every dependent doc; reinstall live agent | 2026-09-04 | 03fc0f7, 3a5239f | [260904-d60-push-daily-engine-launchd-fire-time-from](./quick/260904-d60-push-daily-engine-launchd-fire-time-from/) |
 | 260909-ubs | Add fallback launchd fire at 22:00 WIB alongside 20:00 (chart still not ready at 20:00 on first real test); added run_date's skip_if_complete guard so the second fire can't re-commit a brief or re-send DELIV-01's notification on an already-OK day; watchdog cutoff realigned to 23:20 WIB; live agent reinstalled with 10 calendar-interval entries | 2026-09-09 | 3570a22, 86db5c9 | [260909-ubs-add-fallback-launchd-fire-time-at-22-00-](./quick/260909-ubs-add-fallback-launchd-fire-time-at-22-00-/) |
 | 260910-tb3 | Fix launchd plist PATH so alerter resolves (2026-09-10's first full OK-day chain silently never showed the DELIV-01 banner on an ACTION REQUIRED day): add /opt/homebrew/bin after __UV_BIN_DIR__ in EnvironmentVariables PATH, second instance of the 260903-ejy root cause; document in RUNBOOK Phase 11/Phase 7 known-limits; live agent reinstalled and alerter resolution proved under the corrected PATH | 2026-09-10 | 81bd398, d304202 | [260910-tb3-fix-launchd-plist-path-add-opt-homebrew-](./quick/260910-tb3-fix-launchd-plist-path-add-opt-homebrew-/) |
+| 260912-eoi | Rename project from "IDX Research System"/idx-research to VINN: pyproject.toml name + uv.lock regenerated, RUNBOOK.md gh commands updated, display name in CLAUDE.md/PROJECT.md/ROADMAP.md/research-SUMMARY.md, GitHub repo renamed Vegant12/idx-research -> Vegant12/vinn with local remote updated. mcp_servers/idx_data/idx_journal, .mcp.json, the live launchd label, and IDX_RESEARCH_BLUEPRINT.md deliberately left unchanged (operator decision -- "idx" names the exchange domain, not the project brand) | 2026-09-12 | fc6203f | [260912-eoi-rename-the-project-from-idx-research-sys](./quick/260912-eoi-rename-the-project-from-idx-research-sys/) |
 
 ## Deferred Items
 
@@ -136,6 +137,6 @@ Items acknowledged and deferred at v1.0 milestone close on 2026-09-12 (see `.pla
 
 ## Session Continuity
 
-Last session: 2026-09-11T03:09:12.157Z
-Stopped at: Completed 12-04-PLAN.md: closed OPS-03's remaining gap (12-VERIFICATION.md truth #8) -- upsert_run_row's carry-forward is now gated on row.status != FAILED, and RunLogRow._coherent rejects FAILED+committed=True at validation time. 133/133 Phase 12 tests pass, ruff/mypy clean. Findings #2/#3 from 12-VERIFICATION.md remain open, carried forward.
+Last session: 2026-09-12T03:47:00.000Z
+Stopped at: Completed quick task 260912-eoi: renamed project from "IDX Research System"/idx-research to VINN (pyproject.toml, uv.lock, RUNBOOK.md, CLAUDE.md/PROJECT.md/ROADMAP.md/research-SUMMARY.md, and the GitHub repo Vegant12/idx-research -> Vegant12/vinn with local remote updated). mcp_servers/idx_data/idx_journal, .mcp.json, the live launchd label, and IDX_RESEARCH_BLUEPRINT.md deliberately unchanged.
 Resume file: None

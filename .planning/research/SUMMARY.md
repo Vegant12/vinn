@@ -1,6 +1,6 @@
 # Project Research Summary
 
-**Project:** IDX Research System — semi-automated single-user equity research system for the Indonesia Stock Exchange
+**Project:** VINN — semi-automated single-user equity research system for the Indonesia Stock Exchange
 **Domain:** Personal financial research tooling — Python ETL + Postgres + git-backed state + MCP servers + scheduled Claude multi-agent pipelines
 **Researched:** 2026-08-05
 **Confidence:** HIGH on IDX data access, library versions, and Claude/MCP platform mechanics (all empirically verified 2026-08-05); MEDIUM on vendor pricing, git-as-database deployment shape (no prior art found), and Routines runtime limits (undocumented/research-preview)

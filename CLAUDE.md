@@ -1,7 +1,7 @@
 <!-- GSD:project-start source:PROJECT.md -->
 ## Project
 
-**IDX Research System**
+**VINN**
 
 A semi-automated equity research system for the Indonesia Stock Exchange (IDX). It maintains a persistent, versioned investment thesis for each position in a watchlist, monitors those positions for material change, and produces structured research artifacts using a multi-agent LLM pipeline built on Claude. Single-user, personal research only — it never places orders and is never distributed to others.
 

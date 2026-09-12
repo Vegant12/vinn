@@ -1,4 +1,4 @@
-# Roadmap: IDX Research System
+# Roadmap: VINN
 
 ## Milestones
 

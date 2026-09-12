@@ -6,12 +6,12 @@ procedures a human runs by hand. Populated incrementally across Phase 1's plans.
 ## Repository
 
 - Owner: `Vegant12`
-- Name: `idx-research`
+- Name: `vinn`
 - Visibility: `private`
 - Standing verification command:
 
 ```bash
-gh api repos/Vegant12/idx-research --jq .private
+gh api repos/Vegant12/vinn --jq .private
 ```
 
 This MUST print `true`. If it does not, see the GOV-01 recovery procedure below immediately.
@@ -30,7 +30,7 @@ administration-scoped credential (see "Rejected hardening" below).
 - **Manual recovery:**
 
 ```bash
-gh repo edit Vegant12/idx-research --visibility private --accept-visibility-change-consequences
+gh repo edit Vegant12/vinn --visibility private --accept-visibility-change-consequences
 ```
 
 - **The uncomfortable truth:** reverting to private does **not** un-publish. Forks, GitHub's
@@ -158,7 +158,7 @@ the default `generic-api-key` rule does flag, so the test still proves end-to-en
 **Plan tier, determined by probe, 2026-08-08 04:20 UTC:**
 
 ```bash
-gh api -X PUT "repos/Vegant12/idx-research/branches/main/protection" --input - <<'JSON'
+gh api -X PUT "repos/Vegant12/vinn/branches/main/protection" --input - <<'JSON'
 {
   "required_status_checks": {"strict": true, "contexts": ["hygiene", "secrets", "schema", "tests"]},
   "enforce_admins": true,

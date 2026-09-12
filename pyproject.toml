@@ -1,5 +1,5 @@
 [project]
-name = "idx-research"
+name = "vinn"
 version = "0.1.0"
 description = "Semi-automated equity research for IDX. Private, single-user."
 requires-python = ">=3.13,<3.14"

@@ -1,4 +1,4 @@
-# IDX Research System
+# VINN
 
 ## What This Is
 

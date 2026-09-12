@@ -533,76 +533,6 @@ wheels = [
 ]
 
 [[package]]
-name = "idx-research"
-version = "0.1.0"
-source = { editable = "." }
-dependencies = [
-    { name = "curl-cffi" },
-    { name = "fastmcp" },
-    { name = "filelock" },
-    { name = "httpx" },
-    { name = "lxml" },
-    { name = "pandas" },
-    { name = "psycopg", extra = ["binary", "pool"] },
-    { name = "pydantic" },
-    { name = "pydantic-settings" },
-    { name = "pymupdf" },
-    { name = "python-frontmatter" },
-    { name = "ruamel-yaml" },
-    { name = "ta-lib" },
-    { name = "tenacity" },
-    { name = "yfinance" },
-]
-
-[package.optional-dependencies]
-browser = [
-    { name = "playwright" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "lxml-stubs" },
-    { name = "mypy" },
-    { name = "pandas-stubs" },
-    { name = "pymupdf-stubs" },
-    { name = "pytest" },
-    { name = "ruff" },
-    { name = "syrupy" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "curl-cffi", specifier = ">=0.16.0,<0.17" },
-    { name = "fastmcp", specifier = ">=3.4.5,<4" },
-    { name = "filelock", specifier = ">=3.32,<4" },
-    { name = "httpx", specifier = ">=0.28.1,<1" },
-    { name = "lxml", specifier = ">=6.1.1,<7" },
-    { name = "pandas", specifier = ">=2.3.3,<3" },
-    { name = "playwright", marker = "extra == 'browser'", specifier = ">=1.62.0,<2" },
-    { name = "psycopg", extras = ["binary", "pool"], specifier = ">=3.3.4,<4" },
-    { name = "pydantic", specifier = ">=2.13.4,<3" },
-    { name = "pydantic-settings", specifier = ">=2.15.0,<3" },
-    { name = "pymupdf", specifier = ">=1.28.2,<2" },
-    { name = "python-frontmatter", specifier = ">=1.3.0,<2" },
-    { name = "ruamel-yaml", specifier = ">=0.19.1,<0.20" },
-    { name = "ta-lib", specifier = ">=0.7.1,<1" },
-    { name = "tenacity", specifier = ">=9.1.4,<10" },
-    { name = "yfinance", specifier = ">=1.5.2,<2" },
-]
-provides-extras = ["browser"]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "lxml-stubs", specifier = ">=0.5.1,<1" },
-    { name = "mypy", specifier = ">=1.11" },
-    { name = "pandas-stubs", specifier = ">=2.3.0,<3" },
-    { name = "pymupdf-stubs", specifier = ">=1.28.2,<2" },
-    { name = "pytest", specifier = ">=9.1.1" },
-    { name = "ruff", specifier = ">=0.16.1" },
-    { name = "syrupy", specifier = ">=5.5.3,<6" },
-]
-
-[[package]]
 name = "iniconfig"
 version = "2.3.0"
 source = { registry = "https://pypi.org/simple" }
@@ -1665,6 +1595,76 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/f2/0f/3f86e61397dd33bf2ccf28188c40db6a740658aeebbbf6e7dbc101a1f487/uvicorn-0.52.4.tar.gz", hash = "sha256:73acfee47a0b133c5de13d219492d62d8a31e935f4fe6e41a232451a15379f86", size = 100627, upload-time = "2026-08-19T06:27:41.821Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/f1/79/4a20b54ab0491485ccd8c077db2d39187c7f12b3e15485d38a7be37c81b4/uvicorn-0.52.4-py3-none-any.whl", hash = "sha256:f86e41a149d7d05a9969337e3946a9c171c06a5d42680896daaba624aeac8da1", size = 79871, upload-time = "2026-08-19T06:27:40.36Z" },
+]
+
+[[package]]
+name = "vinn"
+version = "0.1.0"
+source = { editable = "." }
+dependencies = [
+    { name = "curl-cffi" },
+    { name = "fastmcp" },
+    { name = "filelock" },
+    { name = "httpx" },
+    { name = "lxml" },
+    { name = "pandas" },
+    { name = "psycopg", extra = ["binary", "pool"] },
+    { name = "pydantic" },
+    { name = "pydantic-settings" },
+    { name = "pymupdf" },
+    { name = "python-frontmatter" },
+    { name = "ruamel-yaml" },
+    { name = "ta-lib" },
+    { name = "tenacity" },
+    { name = "yfinance" },
+]
+
+[package.optional-dependencies]
+browser = [
+    { name = "playwright" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "lxml-stubs" },
+    { name = "mypy" },
+    { name = "pandas-stubs" },
+    { name = "pymupdf-stubs" },
+    { name = "pytest" },
+    { name = "ruff" },
+    { name = "syrupy" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "curl-cffi", specifier = ">=0.16.0,<0.17" },
+    { name = "fastmcp", specifier = ">=3.4.5,<4" },
+    { name = "filelock", specifier = ">=3.32,<4" },
+    { name = "httpx", specifier = ">=0.28.1,<1" },
+    { name = "lxml", specifier = ">=6.1.1,<7" },
+    { name = "pandas", specifier = ">=2.3.3,<3" },
+    { name = "playwright", marker = "extra == 'browser'", specifier = ">=1.62.0,<2" },
+    { name = "psycopg", extras = ["binary", "pool"], specifier = ">=3.3.4,<4" },
+    { name = "pydantic", specifier = ">=2.13.4,<3" },
+    { name = "pydantic-settings", specifier = ">=2.15.0,<3" },
+    { name = "pymupdf", specifier = ">=1.28.2,<2" },
+    { name = "python-frontmatter", specifier = ">=1.3.0,<2" },
+    { name = "ruamel-yaml", specifier = ">=0.19.1,<0.20" },
+    { name = "ta-lib", specifier = ">=0.7.1,<1" },
+    { name = "tenacity", specifier = ">=9.1.4,<10" },
+    { name = "yfinance", specifier = ">=1.5.2,<2" },
+]
+provides-extras = ["browser"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "lxml-stubs", specifier = ">=0.5.1,<1" },
+    { name = "mypy", specifier = ">=1.11" },
+    { name = "pandas-stubs", specifier = ">=2.3.0,<3" },
+    { name = "pymupdf-stubs", specifier = ">=1.28.2,<2" },
+    { name = "pytest", specifier = ">=9.1.1" },
+    { name = "ruff", specifier = ">=0.16.1" },
+    { name = "syrupy", specifier = ">=5.5.3,<6" },
 ]
 
 [[package]]

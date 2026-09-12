@@ -1,255 +1,198 @@
 # Project Research Summary
 
-**Project:** VINN — semi-automated single-user equity research system for the Indonesia Stock Exchange
-**Domain:** Personal financial research tooling — Python ETL + Postgres + git-backed state + MCP servers + scheduled Claude multi-agent pipelines
-**Researched:** 2026-08-05
-**Confidence:** HIGH on IDX data access, library versions, and Claude/MCP platform mechanics (all empirically verified 2026-08-05); MEDIUM on vendor pricing, git-as-database deployment shape (no prior art found), and Routines runtime limits (undocumented/research-preview)
-
----
+**Project:** VINN v2.0 — Cloud, Technical Depth & Idea Generation
+**Domain:** Subsequent-milestone integration against a shipped, single-user IDX equity-research system (VINN v1.0) — cloud migration of two MCP servers + managed Postgres, a remote-git CAS redesign, a four-tier deterministic technical-analysis engine, a universe screener, a no-ground-truth reflection agent, mobile OAuth delivery, and removal of three risk checks.
+**Researched:** 2026-09-12
+**Confidence:** MEDIUM-HIGH overall. HIGH wherever grounded in VINN's own code/build history (the split-brain analysis, the concentration-cap blast radius, library maintenance-status checks). MEDIUM on Neon/Cloud Run operational specifics. LOW-MEDIUM, explicitly, on GitHub GraphQL CAS behavior under concurrent/ambiguous-outcome writers — no production prior art exists for this design, and none was found by this research either.
 
 ## Executive Summary
 
-The blueprint this project was scoped from (`IDX_RESEARCH_BLUEPRINT.md`, reflected in `PROJECT.md`) was written without verification, and research disproved or materially corrected roughly a third of its load-bearing technical claims — while also finding the underlying idea is *more* buildable than PROJECT.md assumed, not less. The headline reversal: PROJECT.md declares free-tier data "carries no foreign-flow or ownership data" and defers the flow analyst on that basis. Research found IDX's own `TradingSummary/GetStockSummary` endpoint returns per-ticker `ForeignBuy`, `ForeignSell`, `Value` (IDR turnover), and `Frequency` for all ~963 tickers with 5+ years of history, free, and KSEI publishes monthly ownership as free public ZIPs. The actual constraint isn't data availability — it's that IDX's site sits behind Cloudflare bot management (plain `requests`/`httpx`/`curl` all get 403, including the site root), so the real M1 risk is *access engineering*, not data absence.
+VINN v2.0 is not a new product — it is seven feature groups bolted onto a system that already works, several of which directly test the one property that made v1.0 trustworthy: that every write has exactly one authoritative home and every claim is falsifiable. Three of the seven are genuinely large builds (Cloud Run + Neon migration with a resurrected GraphQL CAS, a four-tier deterministic TA engine, and a 963-ticker weekly screener); the other four (mobile delivery, weekly digest, reflection agent, concentration-cap removal) are smaller but each cuts against the project's stated behavioral premise — **the system's job is to stay silent** — in ways that must be designed against explicitly, not assumed to resolve themselves.
 
-The recommended approach corrects the stack toward simplicity and away from the blueprint's assumptions: plain Postgres (Neon Free) instead of TimescaleDB (no permanent free tier, and 1.1M rows doesn't need hypertables), `curl_cffi` with TLS impersonation instead of any plain HTTP client for IDX, `lxml` direct XBRL extraction instead of Arelle (which would try to resolve taxonomy over the same Cloudflare-blocked host), and GitHub's GraphQL `createCommitOnBranch` (compare-and-swap on `expectedHeadOid`) instead of a local git clone with a lock for the journal MCP — because Cloud Run has no durable per-instance disk and GCS FUSE has no file locking, which is exactly the last-write-wins failure the blueprint forbids. Vercel, despite being available in this environment, is a poor fit across the board (300s function ceiling blocks the paced multi-hour IDX backfill; ephemeral filesystem defeats the git-backed journal).
+The recommended approach, converging across all four research files: (1) treat the CAS redesign as a standalone spike with a named fallback, gating nothing else and gated by nothing else, because it is the one component with no engineering precedent and a real risk of silent data corruption if built casually; (2) build the TA engine tier-by-tier reusing VINN's existing pivot infrastructure, with a `confirmed_date` column and walk-forward (not snapshot-only) golden tests decided before Tier 1 ships, because the natural implementation path silently leaks future information into "current" evidence; (3) treat the screener's `nothing_qualified` circuit breaker as the feature's primary acceptance criterion, not a safety net, with a two-gate (rank AND absolute floor) design that structurally prevents a top-3-of-963 result from always existing; and (4) do not let any of the four smaller features quietly add friction-reducing convenience (a proactive mobile push, a looser lessons-file claim, a rendering gap left over from cap removal) that increases action frequency, because that is this project's named primary failure mode.
 
-The key risks are not the ones that fail loudly. Rights-issue (HMETD) corruption of the adjusted price series is arithmetically self-consistent — every downstream indicator computes without error while being wrong, and it simultaneously fires false triggers and blinds the real ones. `adtv20_idr` computed as `close × volume` never errors while gating the system's hardest risk limit on a fabricated number. A naive weekday trading calendar silently shrinks every rolling window by up to 25% during Ramadan/Lebaran quarters. And deferring prediction grading to M5 means nine months of confident, well-formatted output with no mechanism that can ever say "that was wrong" — while trust in the system rises monotonically because trust only decays on *visible* failure, and there are none. Three spikes must resolve before committing to the build: whether the Cloudflare-gated IDX endpoints stay reachable at production pace from the chosen compute host, whether the `Remarks` special-notation field can be decoded reliably, and whether a scheduled Claude Routine can actually reach a project MCP server without a blocking approval prompt.
+Two hard numbers, verified directly against the running system rather than assumed, materially change the sizing story both PROJECT.md and CLAUDE.md carried forward stale: the live Postgres database is **26 MB**, not the ~135 MB/1.1M-row figure both documents state (that figure was always a full-963-ticker-universe projection that was never realized, because `universe/tracked.yml` tracks 7 tickers). This means Neon Free's 0.5 GB ceiling is not the constraint for existing data — it's used at roughly 5% of capacity — and the cloud migration itself is not storage-gated. The only thing that changes this picture is the screener's universe-wide computation, which a naive extrapolation puts at 1.5–2 GB+, comfortably exceeding Neon Free by 3–4x. At Neon Launch's $0.35/GB-month, that is roughly $1/month — trivially inside the $50 budget — so this is a deliberate scope/cost design choice for the roadmap to make explicitly (transient compute vs. minimal persistence vs. pay), not a blocker.
 
----
+## Key Findings
 
-## Part 1 — What Changed vs the Blueprint
+### Recommended Stack
 
-The blueprint's own stack/architecture table (§11) was written without verification. Research executed against production IDX endpoints, PyPI, GitHub, and vendor pricing pages on 2026-08-05 and found the following corrections. These are listed by descending impact on the roadmap.
+STACK.md's single most load-bearing correction is architectural, not a library pick: Cloud Run's own "deploy a remote MCP server" tutorial defaults to IAM-gated (`--no-allow-unauthenticated`) ingress, which is the *wrong* shape for this project — Claude's mobile/desktop custom connectors have no GCP identity and cannot satisfy an IAM check. The correct pattern is `--allow-unauthenticated` at Cloud Run's ingress layer with FastMCP's own `GitHubProvider` (an `OAuthProxy` pre-configured for GitHub, since GitHub doesn't support Dynamic Client Registration) as the sole application-layer gate. This must be validated with a throwaway deploy as the literal first task of the cloud phase.
 
-| # | Blueprint / PROJECT.md claim | Verdict | Correction | Confidence |
-|---|---|---|---|---|
-| 1 | IDX site is scrapeable with a normal HTTP client; ETL is routine | **WRONG — highest-risk finding** | `www.idx.co.id` is behind Cloudflare bot management. `requests`/`httpx`/`curl` all get 403, including the site root. Only `curl_cffi` with `impersonate="chrome"` + a warmed session (real page hit first) + a matching `Referer` gets through — and even then, ~15 requests in a few minutes trips a JS challenge. Egress IP matters: the working test was from a residential/office IP with a Jakarta Cloudflare edge; datacenter IPs (Cloud Run, GitHub Actions) score far worse. | HIGH — executed live 2026-08-05 |
-| 2 | "yfinance … lacks flags/flow"; PROJECT.md: free tier "carries no foreign-flow or ownership data"; A3 flow analyst framed as unbuildable | **WRONG as stated for IDX itself, right about yfinance** | yfinance genuinely lacks value/frequency/flow/flags/HMETD-adjustment — confirmed empirically (BBRI.JK 2021: zero corporate actions recorded across its Sept-2021 rights issue; `Close/AdjClose` flat at 1.4057 straight through the ex-date). But IDX's own `GetStockSummary` endpoint carries `ForeignBuy`, `ForeignSell`, `Value`, `Frequency`, and a `Remarks` flag string for the full ~963-ticker universe, 5+ years back, free. KSEI publishes monthly ownership ZIPs, free, no auth. A3 and the ownership table are buildable on free data. | HIGH |
-| 3 | "Database: TimescaleDB on Postgres" | **Over-engineered and budget-hostile** | Tiger Cloud (Timescale's rebrand) has no permanent free tier in 2026 — 30-day trial then $30/mo minimum, 60% of the entire infra budget. The workload (1.1M rows / ~135MB raw) doesn't need hypertables at all; Postgres does sequential scans over it in tens of milliseconds. Use plain Postgres (Neon Free → Neon Launch), a BRIN index on `ts`, and gate any `create_hypertable()` call behind a flag so the decision stays reversible. | HIGH |
-| 4 | `adtv20_idr` computable from free OHLCV data | **Half-wrong** | Not computable from yfinance (no `value`/`frequency` columns at all — `close × volume` is a fabricated proxy that never errors while gating the hardest risk limit in the system). It *is* computable from IDX's own `GetStockSummary` `Value` field, or from the daily trading recap (`Ringkasan Saham`). Compute as a **median**, not a mean (one block trade can 10× a mean-based ADTV on small caps), mark provenance explicitly (`source='DERIVED'` vs real), and fail the liquidity gate closed on derived values near the limit. | HIGH |
-| 5 | `pandas-ta` named as a reference library | **Dead** | `github.com/twopirllc/pandas-ta` returns HTTP 404 — repo deleted. Last release is a perpetual beta from Sept 2025. Use `ta-lib` 0.7.1 (now ships prebuilt wheels cp39–cp314, no C toolchain needed) with `pandas-ta-classic` as pure-Python fallback. | HIGH |
-| 6 | `arelle` named as the XBRL parser | **Wrong package name and wrong tool for this job** | `pip install arelle` installs a dead 2018 stub. The real package is `arelle-release`, but it shouldn't be the primary path anyway: Arelle resolves the taxonomy over HTTP from `idx.co.id`, which is Cloudflare-blocked to non-browser clients. Use `lxml` direct extraction over `ix:nonFraction`/`ix:nonNumeric` elements (~150 lines, zero network calls, deterministic) — confirmed against a real downloaded filing (BBCA FY2025 inline XBRL 1.0, Fujitsu-generated, IDX 2020-01-01 taxonomy). Keep `arelle-release` as an offline dev-only cross-check. | HIGH |
-| 7 | `idx-journal` wraps a local working clone, serialized behind a lock, on scale-to-zero Cloud Run | **Does not survive** | Cloud Run has no durable per-instance disk (`/tmp` is ephemeral, not shared across instances). GCS FUSE volume mounts have **no file locking** — "last write wins, all previous writes are lost," verbatim the failure mode the blueprint forbids. A mutex only serializes; it doesn't stop a serialized writer from clobbering a prior writer's *semantic* change from a stale read. No production prior art exists for "MCP server as multi-writer git-backed database" — this is a design being invented, not adopted. **Fix:** GitHub GraphQL `createCommitOnBranch` with `expectedHeadOid` — true compare-and-swap on the ref, zero server-side disk state, GPG-signed commits. | HIGH |
-| 8 | §6.2 `upsert_position` rejects a rating/conviction change without an accompanying `record_prediction` call "in the same session" | **Unenforceable as specified** | The MCP spec revision `2026-07-28` removed protocol-level sessions entirely — the server has no way to observe "the same session." **Fix:** collapse to one transactional tool, `commit_decision(ticker, frontmatter_patch, prediction, expected_blob_sha)`, that writes the prediction row and the commit atomically or neither; `upsert_position` outright rejects any patch touching `rating`/`conviction`. Enforced by the type system, not session bookkeeping. | HIGH |
-| 9 | Vercel tooling is available in the session environment, implicitly a candidate host | **Poor fit — reject** | Hobby cron is once-per-day with ±59min precision (the 17:15 WIB job needs precision); 300s hard function timeout cannot hold the paced multi-hour IDX backfill; ephemeral filesystem defeats the git-backed journal's write-lock requirement entirely; per-minute cron needs Pro at $20/mo (40% of budget for a scheduler alone). Use Cloud Run Jobs + Cloud Scheduler, or — the actual recommendation — a single $5/mo VM with Docker Compose (real filesystem for the journal's `flock`, friendlier egress IP for Cloudflare, one thing to monitor). | HIGH |
-| 10 | "Sectors / Invezgo" listed as free-tier vendor options | **No free tier exists** | Sectors v1 sunset 2026-05-11 (`410`); v2 is paid-Insider-only. Invezgo publishes no API pricing and markets a consumer app. Neither fits "free tiers only for v1." Keep as the pre-identified paid fallback if the free-tier constraint is ever lifted — Sectors v2's endpoint surface maps almost 1:1 onto the blueprint's schema and ships an OAuth MCP server. | HIGH |
-| 11 | §7.4: trigger engine loads position frontmatter via `idx-journal` MCP | **Unnecessary coupling** | Git is the authoritative store; the engine can `git clone --depth 1` and read it directly through the same `engine.positions` shared library `idx-journal` wraps. Routing through MCP adds a JSON-RPC hop, a second network failure mode on the one job that must never miss a day, and a false M2 ordering constraint — removing it makes the trigger engine and the `idx-journal` MCP **parallel** build tracks. | HIGH |
-| 12 | "Compute: Cloud Run Jobs + Service … already in use" | **Premise false** | Nothing is provisioned — no GCP project exists. Cloud Run is still defensible (free tier easily covers this workload) but it's a greenfield decision, and its datacenter egress IP is the worst possible source address for Cloudflare-gated scraping (see #1). | HIGH |
+**Core technologies:**
+- `fastmcp>=4.0.3` (up from 3.4.5) — stateless-session primitives fit the new no-local-disk Cloud Run design; auth-provider classes survive the 3→4 bump per multiple sources, but smoke-test before relying on it
+- `GitHubProvider` (FastMCP OAuth) — free, already-adopted identity (the repo IS the state; the operator already has a GitHub account), no per-MAU billing, versus WorkOS/Descope which solve a multi-tenant problem this single-operator system doesn't have
+- Neon Postgres (Free → Launch PAYG) — free tier doubled its compute allowance (50→100 CU-h) since v1.0's research; realistic paid-tier cost if it binds is $1–6/month, not a budget concern
+- Raw `httpx` against GitHub's GraphQL API for `createCommitOnBranch` — no mainstream Python GitHub client (PyGithub, github3.py) wraps GraphQL mutations, and one mutation doesn't justify a new dependency
+- `trendln` (S/R reference, MIT, actively released April 2026) and `smartmoneyconcepts` (BOS/CHoCH reference, MIT, commits through April 2026) — **dev-time cross-validation references only, never runtime dependencies** of `engine/compute`/`engine/ta`; both fail this project's own `ENGINE_VER`/golden-file discipline because they're externally versioned pre-1.0 packages
+- ntfy hosted (`ntfy.sh`) as primary push, Telegram bot as fallback — both free; ntfy's iOS delivery mechanism could not be independently confirmed this session (source blocked fetch) and is flagged as the first thing to validate with a real test notification
 
-Everything else in the blueprint's stack table (Python, FastMCP, git-as-thesis-store, Claude sub-agents over LangGraph) survives verification unchanged, and the four-plane architecture separation is confirmed both sound and structurally enforceable with today's Claude Code primitives (tool allowlists, hooks with deny/block power, schema-constrained agent output).
+**Explicitly rejected:** `PatternPy`/`chart_patterns` (both dead since 2024, no commits in 2+ years, no clear license), `min-instances≥1` on Cloud Run (~$50/month alone, the entire budget), IAM-gated Cloud Run ingress, `StaticTokenVerifier` for the newly-public servers, APNs direct integration.
 
----
+### Expected Features
 
-## Part 2 — What PROJECT.md Must Be Corrected to Say
+**Must have (table stakes, given the surrounding capability already exists):**
+- Weekly digest as a zero-token, pure-compute-plane aggregation (identical discipline to the existing quiet-day daily brief) — an LLM narrative pass is not justified by anything in this feature and would be scope creep
+- Screener output landing only in `watchlist/` with a schema-enforced `disposition: candidate_for_research` field — never `positions/`, never a rating, reusing the A-tier evidence-only contract exactly
+- IDX-specific screener pre-filters (liquidity floor on `adtv20_idr`, board/UMA/suspension exclusion, minimum trading history, data-completeness gate) applied as a hard pre-filter *before* ranking, not a post-hoc quality check
+- Mobile pull/push as a transport change over already-designed v1.0 delivery content (INT-01 Q&A, DELIV-01/04 quiet/action-day bodies) — not a redesign
 
-Two lines in PROJECT.md's **Context** and **Key Decisions** sections do not survive research and should be corrected before roadmapping proceeds:
+**Should have (differentiators):**
+- The four-tier TA engine (market structure/BOS-CHoCH, S/R zones, breakout quality, 13 chart patterns, RSI/MACD divergence over real pivots, failed-breakout detection, momentum/structure conflicts, multi-timeframe alignment, setup synthesis) — the largest single build in v2.0, and genuinely differentiating because no monitoring-only competitor does deterministic idea generation this way
+- The reflection agent producing `policy/lessons.md` from thesis diffs/override log/R3 artifacts, scoped to process-conformance only ("did the reasoning follow the rules") — no surveyed system (Fatebook, Metaculus, trading-journal templates) formalizes this before graded outcomes exist
 
-1. **"Free tiers only … carries no foreign-flow or ownership data. Consequences: … A3 (flow analyst) is unbuildable until a data source exists."** This is factually wrong for IDX itself (only true of yfinance). IDX's `TradingSummary/GetStockSummary` endpoint returns `ForeignBuy`/`ForeignSell` per ticker per day for the entire ~963-ticker universe, 5+ years of history, free. KSEI publishes monthly local/foreign and >1%-holder ownership as free public ZIPs (`web.ksei.co.id/Download/BalanceposEfek{YYYYMMDD}.zip`, no auth). **Correction:** "Free-tier data (IDX official endpoints + yfinance backfill/cross-check + KSEI) carries per-ticker foreign flow and monthly ownership; A3 remains deferred to M4 by design choice (idea-quality-before-idea-generation, per §12.1), not by data unavailability. Market-wide foreign-net is cheap enough to render as brief context at M2." The "Out of Scope — Paid market data vendor" line's rationale changes from "the only way to get this data" to "the only way to get it *reliably and without Cloudflare risk*" — still correctly out of scope for v1, but for a different reason.
+**Defer / descope candidates (flagged explicitly by FEATURES.md, not a general recommendation to cut):**
+- **Cup and Handle** — "the weakest-founded pattern in the entire list for deterministic detection"; the U-vs-V-shape test has no agreed objective definition anywhere in the surveyed literature. Recommend shipping last with the lowest confidence ceiling of the pattern family, or descoping outright.
+- **The single composite technical evidence score** — ship only if a defensible, documented weighting exists; otherwise expose the decomposed sub-scores only. An undocumented weighting is exactly the "Technical score = 87/100" the operator's own brief preemptively rejects.
 
-2. **The implicit premise that free-tier IDX access is a routine scraping task.** PROJECT.md doesn't state this directly, but it's the operating assumption behind treating M1 as ordinary ETL work. It should explicitly flag: IDX's site requires TLS-fingerprint impersonation to reach at all, has an empirically observed rate ceiling (~15 requests before a JS challenge), and egress IP quality materially affects reliability — this is the single highest-risk item in M1 and needs its own spike (see Part 5) before the rest of M1 is built on top of it.
+### Architecture Approach
 
-3. **Minor, not load-bearing but worth correcting alongside the above:** PROJECT.md's "Language: Python 3.12" should move to 3.13 — every library in the recommended stack (TA-Lib, FastMCP) has full wheel coverage there and there's no reason to sit on 3.12. PROJECT.md's "Tech stack: … TimescaleDB" should read "plain PostgreSQL (Neon), with TimescaleDB left as a one-statement reversible upgrade if the dataset ever exceeds ~50M rows" — see Part 3.
+The house style — pure compute functions with a thin Postgres shell, one version stamp per compute family, golden/replay-tested — extends cleanly to `engine/ta/*` (a new sibling package to `engine/compute`/`engine/risk`, one small module per tier, strict one-directional Tier-N-imports-Tier-<N dependency, its own `TA_ENGINE_VER`). Every TA output materializes once (daily for the ~6-10 dispatched tickers, weekly for the full universe) into typed Postgres tables — never computed at MCP-tool-call time — because the same `get_technical_setup` read path must serve both the daily A2 caller and the weekly screener without two divergent performance profiles.
 
----
+**Major components:**
+1. `engine/ta/{timeframe,structure,levels,breakouts,patterns,confirmation,setups}.py` — the four-tier TA stack, reusing VINN's existing `pivot_high`/`pivot_low` (Williams fractals, k=2) as the single shared foundation across structure, levels, patterns, and divergence
+2. `engine/journal/backend.py` — a `JournalBackend` Protocol with `LocalCloneBackend` (Mac) and `GraphQLBackend` (Cloud Run) implementations, replacing `engine/journal/cas.py`'s current filesystem-only assumptions
+3. `engine/screener/rank.py` + `scripts/screener.py` — a new sibling entry point (not a mode flag on `daily_engine.py`), deterministic zero-token universe ranking feeding a ≤3-name shortlist through a new dispatch-plan shape (a screener candidate has no `TriggerRow`)
+4. `mcp_servers/idx_data/tools/technical.py` — two new bundled tools (`get_technical_setup`, `get_technical_levels`), matching the existing `get_indicators` bundling precedent rather than one raw tool per tier
 
-## Part 3 — Stack Recommendation
+### Critical Pitfalls
 
-| Layer | Recommendation | Version | Why (vs blueprint) |
-|---|---|---|---|
-| Language | Python | 3.13 (3.12 acceptable) | Full wheel coverage across every dependency below; avoid 3.14 (untested by `pandas-ta-classic`) |
-| Database | Plain PostgreSQL (Neon Free → Neon Launch) | PG 17/18 | Not TimescaleDB — no permanent free tier, and 1.1M rows doesn't need hypertables. Guard `create_hypertable()` behind a conditional so the choice stays reversible with one SQL statement |
-| MCP framework | FastMCP | 3.4.5 | De-facto standard; official `mcp` SDK is lower-level and offers nothing extra here |
-| IDX/KSEI HTTP client | `curl_cffi` | 0.16.0 | The only reason IDX data is reachable — TLS/JA3 impersonation (`impersonate="chrome"`). `requests`/`httpx` get 403 on every path. Hard dependency, not a preference |
-| Non-Cloudflare HTTP | `httpx` | 0.28.1 | For KSEI, BI, and any future vendor API |
-| Postgres driver | `psycopg[binary,pool]` | 3.3.4 | psycopg3 as specified; pool in the MCP service |
-| Dataframes | `pandas` | pin `~=2.3.3` | pandas 3.0.5 is current but breaking (CoW + string dtype defaults); `pandas-ta-classic` untested against it — pin, revisit at M4 |
-| Technical indicators | `ta-lib` (primary) / `pandas-ta-classic` (fallback) | 0.7.1 / 0.6.52 | `pandas-ta` (twopirllc) is deleted upstream. TA-Lib now ships prebuilt wheels cp39–cp314, no C toolchain needed |
-| Validation | Pydantic | 2.13.4 | Frontmatter schema, MCP tool I/O, config — one vocabulary system-wide |
-| XBRL extraction | `lxml` (primary) / `arelle-release` (dev-only cross-check) | 6.1.1 / 2.44.0 | Direct extraction over `ix:nonFraction`, zero network calls. `pip install arelle` is a dead 2018 stub — the real package is `arelle-release`, kept only as an offline validator |
-| Frontmatter I/O | `python-frontmatter` + `ruamel.yaml` handler | 1.3.0 / latest | PyYAML reorders keys/reflows lists on dump, turning a one-field edit into a 20-line diff — defeats "a thesis change should be a readable commit." Use ruamel's round-trip mode |
-| Backfill accelerator / cross-check | `yfinance` | 1.5.2 | Never the authority — no HMETD adjustment, no value/frequency/flow/flags. Use once for bulk OHLC+splits+dividends backfill, then overwrite with IDX data; run nightly as a reconciliation check thereafter |
-| Retry/backoff | `tenacity` | latest | Non-negotiable given Cloudflare's 403/503 behavior |
-| Config | `pydantic-settings` | 2.14.2 | Standard Pydantic v2 companion |
-| Cloudflare escape hatch | `playwright` | 1.62.0 | Wire the interface in M1; implement only if `curl_cffi` actually fails in production |
-| Dev tooling | `uv`, `ruff`, `pytest` + `syrupy`/`pytest-golden`, `mypy` (strict on `engine/`), GitHub Actions, Docker Compose | — | Standard; golden-file tests are load-bearing for indicators and CA replay (see Part 5/6) |
+1. **The split-brain / journal-write problem (the single highest-priority finding of this research round).** ARCHITECTURE.md proved by direct code reading that `scripts/daily_engine.py`'s `_commit_brief`/`_persist_run_log`/`_write_graded` never call `engine.journal.cas.write_with_cas` — they only take the advisory `flock`, which protects nothing once a remote Cloud Run GraphQL writer exists against the same `origin/main` ref with no shared primitive. PITFALLS.md independently rates the GraphQL CAS redesign the highest-risk item in the milestone: the dangerous case isn't two writers racing (the CAS handles that by design) — it's **a single writer whose own request outcome is unknown** after a dropped connection, where a naive retry looks identical to a real conflict. Avoid by: treating the CAS spike as the literal first task of the cloud phase, non-parallelizable, with success defined as "a deliberately injected lost-response scenario resolves correctly, verified by re-reading real git history" — not "a commit lands"; embedding a caller-generated idempotency token in every commit message; batching every multi-file logical transaction into one GraphQL call; and bringing `daily_engine.py`/`record_override.py` onto the *same* `JournalBackend` discipline (a `LocalCloneBackend` that fetches and fast-forward-checks against `origin/main` before every commit) before Cloud Run's `idx-journal` is pointed at the production repo. **Name the fallback in advance:** if the spike fails, keep `idx-journal`'s write path local (Mac retains the clone + flock) and move only reads + `idx-data` to Cloud Run.
 
-**Compute hosting — two viable shapes, pick based on the egress-IP spike (Part 5):**
-- **Option A (managed/GCP-shaped):** Cloud Run Service (MCP, scale-to-zero) + Cloud Run Jobs (ETL/engine) + Cloud Scheduler + Neon. $0–5/mo. Risk: worst-case egress IP for Cloudflare.
-- **Option B (recommended default):** One $5/mo VM (Hetzner CX22 or equivalent) running Docker Compose — Postgres + both MCP servers + system cron. Real filesystem gives `idx-journal`'s write-serialization a trivial `flock` if ever needed, friendlier/stable egress IP, one thing to monitor. **This is the configuration the stack researcher would actually build.**
+2. **Pivot confirmation lag leaks future information into "current" structure claims (repainting).** A Williams fractal at k=2 isn't knowable until 2 bars after it forms; every downstream TA layer (structure, BOS/CHoCH, patterns, divergence, multi-timeframe alignment) inherits this lag, and it is easy to treat a pivot as known at its formation date rather than its confirmation date. The bug produces plausible, well-formatted output every time — there is no error, no null. Avoid by storing both `formation_date` and `confirmed_date` and keying every "what did we know as-of-today" consumer off the latter; and by writing golden tests that *walk forward* through a historical window using only data through each date, not a static snapshot — a meaningfully harder and more valuable test than the TA request's own testing section asks for.
 
-**Orchestration for M3:** design the orchestrator prompt, `.claude/agents/*.md` definitions, and `policy/routing.yml` to be **runtime-agnostic** across three interchangeable surfaces — Claude Code Routines (primary candidate, subscription-billed, 1-hour minimum interval, research preview), GitHub Actions + `claude-code-action` (strong fallback, unreliable `schedule:` trigger but acceptable for an EOD system), or the Claude Agent SDK on the same VM as everything else (best control, API-billed, removes the MCP-auth/allowlist problem entirely by using localhost). Validate Routines first via the spike in Part 5 before building M3 on top of it.
+3. **Golden/snapshot tests prove determinism, not correctness — and pattern/confidence scores have no external oracle.** Unlike the CA replay test (IDX's own published theoretical price is ground truth) or indicator golden files (a known formula is ground truth), "is this really a double bottom" has no equivalent. A subtly miscalibrated detector will pass its own golden tests forever, and thresholds tuned against VINN's existing 3-name book are classic small-sample overfitting that the very same golden tests, tautologically, cannot catch. Avoid by building the negative-case/synthetic-fixture suite (hand-constructed series with a known right answer) rather than only real tickers, freezing thresholds *before* looking at screener-wide output, and tracking a pattern-firing-rate metric from week one — a pattern firing on >10-15% of ticker-days is itself evidence the threshold is wrong.
 
----
+4. **The screener is a 963-ticker multiple-comparisons machine wired directly into a system whose job is to stay silent.** Even a well-calibrated 2% per-ticker false-positive rate produces ~19 spurious "qualifying" candidates a week from arithmetic alone, and the single most likely failure mode — "the template always fills" — is exactly the pattern this project's own decision record already names. The fix, converging across FEATURES/ARCHITECTURE/PITFALLS: the shortlist requires *both* a rank cutoff (top 3) *and* an absolute, pre-declared score floor cleared before tuning, instrumented and reported from run 1 the same way TRIG-06 tracks quiet-day rate — and any threshold change after seeing how many candidates fire must go through the same `ENGINE_VER`-bump discipline as an indicator change, not a silent backdoor retune.
 
-## Part 4 — Build Order
+5. **Concentration-cap removal has a concrete, enumerated blast radius larger than the deleted functions.** ARCHITECTURE.md maps it to 3 risk-check functions, 2 schema modules, 1 whole retiring module (`grandfather.py`), 2 policy files, and 6+ test files. PITFALLS.md adds the sharper point: the 68.25% quiet-day rate Phase 10 formally signed off on **was measured with these checks still in the loop** — removing them changes the historical risk-engine output the sign-off describes, so the number needs re-measurement or an explicit dated annotation, not silent staleness. Brief-rendering paths, test files (archive, don't delete — preserve the audit trail per the project's own core value), and `policy/IPS.md` must all update in the same change as the code removal, not as follow-up work.
 
-Reconciling ARCHITECTURE.md's real dependency graph with PITFALLS.md's "pull this forward" recommendations produces a build order that differs from PROJECT.md's milestone checklist in three structural ways: (1) mechanical prediction grading moves from M5 into M1–M2 because it's deterministic and cheap, not judgment work; (2) the repo-visibility CI check moves to the very front of M0; (3) the trigger engine and the `idx-journal` MCP become parallel M2 tracks instead of sequential, because the engine reads git directly rather than through the journal MCP.
+## Implications for Roadmap
 
-**M0 — Manual foundation**
-- Repo skeleton (`policy/`, `universe/`, `positions/`, `analysis/`, `reports/`, `engine/`, `mcp/`, `infra/`)
-- **Repo-visibility CI check first** — `gh repo view --json visibility` asserts `PRIVATE`; a public repo containing rated recommendations is the single largest, cheapest-to-avoid regulatory exposure in the project (POJK 6/2026)
-- `.gitignore` + CI rejecting binaries >1MB / `.pdf`/`.png`/`.csv`/`.parquet` under version control (PDFs/XBRL go to object storage, referenced by path)
-- Secret scanning (gitleaks/trufflehog) in CI + pre-commit; branch protection on `main` disallowing force-push
-- `policy/IPS.md` with a hard turnover ceiling *and pre-committed response* (not just an observed KPI), a minimum holding period, and a declared token budget
-- `policy/conviction-scale.md` mapping conviction 1–5 to explicit probabilities — without this, Brier scores are uncomputable forever, including retrospectively
-- Thesis file per current holding with falsifiable invalidators (highest-value feature in the whole project, zero code)
-- **Prediction ledger started as JSONL, honestly backdated** — unbackfillable if skipped; the single non-negotiable M0 deliverable
-- `UNCALIBRATED` banner template (auto-updates prediction count) and empty `policy/lessons.md` so the M5 injection point exists from day one
-- Interactive Claude surface (Claude Code, not a claude.ai Project — see auth note in Part 3) pointed at the repo for ad-hoc Q&A
+### Phase 1: Cloud foundation — sizing, and the CAS spike (gates the write-path track only)
+**Rationale:** Everything cloud-related depends on knowing whether Neon fits and whether the GraphQL CAS design is viable at all; the CAS spike has no production prior art and must be proven or explicitly abandoned before anything is built on top of it.
+**Delivers:** Neon provisioning sized against the verified 26 MB baseline (not the stale 135 MB figure) plus an explicit, budgeted decision on the screener's universe-wide storage approach (transient compute / minimal persistence / pay ~$1/mo for Launch); a standalone, isolated GraphQL CAS spike against a throwaway scratch repo proving (or disproving) that a deliberately injected lost-response scenario resolves correctly.
+**Avoids:** Pitfall 4 (CAS ambiguous-outcome retries), and the Neon-sizing pitfall (measure before committing to a tier).
 
-**M1 — Data plane** *(idx-data can and should ship before idx-journal — no dependency, and it's the cheapest way to de-risk the MCP deployment story on a server that can't corrupt state)*
-- **Egress-IP spike run in week 1**, before building anything on top of it (Part 5, Spike 1)
-- Plain Postgres schema (`schema.sql`), composite PK `(ticker, ts)`, BRIN index, `create_hypertable()` behind a conditional; `run_log` given a natural key (`pipeline, run_date, ticker_key`) and claim-don't-check semantics; `etl_watermark` table added
-- ETL: yfinance bulk backfill (accelerator) → IDX `GetStockSummary` backfill overwriting `value`/`frequency`/foreign flow/`Remarks` (resumable, idempotent, paced 1 req/2–5s with jitter, hard-capped retry degrading to `STALE_DATA`)
-- **IDX daily trading recap (`Ringkasan Saham`) scraping added to M1 scope** — supplies real `value`/`frequency`, converting `adtv20_idr` from a fabricated proxy into a measurement; same work class as the announcement scraper already in scope
-- Trading calendar: IHSG (`^JKSE`) ingested as a first-class ticker and used as the calendar oracle (a trading day = a row exists for IHSG) — never a hardcoded or weekday-based calendar; cross-check against `exchange_calendars` XIDX in CI, alert on divergence
-- Corporate actions table built from IDX's own HMETD announcements (`ratio` parsed into structured `(n_old, n_new)` integers, never left as free text), `adj_factor` self-computed and stored, never copied from a vendor
-- **CA replay test — a gate on M1 completion, not a nice-to-have.** ≥3 real historical IDX rights issues; assert adjusted ex-date return <15%, adjusted turnover == raw turnover, `realized_vol60` within 2× across the ex-date window; run on every push to `engine/`, not weekly
-- Indicators + golden-file tests, `adtv20_idr` computed as a median (not mean) with provenance marking and `n_zero_vol_20d` exposed
-- `ticker_flags` ETL with full history (not current-state-only), `special_notation` parsed into individual codes (not a raw text blob), `full_call_auction`/board membership captured daily
-- ARA/ARB price-band regime table (~6 rows) and `limit_hit` flag — the 5-year backfill spans 5 incompatible volatility-truncation regimes
-- **Mechanical prediction grader written as a pure function** (pulled forward from M5) — `raw_return`/`bench_return`/`alpha`/`hit` are ~50 lines against a price table already being built
-- **IDX `Remarks` field decode spike** (Part 5, Spike 2) — blocks `T_FLAG`
-- Lot/tick utilities (`round_to_tick`, `shares_to_lots`) with golden tests
-- Unit normalization on all financial figures at ingest (IDR magnitude errors — juta/miliar/triliun — are a distinct and easy failure mode on Indonesian filings)
-- `idx-data` MCP server (read-only, stateless HTTP, named-field tools only — never a generic SQL tool)
+### Phase 2: idx-data to Cloud Run (read-only, ships before idx-journal)
+**Rationale:** Matches v1.0's own precedent — de-risk the deployment story on a server where a bug cannot corrupt state, before wiring the write-capable server.
+**Delivers:** Streamable-HTTP `idx-data`, `--allow-unauthenticated` ingress + `GitHubProvider` OAuth as the actual gate (validated via throwaway deploy first), min-instances=0.
+**Uses:** STACK.md §1 (FastMCP 4.0.3, GitHubProvider); Architecture Pattern 2 (materialize once, serve many).
 
-**M2 — Journal + triggers** *(trigger engine and idx-journal MCP are parallel tracks, not sequential — the largest schedule win in M2)*
-- `engine.positions` shared library (parser/validator) — depends only on M0's schema
-- Trigger engine (16 rules + `T_ARB` recommended addition for ARB-risk stop annotation) reading Postgres + a shallow git clone directly, **no dependency on idx-journal**
-- Volatility/volume floors in triggers (`T_MOVE` threshold floored at 3%, `T_VOLUME` requiring an absolute IDR minimum alongside the ratio) — without these, thin-liquidity names produce hair-trigger false positives
-- Risk checker (hard limits, grandfathered-exception path from PROJECT.md's concentration decision)
-- P0 job: cron 17:15 WIB → engine → `reports/daily/` committed. **This is the true MVP** — zero LLM cost, no MCP server required, and if both MCP servers were deleted, the "never lose a thesis" and "surface change within a day" objectives would still be met
-- `idx-journal` MCP: GitHub GraphQL `createCommitOnBranch` with `expectedHeadOid` CAS + field-level `expected_blob_sha` patches — never a local clone + lock
-- **Threshold-calibration step gated on the quiet-day KPI**: replay one year of the trigger set against history, tune until quiet-day rate exceeds 80% *before* any LLM tier is wired (requires the ARA/ARB regime segmentation from M1 to be meaningful)
-- Auto-grading wired: `matures_at <= today AND graded_at IS NULL` check in the daily engine writes outcomes automatically and surfaces matured predictions in the brief; `reports/scorecard.md` regenerated daily (raw counts, no interpretation, no agent)
-- Two-tier delivery (Telegram/ntfy — not WhatsApp in v1): quiet-day push is self-contained (zero taps required); action-day push ≤200 words + deep link; **notify only on action days**
-- Override affordances (assessment/materiality/risk-block/report-annotation), free-text only, no dropdown; expiring trigger mutes (max 90 days, never permanent)
-- Three-tier data-gap surfacing (structural/degraded/blocking) with freshness contracts per feed
-- External dead-man's switch (job pings out on success; alert on *absence*, not presence of failure); `PARTIAL` run status treated as loud as `FAILED`; alert budget ≤1/week
+### Phase 3: Split-brain fix on the Mac (must land before idx-journal's production cutover)
+**Rationale:** This is not optional hardening — it's the prerequisite that makes Phase 4 safe to ship at all, per the linked ARCHITECTURE/PITFALLS finding above.
+**Delivers:** `engine/journal/backend.py`'s `JournalBackend` Protocol; `daily_engine.py`'s `_commit_brief`/`_persist_run_log`/`_write_graded` and `record_override.py` moved onto `LocalCloneBackend` with a fetch-and-fast-forward-check before every commit.
+**Addresses:** Critical Pitfall 1.
 
-**M3 — Delta pipeline**
-- **MCP-in-routine round-trip spike run first** (Part 5, Spike 3), before any agent definition is written
-- Agent definitions (A2/A4/A5/R3) with strict tool allowlists (A-tier: no `read_analysis_artifacts`; R-tier: no `idx-data` at all) + `policy/routing.yml` as a testable data file, not prose in `CLAUDE.md`
-- `PreToolUse`/`SubagentStop` hooks: dispatch cap, rating-vocabulary linter (schema alone cannot stop "the setup looks attractive" inside a free-text field), citation-*resolution* check (not presence-only — extract the number, resolve the reference, assert equality within tolerance)
-- `commit_decision()` transactional tool replacing the unenforceable "same session" `record_prediction` coupling; `disallowedTools: Write, Edit` on the orchestrator (all persistence through the MCP doorway)
-- **Mandatory `disconfirming_evidence` section in R3's output schema, pulled forward from M4** — without it R3 alone is a one-sided confirmation engine and `thesis_status` reads INTACT indefinitely
-- **`DECISION_PENDING` bridge** for status changes that have no D-tier to route to yet (M4 not built) — the human-in-the-loop seam
-- Per-run and per-month token budget circuit breakers that abort (not warn); escalation-rate gate that files `THRESHOLDS_MISCALIBRATED` instead of escalating if >30% of ticker-days fire over a trailing month
+### Phase 4: idx-journal to Cloud Run via GraphQLBackend (depends on Phase 1's spike succeeding)
+**Rationale:** Only proceed if Phase 1's spike passed; otherwise execute the named fallback (write path stays local).
+**Delivers:** The four `idx-journal` write tools refactored from mutate-then-commit to render-then-commit; idempotency tokens in every commit message; batched multi-file transactions; rate-limit-aware backoff.
+**Implements:** ARCHITECTURE Pattern 4.
 
----
+### Phase 5: Concentration-cap removal (parallel with cloud track, zero cross-dependency)
+**Rationale:** Independent of everything cloud/TA-related; can run in parallel to keep the milestone moving.
+**Delivers:** Three risk checks and their grandfathering machinery retired, with the calibration re-measurement, defensive-rendering audit, and `policy/IPS.md` rewrite landing in the *same* change as the code removal — not staged after.
+**Avoids:** Critical Pitfall 5.
 
-## Part 5 — Spikes That Must Happen Before Committing
+### Phase 6: Reflection/lessons agent (parallel, zero cross-dependency)
+**Rationale:** Works purely off git history — no DB, TA, or cloud dependency at all; lowest-risk large-ish feature in the milestone.
+**Delivers:** `policy/lessons.md`, scoped to process-conformance claims only, with an `UNCALIBRATED`-style banner naming the actual graded-prediction count (currently 0) and a CI-checkable ban on probability/hit-rate language.
+**Avoids:** Pitfall 10 (fluent lessons with no outcome grounding).
 
-Three spikes were independently named across the four reports as carrying real chance of failure. Each blocks a specific downstream milestone and needs a pass/fail criterion decided in advance, not discovered mid-build.
+### Phase 7: TA engine, Tiers 1-4 (depends only on Neon schema from Phase 1)
+**Rationale:** The largest build in the milestone; sequence structure → levels → breakouts → patterns → confirmation → setups strictly, since Tier 4 composes all prior tiers by construction.
+**Delivers:** `engine/ta/*`, new typed Postgres tables, `TA_ENGINE_VER`, the `confirmed_date` pivot column and walk-forward golden-test harness decided *before* Tier 1 ships (not retrofitted), synthetic positive/negative fixtures per pattern family, a live pattern-firing-rate metric.
+**Avoids:** Critical Pitfalls 2 and 3.
 
-**Spike 1 — Egress-IP / Cloudflare durability test.** *Blocks: the hosting decision and the entire M1 backfill design.*
-Run the verified `curl_cffi` recipe (`impersonate="chrome"`, warmed session, matching `Referer`, paced 1 request per 2–5s with jitter) from the actual candidate compute host — not from a residential dev machine — sustained over a session long enough to approximate the ~1,250-request 5-year backfill.
-- **Pass:** the session completes without the Cloudflare JS challenge becoming persistent (i.e., normal cooldown-and-recover behavior, not permanent escalation), and repeated across multiple sessions over several days without the IP's reputation visibly degrading.
-- **Fail:** the challenge page persists past cooldown, or JSON responses degrade to 403/503 faster than on the verified reference (Jakarta-edge residential IP, ~15 requests before challenge). On fail, fall back in order: (a) run the scraper from a $5 VM in a friendlier ASN rather than a hyperscaler, (b) Playwright headless Chromium as the escape hatch, (c) accept the loss of `value`/`frequency`/flow/flags and fall back to yfinance-only for price data.
+### Phase 8: A2 integration (depends on Phase 7)
+**Rationale:** Validate the TA engine against real daily use before the screener (a much larger consumer) depends on it.
+**Delivers:** `get_technical_setup`/`get_technical_levels` MCP tools; citation-resolution CI check extended to every new evidence type (numeric equality, not just presence); length/hedge-language caps on A2's now-much-richer evidence surface.
+**Avoids:** Pitfall 7 (richer evidence → more confident-sounding, not more correct, prose).
 
-**Spike 2 — IDX `Remarks` field decode.** *Blocks: `T_FLAG` in M1, and by extension D-9's flag-gating differentiator.*
-`GetStockSummary`'s `Remarks` field is a fixed-width encoded string (e.g. `--MO1SD0F10000A121------------`) that almost certainly carries the special-notation letters plus board/margin/syariah markers, but is undocumented. Cross-validate the decode against the human-readable notasi khusus page for a dozen known-flagged tickers.
-- **Pass:** the decoded fields agree with the notasi khusus page for all test tickers, with no ambiguous or unmapped positions in the string for the codes that matter (the 17 special notation letters, board flags).
-- **Fail:** decode is unreliable or ambiguous for some codes. Fall back to `ListingBoard == "Watchlist"` (direct FCA membership, verified reliable) plus `GetAnnouncement` filtering on `JenisPengumuman`/`PerihalPengumuman` for UMA/suspension — a lower-fidelity but functional substitute that keeps `T_FLAG` partially implementable in M1.
+### Phase 9: Mobile/push delivery (depends on Phases 1-4's cloud track)
+**Rationale:** Infrastructure-heavy, design-light — v1.0 already solved the delivery *content* problem; this is transport relocation.
+**Delivers:** OAuth connector wiring split read-only/read-write at the server level; a real ntfy test notification (or Telegram fallback) validated before depending on it; an explicit, reviewed OAuth-scope allowlist analogous to the existing repo-visibility CI gate.
+**Avoids:** Pitfall 12 (mobile convenience reactivating attention-driven trading; the new public attack surface).
 
-**Spike 3 — MCP-inside-a-scheduled-routine round trip.** *Blocks: M3 entirely — the orchestration surface decision.*
-One throwaway Claude Routine, scheduled or API-triggered, that calls one `idx-data` MCP tool and makes one `idx-journal` commit. This resolves the specifically UNVERIFIED question of whether a cloud Routine's session auto-approves a committed `.mcp.json` server (docs say routines have no approval prompts *and* that project-scoped `.mcp.json` servers require approval — the two statements are in tension and the resolution is undocumented).
-- **Pass:** the routine successfully invokes the MCP tool with no blocking approval prompt, and the resulting commit lands GPG-signed on the expected branch.
-- **Fail:** switch from the `.mcp.json` path to the claude.ai custom-connector path (OAuth-based; FastMCP `RemoteAuthProvider`/`JWTVerifier`), or — if that also fails or the OAuth build-out is disproportionate for a single-user system — port the orchestrator to the Claude Agent SDK running on the same VM as the MCP servers, using localhost transport, which removes the auth/allowlist/approval problem entirely. Treat this as a two-hour port, not a redesign, if the agent definitions, routing rules, and persistence layer were kept outside the orchestrator as recommended in Part 4.
+### Phase 10: Weekly digest and screener (depends on Phase 7 fully; largest unmeasured unknown in the milestone)
+**Rationale:** Sequence the digest (near-zero risk, pure aggregation) ahead of the screener (highest behavioral-premise risk); the screener additionally needs an explicit cost-measurement spike (time the per-ticker compute loop over even 100 of the 963 tickers) before committing to a weekly cadence design.
+**Delivers:** Zero-token weekly digest; universe-wide daily OHLCV/flow ETL (request cost stays flat — one `GetStockSummary` call covers the whole universe — only per-ticker *compute* scales); `engine/screener/rank.py` + `policy/screener.md` with the two-gate (rank AND floor) design; `nothing_qualified` instrumented as a first-class metric from run 1; a new `add_watchlist_entry` existence-based write tool; screener-sourced candidates routed through the *same* minimum-holding-period/turnover machinery as watchlist-sourced ones.
+**Addresses:** FEATURES.md §1 (screener funnel), Critical Pitfall 4.
 
----
+### Phase Ordering Rationale
 
-## Part 6 — Table Stakes Feature Set (M0–M3) and Anti-Features
+- The CAS spike is placed first and treated as non-parallelizable because it is the one component with no engineering precedent (LOW-MEDIUM confidence, explicitly) and the highest cost-of-being-wrong (silent data corruption in the one system whose entire value proposition is "never lose a thesis").
+- The Mac split-brain fix is sequenced *before* the cloud journal cutover, not after, because it is the prerequisite that makes the cutover safe — building the cloud side first and fixing the Mac side "later" is exactly the ordering that would let the bug ship to production.
+- TA engine precedes both A2 integration and the screener because both are consumers of it; the screener specifically is sequenced last because it is simultaneously the largest unmeasured compute cost (963x the per-ticker loop) and the single feature most opposed to the project's own behavioral premise — it should not be built until the machinery underneath it (TA engine, correct pivots, the confirmed-date discipline) is already proven correct at small scale.
+- Cap removal and the reflection agent are pulled forward and run in parallel with the cloud track specifically because they have zero technical dependency on it, keeping total milestone wall-clock time down without compromising the sequencing that actually matters (cloud/CAS, TA-before-screener).
 
-**Table stakes by milestone** (absence causes abandonment or silent failure — full detail in FEATURES.md §1.1, §8):
+### Research Flags
 
-- **M0:** written thesis per position with falsifiable invalidators; prediction ledger capture (unbackfillable if skipped); ad-hoc Q&A surface; report shapes fixed by example; `analyst_coverage` field
-- **M1:** IDX trading calendar fetched (not hardcoded); CA-correct adjusted OHLCV + replay test; disclosure feed behind an abstract interface **with a manual-entry fallback** (the highest-risk M1 dependency — a third party that may restrict the access method); `data_asof`/`source` provenance on every response; `adtv20_idr`; `ticker_flags` storing raw notation sets; freshness contracts per feed; ARB/ARA regime detection
-- **M2:** brief written every trading day, quiet-day format primary; all 16 trigger rules + `T_ARB`; risk checks that fail (not opine), with dated grandfathered exceptions; one daily push, self-contained on quiet days; no-brief-by-19:00 alarm; idempotent reruns; standing upcoming-CA calendar section; override/annotation affordances with mandatory free-text reason; git-backed writes + CI schema validation; zero-LLM quiet path; expiring trigger mutes; three-tier gap rendering; action-day acknowledgement
-- **M3:** evidence/decision separation schema-enforced; trigger-class routing (≤2 analysts, >2 escalates); mandatory non-empty `data_gaps`; no rating change without `record_prediction`/`commit_decision`; 5-trading-day cooling-off rule; mandatory `disconfirming_evidence` in R3; `DECISION_PENDING` bridge
+Phases likely needing deeper research during planning:
+- **CAS redesign (Phase 1/4):** No production prior art for GraphQL `createCommitOnBranch` under concurrent/ambiguous-outcome writers exists anywhere researchers could find — this needs its own spike-as-research, not a documentation lookup, and the fallback decision should be made explicit before implementation starts.
+- **TA engine (Phase 7), specifically the walk-forward/repainting test methodology:** the TA request's own testing section doesn't distinguish snapshot-only tests from as-of-date replay tests; the correct methodology needs to be designed, not looked up.
+- **Screener (Phase 10):** threshold-validation methodology (walk-forward, not backtest-and-eyeball) and the exact floor-value declaration process need domain-specific design; the per-ticker compute cost is also empirically unmeasured and needs a timed spike, not an estimate.
+- **Mobile OAuth security review (Phase 9):** this is the project's first-ever public-internet-facing endpoint; PITFALLS.md flags that no research file examined what an equivalent "scope allowlist" CI check should assert — this needs to be designed fresh, by analogy to the existing repo-visibility gate, not sourced.
 
-**Anti-features that directly serve the turnover-reduction objective (O5)** — ordered by how directly each attacks it:
-1. **No real-time/intraday alerts or streaming quotes** — attention-induced trading is the mechanism (Robinhood attention-buying forecasts −4.7% 20-day abnormal returns); EOD-only, one digest at 17:15 WIB
-2. **No top-movers/trending surface** — the specific design element identified in the literature as steering attention to extreme-return stocks
-3. **One consolidated daily push, never one push per trigger** — >10 alerts/day is where alert fatigue starts (CDS override rates 77–96% is what it looks like at scale)
-4. **No P&L-forward dashboard** — thesis-status-forward (`INTACT/WEAKENED/BROKEN`) instead; P&L only appears in the (deferred) calibration review
-5. **No composite buy/sell score** — a score is an action prompt that invites trading the score instead of the thesis
-6. **No gamification** (streaks, badges) — hedonic gamification measurably increases trading volume (+5.17% in the cited study)
-7. **No portfolio optimizer/auto-rebalancer** — generates turnover by construction; risk checks that *fail* replace it
-8. **No backtesting the LLM tier** — TradingAgents-class backtests are not credible evidence by construction (training-data contamination on the very windows being "predicted"); backtest only the deterministic trigger set
-
----
-
-## Part 7 — Top Risks, Ordered by Silence
-
-PITFALLS.md's own framing applies directly here: these are ordered by how completely they hide behind output that looks correct, not by how often they'd occur. The first several produce a system whose dashboards stay green while the thing they're supposed to protect quietly breaks.
-
-1. **Rights-issue (HMETD) corruption of the adjusted price series.** Arithmetically self-consistent — every downstream number (RSI, ATR, SMA, 52w-high, `adtv20_idr`, position `stop`/`targets`) computes without error while being wrong, and it simultaneously fires false triggers (`T_MA_CROSS`, `T_STOP` — an always-escalates trigger) and blinds the real one (`T_MOVE`'s threshold becomes unreachable). No free source fixes this automatically; only IDX's own HMETD announcements + a CA replay test gate it. **Prevention: M1, gate on completion.**
-2. **`adtv20_idr` as a fabricated number gating a hard risk limit.** `close × volume` never errors, produces plausible magnitudes, and silently authorizes position sizes on a proxy — including on full-call-auction stocks where "close" may be one tiny trade. **Prevention: M1 provenance marking + median calc, M2 fail-closed gate.**
-3. **A naive trading calendar.** Weekday-based windows are wrong by up to 25% during Ramadan/Lebaran quarters, and the error is invisible unless you specifically check March/May trading-day counts. The IDX calendar itself is mutable mid-year by government decree. **Prevention: the IHSG-row-is-a-trading-day rule, M1.**
-4. **ARA/ARB regime contamination of volatility statistics.** The 5-year backfill spans 5 incompatible auto-rejection regimes (7% COVID emergency through 35/25/20 symmetric); a symmetric volatility measure computed across regime boundaries is silently biased, and any future trigger backtest across the full history measures regulatory policy as much as stock behavior. **Prevention: regime table + `limit_hit` flag, M1.**
-5. **No falsification loop for months.** Deferring grading to M5 doesn't just mean "no learning" — hindsight bias measurably inflates recalled confidence (+31% in Tetlock's data), and trust in an automated system rises with exposure while decaying only on *visible* failure. With no grading, there are no visible failures, so trust rises monotonically regardless of actual quality. **Prevention: pull mechanical grading into M1–M2 (the deterministic 80% of M5); keep only reflection/calibration analysis deferred.**
-6. **Automation bias compounding the above.** Every design choice that makes the output *better* (structured schemas, cited evidence, conviction scores, a "Risk Officer" agent with veto power) also makes it look more authoritative, which is dangerous specifically because trust calibration has no correction mechanism until M5. **Prevention: `data_confidence` prominent (not footnoted), `UNCALIBRATED` banner, mandatory one-sentence "the case against this is ___" before acting on any action item.**
-7. **Citation checks that pass exactly the hallucination they're meant to catch.** A checker that verifies "the cited file exists and contains the cited line number" passes a citation to a real artifact with a subtly wrong number (a margin restated as 14.2% when the source says 12.4%, IDR bn read as IDR tn). This is the realistic failure mode, not fabricated citations to nonexistent files. **Prevention: citation-*resolution* checks (extract number, resolve reference, assert numeric equality), M3.**
-8. **Silent scheduled-job failure, with `PARTIAL` treated as acceptable.** A self-reported heartbeat from a job that fails to start writes nothing, including no failure — an external dead-man's switch is the only pattern that survives total failure. A job that ingests 11 of 14 tickers and writes a normal-looking brief is worse than one that crashes, because it's indistinguishable from success. **Prevention: external ping-on-success monitoring + `PARTIAL` as loud as `FAILED`, M2.**
-9. **Correlated agent error masquerading as corroboration.** Debate does not reliably improve outcomes (2026 survey literature: many multi-agent configurations perform *worse* than a single agent, and cost worsens substantially without proportional gain); agents sharing a base model, prompt lineage, and data feed converge through social dynamics (sycophancy, confidence mimicry) rather than independent evaluation. Agreement looks like confirmation and is actually one prior restated N times. **Prevention: CI-enforced hard rules (analysts can't rate, researchers can't introduce facts) + a logged divergence metric from the first debate run, M3; model heterogeneity deferred to M4 as the one evidence-backed mitigation.**
-10. **Cloudflare access degrading silently mid-pipeline.** A 403 challenge page is HTML, not JSON — an ETL job that doesn't explicitly check `content-type` before `json.loads` gets a `JSONDecodeError` at character 0 that looks like a code bug rather than an access-tier problem, and can mask a partial data outage as a crash rather than a `STALE_DATA` degradation. **Prevention: explicit content-type/challenge-page detection with `tenacity` backoff, M1.**
-
----
+Phases with standard, already-documented patterns (safe to skip a dedicated research-phase step):
+- **Cloud Run/Neon provisioning (Phase 1/2):** official docs fetched live, HIGH confidence on the numeric limits and configuration shape.
+- **Concentration-cap removal (Phase 5):** ARCHITECTURE.md already enumerates every touched file concretely from direct code reading — this is an execution task, not a research task.
+- **Reflection agent (Phase 6):** the governing discipline (Annie Duke's "resulting," process-not-outcome review) is well-established decision-journaling literature; the VINN-specific scoping rules are already fully specified in FEATURES.md/PITFALLS.md.
+- **Weekly digest (Phase 10, digest half only):** pure aggregation over already-typed data; no new pattern to research.
 
 ## Confidence Assessment
 
 | Area | Confidence | Notes |
 |------|------------|-------|
-| Stack | HIGH | IDX endpoint behavior, library versions/deletions, and Postgres/vendor pricing were executed/fetched live on 2026-08-05. MEDIUM on Sectors Insider pricing (blocked by a bot check) and on comparative Render/Railway/Fly pricing (secondary aggregators only) |
-| Features | MEDIUM-HIGH | HIGH on behavioral-finance evidence (Barber & Odean, peer-reviewed) and IDX market-structure facts; MEDIUM on multi-agent OSS "what proved useful" (self-reported by authors) and delivery-channel economics (fast-moving vendor terms) |
-| Architecture | HIGH on Claude/MCP platform mechanics (verified against current official docs); MEDIUM on the git-as-database deployment shape specifically — no production prior art was found for a multi-writer remote git-backed MCP server, so this is a design being invented and validated by first principles, not adopted from precedent |
-| Pitfalls | MEDIUM-HIGH overall — HIGH on IDX microstructure (verified against IDX/BEI sources and Indonesian financial press) and behavioral finance (peer-reviewed); MEDIUM-HIGH on multi-agent LLM failure modes (2025–2026 arXiv preprints, not peer-reviewed); MEDIUM on regulatory findings (verified against press reporting on POJK 6/2026, explicitly **not** against the POJK text itself); MEDIUM on solo-operator/git operational pitfalls (reasoned inference, marked as such throughout) |
+| Stack | HIGH on library/API existence, versions, and pricing (PyPI/GitHub API/official docs fetched live 2026-09-12); MEDIUM on a few Cloud Run/FastMCP interaction specifics that returned nav-shell-only content to the fetch tool |
+| Features | MEDIUM-HIGH — HIGH on pattern-detection numeric conventions (multiple independent implementations converge) and the behavioral-premise risk analysis (direct extension of v1.0's own verified research); MEDIUM on weekly-digest/reflection-agent design (no close domain analogue exists, synthesized from adjacent literature) |
+| Architecture | HIGH — the split-brain analysis, the concentration-cap blast radius, and the component/dependency mapping are all derived from directly reading VINN's own current source code side by side, not inferred from docs; MEDIUM on Neon/Cloud Run operational specifics not yet spiked |
+| Pitfalls | MEDIUM-HIGH — HIGH where grounded in VINN's own build history (Phase 8's proven local CAS, Phase 10's quiet-day acceptance); MEDIUM on Cloud Run/Neon split-topology specifics (verified against official docs, not VINN's own traffic); **explicitly LOW-MEDIUM on GraphQL CAS behavior under concurrent writers — no production prior art exists, and this research did not manufacture that prior art either** |
 
-**Overall confidence:** HIGH on what to build and in what order; MEDIUM on three specific unresolved points that the spikes in Part 5 exist to close before the roadmap commits real build time to them.
+**Overall confidence:** MEDIUM-HIGH, with one explicitly named low-confidence load-bearing item (the GraphQL CAS design) that all four research files independently flag and that the roadmap must treat as a spike, not an assumption.
 
 ### Gaps to Address
 
-- **Whether a committed `.mcp.json` server is auto-approved inside a Claude Routine's cloud session.** Docs are in tension on this point. Resolve with Spike 3 before writing M3's orchestrator.
-- **Routine maximum runtime.** Undocumented anywhere. Design P1/P3 to checkpoint and resume regardless of the answer.
-- **Sectors Insider pricing.** Blocked by a bot check during research; ask the vendor directly. If it lands materially below the paid-vendor threshold already assumed, it changes the free-tier calculus and removes the entire Cloudflare risk class as a future option — worth resolving even though it doesn't block v1.
-- **KSEI ZIP download reachability from the actual ETL host.** The index page and file URLs were retrieved, but the ZIP download itself failed with a TLS handshake error from the research environment — plausibly a sandbox/geo artifact rather than a KSEI restriction. Confirm from the target host before scheduling the `ownership` job.
-- **A dedicated UMA/suspension/special-notation endpoint.** Not located; current best coverage is `Remarks` decode (Spike 2) + `ListingBoard`/`GetAnnouncement` filtering. Acceptable as a v1 answer but worth one more look if `Remarks` decode fails.
-- **Whether IDX reuses retired 4-letter ticker codes.** Could not verify either way. PITFALLS.md recommends designing defensively (a stable internal `security_id` distinct from the display ticker) regardless — cheap now, expensive to retrofit.
-- **Exact current `fraksi harga` (tick size) band values and whether ARB is still 15% asymmetric as of Aug 2026.** Sources disagree; the Q3 2026 FCA rule revision is in active rule-making. Verify against the current IDX Peraturan II-A before hardcoding any threshold, and put a quarterly reminder on this regardless.
+- **ntfy's hosted iOS delivery mechanism** could not be independently confirmed (a key source 403'd); the first mobile-delivery task must be a real test notification from a real scheduled job to a real installed app before anything depends on it — Telegram bot is the named zero-cost fallback.
+- **No official GitHub-documented file-count/payload-size limit specific to `createCommitOnBranch`** was found; only a third party's self-imposed 100-file default exists. Not currently a risk given VINN's actual write shape (2-3 files/commit), but worth re-checking if the write shape ever grows.
+- **Whether `origin/main`-anchored CAS via `expectedHeadOid` correctly rejects a genuine two-writer race** (the exact test that validated the old flock design) has not been run against the real API — this is explicitly named as a required pre-cutover test, not yet executed.
+- **The exact per-ticker compute wall-clock cost of the screener's daily pipeline (adjust → indicators → TA tiers) run 963x** is unmeasured; ARCHITECTURE.md names this the "largest unmeasured unknown in the milestone" and recommends a timed dry run over even 100 tickers before committing to a weekly cadence design.
+- **Whether the Neon free tier's autosuspend behavior is configurable per-branch** (so ETL and MCP-facing traffic could have different policies) was not verified — PITFALLS.md flags this as something to check rather than assume.
+- **Cup and Handle's dwell-time-near-low proxy and the composite technical evidence score's weighting** are this project's own inventions, not industry standards — both need an explicit operator decision (ship at reduced confidence / ship with documented weighting / descope) rather than being silently implemented as if they were settled conventions.
 
----
+## Notes for Requirements Definition — Items Needing an Explicit Operator Decision
+
+These are not implementation details; each is a genuine choice point the research surfaced without a single correct answer, and each should be resolved before or during requirements scoping rather than left to whoever implements the phase:
+
+1. **CAS fallback commitment.** If the Phase 1 GraphQL spike fails its stated success criterion, is "keep `idx-journal`'s write path local, move only reads to Cloud Run" an acceptable permanent degradation, or does the milestone's mobile-write goal require a different fallback? Decide before the spike, not after seeing its result.
+2. **Screener storage/cost tradeoff.** Given the verified 26 MB baseline and the ~1.5-2 GB+ naive extrapolation for universe-wide TA/indicators: transient-compute-only, minimal-persistence, or pay ~$1-6/month for Neon Launch? This is now a deliberate, cheap choice rather than a blocker — but it needs to be made explicitly, not discovered mid-phase.
+3. **Cup and Handle's disposition.** Ship at a capped low-confidence ceiling (never solely driving a "high confidence" setup classification), or descope from v2.0 entirely, per the operator's own stated concern about shape-matching that only looks rigorous.
+4. **The composite technical evidence score's disposition.** Ship only if a defensible, documented weighting is produced during the phase; otherwise ship the decomposed sub-scores only and defer the composite. This decision point should be named in the requirements, not left to be decided silently during implementation.
+5. **Screener's exact absolute score floor and rank cutoff** must be declared in `policy/screener.md` before the first production run, with the explicit acknowledgment that adjusting it after seeing "the screener never returns anything" requires re-justifying the original threshold, not just lowering it.
+6. **The 68.25% quiet-day-rate re-measurement after concentration-cap removal** — re-run and get a fresh dated sign-off, or explicitly annotate the existing figure as pre-removal? Requires an operator decision, not just an engineering task.
+7. **Reflection agent's minimum-occurrence floor and re-scoping trigger date** (e.g., "≥3 instances before generalizing," "re-review every lesson at the ledger's 50-graded bar or an earlier date I set") should be operator-set constants, written into policy, not implicit judgment calls left to the agent's prompt.
+8. **Mobile OAuth connector scope** — confirm explicitly that `idx-journal` write tools are excluded from any connector/routine that doesn't specifically need them, as a reviewed, written allowlist, not a default "grant everything to make it work."
+9. **ntfy vs. Telegram as the primary mobile push channel** — decide after (not before) the first real end-to-end test notification; this is empirically unresolved, not a preference.
+10. **Mac ETL's WAN-write batching and cold-start retry budget** for the Neon migration — the acceptance criterion for "the migration is done" should be agreed as a measured wall-clock budget, not "it completed once in testing."
 
 ## Sources
 
-Full citation lists with URLs live in each underlying document; this section aggregates by category and confidence tier.
-
-### Primary (HIGH confidence — executed/fetched live 2026-08-05)
-- `www.idx.co.id/primary/*` endpoints (TradingSummary, StockData, ListedCompany/GetAnnouncement, GetFinancialReport, GetCompanyProfiles) — response bodies inspected directly
-- `web.ksei.co.id` ownership ZIP index and file pattern
-- PyPI JSON API + GitHub API — every version/liveness claim in STACK.md
-- `code.claude.com/docs/en/*` (routines, mcp, sub-agents, hooks, workflows), `modelcontextprotocol.io` spec `2026-07-28`, `platform.claude.com` structured outputs docs
-- Google Cloud docs (Cloud Run ephemeral disk, GCS FUSE locking), GitHub GraphQL `createCommitOnBranch` changelog
-- neon.com/pricing, tigerdata.com/pricing, vercel.com/docs (cron, function limits), docs.sectors.app
-- yfinance 1.5.2 tested directly against BBCA.JK, BBRI.JK, GOTO.JK, CBDK.JK
+### Primary (HIGH confidence)
+- Direct reads of VINN's own source: `scripts/daily_engine.py`, `engine/journal/cas.py`, `mcp_servers/idx_journal/*`, `mcp_servers/idx_data/*`, `engine/risk/*`, `engine/brief/render.py`, `.claude/agents/a2.md`, `policy/IPS.md`, `universe/tracked.yml`, `infra/schema.sql`, `.planning/PROJECT.md`, `.planning/STATE.md`
+- PyPI JSON API and GitHub REST API, fetched live 2026-09-12, for every version/maintenance-status claim in STACK.md (`fastmcp`, `trendln`, `smartmoneyconcepts`, `PatternPy`, `chart_patterns`, `rsi-divergence-detector`)
+- Official docs fetched live: `gofastmcp.com` (auth providers, changelog), `docs.cloud.google.com` (Cloud Run tutorial/limits), `neon.com/docs` (connection/pooling), `docs.github.com` (GraphQL rate limits)
+- Orchestrator's own direct measurement of the running `idx-postgres` container (postgres:18, database `idx`), 2026-09-12: 26 MB total, per-table breakdown as stated in the Executive Summary
 
 ### Secondary (MEDIUM confidence)
-- Indonesian financial press on IDX market structure (Kontan, CNBC Indonesia, Kompas, Bisnis, IDNFinancials) — trading calendar, ARA/ARB history, FCA rule revision, delistings, special notation codes
-- 2025–2026 arXiv preprints on multi-agent LLM finance systems (not peer-reviewed): arXiv 2603.27539, 2606.03032, 2606.19826, 2509.23055, 2604.02668, 2601.13770, 2605.24564, 2412.20138, 2605.06635, 2607.18360
-- Cloud hosting comparative pricing (Render/Railway/Fly) — secondary aggregator articles, not each vendor's own pricing page
-- Indonesian press reporting on POJK 6/2026 and POJK 13/2025 — **not verified against the regulation text itself**
+- WebSearch-synthesized, cross-referenced against ≥2 independent sources: Neon free-tier limits aggregators, Cloud Run min-instances pricing, ntfy/Pushover/Telegram comparisons, WorkOS pricing
+- Decision-journaling and forecasting literature (Annie Duke; Tetlock/Gardner) as applied to the reflection agent, already partially verified in v1.0's own research and reapplied here
+- The GraphQL `createCommitOnBranch` mutation shape — corroborated by three independent secondary sources (a GitHub Community Discussion worked example, a DeepWiki analysis, the 2021 changelog announcement) since the canonical schema reference pages returned JS-rendered nav-shells only
 
-### Tertiary (LOW-MEDIUM confidence, explicitly marked as inference)
-- Solo-operator git operational pitfalls (concurrency, bloat, secrets, history rewriting) — reasoned from the architecture plus general git practice
-- Dead-man's-switch / alert-fatigue operational patterns — reasoned from ops practice, not literature-sourced
-- Community IDX dataset's claim that BEI prohibits scraping — third-party assertion, not verified against IDX's own ToS
-
-### Peer-reviewed (HIGH confidence)
-- Barber & Odean, "Trading Is Hazardous to Your Wealth" (2000, *Journal of Finance*); "All That Glitters" (2008, *RFS*); Barber, Huang, Odean & Schwarz, "Attention-Induced Trading and Returns: Evidence from Robinhood Users" (2022, *Journal of Finance*)
-- Tetlock & Gardner, *Superforecasting*; Good Judgment Project results on feedback timeliness
-- CDS/CPOE override-rate systematic reviews (JMIR, PMC7400042, PMC9754301, PMC9012024)
+### Tertiary (LOW confidence, flagged rather than asserted)
+- ntfy hosted-service iOS delivery mechanism as distinct from self-hosted (403 on the most specific source)
+- Official GitHub-documented file-count/payload-size limit specific to `createCommitOnBranch` (none found; only a third party's self-imposed default)
+- GraphQL CAS behavior under concurrent writers / ambiguous outcomes — no production prior art found anywhere, by any of the four researchers
 
 ---
-*Research completed: 2026-08-05*
+*Research completed: 2026-09-12*
 *Ready for roadmap: yes*

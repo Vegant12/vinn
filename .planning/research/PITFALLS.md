@@ -1,634 +1,431 @@
-# Pitfalls Research
+# Pitfalls Research — v2.0 Cloud, Technical Depth & Idea Generation
 
-**Domain:** Semi-automated IDX equity research system — free-tier market data, multi-agent LLM pipeline, single operator, git-backed state
-**Researched:** 2026-08-05
-**Confidence:** MEDIUM-HIGH (IDX market microstructure: HIGH, verified against IDX/BEI sources and Indonesian financial press; multi-agent LLM failure modes: MEDIUM-HIGH, verified against 2025–2026 arXiv literature; behavioral finance: HIGH, peer-reviewed; regulatory: MEDIUM, verified against Indonesian press reporting on POJK 6/2026 but **not** against the POJK text itself; solo-operator/git operational pitfalls: MEDIUM, largely reasoned inference marked as such)
+**Domain:** Migrating a working, single-operator IDX equity-research system to a split local/cloud topology; replacing a proven filesystem CAS with an unbuilt remote-git CAS design; building a large deterministic TA engine and a universe screener on top of it; adding a no-ground-truth reflection agent; removing shipped risk controls; adding mobile push — all inside a system whose explicit primary failure mode is "produces more action than it should."
+**Researched:** 2026-09-12
+**Confidence:** MEDIUM-HIGH overall. HIGH where grounded in VINN's own build history (Phase 8's proven local CAS, Phase 10's quiet-day acceptance, the v1.0 pitfalls research this document reactivates). MEDIUM on Cloud Run/Neon split-topology specifics (verified against Neon/GitHub docs, not against VINN's own traffic). LOW-MEDIUM on GitHub GraphQL CAS behavior under concurrent writers specifically — this remains, as PROJECT.md itself says, a design with no production prior art, and this research could not manufacture that prior art either.
 
-> **Reading order.** Pitfalls are ordered by *silence*, not by frequency. The first six do not announce themselves — they produce output that looks correct while being wrong, or they destroy the system's value while the dashboards stay green. The blueprint's §13 already names several of these; where it does, this document verifies, quantifies, or challenges it rather than repeating it.
-
-> **Two decisions elevate specific risks and are flagged throughout:**
-> - **[FREE-TIER]** — pitfalls made materially worse by yfinance + IDX scraping instead of a paid vendor. Nine pitfalls carry this tag.
-> - **[NO-FEEDBACK]** — pitfalls made materially worse by deferring M5 (prediction grading / calibration). Five pitfalls carry this tag.
+> **Reading order.** This document is organized by the milestone's seven feature groups, in the order the risk actually compounds: the two infrastructure changes (cloud migration, CAS redesign) are foundational — if they are wrong, everything built on top inherits the wrongness silently. The TA engine and screener are the largest net-new surface area. The reflection agent, risk-check removal, and mobile delivery are smaller in code volume but each cuts directly against the system's stated behavioral premise — **the system's job is to stay silent** — and that tension is called out explicitly wherever it appears, not smoothed over.
+>
+> **One tag used throughout:**
+> - **[STAY-SILENT]** — pitfalls that make the >80% quiet-day target and <40% turnover target *harder to hit*, not just harder to build. Nine pitfalls carry this tag. Where a feature is inherently in tension with the behavioral premise, this document says so rather than assuming the tension will resolve itself in implementation.
 
 ---
 
 ## Critical Pitfalls
 
-### Pitfall 1: Rights issues (HMETD) silently corrupt the entire adjusted price series — and no free source fixes this **[FREE-TIER]**
+### Pitfall 1: Residential-to-cloud ETL amplifies exactly the failure modes Phase 11 just finished fixing
 
 **What goes wrong:**
 
-On the ex-HMETD date, IDX itself sets and publishes a *harga teoritis* (theoretical price) that mechanically resets the reference price downward, because new shares are issued below market. This is not a market move. It is arithmetic. The formula IDX applies is TERP:
+The Mac keeps ETL (correctly — Cloudflare egress reputation is the one thing empirically proven not to survive a move). But the *targets* of that ETL — `idx-journal`'s writes and the compute layer's reads/writes to Postgres — move to Cloud Run + Neon. Phase 11 spent an entire phase (five real production defects, nine days of observation) making the Mac's local pipeline reliable against `launchd` PATH bugs, sleep/wake gaps, and a chart-publish lag. Moving the write target off-box reopens categories of failure Phase 11 had just closed, on a network path that has never been load-bearing before:
 
-```
-TERP = (N_old × P_cum + N_new × P_exercise) / (N_old + N_new)
-
-where  P_cum        = closing price on cum-date
-       P_exercise   = rights subscription price
-       N_old:N_new  = the announced ratio, e.g. "5 : 2"
-
-adjustment factor to apply to ALL prices before ex-date:
-       f = TERP / P_cum          (f < 1 whenever P_exercise < P_cum)
-
-adjusted_price(t < ex_date) = raw_price(t) × f
-adjusted_volume(t < ex_date) = raw_volume(t) / f     ← usually forgotten
-```
-
-Yahoo Finance builds its adjustment factor from **splits and cash dividends only**. Rights issues are not in that pipeline. Confirmed indirectly: Yahoo's own portfolio tooling does not adjust for rights issues, and yfinance's `Adj Close` is documented as split + dividend derived (and is already known to be wrong even for dividends — Yahoo's dividend field is the *sum of dividends and capital gains distributions*, per ranaroussi/yfinance#2666).
-
-IDX rights issues are frequent and often extremely dilutive. Ratios of 1:5, 1:10, and worse are routine on small caps; the discount to market is often 50–90%. A 1:10 rights issue at a 70% discount produces `f ≈ 0.36` — a **–64% one-day "return" that never happened.**
-
-What that single unadjusted event does to the blueprint's §7.1 indicator set:
-
-| Field | Corruption |
-|---|---|
-| `ret_1d` | Fake –64% print |
-| `realized_vol60`, `stdev(ret_60d)` | Inflated for 60 trading days → **`T_MOVE` threshold (`1.5 × stdev`) becomes unreachable, the trigger goes dead for three months** |
-| `rsi14`, `stoch_k/d`, `roc20` | Garbage for 14–20 days; RSI pinned near 0 → fires `T_RSI` oversold |
-| `atr14`, `bb_*` | Massive false volatility → any ATR-based stop is nonsense |
-| `sma20/50/200`, `dist_to_sma200_pct` | Blended pre- and post-CA price scales for up to 200 days; **`T_MA_CROSS` fires a fake death cross** |
-| `52w_high/low` | 52w high stuck at the pre-CA scale for a year |
-| `adtv20_idr` | Pre-CA turnover in old-scale IDR → liquidity gate mis-sized |
-| `stop`, `targets`, `buy_zone` in position frontmatter | **Written in old-scale rupiah. `T_STOP` fires immediately and permanently.** |
-| Prediction ledger `ref_price` | Every open prediction on that ticker is graded against a price scale that no longer exists |
-
-Note the compounding failure: the corrupted volatility both *fires* false triggers (`T_MA_CROSS`, `T_RSI`, `T_STOP` — and `T_STOP` is an **always-escalates** trigger that bypasses suppression) and *suppresses* the real one (`T_MOVE` needs a move larger than an inflated stdev). The system becomes simultaneously noisier and blinder, and the daily brief looks completely normal throughout.
+- **The nightly job now depends on the Mac's residential upload bandwidth and its ISP's routing to Cloud Run/Neon's region**, not just its ability to reach idx.co.id. A `daily_engine.py` run that used to fail only if IDX/BI/KSEI/yfinance were unreachable can now fail if the operator's home network has a bad evening, completely independent of data-source health. This is a *new* failure class layered under the ones Phase 11 already fixed, not a replacement for them.
+- **Every write in the pipeline becomes a network round-trip with a real chance of partial completion.** `daily_engine.py::run_date()` currently does five ETL sources plus two compute steps plus a commit in one process, on one machine, against one local Postgres. Over a residential link to Neon, a mid-run network blip after step 4 of 7 leaves Postgres in a state the run_log doesn't yet reflect — a new species of the exact `PARTIAL` problem Phase 11's OPS-04 watchdog exists to catch, but with a failure surface (home ISP) the watchdog was never built to reason about.
+- **Latency compounds across the pipeline, not just per-query.** `indicators` computation for the watchlist, `ohlcv_flow`/`ticker_flags`/`announcements` writes, and the `adjust` step are today local-Postgres-fast (sub-millisecond round trips). Add even 30-80ms of WAN RTT to a cloud Postgres and a loop that issues hundreds of small queries (one row at a time, one ticker at a time) turns from seconds into minutes. **This is a batching problem that has never had to exist before** — the ETL code was written assuming localhost.
+- **A cloud endpoint that "should be reachable" and isn't produces silent partial failure more easily than a local Postgres that's simply down.** Local Postgres down is a connection refused, loud and immediate (Phase 11 observed exactly this, three times, correctly caught by OPS-04). A cloud Postgres that's autosuspended (see Pitfall 2), rate-limited, or reachable-but-slow can make individual statements time out non-deterministically, and whether that manifests as `FAILED`, `PARTIAL`, or a silently short-circuited step depends on exactly which `step()` call it happens inside.
 
 **Why it happens:**
 
-Because the corruption is arithmetically consistent. Every downstream number computes without error. There is no exception, no null, no schema violation. The only way to notice is to look at a chart and recognise a cliff — which is exactly the manual review the system exists to avoid.
+Because "the database moved to the cloud" reads as an infrastructure change, and the temptation is to point the existing connection string at Neon and consider the migration done. The pipeline's logic never assumed a WAN link because it never had one; nothing in `daily_engine.py` currently accounts for network-partition-shaped failure between the ETL host and the write target, because that failure mode didn't exist until this migration creates it.
 
 **How to avoid:**
 
-1. **[M1, load-bearing]** Store `close` **raw / unadjusted** as the primary column. Never store yfinance's adjusted output as `close`. Maintain `adj_factor` as an independent, self-computed cumulative column (the schema already has it — use it, don't let the vendor own it). Compute adjusted series as `close × adj_factor` at read time.
-2. **[M1]** Explicitly pass `auto_adjust=False` on every yfinance call (see Pitfall 2). Treat yfinance's adjusted values as a *cross-check*, never as truth.
-3. **[M1]** Build the corporate action table from IDX's own announcements, not the vendor. IDX publishes the ratio, exercise price, cum-date and ex-date in the HMETD prospectus/announcement, and publishes the *harga teoritis* directly. Parse `ratio` as structured `N_old:N_new` at ingest, not as a free-text string — a `TEXT` ratio column that nobody parses is how this fails.
-4. **[M1] The CA replay test (§10.4) needs a stronger spec than "adjusted series breaks."** Concretely:
-   - Pick 3+ historical IDX rights issues of differing severity from your own watchlist history.
-   - Assert `|adjusted_close(ex_date) / adjusted_close(cum_date) − 1| < 0.15` — i.e. after adjustment, the ex-date is an *ordinary* trading day.
-   - Assert `adjusted_close(t) × adjusted_volume(t) ≈ raw_close(t) × raw_volume(t)` for all `t` (turnover is adjustment-invariant — this catches the classic bug of adjusting price but not volume).
-   - Assert `realized_vol60` measured over a window spanning the ex-date is within 2× of the window immediately preceding it.
-   - Run this **on every push to `engine/`, not weekly.** Weekly means you ship a broken adjuster and find out in six days.
-5. **[M1]** Add a **CA proximity gate**: any ticker with a corporate action in the last 60 trading days gets `data_confidence: DEGRADED` stamped into every artifact and is excluded from volatility-derived triggers (`T_MOVE`, `T_RSI`, `T_MA_CROSS`) until the window clears. The blueprint's §13.2 already suggests flagging; make it *suppress*, not just annotate.
-6. **[M2]** When a `T_CA` of type `RIGHTS` fires, the trigger engine must **force-invalidate the position's `stop`, `targets`, and `buy_zone`** and refuse to evaluate level triggers until a human rewrites them. Silently re-scaling levels is worse than blocking.
+1. Batch every write path that currently loops row-by-row against Postgres — `ohlcv`, `indicators`, `announcements`, `ticker_flags` upserts — into multi-row `INSERT ... ON CONFLICT` statements before the migration ships, not after latency makes it visible. Measure round-trip count per `run_date()` invocation today (local) as a baseline; the cloud version should not increase round-trip *count*, only round-trip *latency*, and the combination must still fit inside the existing scheduling window (20:00/22:00 WIB fallback).
+2. Add a **network-partition-aware run_log status** distinct from the existing FAILED/PARTIAL/OK/SKIPPED taxonomy, or extend PARTIAL's cause field, so a watchdog reading `run_log` can distinguish "Neon was slow/unreachable" from "IDX was Cloudflare-gated" from "a bug." These have different remediation paths and currently would all collapse into the same alert.
+3. **Time-box every remote write.** A statement timeout and an overall step timeout on every DB-writing step, so a degraded network produces a fast, loud FAILED rather than a `daily_engine.py` process that hangs past the 20:00→22:00 fallback window and collides with `skip_if_complete`'s same-day-rerun guard (built in Phase 11 for a different problem, but now load-bearing for this one too).
+4. Run the actual migration's first real week with the existing OPS-04 external dead-man's-switch watchdog **unmodified**, specifically to see whether it produces false negatives against this new failure class before hardening it further. Do not assume Phase 11's watchdog design generalizes to a WAN-connected database without evidence.
+5. Before cutover, run one full week of `daily_engine.py` against the *cloud* Neon instance while ETL still writes locally-first as a fallback path (dual-target, feature-flagged), so a Neon-side outage during the trial period doesn't cost a real trading day's brief.
 
 **Warning signs:**
-- A ticker where `realized_vol60` more than doubles with no corresponding news in `announcements`
-- `T_STOP` firing on a position whose thesis is unchanged and whose chart looks fine to your eye
-- `sma200` diverging from `close` by >40% with no trend
-- A `corporate_actions` row of type `RIGHTS` whose `ratio` field never got parsed into two integers
-- Adjusted turnover ≠ raw turnover on any date
+- `run_date()` wall-clock time increasing by more than the added WAN RTT would predict (batching regression)
+- Any run_log row where `status` doesn't match what actually happened in Postgres (partial-write ambiguity)
+- OPS-04 watchdog silent on a night the operator's home network was actually down
+- A rerun of `skip_if_complete` skipping a day whose cloud-side writes didn't actually all land
 
-**Phase to address:** **M1.** This is the single highest-value engineering item in the milestone. The blueprint calls the CA replay test "not optional"; that is correct and if anything understated — treat it as a *gate on M1 completion*, i.e. M1 is not done until a real historical IDX rights issue replays cleanly.
+**Phase to address:** Cloud migration phase — before Cloud Run/Neon cutover, as an explicit acceptance gate (batched writes, timeout budget measured, one trial week run dual-target).
 
 ---
 
-### Pitfall 2: yfinance's `auto_adjust` default flip means "close" is not the close **[FREE-TIER]**
+### Pitfall 2: Neon's autosuspend collides with both the nightly batch job and the always-on MCP servers, in opposite ways
 
 **What goes wrong:**
 
-Since **yfinance 0.2.51**, `yf.download()` defaults to `auto_adjust=True`. The `Adj Close` column disappeared and `Open/High/Low/Close` are returned *already adjusted*. Code written against older yfinance silently changes meaning on upgrade — the OHLC you store as "the traded price" is now a back-adjusted number that will change again the next time a dividend is paid.
+Neon Free autosuspends compute after 5 minutes of inactivity; cold start from suspend is documented at roughly 300ms-1s to first query, longer under load. Two very different consumers hit this database, with two very different bad outcomes:
 
-Three concrete downstream breakages specific to this system:
-
-1. **Price-band and tick-size logic breaks.** IDX auto-rejection bands and `fraksi harga` are defined on the *actual traded price* (see Pitfall 5). A stock adjusted back to Rp 43 was never in the "below Rp 50" regime.
-2. **`value` / `adtv20_idr` is computed on mismatched scales.** yfinance's `Volume` is split-adjusted, its `Close` is split-and-dividend-adjusted. `close × volume` therefore is not turnover. It is off by the dividend adjustment factor, compounding backwards.
-3. **Historical rows mutate.** Adjusted prices change retroactively every time a dividend is paid. Any golden-file test on indicators computed from adjusted inputs will start failing for reasons unrelated to your code, and `engine_ver` bumps become meaningless noise.
-
-Additionally documented yfinance defects relevant here: Yahoo sometimes fails to apply a split to past prices at all (ranaroussi/yfinance#1531 — yfinance added a "repair" heuristic precisely because the upstream data is wrong); the dividend series conflates dividends with capital gains distributions (#2666); and `Adj Close` presence/absence has flip-flopped across 0.2.51/0.2.54/0.2.61.
+- **The nightly ETL job is a cold-start-every-time consumer.** It runs once (or twice, with the 22:00 fallback) per day, each run separated by 22+ hours — Neon will have suspended long before the next run. Every single nightly invocation pays the cold-start tax on its *first* query, and if the pooler or driver used by `engine/` doesn't retry on the connection-not-ready window, the very first `step()` in `run_date()` can fail spuriously on a machine and a database that are both actually fine. This reads exactly like a transient network blip (Pitfall 1) but has a completely different fix (retry-with-backoff on cold start, not a network timeout).
+- **The MCP servers are a keep-alive-shaped consumer wired to a scale-to-zero database.** `idx-data` and `idx-journal` on Cloud Run with `min-instances=0` will themselves cold-start on the first mobile/desktop request of the day — and if that request lands during Neon's suspended window, the *first* tool call an operator makes from their phone (which is precisely the moment DELIV-02/03's pull-based delivery is supposed to feel instant) pays two cold starts stacked: Cloud Run's and Neon's. Neon's own documentation explicitly recommends **disabling autosuspend for production workloads that need consistent responsiveness** — which directly costs money against the declared infra budget, or is a corner deliberately not cut, in which case the corner cutting shows up as latency the first time the operator actually uses the mobile feature that justified this whole migration.
+- **Connection pooling interacts with both problems non-obviously.** Neon's pooled endpoint (PgBouncer) exists specifically to mask cold starts for warm-path traffic, but the *first* connection into an idle pool still pays wake latency; pooling helps steady-state QPS, not the "one request after 20 hours idle" shape that both the nightly job and the first-mobile-query-of-the-day actually have. Using the pooled connection string does not eliminate this migration's actual latency risk — it only looks like it does.
+- **Sizing risk compounds this.** The live database already holds 1.1M+ OHLCV rows plus indicators/announcements/financials; Neon Free's 0.5GB storage ceiling (flagged in STATE.md's own Blockers/Concerns) may already be exceeded, forcing Neon Launch (pay-as-you-go) before this pitfall is even reached — at which point autosuspend behavior on a paid plan needs re-verification, since Free and Launch/Scale tiers document different defaults and configurability.
 
 **Why it happens:**
-Because the default changed underneath working code, and because "adjusted close" sounds like the more correct choice.
+
+Because "the database is now managed, someone else worries about uptime" is the entire appeal of the migration, and autosuspend is opt-out rather than opt-in on the tiers that fit the stated budget — so the default behavior of the free/cheap tier is silently in tension with the two specific traffic shapes (once-daily batch, and pull-on-demand mobile) this migration exists to serve.
 
 **How to avoid:**
-- **[M1]** `auto_adjust=False, actions=True` on every call, explicitly, always. Pin `yfinance` to an exact version in `requirements.txt` and treat a yfinance bump as a code change requiring the golden-file test to re-run.
-- **[M1]** Store raw OHLCV. Derive everything else. Add a CI assertion that ingested `close` for a known ticker/date matches a hand-recorded raw close from an independent source (e.g. an IDX daily trading summary you archived once).
-- **[M1]** Add an ETL invariant: `high >= max(open, close) AND low <= min(open, close) AND low > 0 AND volume >= 0`. Cheap, catches a lot.
-- **[M1]** Add a **re-fetch drift check**: re-download a fixed historical window weekly and diff against stored raw values. Non-zero drift in *raw* prices means either a vendor restatement or that you accidentally stored adjusted prices. Alert either way.
+
+1. Measure actual database size against Neon Free's 0.5GB limit *before* choosing a tier — this is a five-minute check that determines whether autosuspend behavior is even configurable for this project.
+2. Wrap every database-opening call in `engine/` and both MCP servers with an explicit retry-on-cold-start (a handful of retries with short backoff specifically for connection-refused/timeout on the *first* query of a session) rather than relying on the driver's default behavior, which was written assuming an always-on local Postgres.
+3. Treat the first mobile MCP request of each day as a known-slow path in the UX: either accept and document the latency (a push notification is not the same promise as an instant chat response), or pay for Scale-tier's configurable/disabled autosuspend specifically for the MCP-facing branch while keeping ETL's target on a cheaper always-suspend-eligible branch if Neon's branching model supports different autosuspend policy per branch — verify this rather than assuming it.
+4. Add a synthetic daily "wake" ping timed a few minutes before the scheduled ETL run, so the batch job's first real query isn't also the wake-up query — cheap, and removes one variable from debugging a failed run.
+5. Re-run the IND-05 corporate-action replay test and the golden-snapshot indicator suite against the *cloud* database as an explicit gate before cutover — not just against local Postgres in CI — because connection pooling and prepared-statement behavior differ enough between PgBouncer transaction-pooling mode and a direct local connection to occasionally break ORM/driver assumptions (session-level settings, prepared statements) that were never exercised before.
 
 **Warning signs:**
-- `close` for an old date differs between two runs
-- A price below Rp 50 for a main-board stock (impossible in raw terms — Rp 50 is the floor)
-- `value` (turnover) that doesn't reconcile with any IDX-published daily turnover figure
+- The first `daily_engine.py` step failing intermittently with a connection error that clears on retry
+- A mobile MCP query taking multiple seconds on the first call of a session and appearing "hung" to the operator
+- Database size approaching 0.5GB before month 2
+- Golden-snapshot indicator tests passing locally but producing different floating-point results against the pooled cloud connection (a real, if rare, PgBouncer/session-state class of bug)
 
-**Phase to address:** **M1.**
+**Phase to address:** Cloud migration phase — sizing check and cold-start retry logic as build tasks; a documented, accepted latency budget for the first mobile query of the day as an explicit sign-off item, not a discovered surprise.
 
 ---
 
-### Pitfall 3: `adtv20_idr` is a fabricated number on free data, and it gates position sizing **[FREE-TIER]**
+### Pitfall 3: Secrets, clocks, and logs now live in four places, and debugging becomes an archaeology exercise
 
 **What goes wrong:**
 
-The blueprint correctly identifies `adtv20_idr` as "the most important field" in §7.1 — it gates §7.3's hard liquidity limit (`position value ≤ 20 × adtv20_idr ÷ 100`) and drives `T_VALUE_DRY`, an **always-escalates** trigger. The `ohlcv` schema has a dedicated `value BIGINT -- IDR turnover; IDX-critical` column.
+Today, everything relevant to a failure is in one place: the operator's Mac, one `launchd` log, one local Postgres, one `.env`. After this migration, a single bad night can involve:
 
-**yfinance does not provide turnover.** It provides OHLCV only — no value, no trade count (`frequency`). The only free option is `close × volume`, which:
-- overstates turnover on days with a wide intraday range (the actual VWAP is below close on a down day),
-- is meaningless when `close` is adjusted (Pitfall 2),
-- is meaningless for a **full call auction** stock, where "close" is the last auction clearing price and may reflect a single tiny trade (Pitfall 6),
-- is badly wrong for a stock that didn't trade at all — `volume = 0` gives `value = 0`, which will trip `T_VALUE_DRY` correctly, but a stock that traded 1 lot gives `value = 100 × close`, which is 1% of a real ADTV and will *also* trip it. Both correct, both indistinguishable from a data outage.
+- **The Mac** (ETL, `launchd`, its own `.env`, its own clock)
+- **Cloud Run** (two services, each with its own env vars / Secret Manager bindings, its own logs in Cloud Logging, its own cold-start clock)
+- **Neon** (its own connection logs, autosuspend timestamps, a separate project-level dashboard)
+- **GitHub** (the GraphQL CAS commits, PAT/App credentials, its own rate-limit clock)
 
-So the system's hardest risk gate is running on a proxy, and `frequency` (trade count — the single best thin-liquidity tell on IDX) is simply absent.
+Four places to check, four different logging UIs, four different places a credential can silently expire, and — this is the part that actually bites — **no single timeline**. Phase 11's entire value was diagnosing failures by reading one coherent log in one place; that diagnostic model does not survive this migration unless something is built to replace it. Concretely:
+
+- **Secrets sprawl asymmetrically.** The Mac's `.env` (typed `Settings`, fail-fast, 600-permission-gated — a real, working control) has no equivalent enforcement mechanism on Cloud Run's Secret Manager bindings or in GitHub Actions secrets. A credential rotated in one place and not the other doesn't fail loudly — it fails the *next* time that specific credential is used, which for a GitHub PAT used only by the CAS write path might be days later, on the one write that actually needed it.
+- **Clock skew is not hypothetical here.** `commit_decision()`'s atomicity guarantee, `thesis_hash` resolution, and the daily brief's "as-of" timestamps all currently assume one clock. Cloud Run instances, Neon's server clock, and the Mac's clock can each drift independently (Cloud Run cold-start instances have historically shown clock-sync edge cases immediately after startup). A `thesis_hash_commit` recorded with a Cloud-Run-side timestamp a few seconds before or after the Mac-side ETL run that referenced it is a real, if narrow, source of the exact "written record doesn't match what actually happened" failure this project treats as unacceptable (per the core value: "never lose a thesis or the reasoning behind it").
+- **No single owner of "is the system healthy right now."** Today `reports/status.md` and OPS-04's watchdog answer that question from one machine's perspective. After migration, "healthy" requires correlating Mac-side ETL success, Cloud-Run-side MCP availability, and Neon-side reachability — and if any one of the three degrades while the other two look fine, the existing single-signal watchdog reports green while the system is actually broken for, e.g., every mobile query.
 
 **Why it happens:**
-Because `close × volume` looks like turnover, produces plausible-magnitude numbers, and never errors.
+
+Because each component is provisioned and debugged in isolation during the migration (get Cloud Run working, then get Neon working, then get the CAS working), and nobody explicitly builds the cross-environment correlation layer, because it isn't a "feature" — it's the tax the split topology imposes on every future debugging session.
 
 **How to avoid:**
-- **[M1]** Name the column what it is. Either populate `value` from a real source or store `value_est` and put `source = 'DERIVED_CLOSE_X_VOLUME'` in the row. Never let a derived number sit in a column whose name implies it was reported. This is the "no dual-write / one authoritative home" principle applied to provenance.
-- **[M1]** Add a free real source where possible. IDX publishes daily trading summaries (`Ringkasan Saham` / daily trading recap) containing value and frequency per ticker. Scraping the daily recap is the same class of work as the announcement scraper already in M1 scope and gives you *reported* turnover. This is a high-return addition to M1.
-- **[M1]** Compute `adtv20_idr` as a **median**, not a mean, or use a trimmed mean. On IDX small caps, one block-crossing day can 10× a 20-day mean and open a liquidity gate that should stay shut. Median-of-20 is far more robust and is the correct default for a *risk gate* whose failure mode is asymmetric.
-- **[M1]** Count zero-volume days in the window and expose `n_zero_vol_20d`. If ≥ 3 of 20 days had zero volume, the ticker is untradeable at size regardless of what the mean says. Make that a hard block, not a warning.
-- **[M2]** Make the §7.3 liquidity check **fail closed**: if `value.source == 'DERIVED'` and the position is near the limit, block rather than warn. A derived ADTV should not be allowed to authorise a size increase.
+
+1. Before writing any Cloud Run/Neon code, write down — in `RUNBOOK.md`, where Phase 7/11's PATH-bug and lag fixes already live — exactly which logs to check, in what order, for each of the failure classes this migration introduces. Do this as a design document *before* the first real production failure forces it to be written under pressure.
+2. Put a **secret rotation date** next to every credential in a single tracked file (extending the existing credential-expiry calendar-reminder practice from v1.0's operational pitfalls) covering all four environments, not just the Mac's.
+3. Stamp every written artifact (run_log rows, journal commits, MCP tool responses) with **UTC**, never a component-local wall clock, and derive any WIB-facing display from that UTC value at render time — this was already the correct pattern for the existing WIB/timezone pitfall and now also closes the cross-environment clock-skew gap for free.
+4. Build one aggregating health check — even a simple script the operator runs manually at first — that queries Mac ETL's last run_log row, Cloud Run's service health endpoint, and a trivial Neon `SELECT 1`, and reports all three together. Do this before relying on the split topology for anything that matters, precisely because no single existing watchdog spans all three today.
+5. Treat "the operator can debug this alone, from any single location, in under the same time it takes today" as an explicit acceptance criterion for the migration — not a nice-to-have.
 
 **Warning signs:**
-- `adtv20_idr` for a small cap that swings >5× week to week
-- Position sizing that passes the liquidity gate on a stock you know you couldn't exit in a week
-- `T_VALUE_DRY` never firing on any position (thresholds too loose or ADTV overstated)
+- Any incident where the fix requires opening more than two of the four environments' dashboards
+- A credential that works on the Mac but not from Cloud Run (or vice versa) discovered only when a call fails
+- A `thesis_hash_commit` or run_log timestamp that looks inconsistent with the actual event order when reconstructed by hand
+- The operator describing a failure as "I don't know which part broke"
 
-**Phase to address:** **M1** for provenance and median; **M2** for fail-closed behaviour.
+**Phase to address:** Cloud migration phase — as a documentation and tooling deliverable alongside the infrastructure work, not deferred to "we'll figure it out when something breaks."
 
 ---
 
-### Pitfall 4: A naive trading-day calendar makes every rolling window wrong, and the IDX calendar is *mutable mid-year*
+### Pitfall 4: Retrying a GraphQL commit mutation is not idempotent, and "at-least-once" retry semantics over an "at-most-once" commit API produces duplicate or phantom writes
 
 **What goes wrong:**
 
-Two distinct failures, both silent.
+This is the single highest-risk item PROJECT.md itself names, and it deserves the specificity PROJECT.md doesn't give it. The old design — local clone, `flock`, `write_with_cas` — was proven against a real two-writer race (Phase 8) because a filesystem lock is a genuinely blocking primitive: a second writer physically cannot proceed until the first releases. `createCommitOnBranch` + `expectedHeadOid` is not that. It is a single network call with normal network failure modes, wrapped around a git-native compare-and-swap:
 
-**(a) Weekday ≠ trading day.** IDX had **239 trading days in 2026**. A `Mon–Fri` rule gives ~261. That is a 9% error, and it is not uniformly distributed — it clusters. March 2026 has **17 trading days** (Nyepi + the Idul Fitri cuti bersama run); May 2026 has **16** (Labour Day, Ascension, cuti bersama, Idul Adha); February has 18 (Imlek + cuti bersama 16–17 Feb). If any rolling window is computed as calendar days or business days rather than *rows in `ohlcv`*, then during Q1–Q2 a "20-day" SMA silently becomes a ~15-day SMA, and a "60-day" volatility window spans nearly four calendar months.
-
-This directly breaks the trigger set. `T_MOVE` compares `ret_1d` against `stdev(ret_60d)`. `T_STALE` fires on `last_reviewed` older than 90 days — 90 *what*? Calendar days spanning Ramadan/Lebaran is a very different amount of market activity than 90 days spanning Aug–Oct.
-
-Also: the **gap after a long holiday is not a gap.** `T_GAP` fires on `abs(open/prev_close − 1) > 3%`. After a 6-session Lebaran break, a 3% open move is ordinary global-catch-up, not an event. Every Indonesian long weekend will produce a cluster of false `T_GAP` triggers unless gap thresholds scale with the number of calendar days since the previous session.
-
-**(b) The calendar changes during the year.** IDX's own 2026 holiday announcement states the calendar may be revised if Bank Indonesia's clearing calendar changes or if the government announces changes to national holidays and *cuti bersama*. Indonesian *cuti bersama* is set by joint ministerial decree (SKB 3 Menteri) and has historically been amended mid-year. A calendar baked into code or a JSON file at build time will diverge from reality, and the divergence shows up as "the scheduled job ran on a day the exchange was closed" or "no data for a day we expected data" — which the freshness check will report as `STALE_DATA`, training you to ignore `STALE_DATA`.
-
-`exchange_calendars` ships an `XIDX` calendar, but it is community-maintained and its Indonesian holiday coverage — particularly *cuti bersama*, which is not a fixed religious/civil holiday — should not be trusted without verification.
+- **The dangerous case is not "two writers race and one loses" — GraphQL's `expectedHeadOid` mismatch handles that cleanly, by design, the same way the old flock did.** The dangerous case is **a single writer whose own request outcome is unknown.** If `commit_decision()` (or any journal write) issues the mutation and the connection drops *after* GitHub processes it but *before* the response returns, the caller has no way to distinguish "my commit succeeded, I just didn't hear back" from "my commit failed outright." A naive retry-on-timeout resubmits the same intent with the same `expectedHeadOid` — which by now is stale (the first attempt already advanced HEAD), so the retry fails with a head-mismatch error that looks *exactly* like a real concurrent-writer conflict. The caller cannot tell, from that error alone, "someone else wrote first" from "I wrote first and I'm now colliding with myself."
+  - **This is a strictly harder failure mode than the flock-based design ever had**, because the flock design's failure boundary was a single process on a single machine with a filesystem that either has the lock or doesn't — there was no "did my own write actually happen" ambiguity to begin with.
+- **The fix is not "make retries idempotent" in the usual sense** (there is no idempotency key on this mutation) — **it is "on any ambiguous outcome, re-fetch HEAD and inspect the latest commit's content before deciding what to do next."** If the latest commit on the branch already matches the write this caller intended (same file content, same intended thesis_hash, ideally a caller-chosen idempotency marker embedded in the commit message), treat it as success and move on. If it doesn't match, it's a genuine conflict and the caller must re-read state and reapply its logic — the same "abort and alert, never merge" posture the old design already committed to (PROJECT.md's own JRNL-02 hard rule), just requiring one more read-after-write step that the flock design never needed.
+- **Non-idempotent retries under naive backoff create duplicate commits, not corrupted state, which is its own hazard.** A duplicate commit that re-applies the same field change twice is not silently wrong the way a lost write would be — but it *does* pollute the "a thesis change should be readable as a commit" audit trail (the project's own stated diff-history value proposition) with noise, and if the duplicate commit's message or `thesis_hash` diverges even slightly from the first (e.g., a different timestamp embedded in the commit body), downstream consumers keying on `thesis_hash` now have two candidate blobs for what should be one logical event.
+- **A "single transaction" from VINN's perspective may not be a single GraphQL mutation.** `commit_decision()` today writes thesis + event row + prediction row **in one local git commit** — that atomicity is exactly what JRNL-04 tested and proved. `createCommitOnBranch` *does* support multiple file changes (additions/deletions) in one mutation, so the atomicity is technically preservable — but only if the implementation is disciplined enough to always batch related file changes into one mutation call. The obvious, easy-to-write-by-accident version — three separate calls for three separate files because that maps more naturally onto three separate Python functions — silently reintroduces the exact "no dual-write, every fact has one authoritative home" violation the architecture forbids, via a partial-multi-file-write window between calls that the old flock design structurally could not have.
+- **Rate limiting mid-transaction is a real, documented behavior, not a hypothetical.** GitHub's GraphQL API applies both primary (points-based) and *secondary* rate limits, and the secondary limit specifically targets rapid sequential mutations against the same resource — exactly the shape of a retry loop hammering the same branch after a transient failure. A naive retry-immediately-on-error loop can itself trigger the secondary limit, at which point every subsequent retry attempt fails for a *different* reason than the one that triggered the first retry, and a log reading "write failed" three times in a row looks identical whether the cause was three real conflicts or one conflict followed by two self-inflicted rate-limit failures.
 
 **Why it happens:**
-Because pandas' `BDay`/`freq='B'` is the path of least resistance and works acceptably in the US/EU.
+
+Because "compare-and-swap on a git ref" sounds like a solved distributed-systems pattern, and in the strict sense of "does the mutation reject a stale `expectedHeadOid`" it is. What is *not* solved, and has no published prior art for this specific API, is the client-side protocol for handling ambiguous outcomes on top of that primitive — because most systems that use `createCommitOnBranch` are doing occasional, human-triggered, single-shot automation (a bot opening one PR) rather than a serialized, high-integrity, every-day-of-the-year write path where a lost acknowledgment has to be resolved automatically and correctly, unattended, at 20:00 WIB with nobody watching.
 
 **How to avoid:**
-- **[M1]** **Define "trading day" as "a row exists in `ohlcv` for the IHSG composite index."** The index has a bar iff the exchange opened. This is self-maintaining, requires no calendar file, and is automatically correct when the government moves a holiday. Every rolling window, every `T_STALE` computation, every "N trading days" in the codebase resolves through this one function.
-- **[M1]** Ingest **IHSG (`^JKSE`)** as a first-class ticker in `ohlcv` from day one. It is needed anyway for `bench_return` in the predictions table (§5.1) and for the §14.3 alpha-vs-IHSG KPI. Making it the calendar oracle costs nothing extra.
-- **[M1]** Cross-check against `exchange_calendars.get_calendar("XIDX")` in CI and **alert on divergence** rather than trusting either. Divergence means either IDX changed the calendar or the library is stale — both are things you want to know.
-- **[M1]** Scrape/store the IDX published holiday calendar (`Jadwal Libur Bursa`) once a year into `infra/` and re-check it quarterly. This is your *scheduling* calendar (when to run the job); the IHSG-row rule is your *analysis* calendar (what counts as a day). Do not conflate them.
-- **[M2]** Scale `T_GAP` by elapsed calendar days: threshold `= 3% × sqrt(calendar_days_since_prev_session)`, or simply suppress `T_GAP` on the first session after a break of >2 calendar days and let `T_MOVE` handle it.
-- **[M2]** Schedule the daily job on **every weekday** and have it exit cleanly with `status = SKIPPED_NON_TRADING_DAY` when no IHSG bar exists. Do not encode the holiday calendar into Cloud Scheduler cron.
+
+1. **Spike this before anything depends on it — literally the first thing built in the cloud-migration phase, exactly as STATE.md's own Blockers/Concerns already flags.** The spike's success criterion should not be "a commit lands" (that's the easy 80%) — it should be **"a deliberately injected network failure between mutation-send and response-receive resolves correctly on retry, with no duplicate commit and no lost write, verified by re-reading the resulting git history."**
+2. Embed a caller-generated idempotency token (a UUID, or a deterministic hash of the intended write's logical content) in every commit message produced by this path. On any ambiguous outcome, the retry logic's first move is: fetch the current HEAD, read the latest commit's message, and check for that token before doing anything else. This is the load-bearing mechanism that makes "did my write actually land" answerable at all.
+3. Batch every multi-file logical transaction (`commit_decision()`'s thesis+event+prediction triad, in particular) into a **single** `createCommitOnBranch` call with multiple `FileChanges` entries — never split a logical transaction across sequential mutations. Write this as an explicit code-review rule, not just a design intention, because the natural Python decomposition pulls toward splitting it.
+4. Wrap retries in exponential backoff **and** respect `Retry-After`/secondary-rate-limit signals explicitly — do not retry-immediately on any 403/200-with-rate-limit-error response. Treat a rate-limit response as its own outcome category, distinct from "conflict" and distinct from "success," in the CAS state machine.
+5. Because there is no local emulator for this API, build a **contract test that runs against a real, disposable GitHub repo** (a scratch repo the way Phase 8's flock CAS was proven against a scratch repo) as part of CI or a pre-cutover gate — not a mocked GraphQL client. A mocked client can only prove your code sends the request you think it sends; it cannot prove anything about GitHub's actual behavior under rate limiting, network partition, or concurrent writers, which is precisely what's unverified here.
+6. Explicitly test the two-writer race this design is supposed to replace — two processes attempting `createCommitOnBranch` against the same branch with overlapping `expectedHeadOid` values, verifying exactly one succeeds and the other receives a clean, distinguishable conflict error, mirroring the test that validated the old flock design. If this project cannot construct that test against the real API, that is itself the honest answer to "does this design work," and should be recorded as such rather than assumed.
+7. **Name the fallback explicitly and in advance, not after a failure in production.** If the spike above fails — if ambiguous-outcome resolution cannot be made reliable against GitHub's actual API behavior — the documented fallback is: keep `idx-journal`'s *write* path local (the Mac retains a git clone + flock exactly as today) while only its *read* path and `idx-data` move to Cloud Run/OAuth. This costs the "always-on write access from a phone" capability but preserves the one component with a proven design. Decide, before building, whether that's an acceptable degradation or a genuine blocker, so the decision is made deliberately rather than by running out of runway mid-migration.
 
 **Warning signs:**
-- A `STALE_DATA` alert on a day that was a national holiday
-- `T_GAP` firing on 5+ tickers simultaneously (that's a market event or a holiday, not 5 stock events)
-- Any use of `pd.bdate_range`, `freq='B'`, or `timedelta(days=90)` in `engine/`
-- Indicator values that shift when recomputed after a backfill
+- Any retry-on-timeout logic that doesn't first check current HEAD content before resubmitting
+- A `createCommitOnBranch` call site touching only one file when the logical operation spans several
+- CAS tests that mock the GraphQL client instead of hitting a real scratch repo
+- A commit history showing two near-identical commits seconds apart with no operator action in between
+- No documented answer to "what happens when the mutation succeeds but we never see the response"
 
-**Phase to address:** **M1** (calendar oracle, IHSG ingest), **M2** (gap scaling, job skip semantics).
+**Phase to address:** Cloud migration phase (CAS redesign) — as the first spike, gating everything else that depends on remote journal writes. This is not parallelizable with the rest of the cloud migration; treat it as a hard prerequisite.
 
 ---
 
-### Pitfall 5: IDX's auto-rejection and price-band regime has changed five times since 2020 — historical volatility statistics span incompatible regimes
+### Pitfall 5: Williams-fractal pivots and multi-timeframe patterns are inherently backward-looking, and it is easy to build an engine that quietly leaks that lookahead into "current" evidence
 
 **What goes wrong:**
 
-The blueprint's `T_MOVE` calibrates against a 60-day realized standard deviation, and M1 does a **5-year backfill**. That backfill spans at least five distinct volatility-truncation regimes:
+A Williams fractal at `k=2` requires two bars *after* the pivot bar to confirm it is a local high/low — the pivot is not knowable at the time it occurs, only in hindsight, two bars later. VINN already computes `pivot_high`/`pivot_low` this way (correctly, presumably lagged). Everything the TA implementation request builds *on top* of these pivots inherits the same confirmation lag, and the risk is that a downstream layer — market structure, S/R zones, pattern detection, divergence — treats a pivot as "known" as of its formation date rather than as of its confirmation date (formation + k bars), which silently manufactures information the market didn't have yet:
 
-| Period | Downside limit (ARB) | Upside limit (ARA) | Note |
-|---|---|---|---|
-| pre-Mar 2020 | symmetric 35/25/20 by price band | 35/25/20 | Baseline |
-| Mar 2020 – Jun 2023 | **asymmetric 7%** (COVID emergency) | 35/25/20 | Downside truncated at 7% |
-| 5 Jun 2023 | 15% (phase I normalisation) | 35/25/20 | |
-| 4 Sep 2023 | **symmetric restored** 35/25/20 | 35/25/20 | |
-| 8 Apr 2025 | **15% flat, all price bands** (tariff shock) | 35/25/20 | Asymmetric again; trading halt threshold also raised to −8% IHSG (30 min), −15% (further 30 min), −20% (suspend) |
-| Q3 2026 (targeted) | FCA-board revision in rule-making; ARA on the monitoring board proposed at 35/25/20, three listing criteria proposed for removal | | **Not final** |
-
-Bands are also **price-dependent**: 35% for roughly Rp 50–200, 25% for >Rp 200–5,000, 20% for >Rp 5,000. A stock that crosses Rp 200 changes its own volatility ceiling.
-
-Consequences:
-- Downside realized vol computed over 2020–2023 is *structurally* understated relative to upside. Any symmetric volatility measure (`stdev(ret_60d)`, `realized_vol60`, ATR) is regime-contaminated.
-- A `T_MOVE` threshold tuned on that history will be systematically too tight on the downside and too loose on the upside.
-- The blueprint's §13.7 "backtest the trigger set against 3 years of history" is **not valid** without regime segmentation. Backtesting `T_MOVE` across 2020–2026 measures the regulator's policy history as much as the stock's behaviour.
-- A limit-down day is a *censored observation*, not a return. Consecutive ARB days (common on IDX distressed names) look like a slow decline in the data and like a crash in reality.
+- **Market structure sequencing (HH → HL → HH, BOS, CHoCH) is the most exposed layer**, because it is defined entirely in terms of pivot sequences. If "as of today" structure is computed using the most recent pivot *candidate* before it's confirmed, a structure classification can flip after the fact as later bars either confirm or reject that candidate — which is repainting by definition, even if no single number is ever edited retroactively in storage. The observable symptom is identical to classic repainting: what the system said "as of" a date, if recomputed today, would be different — even though nothing was "fixed," the confirmation simply arrived later.
+- **This directly threatens the golden-snapshot testing strategy the TA request itself demands.** A golden test that pins "structure as of date D" using data available *through* date D + k (because that's what was in the historical database when the test was written) is not actually testing what the live system would have said in real time on date D, when only data through D was available. The only correct golden test is one that explicitly truncates the input series at D and confirms the output matches what a live run on date D would have produced — a meaningfully harder (and more valuable) test than "does this function return the same JSON blob it returned last time," and the TA request's own testing section does not distinguish between the two.
+- **Multi-timeframe alignment compounds the lag.** A weekly bar isn't "closed" until Friday; a monthly bar isn't closed until month-end. A daily engine run mid-week that treats the in-progress weekly bar's pivot/structure state as equivalent to a closed bar's is manufacturing a false confirmation days early — and because weekly/monthly structure is explicitly meant to give "higher-timeframe support/resistance" to the daily read, an unclosed higher-timeframe bar treated as closed can make daily evidence look more confirmed than it is, in exactly the direction that increases action-item pressure (a "bullish weekly + bullish daily" alignment claim is worth more to A2's narrative than a "provisional, week not yet closed" caveat — and the provisional case is the one that's easy to build wrong by accident).
+- **Chart-pattern validation (Tier 2) inherits this transitively**, since every pattern in the TA spec (double top/bottom, H&S, triangles, wedges, cup-and-handle) is defined in terms of pivot sequences and neckline/trendline construction from those pivots. A pattern that "completes" the moment its defining pivots exist, without accounting for the k-bar confirmation lag on the *most recent* pivot in the pattern, will report patterns as confirmed slightly before the market data actually confirms them — a subtle version of exactly the "repainting" failure the TA request explicitly worries about (it says "avoid superficial shape similarity," but doesn't name this specific temporal-leakage variant, which is the more dangerous one because it looks perfectly rigorous in every snapshot test that doesn't specifically check for it).
 
 **Why it happens:**
-Because "5 years of daily returns" feels like a homogeneous sample. It isn't. And because these rules are announced in Indonesian in BEI circulars, not in any data vendor's metadata.
+
+Because it is very easy, when building on top of an already-computed `pivot_high`/`pivot_low` column, to forget that the column's *existence* at row D doesn't mean the pivot was *knowable* at row D — the data is there, indexed by formation date, and nothing in a straightforward join or lookback window naturally reminds the implementer to shift by `k`. The bug produces plausible, well-formatted, internally-consistent output every time, which is precisely why it's dangerous — there's no error, no null, nothing that looks wrong in a single run.
 
 **How to avoid:**
-- **[M1]** Store the ARA/ARB regime as a macro series or a small `price_band_regime` table keyed by date. It is ~6 rows. Doing this once means every future analysis can segment.
-- **[M1]** Compute and store a `limit_hit` boolean per bar: `close == prev_close × (1 ± band(prev_close, date))` within tick tolerance. Exclude limit-hit days from volatility estimation, or use a censored estimator. At minimum, expose the count.
-- **[M2]** Do **not** derive `T_MOVE`'s `stdev(ret_60d)` from data older than **September 2023** without a regime adjustment. Prefer computing baseline volatility from the most recent homogeneous regime only.
-- **[M2]** Add an explicit trigger for consecutive limit moves — 2+ consecutive ARB days is a materially different event from a −15% single day and should always escalate.
-- **[Deferred / M4+]** Any trigger-threshold backtest must segment by regime and report per-regime results separately. Flag this now so the future backtest isn't built naively.
-- **[Operational, all phases]** Put "re-check IDX ARA/ARB/FCA rules" on a quarterly calendar reminder. The Q3 2026 revision is in rule-making *right now* and will change the FCA board's mechanics.
+
+1. **Store pivots with both a `formation_date` and a `confirmed_date` (= formation_date + k trading days), and make every downstream consumer key off `confirmed_date`, never `formation_date`, when asking "what did we know as of today."** This is a schema decision, cheap now, expensive to retrofit once structure/pattern/divergence code is all built against the wrong column.
+2. Write the golden-test harness to **explicitly replay each fixture as-of a historical date using only data through that date** — not "run the function once and snapshot the output" but "walk forward day by day through a historical window and confirm no earlier day's stored evidence changes when later days' data becomes available." This is the actual test for repainting, and it is a meaningfully different (and more expensive) test than a static snapshot; budget for it explicitly rather than assuming the existing golden-file pattern covers it.
+3. For multi-timeframe structure, gate weekly/monthly evidence on **bar closure**, not calendar proximity — an in-progress weekly bar contributes no confirmed structure/pivot evidence until the week closes, and the alignment summary should say so explicitly (`weekly: provisional, bar not yet closed`) rather than silently treating partial data as final.
+4. Add an explicit CI assertion: recomputing structure/patterns/divergence for any historical date using the *live-at-that-date* dataset must match what's stored as having been reported for that date. Any mismatch is a repainting bug, full stop, the same discipline the CA replay test already applies to corporate actions.
+5. Document the k-bar confirmation lag prominently in every artifact that surfaces a pivot-derived claim — "this pivot low confirmed 2 sessions after it printed" is a one-line disclosure that costs nothing and removes an entire class of misplaced confidence in "this pattern is confirmed today" when what's true is "this pattern's defining pivot was confirmed two sessions ago, using two sessions of hindsight that were, at the time, unavailable."
 
 **Warning signs:**
-- Volatility for a stock that dropped below Rp 200 halving overnight
-- `T_MOVE` firing far less often on down days than up days across the book
-- Any threshold constant in `engine/` with no comment naming the regime it was fitted on
+- Structure classification for a historical date changing when the golden test is regenerated after new data arrives
+- Any function computing "current structure" that reads `pivot_high`/`pivot_low` without checking a confirmation-date column
+- A pattern reported as "confirmed" on the same day its defining pivot was formed (should be impossible if k-bar lag is respected)
+- Weekly/monthly alignment evidence present mid-week without a "provisional" qualifier
 
-**Phase to address:** **M1** (regime table, limit-hit flag), **M2** (threshold sourcing), flag for deferred backtest work.
+**Phase to address:** TA engine phase — as a schema and testing-methodology decision made before Tier 1 (market structure) is built, since every later tier depends on it.
 
 ---
 
-### Pitfall 6: Full Call Auction / Papan Pemantauan Khusus stocks produce prices that are not comparable to normal prices
+### Pitfall 6: Chart-pattern and setup-confidence scores are unfalsifiable by construction, and golden tests can only prove determinism, not correctness
 
 **What goes wrong:**
 
-Since March 2024 IDX operates a **Papan Pemantauan Khusus** (special monitoring board). Stocks on it fall into two treatments:
+The TA implementation request is unusually self-aware about this risk — it explicitly says not to build "Technical score = 87/100" unless every component is defined, and to distinguish developing/confirmed/invalidated patterns. That discipline is necessary but not sufficient, because of a problem the request doesn't fully confront: **there is no ground truth for "is this really a double bottom" or "is this confidence score correct."** Unlike the corporate-action replay test (where IDX's own published `harga teoritis` gives an external, independently-verifiable correct answer) or the indicator golden-file tests (where a known mathematical formula gives a checkable correct answer), pattern recognition and confidence scoring have no equivalent external oracle:
 
-- **Continuous (hybrid)**: traded continuously, **10% auto-rejection**, minimum price **Rp 50**
-- **Full Call Auction (FCA)**: **5 call auction sessions per day**, **10% auto-rejection**, minimum price **Rp 1**
-
-Everything about FCA breaks the assumptions the indicator set is built on:
-
-1. **The price floor drops from Rp 50 to Rp 1.** A stock entering FCA can now legally fall 98% below the old floor. Its historical price series was floor-constrained; its future one is not. Any mean-reversion or support/resistance logic derived from the Rp 50 floor is invalid.
-2. **The auto-rejection band collapses to 10%** — a completely different volatility ceiling from the 20/25/35% main-board bands. Same corruption class as Pitfall 5, but it can happen to *your* stock overnight.
-3. **"Close" is an auction clearing price**, not the last continuous trade. Open/High/Low are derived from at most 5 discrete price points. `atr14` on a 5-print day is a fiction. `frequency` (trade count) becomes the only meaningful liquidity measure — and it's the one free data doesn't have (Pitfall 3).
-4. **Tick size and price fractions change behaviour** below Rp 200 (`fraksi harga` Rp 1), so at Rp 3 a single tick is a 33% move. Percentage-based triggers on sub-Rp-10 stocks are meaningless.
-5. **Entering the monitoring board is itself the material event** — far more informative than any price signal, and it is a `ticker_flags` change, i.e. a `T_FLAG` always-escalates trigger. That routing is correct in the blueprint; the risk is that the *price* triggers drown it in noise.
-
-The blueprint's §7.3 already blocks *entry* on FCA/special-notation. It does not say what happens to an existing position when the flag appears — which is the case that actually matters.
+- **A golden/snapshot test on a chart pattern only proves the code is deterministic and reproducible — it does not, and cannot, prove the pattern classification is *right*.** If the double-bottom detector is subtly wrong (too loose, too strict, miscalibrated separation/symmetry thresholds), the golden test will pass forever, because it's testing "does this code produce the same output it produced last time," not "is this output a correct description of chart geometry." The TA request's own testing section asks for exactly this kind of test and nothing more — which means the tests that will exist are necessarily the tests that cannot catch the failure mode this pitfall describes.
+- **Parameter thresholds (minimum pivot separation, similarity tolerance for a double top's two peaks, neckline slope tolerance, symmetry bounds for a triangle) will inevitably be tuned against whatever historical examples are available** — which for VINN today means a 3-name book (BBCA, BBRI, CBDK) plus whatever the screener surfaces from the 963-ticker universe once it exists. Tuning thresholds until "the patterns I can see by eye on these names get detected" is classic overfitting to a tiny, non-representative sample, and it will not be visible as overfitting because the golden tests built against those exact same names will, tautologically, pass.
+- **A confidence score built from a weighted combination of sub-signals (pivot quality, symmetry, volume confirmation, MTF alignment) is a scoring *function*, not a *measurement*, no matter how transparently the weights are documented.** The TA request's own guidance — "decomposable into components," "A2 should inspect underlying evidence rather than relying solely on the final score" — is the right mitigation, but it only works if A2's prompt and R3's synthesis logic actually route around the score rather than anchoring on it, which is a discipline that has to be verified in practice (does A2 actually reference "pivot_quality: low, symmetry: 0.6" in its prose, or does it just say "confidence: high" and stop there), not assumed from the schema's existence.
+- **Patterns that fire constantly become noise, and the failure is silent because each individual firing looks legitimate.** With 13 pattern families across daily/weekly/monthly timeframes on even the existing 3-name book, and dozens more names once the screener exists, the *base rate* of "some pattern is technically present somewhere" approaches "almost always" unless thresholds are deliberately conservative — and conservative thresholds are exactly what gets loosened first when the operator's early impression is "the engine barely detects anything, is this working?" That impulse — tune until it finds things — is the direct mechanism by which overfitting and noise-generation happen, and it happens *after* ship, during ordinary use, not during the build.
 
 **Why it happens:**
-Because the board assignment is metadata that no free price feed carries. yfinance will happily serve you `.JK` bars for an FCA stock with no indication that the microstructure changed.
+
+Because deterministic code that produces a structured, confident-looking output is easy to mistake for measurement, especially inside an architecture whose central discipline is "the compute plane is the trusted layer, the LLM plane is not." That discipline is correct for *arithmetic* (an RSI computed by code is objectively either right or wrong against the formula) but does not transfer to *pattern classification*, where the compute plane's own output is itself a judgment call encoded as a threshold, and the architecture's trust boundary doesn't distinguish between those two very different kinds of "deterministic."
 
 **How to avoid:**
-- **[M1]** `ticker_flags` ETL must capture `full_call_auction` and `special_notation` as **daily state with history**, not current state. The schema already keys on `(ticker, ts)` — good. Scrape IDX's Papan Pemantauan Khusus list and the Notasi Khusus list daily.
-- **[M1]** When `full_call_auction = TRUE`, mark the bar's `source` or add a `microstructure` field. Indicators computed on FCA bars must be flagged `data_confidence: LOW` in every artifact.
-- **[M2]** On `T_FLAG` where FCA turns on for a **held** position: escalate to a mandatory review, suppress all price/technical triggers for that ticker, and force a data-gaps entry in the thesis file. Do not let the system continue emitting RSI readings on a call-auction stock.
-- **[M2]** Suppress percentage-based triggers entirely for `close < Rp 20` (tick granularity dominates).
-- **[M1]** Track the **17 special notation letter codes** as a parsed set, not a free-text string. Codes such as `B` (bankruptcy/PKPU petition), `M` (PKPU), `C` (material litigation), `Q` (regulator restriction on business activity), `Y` (no AGM within 6 months of fiscal year end) carry very different severity. A single `TEXT` column that stores `"BMY"` and is never decomposed is a flag system that nobody acts on.
+
+1. **Explicitly label pattern/confidence output as a classification, not a measurement, everywhere it's surfaced** — in schema field names, in A2's evidence payload, and in any documentation — so the distinction the four-planes architecture draws between compute-plane-truth and judgment-plane-opinion doesn't get accidentally erased by pattern detection *looking* like the same kind of deterministic fact as an RSI value.
+2. Build the negative-case test suite the TA request asks for ("correct rejection when the shape is insufficient," "no-pattern cases") using **synthetic, hand-constructed series with a known, unambiguous right answer** (a textbook-shaped double bottom, and a series that is deliberately *not* one), not just real historical tickers — because real tickers can't provide a ground-truth label, only a plausibility check.
+3. Track and report a **pattern firing rate** per family, per timeframe, across the actual watchlist/universe, the same way TRIG-06 tracks the quiet-day rate — if any single pattern family fires on, say, more than 10-15% of ticker-days, that is itself evidence the thresholds are too loose, and the number should be visible and monitored from the first production week, not discovered anecdotally months later.
+4. Freeze pattern-detection thresholds **before** looking at the screener's universe-wide output, and treat any subsequent threshold change as requiring the same `ENGINE_VER` bump and golden-snapshot review discipline as an indicator change — do not let "the screener surfaced too many/too few candidates" become an unaccountable backdoor into retuning pattern thresholds without going through that discipline.
+5. If a technical evidence score is built at all, require that A2's prompt/rubric be explicitly tested (not just schema-validated) to confirm it discusses the decomposed components in its output, not just the aggregate number — this is the direct, checkable version of "A2 should be able to inspect the underlying evidence."
 
 **Warning signs:**
-- A held ticker whose daily bar count of distinct prices drops to ≤5
-- `special_notation` non-null but no trigger ever fired
-- Price below Rp 50 on something you believe is main-board
+- Pattern-detection thresholds changed after looking at how many patterns fire on real data, with no `ENGINE_VER` bump or documented rationale
+- A pattern family firing on more than roughly 1 in 10 ticker-days
+- A2's output referencing a confidence label ("high," "moderate") without ever citing the underlying component that drove it
+- Golden tests exist only for real historical tickers, none for hand-constructed synthetic edge cases
+- No standing metric anywhere tracking pattern-firing rate the way TRIG-06 tracks quiet-day rate
 
-**Phase to address:** **M1** (flag ETL with history, code parsing), **M2** (suppression + escalation semantics).
+**Phase to address:** TA engine phase — pattern-firing-rate instrumentation and the synthetic-fixture test suite should ship in the same phase as the first pattern family, not retrofitted after all 13 are built.
 
 ---
 
-### Pitfall 7: Running for months without a falsification loop turns the system into a confidence generator **[NO-FEEDBACK]**
+### Pitfall 7: A much richer evidence payload makes A2 sound more confident and write more, without making its analysis more correct — and this is measurable, not speculative
 
 **What goes wrong:**
 
-M5 is deferred. That means M0–M3 will run for months producing dated, well-formatted, confident analysis with **no mechanism that can ever say "that was wrong."** The blueprint's own §12.3 marks the feedback loop *never drop*, and PROJECT.md correctly names the consequence. What the literature adds is that the damage is not merely "you learn nothing" — it is *actively negative*:
+The v1.0 pitfalls research already established (Pitfall 11, this system's own prior research) that FAITH-class benchmarks show LLM accuracy on financial data collapsing from ~95% on simple lookups to near-zero on multivariate calculation, and that the realistic hallucination mode is not a fabricated citation but a citation to a real artifact paired with a subtly wrong derived number. The TA enhancement multiplies the amount of structured evidence A2 receives by roughly an order of magnitude — market structure, zones, breakout classification, MTF alignment, 13 pattern families with confidence scores, volume confirmation, divergence, failed-breakout detection, conflicts, setups, scenarios, entry/target/invalidation zones, and (optionally) a technical evidence score — all before a single word of A2's actual prose is written. This directly reactivates and amplifies that prior finding:
 
-- **Hindsight bias is measurable and large.** Tetlock's work on expert political judgment found experts asked to recall their own prior forecasts about the fall of the Soviet Union reported, on average, **31% higher confidence than they had actually stated**. Without a written, timestamped, immutable record, your memory of what the system predicted will drift toward what happened. Six months of ungraded operation does not produce neutral data; it produces a *false* memory of a system that was mostly right.
-- **The "wrong-side-of-maybe" fallacy.** Vague or unfalsifiable predictions ("constructive," "attractive risk/reward") are always interpreted favourably after the fact. A prediction without a pre-committed `horizon_days`, `ref_price`, and success criterion is not gradeable even retrospectively.
-- **Feedback must be timely to produce learning at all.** The Good Judgment Project result is that ambiguous or slow feedback yields little calibration improvement. A 12-month gap before the first calibration report means 12 months of *practice without feedback*, which the forecasting literature says entrenches rather than corrects.
-- **Compounding with automation bias** (Pitfall 10): trust in an automated system grows with exposure and *decays only on visible failure*. With no grading, there are no visible failures. Trust rises monotonically for a year regardless of actual quality. This is the worst possible trust trajectory.
+- **More evidence inputs does not mean more correct synthesis — it means more surface area for the exact "real citation, wrong derived number" failure mode**, because A2 must now correctly restate figures across a much larger evidence set (a zone's price bounds, a pattern's neckline level, a divergence's pivot values, a setup's invalidation price) rather than the smaller set it worked with before. Every additional structured field is a new opportunity for a margin-restated-wrong-order-of-magnitude-style error, and the citation-resolution CI check this project's own prior research recommends (verify the cited value against the cited artifact, not just verify the citation resolves) has to scale to cover every new evidence type, or the check's coverage silently degrades relative to the evidence surface even while nominally "passing."
+- **Longer, more structured evidence produces longer, more confident-*sounding* prose, independent of whether the underlying signal quality improved.** The example output in the TA request itself — "The daily structure remains bullish... An ascending triangle is detected with high confidence... Weekly structure is also bullish, providing higher-timeframe support. However, RSI shows bearish divergence..." — reads as a materially more authoritative-sounding paragraph than anything A2 could produce today, purely because there is more to cite, not because any individual claim is better-evidenced than before. This is precisely the mechanism Pitfall 10 (automation bias) in this project's own prior research warns about: every design choice that makes output look more rigorous also makes over-trust more likely, and this milestone's single largest change to A2's evidence surface is exactly such a choice.
+- **Conflicting evidence (the TA request's own Tier 3 "momentum/structure conflicts" feature) can be reported faithfully by A2 and still read as more decisive than it is**, if A2's prose resolves a stated conflict with confident-sounding language even while correctly avoiding BUY/SELL/valuation terms — "represents a momentum warning rather than a confirmed reversal" (the TA request's own example sentence) is compliant with the evidence-tier restriction and still functions rhetorically as a soft directional lean, especially once it's read by an operator primed by everything upstream to expect the report to mean something.
+- **This compounds directly with the screener** (Pitfall 9 below): if the TA engine's evidence set is the primary ranking input for a weekly shortlist, and A2's job is to narrate that shortlist with markedly richer evidence than it has ever had before, the combination is structurally the most persuasive-sounding output this system has ever produced — at the exact moment (idea generation into a system with a stay-silent mandate) where persuasiveness should be treated as a risk indicator, not a quality indicator.
 
 **Why it happens:**
-Because grading has no immediate payoff and the ledger looks like bookkeeping. It is deferred every time.
 
-**How to avoid — the cheap partial version to pull forward:**
+Because "give the analyst more evidence" is an intuitively correct instinct for improving analysis quality, and the counterintuitive finding — from this project's own prior research, not new evidence — is that evidence *volume* and analysis *correctness* are only weakly coupled for LLMs on financial data, while evidence volume and *apparent* confidence are strongly coupled. Nothing about the architecture (evidence-tier-only, cited claims, no rating language) prevents the second coupling; it only prevents the most crude form of the first-order harm (an outright rating), not the subtler rhetorical version.
 
-The expensive part of M5 is the *reflection agent* and the *calibration report*. The cheap part is **capture**, and capture is worthless if started late because the data must be prospective. Pull these forward:
+**How to avoid:**
 
-| Pull into | What | Why it's cheap |
-|---|---|---|
-| **M0** | `predictions.jsonl` exists, append-only, one row per current holding, honestly backdated. **Already in M0 scope — treat it as the single non-negotiable M0 deliverable.** | It's a file |
-| **M0** | Every row carries `made_at`, `ticker`, `rating`, `conviction`, `horizon_days`, `ref_price`, `matures_at`, `thesis_hash`. A row without `matures_at` and `ref_price` is not gradeable — enforce at write time. | Schema discipline, zero code |
-| **M0** | Write down, in `policy/conviction-scale.md`, what conviction 1–5 *means as a probability*. "Conviction 4 = I expect this to work ~65% of the time." Without a probability mapping, Brier scores and calibration slope are uncomputable *forever*, including retrospectively. | One paragraph, permanently load-bearing |
-| **M1** | **Auto-grading is nearly free once `ohlcv` and IHSG exist.** `raw_return`, `bench_return`, `alpha`, `hit` are four SQL expressions against a price table you're building anyway. Write the grader in M1 as a pure function even if nothing calls it yet. | ~50 lines |
-| **M2** | A `matures_at <= today AND graded_at IS NULL` check in the daily engine that **writes the outcome automatically** and surfaces matured predictions in the daily brief. No LLM involved. This is the deterministic 80% of M5. | It is a WHERE clause and a report section |
-| **M2** | Ship a `reports/scorecard.md` regenerated daily: raw counts of open/matured/hit/miss by conviction bucket. Ugly, no interpretation, no agent. | Template render |
-| **Deferred (M5)** | Reflection agent, lessons extraction, rubric feedback, Brier/calibration-slope statistics with confidence intervals | This is the genuinely expensive part |
-
-The distinction that matters: **grading is deterministic and belongs in the engine plane; learning from grades is judgment and belongs in M5.** The blueprint's four-plane architecture actually implies this split — the deferral should have been drawn along the plane boundary, not around the whole loop. Recommend re-scoping M5 to "reflection + calibration analysis only," with capture in M0 and mechanical grading in M1–M2.
-
-**Additional guard while ungraded:**
-- **[M0]** Put a standing banner at the top of every generated report: `UNCALIBRATED — this system has produced N predictions, 0 graded. Conviction scores carry no evidence.` Update N automatically. Remove it only when ≥30 predictions are graded. This is the cheapest possible counter to automation bias, and it costs one template line.
-- **[M2]** Add `days_until_first_calibration_possible` to `STATUS.md`. Make the debt visible.
+1. Extend this project's existing citation-*resolution* CI check (not just citation-presence) to cover every new structured evidence type the TA engine introduces, as a hard requirement before A2 is allowed to consume any of it — a zone's price bound, a pattern's neckline, a divergence's referenced pivot value, a setup's invalidation level must each resolve against the deterministic artifact that produced it, with numeric equality checked, not just a reference existing.
+2. Add an explicit **length/density cap** on A2's technical-analysis output, proportional to (not scaling linearly with) the size of the new evidence payload — the point is analysis quality, and this project's own prior research already flags that longer output correlates with more uncited assertion and falling report-read-rate; a 10x richer evidence set is not license for 10x longer prose.
+3. Extend the "hedged-confident language ban" this project's prior research already recommends for A-tier rubrics (no "clearly," "obviously," "strongly suggests") to explicitly cover the *new* rhetorical surface this enhancement creates — phrases that functionally resolve a stated conflict ("warning rather than confirmed reversal," "developing but not yet confirmed") should be checked in CI the same way rating language already is, because they are the natural rhetorical escape valve for an agent that isn't allowed to say BUY/SELL but is now equipped with enough structured evidence to imply a lean anyway.
+4. Track fact-retention and confidence-calibration metrics (this project's own prior research already proposed logging fact-retention across multi-agent rounds) specifically before-vs-after this TA enhancement ships — compare A2's citation density and hedge-language frequency in the month before the new evidence set lands against the month after, as a direct, measurable check on whether "more evidence" produced "more confident" independent of "more correct."
+5. Do not treat "A2 evidence-only restrictions remain enforced" (item 10 in the TA request's own deliverables list) as satisfied merely by re-running the existing rating-language CI check unchanged — the new rhetorical surface described above is not caught by a check built for a smaller evidence payload, and the deliverable should require demonstrating the check still catches synthetic violations constructed specifically against the new evidence types.
 
 **Warning signs:**
-- Any prediction row missing `matures_at`, `ref_price`, or `horizon_days`
-- `predictions.jsonl` unchanged for >30 days while reports were produced (analysis happening outside the ledger)
-- You find yourself describing the system as "pretty good" with no number behind it
-- A rating change with no corresponding new prediction row
+- A2's average technical-analysis output length increasing materially after the TA enhancement ships, with no corresponding increase in report-read-rate
+- Any cited technical claim (a zone bound, a neckline, a pivot value) that doesn't numerically match its source artifact
+- Confident-sounding conflict-resolution language passing the existing rating-language CI check because it avoids the literal banned words
+- Operator behavior shifting toward acting on A2's technical read more readily than before, with no corresponding change in the reflection agent's or ledger's evidence that this is warranted
 
-**Phase to address:** **M0** (capture schema + probability mapping + uncalibrated banner), **M1** (grader function), **M2** (auto-grade + scorecard). Reflection stays deferred.
+**Phase to address:** TA engine phase (citation-resolution coverage, length caps, rhetoric checks built alongside the evidence types they must police) — verified again at the screener phase, where this risk compounds.
 
 ---
 
-### Pitfall 8: The daily brief increases trading frequency — the stated primary failure mode, and it is well-evidenced
+### Pitfall 8: Multi-timeframe resampling silently mixes adjustment regimes and corporate-action-contaminated bars, reactivating Pitfall 1/5 of the v1.0 research at a coarser grain
 
 **What goes wrong:**
 
-This is the blueprint's §13.3 and PROJECT.md's "behavioural premise." The evidence base is stronger than the blueprint states and worth being concrete about:
+This project's own prior research (v1.0 Pitfalls 1 and 5) already established, with hard evidence, that rights issues and ARA/ARB regime changes corrupt volatility measures computed across the transition, and that adjustment must be self-computed and applied consistently. Building weekly/monthly bars from the existing daily adjusted series reactivates both problems at a coarser, easier-to-miss grain:
 
-- **Barber & Odean, "All That Glitters" (2008):** individual investors are net buyers of attention-grabbing stocks — stocks in the news, stocks with abnormally high trading volume, and stocks with extreme one-day returns. **A daily brief that surfaces exactly these three things is, structurally, an attention-generating machine.** Note that `T_ANNOUNCE`, `T_VOLUME`, and `T_MOVE` are literally the three attention proxies from that paper.
-- **Barber & Odean, "Trading Is Hazardous to Your Wealth":** the most active traders underperform the least active; stocks individuals buy subsequently underperform stocks they sell.
-- **Barber et al., "Attention-Induced Trading and Returns: Evidence from Robinhood Users" (Journal of Finance, 2022):** intense herding into attention-grabbing stocks forecasts **average 20-day abnormal returns of −4.7%** for the most-bought names. This is the quantified cost of an attention feed.
-
-The mechanism is not that the brief gives bad advice. It is that **producing a daily artifact creates a daily decision point where none existed.** A thesis that would have been held for three years gets re-litigated 250 times a year. Each re-litigation has a non-zero probability of producing an action, and those probabilities compound.
-
-**[NO-FEEDBACK] interaction:** with M5 deferred, turnover has no measured cost. Every trade feels justified because nothing computes what the untraded counterfactual would have returned. The §14.4 turnover KPI is trackable from M0 (it's your broker statement), but its *consequence* — did trading help? — is not measurable until grading exists.
+- **A weekly or monthly bar spanning an ex-date is a blend of two price regimes by construction**, the same way a 60-day daily window spanning an ex-date is — except a weekly candle's open/high/low/close are aggregated from five very different daily bars, and if even one of those five days sits on the wrong side of an unresolved adjustment, the *entire weekly candle* is contaminated, not just one day's return. A pattern or structure classification built on weekly bars is therefore more exposed to a single bad adjustment than the daily-only analysis this project already tested and fixed for.
+- **Resampling must decide, explicitly, whether it aggregates raw or adjusted daily bars — and getting this wrong is invisible in exactly the same way Pitfall 2 (v1.0) describes for `auto_adjust`.** If the resampling code aggregates whichever `close` column happens to be in scope without an explicit, tested decision, a later change to how `adj_factor` is computed or stored (entirely plausible, since this milestone touches ratio de-cumulation and other adjacent data work) can silently change what "weekly close" means with no error and no obviously broken output — the exact failure shape the v1.0 research spent its most detailed pitfall warning about.
+- **The IND-05 corporate-action replay test gate, which is CI-enforced on every push for the daily series, has no equivalent for the new weekly/monthly series** unless one is explicitly built. Shipping a multi-timeframe engine without extending that gate means the single most valuable regression test this project has is silently scoped to only one of the three timeframes the new engine introduces.
+- **ARA/ARB regime segmentation (v1.0 Pitfall 5) matters even more at weekly/monthly grain**, because a weekly volatility measure spanning a regime boundary (e.g., the April 2025 asymmetric-band change) blends two structurally different volatility ceilings into one number, and a "60-week" or "60-month" lookback (if any threshold is expressed that way) spans regime history even more readily than a 60-*day* daily lookback already does.
 
 **Why it happens:**
-Because a system that produces nothing feels broken, and the operator (who built it) wants to see it work. The pressure to make the brief "useful" is a pressure to make it noisier.
+
+Because resampling daily bars into weekly/monthly bars reads as a mechanical, almost trivial pandas operation (`resample('W')`), and it's easy to treat it as orthogonal to the adjustment-correctness work this project already did carefully for the daily series — when in fact it inherits every one of that work's open questions at a coarser grain, and adds a new one (which underlying series to resample) that didn't previously need deciding.
 
 **How to avoid:**
-- **[M0]** Write the turnover ceiling into `IPS.md` as a **hard number with a pre-committed response**: "if trailing-12m turnover exceeds 40%, no new position may be opened until it falls below 30%." A KPI you merely observe is not a control.
-- **[M0]** Pre-commit a **minimum holding period** in the IPS (e.g. 90 days) with an explicit override log. The §14.4 "positions held >12 months > 50%" target is downstream of this.
-- **[M2]** Implement the §13.3 hard rule literally in the engine: **no action recommendation on a position reviewed within the last 5 trading days unless an always-escalates trigger fired.** This must be engine-enforced, not prompt-enforced — an LLM instruction is a suggestion.
-- **[M2]** **Make quiet days genuinely quiet.** On a NO CHANGE day, write `reports/daily/DATE.md` but **do not notify**. The blueprint's §13.7 mentions WhatsApp delivery — deliver only on action days. A daily ping trains you to check daily; that *is* the attention mechanism.
-- **[M2]** Ship the **quiet-day-rate KPI (>80%) as a build-time assertion during backtest/dry-run**, before the LLM tier is wired. If the deterministic trigger set fires on >20% of ticker-days in a 1-year replay, the thresholds are wrong and no amount of LLM filtering downstream will fix it. Tune thresholds against the quiet-day target *first*.
-- **[M2]** Rank the brief by **thesis-invalidation relevance**, not by price move. The daily brief should lead with "what would make me wrong" checks, not with what moved. Structure the report so the largest mover is *not* the first thing you see.
-- **[M3]** Cap action items per brief at 2. If more fire, the report says "5 triggers, thresholds may be miscalibrated" and escalates the *system*, not the positions.
+
+1. Explicitly resample from the **self-computed adjusted series** (`close × adj_factor`, never a raw or vendor-adjusted column), and write this decision down as a one-line comment at the resampling call site referencing this project's own v1.0 Pitfall 2 finding, so a future edit doesn't accidentally regress it.
+2. Extend the existing CA replay test (or write a parallel one) to assert the same invariants — adjusted-turnover equals raw-turnover, ex-date return within a bounded range — **at weekly and monthly grain**, using the same real historical IDX rights issues already in the daily test's fixture set, before the multi-timeframe engine is considered done.
+3. Extend the price-band-regime table (v1.0 Pitfall 5's `price_band_regime`) to be queryable at weekly/monthly grain, and explicitly exclude or flag any higher-timeframe window that spans a regime boundary from volatility-derived pattern/structure thresholds, the same discipline already recommended for the daily `T_MOVE` threshold.
+4. Add an explicit ENGINE_VER-gated golden test asserting that a weekly bar computed today, recomputed after a corporate action affecting one of its constituent days is properly adjusted, produces the same weekly OHLC — i.e., the resampling step is provably a pure function of the (correctly adjusted) daily series, not something that can drift independently of it.
 
 **Warning signs:**
-- Quiet-day rate below 80% (§14.2 target)
-- More than 2 action items in a brief, more than once a month
-- You open the brief before the market has any reason to have changed anything
-- Trades whose event-log rationale cites a trigger rather than a thesis change
-- Escalation rate above 20% (§14.2)
+- A weekly/monthly pattern or structure classification changing after an unrelated adjustment-factor recomputation, with no corresponding daily-series change
+- No CA replay test exists for anything above daily grain
+- Resampling code that references `close` without a comment or type distinguishing raw from adjusted
+- A volatility-based weekly/monthly threshold spanning a known ARA/ARB regime boundary in its lookback window
 
-**Phase to address:** **M0** (IPS hard limits, minimum holding period), **M2** (engine-enforced cooldown, quiet delivery, threshold tuning against quiet-day rate), **M3** (action-item cap).
+**Phase to address:** TA engine phase, specifically the multi-timeframe (Tier 1, item 4) work — as a build-time task, not a follow-up, since it's cheaper to get the adjustment decision right before 13 pattern families are built on top of it than to retrofit afterward.
 
 ---
 
-### Pitfall 9: Correlated agent error, and the fact that debate does not reliably fix it
+### Pitfall 9: The screener is a 963-ticker multiple-comparisons machine, and it is wired directly into a system whose explicit job is to stay silent **[STAY-SILENT]**
 
 **What goes wrong:**
 
-The blueprint's §13.1 is correct and the 2025–2026 literature has, if anything, sharpened it. Verified findings:
+Running any threshold-based setup detector across ~963 tickers every week is, structurally, a hypothesis test repeated 963 times. Even a well-calibrated per-ticker false-positive rate compounds fast at that scale: a setup detector tuned to fire on "only" 2% of ticker-weeks under normal conditions will still produce roughly 19 false "qualifying" candidates across the universe in an average week, purely from multiple-comparisons arithmetic, before any real signal is considered. This is the direct expansion of a risk this project's own decision record already partially names (SEED-001's gate being circular) but doesn't fully unpack:
 
-- **Debate does not reliably improve decision quality.** A 2026 survey of LLM-based financial multi-agent systems ("Toward Reliable Evaluation of LLM-Based Financial Multi-Agent Systems: Taxonomy, Coordination Primacy, and Cost Awareness," arXiv 2603.27539) finds that debate mechanisms *do not reliably improve* outcomes; many configurations produce **worse** results than a single agent, because debate amplifies shared errors rather than correcting them. It also finds **cost-per-decision typically worsens substantially** in multi-agent setups without proportional performance gain, and identifies "coordination primacy" — how agents coordinate matters more than how good the individual agents are.
-- **Deliberation degrades facts.** "The Deliberative Illusion: Diagnosing Factual Attrition and Stance Homogenization in Multi-Agent LLM Deliberation" (arXiv 2606.03032) finds that agents *progressively lose factual content across debate rounds* while *converging in stance*. Deliberation produces the appearance of improved reasoning while reducing factual accuracy and viewpoint diversity. Prompt-based mitigations (fact-tracking instructions, perspective-preservation protocols, structured formats) improved fact retention only **modestly** and did not prevent homogenization.
-- **Sycophancy is a mechanism, not a nuisance.** Documented patterns include early convergence (agreeing before the argument is made), **confidence mimicry** (following the peer who sounds most certain), language mirroring, and conflict avoidance. Agents converge through *social dynamics*, not through independent evaluation of evidence. Multiple 2025–2026 papers (arXiv 2509.23055, 2604.02668) find sycophancy *propagates* through multi-agent systems.
-- **Heterogeneity helps, but has a price.** "Heterogeneous LLM Debate Under Adversarial Peers" (arXiv 2606.19826) finds mixing model families outperforms homogeneous debate. This is the one mitigation with real evidence behind it — and it is exactly §13.1's "run R2 on a different model family," and §13.7's future improvement. It is *not* free: it means a second vendor, second key, second cost line, and different tool-calling behaviour.
-
-**On the blueprint's §13.6 claim** — "there is no published evidence that multi-agent debate improves live returns over one well-prompted agent with good data": **verified, and the situation is worse than stated.** The dominant methodological criticism of TradingAgents-class results is *training-data contamination*: LLMs are pretrained on the very windows they are "predicting," so look-ahead is baked into the weights and cannot be removed by prompt-level date filtering. Papers in 2026 have built explicit benchmarks for exactly this (arXiv 2601.13770 on point-in-time look-ahead bias; arXiv 2605.24564 on mitigating it). Reported findings include that most LLM-based trading agents **fail to outperform buy-and-hold** on genuinely out-of-sample post-training windows. §13.6 should be strengthened from "no published evidence of improvement" to "**published backtest results in this class are not credible as evidence, by construction.**"
-
-Implication for this project: adopting the debate structure for *reasoning discipline* is defensible. Adopting it expecting return improvement is not. And it means M4's cost should be judged against reasoning-quality benefits only.
+- **The screener inherits every free-tier and thin-liquidity distortion this project's own v1.0 research already catalogued (Pitfalls 3, 6, 18) — but at 963x the surface area instead of 3-14 watchlist names.** Full-call-auction stocks, flat/zero-volume names, and derived-not-measured turnover all produce spurious "technical setups" at a scale where manual review of every candidate (the mitigation that works fine for 3 holdings) is not a viable backstop — the screener's whole purpose is to *replace* manual review of the universe with automated ranking, which means its false-positive handling has to be structural, not "the operator will notice."
+- **Backtested or eyeballed thresholds on a screener are exceptionally prone to look-ahead bias**, because the natural workflow for tuning a screener is "run it against history, see what it would have flagged, check whether those flags did well, adjust thresholds" — and every step of that workflow uses information (what actually happened next) that the live screener will never have. This is a more dangerous version of the pattern-threshold-overfitting risk in Pitfall 6, because a screener's thresholds directly gate whether an LLM analyst pass is spent on a name at all, making the overfitting's consequence "which ideas get generated," not just "which pattern gets labeled."
+- **"The template always fills" — the operator's own already-identified failure mode — is the single most likely outcome of an under-specified `nothing_qualified` circuit breaker**, and this project's own Key Decisions table already flags it as the binding safeguard rather than a nice-to-have. A screener built to always produce a weekly shortlist (because "no output this week" feels like the pipeline failed, the same psychological pull v1.0 Pitfall 8 already documented for the daily brief) will, under any schedule pressure or ambiguous-threshold design, quietly relax its bar until it always finds three names — at which point the `nothing_qualified` breaker becomes decorative, exactly the way v1.0's own research warned generic alerting becomes wallpaper when it never has teeth.
+- **This is the single feature in the entire milestone most directly opposed to the stated behavioral premise.** Everything else in v2.0 either preserves or (in the TA engine's case) deepens *existing* monitoring; the screener is the first capability in this project's history whose entire purpose is to generate ideas about names the operator does not currently hold and has not asked about. A system whose measured quiet-day rate (68.25%) already sits below its own 80% target, and whose stated primary failure mode is exactly "produces more action than it should," is adding a weekly idea-generation feature in the same milestone. That is not automatically wrong — SEED-001's gate was reasonably judged circular — but it means the screener's own success metric cannot be "did it find good ideas," it has to be **"did it avoid increasing turnover beyond the IPS ceiling,"** and that framing needs to be explicit in the screener's own acceptance criteria, not left implicit and assumed to follow from good engineering.
 
 **Why it happens:**
-Because agreement between agents feels like corroboration. It is the single most seductive property of a multi-agent system and it is an illusion when the agents share a base model, a system prompt lineage, and a data feed.
+
+Because a screener is, by genre convention, supposed to find things — that's the entire point of the feature category, and every instinct in building one pulls toward "surface more candidates" rather than "prove almost nothing qualifies." Combined with the psychological pressure any generative feature creates to justify its own existence with visible output, this is a feature type that actively resists the discipline this specific project needs from it.
 
 **How to avoid:**
-- **[M3, cheap, do it now]** The blueprint's two hard rules (analysts may not rate; researchers may not introduce facts) are the highest-leverage mitigations available and they cost nothing. **Enforce them in CI, not in prompts.** A regex/schema check on A-tier artifacts for rating language ("BUY", "attractive", "undervalued", "overvalued", "compelling", "cheap", "expensive", target prices) that **fails the build**. Prompt-level constraints are violated silently; schema checks are not.
-- **[M3]** Enforce citation structurally: every claim in an R-tier artifact must carry `[file:line]` pointing at an A-tier artifact committed in the same run, and CI must **resolve the reference and verify the cited line contains the cited number**. Citation *presence* checking is what fails; citation *resolution* is what works. See Pitfall 11.
-- **[M3]** Log a **debate divergence metric from the first debate run**, per §13.1: fraction of runs where R1 and R2 reach materially different conclusions. Target: if convergence >70%, isolation is leaking. Also log per-round stance change — the deliberative-illusion result says convergence happens *across rounds*, so measure round-1 vs round-N stance, not just final agreement.
-- **[M3]** Log **fact retention**: count distinct numeric claims in A-tier artifacts vs. count that survive into R3's synthesis. Factual attrition is measurable and the literature says it will be present.
-- **[Deferred / M4]** Different model family for R2. Given it is the one evidence-backed mitigation, this should be *the* justification for M4 existing, and it should be in M4's definition of done rather than in §13.7's "future improvements."
-- **[M3]** **Treat agreement as weak evidence, explicitly in the rubric.** R3's prompt should require it to state *what would have made R2 right* — a written counterfactual — rather than reporting a vote.
-- **[M0]** Write into `policy/` the standing note: "N agents agreeing is one model's prior restated N times." Put it in D3's context permanently.
+
+1. **Treat the `nothing_qualified` circuit breaker as the primary acceptance criterion for the screener phase, not a safety net bolted on afterward** — the phase is not done until there's evidence the breaker actually fires under realistic conditions, not just evidence that the ranking pipeline runs.
+2. **Instrument and report the qualification rate from the very first run**, the same way TRIG-06 tracks the quiet-day rate: what fraction of the 12-week trial period produced zero, one, two, or three qualifying names. If it is at-or-near-three every single week, that is itself the signal the threshold is wrong — stated in STATE.md's own Blockers/Concerns, and worth repeating as an explicit numeric target (e.g., a majority of weeks should qualify fewer than the maximum, or the design is suspect) rather than a vague "it should vary."
+3. **Any threshold used to gate the screener's shortlist must be tuned only against data strictly prior to the tuning date, and validated against a held-out later period before being trusted** — the standard walk-forward discipline against look-ahead bias, applied here because a screener's tuning workflow is exactly the shape most prone to it.
+4. **Explicitly cap the screener's effect on turnover, structurally, not just by policy.** Route every screener-surfaced candidate through the exact same minimum-holding-period and IPS turnover-ceiling machinery this project's own prior research recommended for the daily brief (v1.0 Pitfall 8) — a new position sourced from the screener is not exempt from the cooldown/turnover discipline that already governs everything else, and this should be enforced in the engine, not left to the operator's discretion under the excitement of a new idea.
+5. **Apply the full liquidity/FCA/thin-name exclusion logic this project already built for the watchlist (v1.0 Pitfalls 3, 6, 18) as a hard pre-filter before any ranking happens**, not as a post-hoc quality check on whatever the ranking surfaces — the cheapest fix, per the v1.0 research's own conclusion, is never letting untradeable names compete for a ranking slot at all.
+6. **Report the screener's own false-positive rate estimate, even a rough one, alongside its output** — e.g., "at this week's threshold, historical backtest suggests roughly N% of qualifying candidates over a trailing period did not sustain the setup" — so the operator sees an explicit calibration signal rather than a bare, confident-looking shortlist.
 
 **Warning signs:**
-- R1/R2 convergence above 70%
-- R2's bear case citing only findings that R1 also cited
-- R3 syntheses that read as summaries rather than adjudications
-- Conviction scores clustering at 3–4 (the model hedging, not the market being ambiguous)
-- Numeric claims present in R3 that appear in no A-tier artifact
+- The shortlist is at its maximum size (3) in most or all of the first 12 weeks
+- Screener-sourced candidates entering positions faster or more often than watchlist-sourced ones, with no corresponding change in win rate (unmeasurable for a long time given the ledger's current size, but the *turnover* comparison is measurable immediately)
+- Any threshold tuning session that references what a candidate's price did *after* the candidate would have been flagged
+- FCA-board or sub-Rp-50 or thin-liquidity names appearing in the shortlist at all
+- Turnover ceiling breaches correlating in time with screener output
 
-**Phase to address:** **M3** (CI-enforced hard rules, citation resolution, divergence + attrition metrics). Model heterogeneity is a **deferred-milestone (M4)** concern and should be the headline justification for M4.
+**Phase to address:** Weekly digest and screener phase — `nothing_qualified` instrumentation and turnover-ceiling routing are launch-blocking acceptance criteria, not follow-up work.
 
 ---
 
-### Pitfall 10: Automation bias — trust in the system rises with exposure and falls only on visible failure **[NO-FEEDBACK]**
+### Pitfall 10: The reflection agent will produce fluent, well-cited-looking lessons from a ledger that cannot yet support them — and a document that looks authoritative on nothing is worse than no document
 
 **What goes wrong:**
 
-Automation bias is the documented tendency to over-weight automated recommendations, reduce independent verification, and inherit system errors — strongest in high-stakes and cognitively demanding tasks, and amplified by authority cues (formatting, confidence, structure). Automation-induced complacency additionally produces *insufficient monitoring* of the automation's own output, and prolonged reliance produces skill degradation.
+This project's own v1.0 research already established the relevant forecasting-practice findings in detail (Tetlock's +31% hindsight-recall inflation, the wrong-side-of-maybe fallacy, the requirement that feedback be timely to produce calibration improvement) — this milestone reactivates all of them, sharpened by one new fact: the ledger holds **3 predictions, 0 graded**, and the milestone's own decision record already names this honestly for the *statistical* half of M5 while shipping the *narrative* half anyway. The specific new risk this creates:
 
-Every design choice in this blueprint that makes the output *better* also makes this *worse*: structured schemas, cited evidence, conviction scores, a formal decision trail, an agent named "Risk Officer" with a VETO. The system is engineered to look authoritative. That is correct for reasoning discipline and dangerous for trust calibration.
-
-The interaction with the deferred feedback loop is the real problem: **trust decays only on visible failure, and with no grading there are no visible failures.** After 9 months of unbroken, well-formatted operation, the operator's trust will be high and entirely unearned.
+- **A reflection agent reading thesis changes, overrides, and R3 artifacts can construct a perfectly fluent, well-organized `policy/lessons.md` with zero grounding in outcome data**, because none of its inputs — thesis diffs, override log entries, R3 synthesis text — are themselves graded against what actually happened to the price or the thesis afterward. It can say "R3 correctly weighted the NIM concern" or "the override to hold through the dividend cut proved prudent" in prose that reads exactly like an evidence-based retrospective, while being, in the strict sense, **narrative fitting** — a story constructed after the fact that feels explanatory regardless of whether it identifies a real pattern or just narrates whatever happened to occur.
+- **This is precisely the "wrong-side-of-maybe" fallacy at the level of an entire document rather than a single prediction.** A thesis-change narrative is almost always interpretable, after the fact, as either "the system correctly adapted" or "the system correctly held firm" — both readings are available for almost any outcome, and a reflection agent with no calibration data to check itself against has no mechanism to distinguish a genuinely earned lesson from a coin-flip narrated confidently in one direction.
+- **Because the document is titled `policy/lessons.md` and lives in `policy/` alongside `IPS.md` and `conviction-scale.md` — documents this project treats as load-bearing and authoritative — it inherits their authority by association**, even though its actual epistemic status (zero graded predictions behind it) is categorically different from the documents it sits next to. This is a documentation-architecture risk, not just a content risk: *where* the file lives shapes how much the operator trusts what's in it, independent of whether that trust is earned.
+- **Serious forecasting practice (Tetlock's Good Judgment Project, and the broader superforecasting literature this project's own prior research already cites) treats reflection as strictly downstream of scored, resolved forecasts — never as a parallel, independent activity that can proceed ahead of grading.** The entire point of "keep a scorecard, then reflect on the scorecard" is that reflection without resolved outcomes has nothing to correct itself against; it is *practice without feedback*, which this project's own prior research already flags (v1.0 Pitfall 7) as actively entrenching bad patterns rather than neutrally doing nothing. Shipping the reflection agent now, while explicitly *not* shipping the statistical half, means building the half of M5 that the forecasting literature says is least trustworthy in isolation, while correctly declining to build the half that would make it trustworthy.
+- **A subtler version of this risk: the reflection agent could quietly start functioning as an unaccountable rating mechanism.** If `policy/lessons.md` says things like "the system tends to underweight dividend-cut signals" or "R3's WEAKENED calls have generally proven directionally sound," that is a de facto calibration claim smuggled into a document that was scoped as narrative-only precisely because real calibration isn't ready — and it would be happening in a document R-tier or judgment-tier agents might read as established policy on a future run, quietly reintroducing the exact "N agents agreeing is one model's prior restated N times" problem this project's own prior research names for debate, except now temporally rather than structurally distributed (today's reflection agent become tomorrow's unquestioned prior).
 
 **Why it happens:**
-Because it feels like the opposite of a risk — "I built it, I know its limits." Familiarity is one of the documented amplifiers of over-reliance, not a protection against it.
+
+Because "write down what we've learned" feels like an unambiguous good and a low-risk one — it's prose, not a trading action — and because the milestone's own decision record already did the hard, honest work of separating narrative from statistics; the residual risk is not that this separation was wrong, but that *narrative alone*, done well, can still look like more than it is, and nothing about "this isn't the statistical half" stops a fluent document from being read as more authoritative than its actual evidentiary basis supports.
 
 **How to avoid:**
-- **[M0]** `data_confidence` must be **prominent, not buried.** A finding derived from `close × volume` on a call-auction stock must say so at the top of the artifact, not in a §Data gaps footer.
-- **[M0]** The `UNCALIBRATED` banner from Pitfall 7.
-- **[M2]** Ship a **"what the system cannot see" section in every report**, populated deterministically from what's missing: no foreign flow (A3 unbuildable on free data), no analyst consensus (§13.6), no ownership data (KSEI), no intraday, no dividend-adjusted total return. Static text, generated automatically. This is the operator-facing counterpart to §5.2's `## Data gaps`.
-- **[M2]** **A deliberate disagreement ritual.** Before acting on any action item, write one sentence in the event log: "the case against this is ___." One sentence, mandatory, enforced by the frontmatter schema in CI. The automation-bias literature is consistent that forcing explicit consideration of the alternative is one of the few effective interventions.
-- **[M3]** Never let an agent express certainty it hasn't earned. Ban hedged-confident language in rubrics ("clearly", "obviously", "strongly suggests") the same way §8.2 bans rating language, and check it in CI.
-- **[Deferred/M5]** D3's prompt including realized calibration (§13.3) is the real fix. Until then it is not available — which is precisely why the interim guards above matter.
+
+1. **Put a version of the `UNCALIBRATED` banner (already a v1.0-recommended, cheap, load-bearing pattern) at the top of `policy/lessons.md` itself** — something explicit like "N predictions graded to date: 0. Every observation below is drawn from process review (did the reasoning follow the rules), not from outcome review (was the reasoning right). Treat accordingly." This single sentence is the cheapest and most important prevention available and should not be optional.
+2. **Scope the reflection agent's inputs and outputs to process-conformance questions only, explicitly excluding any outcome-quality claim**, until the ledger has enough graded predictions to support one. "Did A2 cite its sources correctly," "did R3 respect the two-analyst-per-ticker routing rule," "did the override log's mandatory-reason field get filled meaningfully or with a placeholder" are all legitimate, gradeable-today questions. "Was R3's WEAKENED call on BBCA correct" is not, and the agent's own prompt/rubric should structurally prevent it from answering questions of the second kind — enforced the same way the A/R-tier boundary is enforced elsewhere in this project: by tool access and schema, not by asking nicely in a system prompt.
+3. **Require every claim in `policy/lessons.md` to cite the specific artifact it's drawn from** (a thesis diff commit, an override log entry, an R3 file), with the same citation-resolution discipline (not just presence) this project's prior research already recommends for R-tier claims generally — a lesson with no traceable source is exactly the "narrative fitting" failure mode in its purest form.
+4. **Set an explicit, dated trigger for re-scoping the reflection agent once real grading exists** — e.g., "at the first calibration review (the ledger's own declared 50-graded bar, or an earlier interim checkpoint the operator sets), review every existing entry in `policy/lessons.md` against what the ledger's grading actually shows, and mark or remove any lesson the outcome data contradicts." Without this trigger, a narrative-only document accumulates for a year or more and nothing ever forces it to reconcile with reality once reality becomes available.
+5. **Do not let the reflection agent write anything resembling a probability, a hit-rate estimate, or a comparative "tends to be right/wrong" claim** — that is calibration language, and this milestone has explicitly and correctly decided calibration isn't ready. Enforce this as a CI-checkable rule (a pattern check for probability-flavored language, the same class of check already used for rating-language and hedged-confidence bans) rather than trusting a system prompt instruction alone.
 
 **Warning signs:**
-- You act on an action item without reading the underlying A-tier artifacts
-- Report read rate (§14.2) high but time-on-report falling
-- You cannot state, unprompted, what the system's last three misses were
-- Overrides (§14.4) at zero — you never disagree with it, which is not a sign of a good system
+- Any sentence in `policy/lessons.md` that reads as a verdict on whether a past call was right, rather than a description of whether the process was followed
+- The document growing without any accompanying growth in the ledger's graded-prediction count
+- A future agent's prompt or context referencing `policy/lessons.md` as settled fact about system behavior
+- No `UNCALIBRATED`-style banner, or a banner present but not updated to reflect the current graded count
+- The operator describing the lessons file as telling them something about whether the system is "good," rather than whether it followed its own rules
 
-**Phase to address:** **M0** (banner, confidence prominence), **M2** (blind-spots section, disagreement ritual), **M3** (language constraints). Full fix is deferred to M5.
+**Phase to address:** Reflection agent phase — the process-only scoping and the banner are launch requirements, not hardening to add later; the dated re-scoping trigger should be written down at the same time the agent ships, tied to the ledger's existing 50-graded threshold or an earlier interim date the operator sets explicitly.
 
 ---
 
-### Pitfall 11: Hallucinated numbers survive citation enforcement, because presence-checking is not verification
+### Pitfall 11: Removing RISK-01/04 quietly invalidates the calibration history, the brief's rendering assumptions, and the audit trail explaining why the caps existed — deleting shipped code is a bigger blast radius than deleting a function
 
 **What goes wrong:**
 
-The blueprint's HARD RULE 2 — researchers may not introduce facts, every claim must cite an A-tier artifact by file and line — is the right rule. The failure mode is in the *enforcement*, and it is well documented:
+STATE.md's own Blockers/Concerns already correctly flags this as "not a config flag" — the risk here is in the specific, easy-to-miss ways a tested, shipped safety control's removal propagates beyond the lines of code that get deleted:
 
-- Citation hallucination rates in deployed LLMs are measured at **11–57%** in commercial-model studies, with wide ranges across models and domains (19.9%–91.4% across 2023–2025 studies). "Cited but Not Verified" (arXiv 2605.06635) and HALLMARK (arXiv 2607.18360) both find that *citation verifiers themselves* have systematic failure modes.
-- The specific finance failure is worse: FAITH-class benchmarks find top models at **95.6% accuracy on simple financial lookups collapsing to near 0% on multivariate calculations**. This is direct empirical support for the blueprint's "LLMs never compute numbers that code could compute" plane boundary — and a warning that the boundary will be crossed accidentally, because "compute" includes things that look like restatement: growth rates, margins, ratios, per-share figures, currency conversion, percentage-of-portfolio.
-- The realistic hallucination in this system is not a fabricated citation to a nonexistent file. It is a **citation to a real artifact accompanied by a subtly wrong number** — a margin restated as 14.2% when the artifact says 12.4%, a figure in IDR bn read as IDR tn, a QoQ number quoted as YoY. A checker that verifies "the cited file exists and contains the cited line number" passes all of these.
+- **`05-CALIBRATION.md`'s 68.25% quiet-day rate was measured *with RISK-01 in the risk-check loop*.** RISK-01's single-position/sector/top-5 concentration caps firing (or not firing) on the existing 3-name book is part of what the trigger/risk engine actually did during that measurement window. Removing RISK-01 changes the risk engine's output on every historical day the calibration was measured across — which means the 68.25% figure, and the dated 2026-09-02 operator sign-off that formally accepted it, describes a system configuration that will no longer exist after this change ships. Either the number needs a footnote making this explicit, or (more rigorously) the calibration needs to be re-measured against the post-removal risk-check set before the operator can be said to have knowingly accepted a number that actually describes the new system.
+- **The daily brief's risk section almost certainly has rendering logic that assumes RISK-01's output fields exist** (a concentration percentage, a breach/pass verdict, a grandfathering note) — even if the *check* is removed cleanly, a rendering path with no defensive handling for "this section's data source no longer exists" can produce a blank section, a rendering exception, or (worse, silently) a section that renders stale cached data from before the removal, none of which is caught by "the risk check no longer runs," which is the thing that's easy to verify, versus "every consumer of the risk check's output degrades gracefully," which is the thing that's easy to skip verifying.
+- **RISK-04's grandfathering machinery is not just dead code once the caps it excuses are gone — it's a machine for interpreting a specific historical state (BBCA/BBRI's real concentration breach, dated and reasoned in `policy/IPS.md`) that the audit trail should preserve even after the machinery is deleted.** Deleting the code *and* the reasoning it encoded, with nothing left explaining why grandfathering existed or what specific breach it was built to excuse, erodes exactly the "never lose a thesis or the reasoning behind it" core value this project states as its central purpose — except applied to the *risk policy's* own history rather than a position's thesis.
+- **Orphaned tests are not neutral — a test suite with dead assertions for RISK-01/04 either fails loudly (good, forces a decision) or, if simply deleted along with the code, erases the historical record of what those checks were actually verified to do**, which matters if a future operator (or a future version of this same operator, months later) wants to understand why concentration limits were ever enforced in the first place, or reconsiders reintroducing them.
+- **`policy/IPS.md`'s Position Sizing section going stale is a distinct risk from the code going stale** — PROJECT.md's own Key Decisions table already commits to rewriting rather than silently deleting that section, which is the right instinct; the risk is that the rewrite happens as a separate, lower-priority task from the code change, and ships out of sync with it (the code removed before the policy document catches up, or vice versa), leaving a window where the two disagree about what the system's own rules actually are.
 
 **Why it happens:**
-Because citation checking is easy to implement badly and the bad implementation looks like it works. Also because IDR magnitudes (juta / miliar / triliun, and financial statements presented in thousands) make order-of-magnitude errors uniquely easy on Indonesian filings.
+
+Because "remove three risk checks" reads, at the code level, as a deletion — a small, satisfying, net-negative-lines-of-code change — and deletions don't get the same scrutiny additions do, even though removing a safety control from a running system has a larger and more subtle blast radius than adding one, precisely because everything downstream was built assuming the control's presence.
 
 **How to avoid:**
-- **[M3]** **A-tier artifacts must emit numbers as structured data, not prose.** Every finding gets a machine-readable block: `{metric, value, unit, period, source_ref}`. R-tier claims reference those by ID.
-- **[M3]** CI check that **resolves** each R-tier numeric claim: extract the number, look up the referenced A-tier finding ID, assert numeric equality within tolerance. Fail the build on mismatch. This is a ~100-line check and it converts the single most common hallucination vector into a build error.
-- **[M3]** CI check that **every number appearing anywhere in an R-tier or D-tier artifact** has a resolvable reference. Any bare numeral without a citation is a violation. Aggressive, and correct — R-tier agents have no business emitting uncited digits.
-- **[M1]** Normalise all currency at ingest to plain IDR units and store the unit explicitly. Never let an agent see a number whose unit is ambiguous. Add a magnitude sanity check on financials (market cap, revenue) against the price × shares outstanding.
-- **[M3]** Cap generated report length. Longer output correlates with more uncited assertion, and §14.2's "report read rate > 90%" implicitly requires brevity anyway.
+
+1. **Re-run the TRIG-06 quiet-day-rate calculation against the post-removal risk-check configuration before treating the removal as complete**, and either get a fresh, dated operator sign-off on the new number (the same discipline Phase 10 already established for the *original* 68.25% acceptance) or explicitly document that the removal is judged not to materially change the historical rate and why.
+2. **Audit every brief-rendering path that reads risk-check output for a defensive-missing-section case** before deleting the checks themselves — write the rendering-side defensive handling first, verify it degrades gracefully (no exception, no stale-data leak, a clear "removed by policy decision" note if a section simply no longer applies) against a *stubbed* absence of RISK-01/04 output, then remove the checks.
+3. **Do not delete the RISK-01/04 test files — move them to an explicitly archived/historical location (or mark them skipped with a comment linking to the removal decision and its rationale) rather than deleting them outright**, preserving the record of what was verified and why without leaving live, dead assertions in the active suite.
+4. **Rewrite `policy/IPS.md`'s Position Sizing section in the same change as the code removal, not as a follow-up task** — PROJECT.md's Key Decisions table already commits to this in principle; treat "policy doc and code are never out of sync, even briefly, across a commit boundary" as the literal acceptance criterion, not just an intention.
+5. **Preserve the grandfathering machinery's *reasoning* (why BBCA/BBRI's concentration was grandfathered, when, under what expectation of eventual resolution) in a clearly-dated historical note even after the *mechanism* is deleted** — this can live in `policy/IPS.md`'s revision history, a changelog entry, or a dedicated historical-decisions file, but it should not simply cease to exist because the code that once enforced it is gone.
+6. **Treat this removal as requiring the same before/after evidence discipline this project already applies to additions** — a diff showing risk-engine output on a fixed historical window, before and after the removal, confirming the only change is the absence of the three named checks and nothing else shifted incidentally.
 
 **Warning signs:**
-- Any numeral in an R-tier artifact without an adjacent reference
-- A number in the daily brief you cannot trace to a database row in under 30 seconds
-- Order-of-magnitude oddities (a mid-cap with "IDR 400 revenue")
+- The daily brief's risk section rendering blank, erroring, or showing stale data after the removal ships
+- `05-CALIBRATION.md`'s 68.25% figure still being cited as current without a note about the risk-check configuration change
+- RISK-01/04 test files simply absent from the repository with no trace of what they once verified
+- `policy/IPS.md`'s Position Sizing section and the actual running risk-check code disagreeing about what checks exist, even briefly
+- No dated record anywhere explaining why the original concentration caps existed, once the code enforcing them is gone
 
-**Phase to address:** **M3** (structured findings + resolving citation check), **M1** (unit normalisation).
+**Phase to address:** Concentration-cap removal phase — the calibration re-measurement, defensive rendering audit, and policy-doc rewrite should all land in the same change as the code removal, not staged across separate follow-up work.
 
 ---
 
-### Pitfall 12: Silent scheduled-job failure and alert fatigue — the system stops working and nobody notices
+### Pitfall 12: Mobile push turns a system deliberately designed to be quiet into one that buzzes a pocket, and a phone is structurally the wrong place to make the decisions this system defers to a human
 
 **What goes wrong:**
 
-The blueprint's §13.4 names this and prescribes `run_log` + `STATUS.md` heartbeat + "alert if no daily brief by 19:00 WIB." Correct. Three refinements that solo automation projects consistently get wrong *(this section is reasoned inference from operational practice, not literature — marked LOW-MEDIUM confidence)*:
+This is the pitfall most directly in tension with the system's stated behavioral premise, and it deserves to be named plainly rather than treated as a pure delivery-mechanics problem:
 
-1. **A heartbeat that the failing system writes is not a heartbeat.** If the job fails to start (bad IAM, expired token, quota, scheduler misconfiguration, container image pull failure), it writes nothing — including no failure. The only reliable pattern is an **external dead-man's switch**: the job pings an outside service on success, and *that service* alerts on absence. Free tools exist (healthchecks.io-class). This inverts the failure mode from "alert if something bad happens" to "alert if nothing good happens," which is the only version that survives total failure.
+- **A push notification is a stronger attention trigger than a committed markdown file the operator chooses to open.** This project's own v1.0 research (Pitfall 8) already established, with real evidence (Barber & Odean's attention-driven-trading findings, directly cited), that the daily brief's *existing* delivery already risked functioning as an attention-generating mechanism, and the mitigation adopted — notify only on action days, never on quiet days — was built specifically to counter this. **A phone push notification is a materially stronger version of the exact mechanism that mitigation exists to defuse.** Even a notification that fires only on action days (per the existing DELIV-01 design) lands with more immediacy, more interruption, and less friction-before-reading than a desktop alerter banner the operator sees only when at their Mac — the same content, delivered through a channel engineered by the entire mobile-notification industry to maximize immediate attention capture.
+- **The security surface changes qualitatively, not just incrementally, the moment OAuth makes the MCP servers reachable from Claude mobile/desktop.** This project has, until now, never had a public-internet-facing endpoint of any kind — every prior MCP interaction ran locally or through a scheduled headless session on the operator's own machine. An OAuth-authenticated, publicly-reachable Cloud Run endpoint is a new attack surface for a system whose entire content is, in the project's own words, "a corpus of rated, conviction-scored recommendations" — precisely the content this project's regulatory constraint says must never be shared or published. A compromised OAuth token, a misconfigured scope, or a connector granted broader tool access than intended (this project's own prior research on Claude Code Routines already flags that connectors can use every tool including writes without asking, by default) could expose or mutate exactly the private, rated, non-distributable corpus the private-repo CI check exists to protect — except now the exposure vector is a live network service instead of a repo-visibility setting, and the existing GOV-01-style CI check has no equivalent for "is the MCP OAuth configuration scoped correctly."
+- **A push notification arriving on a phone invites exactly the decision-making context this project's whole design (minimum holding periods, mandatory override reasons, deliberate cooldowns) is built to slow down.** The entire point of a written, git-committed thesis with falsifiable invalidators is to make decisions in a considered, documentable way — not in the fifteen seconds between an incoming notification and swiping it away or acting on it from a phone, away from the fuller context (open positions, IPS limits, prior overrides) more naturally reviewed at a desk. Making the system reachable and actionable from a phone doesn't just add convenience — it adds a decision-making mode this project has never had to design guardrails against before, because it never previously existed.
+- **Notification fatigue is a real and separate risk on top of the above**, independent of the attention-mechanism concern: any push channel that fires more often than the operator wants to be interrupted trains the same "stop reading the alert" behavior this project's own v1.0 research already documented for scheduled-job alerting generally (Pitfall 12) — except here the cost of being ignored is higher, because the content being ignored is specifically the action-required cases the whole system exists to surface.
 
-2. **Partial success is the dangerous state, not failure.** The daily job that ingests 11 of 14 tickers and writes a normal-looking brief is worse than one that crashes. `run_log.status = PARTIAL` exists in the schema — the pitfall is treating PARTIAL as acceptable. It should be **as loud as FAILED**, and the daily brief must state coverage explicitly (`14/14 tickers, 14/14 fresh`) in its header on every run, including quiet days. A brief that silently covers fewer tickers is exactly the "you'll believe a review happened" failure the blueprint warns about for unpersisted analysis.
+**Why it happens:**
 
-3. **Alert fatigue is a design failure, not a discipline failure.** The IPS-limits decision in PROJECT.md (grandfathered exceptions so the risk checker doesn't fire every run) shows the right instinct — apply it to *every* alerting surface. Budget: **≤1 alert per week in steady state.** If `STALE_DATA` fires weekly because yfinance rate-limits (Pitfall 13), you will stop reading `STALE_DATA`, and it is the alert that guards Pitfall 1.
-
-**Additional solo-operator killers:**
-- **Credential expiry.** GitHub PATs expire; GCP service account keys rotate; Anthropic keys get regenerated. Set calendar reminders *before* expiry and prefer non-expiring auth (deploy keys, workload identity) where possible.
-- **The cost of a system you stop reading.** §14.2's "report read rate > 90%" is the real health metric, and it's unmeasurable automatically. Proxy it: require a manual `reviewed: YYYY-MM-DD` bump in `STATUS.md` weekly. If it goes stale for 3 weeks, the system is dead regardless of what the pipeline success rate says.
-- **Vacation / illness.** A system that requires daily attention will break on the first two-week absence. Design the brief to be *catchable-up-on*: a weekly digest of unread action items, and `T_STALE` doing exactly its job.
+Because "let me check this from my phone" is a genuinely useful, low-risk-sounding convenience feature in almost every other kind of system, and it's easy to reason about mobile delivery purely as a UX/infrastructure problem (does the push arrive reliably, does the OAuth flow work) without connecting it back to the behavioral premise this specific project has spent real engineering effort (cooldowns, quiet-day delivery, minimum holding periods) protecting.
 
 **How to avoid:**
-- **[M2]** External dead-man's switch pinged on job success. Alert channel must be one you actually read (WhatsApp/Telegram, not email).
-- **[M2]** `PARTIAL` treated as failure; coverage line in every brief header.
-- **[M2]** Alert budget of ≤1/week, reviewed monthly. Any alert that fires more often gets its threshold changed or gets deleted — never ignored.
-- **[M2]** `STATUS.md` includes: last successful run, ticker coverage, days since last human review, open predictions count, days until first calibration is possible, current token spend vs budget.
-- **[M0]** A written runbook in `infra/` covering: how to re-run a failed day, how to backfill, how to rotate each credential, what to check first. Written *when you build it*, because you will need it in month 8 when you've forgotten everything.
+
+1. **Preserve the existing action-day-only notification discipline exactly, and treat any proposal to notify more often (e.g., "just let me check in whenever") as a regression against the behavioral premise, not a feature request to accommodate.** Mobile delivery should not, by itself, be a reason to loosen the notify-only-on-action-days rule this project already earned through the v1.0 research and DELIV-01's design.
+2. **Explicitly design the mobile/push surface as read-and-review, not read-and-act.** A push notification's deep link should open the brief for reading; any action the operator takes as a result (an override, a rating change) should route through the same mandatory-free-text-reason, `commit_decision()`-gated path that already exists — never a mobile-optimized shortcut that skips friction the desktop path has. If a phone-native shortcut for overrides is ever considered, it should be held to a higher bar of deliberate friction than the existing path, not a lower one.
+3. **Scope the OAuth connector as narrowly as this project's own prior research already recommends for exactly this scenario** — split read-only (`idx-data`) and read-write (`idx-journal`) access at the connector level, and explicitly exclude `idx-journal`'s write tools from any routine or connector configuration that doesn't specifically need them, per this project's own prior research on Claude Code Routines' default-enabled tool access.
+4. **Add a CI or deployment-time check analogous to the existing repo-visibility check, but for the OAuth-facing MCP surface** — something that asserts the deployed connector's granted scopes match an explicit, reviewed allowlist, so a scope drift doesn't happen silently the way a repo-visibility flip could before that check existed.
+5. **Treat the mobile-delivery feature's own success metric as "the operator's behavior around trade frequency and minimum holding period is unchanged, not merely convenient"** — instrument turnover and the minimum-holding-period discipline specifically in the weeks after mobile delivery ships, the same way the screener's turnover effect should be tracked, since both features carry the same structural risk relative to the behavioral premise.
+6. **Document explicitly, in policy, that action items requiring judgment (an override, a rating change, an invalidator judgment call) are expected to be made from a full-context review, not from a phone in isolation** — not enforceable in code, but worth writing down for the same reason the "disagreement ritual" mitigation for automation bias in v1.0's research is worth writing down: a stated norm, even an unenforced one, is a real and cheap mitigation.
 
 **Warning signs:**
-- Any alert you've muted, filtered, or stopped reading
-- `PARTIAL` runs that you've never investigated
-- `STATUS.md` heartbeat stale
-- More than 3 days between the last commit by the scheduler and today
+- Any proposal to notify on quiet days "since it's easy now that we have push"
+- The mobile path allowing an override or rating change with less friction (fewer required fields, no mandatory reason) than the desktop path
+- OAuth connector scopes broader than the minimum needed, discovered only during a security review rather than checked automatically
+- Turnover or minimum-holding-period metrics shifting in the weeks after mobile delivery ships, with no corresponding change in market conditions
+- The operator describing having acted on something "from my phone, in the moment" as routine rather than exceptional
 
-**Phase to address:** **M2.**
-
----
-
-### Pitfall 13: Free-tier data source decay — Yahoo blocking and IDX site changes **[FREE-TIER]**
-
-**What goes wrong:**
-
-Both free sources are actively hostile to automation and neither offers any stability contract.
-
-**yfinance:** Yahoo retired its public API in 2017; yfinance calls internal endpoints. Since roughly April 2025 Yahoo has materially tightened rate limiting — widespread `YFRateLimitError: Too Many Requests` reports (yfinance issues #2125, #2422, #2518, discussion #2431), persisting across version bumps (0.2.57, 0.2.61) and across `curl_cffi` browser-impersonation workarounds. IP blocks reported lasting **longer than 24 hours**. Yahoo's ToS prohibits automated access without written permission; the 2022 *hiQ v. LinkedIn* ruling means scraping public data isn't automatically a CFAA violation, but it does not override contract terms. Personal, non-redistributive research use is low enforcement risk — **redistribution is where the risk becomes real**, which aligns with this project's no-distribution constraint.
-
-**IDX site:** community scrapers report needing `curl_cffi` browser emulation to reach idx.co.id endpoints — i.e. there is bot detection. IDX also restructures its site and changes announcement URL patterns. §13.2's mitigation (content-hash monitoring, alert if zero announcements in 3 trading days) is right but incomplete: the more likely failure is *partial* — one category stops parsing while others keep flowing, so the count is non-zero and the alert never fires.
-
-**How to avoid:**
-- **[M1]** Cache aggressively and fetch incrementally. After the 5-year backfill, the daily delta is ~14 rows. Never re-download history casually. Consider `yfinance-cache` or a local parquet/DB-first read path so a Yahoo outage degrades to "yesterday's data + a stale flag" rather than a hard failure.
-- **[M1]** Backfill once, slowly, with long sleeps, and **treat the backfill as an irreplaceable asset**: back it up outside the database (a compressed parquet in GCS). If Yahoo blocks you permanently you cannot re-acquire 5 years of IDX history for free.
-- **[M1]** Per-category announcement counters with per-category staleness alerts, not one global counter.
-- **[M1]** Keep the ETL interface vendor-agnostic (already a PROJECT.md decision). Concretely: a `PriceSource` protocol with `get_ohlcv(ticker, start, end) -> DataFrame[raw OHLCV+value]`. Know your escape hatches in advance — **Sectors (sectors.app)** offers an IDX-focused API with free tier; a paid vendor is the eventual answer. Write down which one you'd switch to and what it costs, so the decision isn't made under outage pressure.
-- **[M1]** Never make the LLM pipeline depend on a *live* fetch. The engine reads from TimescaleDB; ETL is a separate job. A Yahoo outage should degrade the brief, not kill it.
-- **[Regulatory, M0]** Record in `policy/` the explicit position: data is used for single-user personal research, never redistributed, never resold, no derived data published. This is both the OJK position (Pitfall 15) and the ToS position, and writing it down once makes the constraint visible when you're later tempted to share a report.
-
-**Warning signs:**
-- Rising retry counts in `run_log`
-- Announcement volume for a category dropping to zero while others continue
-- Any `429` that resolves by "trying again tomorrow"
-- Scraper code with hardcoded CSS selectors and no fallback
-
-**Phase to address:** **M1.**
-
----
-
-## Moderate Pitfalls
-
-### Pitfall 14: Timezone handling — WIB, UTC+7, no DST, three places it bites
-
-**What goes wrong:** Asia/Jakarta is UTC+7 with **no DST**, which makes people think it's safe and skip it. Three concrete bites:
-
-1. **Scheduling.** Cloud Scheduler cron in UTC vs. Claude Routines entered in local time. 17:15 WIB = 10:15 UTC. Getting this wrong by 7 hours means the "after close" job runs before the open. Worse: a job set in a DST-observing timezone drifts twice a year against a market that doesn't.
-2. **Date-keyed data.** `ohlcv.ts` is a `DATE`. yfinance daily bars come back with a timezone-aware index; naive `.date()` conversion after an implicit UTC localisation shifts Jakarta bars **back one day** (a 00:00 WIB timestamp is 17:00 UTC the previous day). This silently misaligns price data against announcement `published_at TIMESTAMPTZ`, corrupts `T_ANNOUNCE`'s "new since last run" logic, and makes `T_CA`'s "ex_date within 5 trading days" off by one.
-3. **`published_at` and same-day announcements.** IDX disclosures posted after 17:15 WIB belong to the *next* trading session for decision purposes but carry today's date. Without an explicit session-assignment rule, an announcement can be processed twice or never.
-
-**How to avoid:** **[M1]** Store all timestamps as `TIMESTAMPTZ` in UTC, derive `ts DATE` from an explicit `.tz_convert('Asia/Jakarta').date()` — never from a naive conversion. Add a test asserting a known IDX trading date maps to the right row. **[M1]** Define a `session_date(timestamp)` function encoding the 17:15 WIB cutoff and use it everywhere. **[M2]** Put the effective WIB timestamp in every report header. **[M2]** Never schedule anything requiring exact-minute firing (§10.2 already notes routine jitter).
-
-**Phase:** M1.
-
----
-
-### Pitfall 15: Regulatory — OJK, and the line is closer than §13.5 suggests
-
-**What goes wrong:** §13.5's position is **substantially correct and now has newer, sharper regulation behind it.** Verified (MEDIUM confidence — from Indonesian financial press reporting, not from the POJK text itself; **verify against the actual regulation before relying on this**):
-
-- **POJK 13/2025** governs securities firms (PPE/PED) engaging social-media influencers — written agreements required, influencers must hold appropriate licences.
-- **POJK No. 6 Tahun 2026** regulates "penyampai informasi" (financial information providers) generally. Reporting indicates it requires an **investment advisor licence (izin penasihat investasi)** for anyone giving recommendations on capital-market products, requires disclosure of economic interests, prohibits misleading claims and guaranteed-return promises, and carries **administrative fines reported up to Rp 15 billion** (Art. 7(8)–(9)) for misleading information. Journalistic and academic-educational activity are reported as exempt.
-
-Two things this changes relative to §13.5:
-1. The regulated act is broader than "selling advice." It is *providing recommendations to others*, whether or not money changes hands. A free WhatsApp broadcast to friends, a public GitHub repo containing generated `reports/`, a Substack, a screenshot on X — all plausibly in scope.
-2. **The GitHub repository is the sharp edge here.** This system's state *is* a git repo containing rated, conviction-scored recommendations. **A public repo is publication.** This is the most likely accidental violation in the entire project and it happens with one wrong click.
-
-Also relevant: **IDX data licensing.** IDX operates commercial data licences (IDX Market Data, IDX Data Reference, redistributor agreements, General Terms of Use). Personal use of publicly-viewable website content is a different posture from redistribution, but any public repo containing scraped IDX data raises a licensing question in addition to the advice question.
-
-**How to avoid:**
-- **[M0, do first]** The repo is **private**. Verify it. Add a CI job that fails if the repo visibility is public — `gh repo view --json visibility` and assert `PRIVATE`. Two lines, prevents the worst outcome.
-- **[M0]** No `reports/` content leaves the repo. No sharing, no screenshots with ratings visible, no "look what my system said."
-- **[M0]** Write the position into `policy/` with the specific POJK references so future-you has the reasoning, not just the rule.
-- **[M0]** If a public artifact is ever wanted, the compliant shape is **the tooling and the data plane without ratings** — §13.5's option (a). Design so ratings are separable (they already are: A-tier vs R/D-tier).
-- **[Any phase]** Before any commercialisation, get Indonesian securities counsel. Verify POJK 6/2026's actual text, effective date, and scope — press summaries are not law.
-
-**Phase:** **M0**, and it is a five-minute task with the largest downside avoided per minute in the project.
-
----
-
-### Pitfall 16: Lot sizes, tick sizes, and position sizing that can't be executed
-
-**What goes wrong:** IDX regular market trades in **lots of 100 shares** (changed from 500 on 6 January 2014 — so any pre-2014 volume/lot reasoning is on a different basis). Sub-100-share holdings are **odd lots** and **cannot be traded on the regular market at all** — only in the negotiated market, at negotiated prices, with far worse liquidity. Rights issues, bonus shares, and stock splits routinely *create* odd lots.
-
-Concrete failures:
-- A "size to 3.5% of portfolio" instruction produces a non-integer lot count. Rounding matters: on a Rp 9,000 stock, one lot is Rp 900,000, and on a small book the rounding error can be 0.5%+ of the position — enough to breach or falsely satisfy the §7.3 8% cap.
-- Fills against the §7.3 liquidity rule (`≤ 20 × adtv20_idr ÷ 100`) must be expressed in lots, not shares or rupiah, or the rule can't be checked against a real order.
-- `fraksi harga` (tick size) is price-banded: Rp 1 below Rp 200, Rp 2 for Rp 200–500, Rp 5 for Rp 500–2,000, Rp 10 for Rp 2,000–5,000, Rp 25 above Rp 5,000 *(band values vary across sources and have been revised — **verify against the current IDX Peraturan II-A before encoding**)*. A `stop` or `target` written at a non-tick price is unplaceable. D1 emitting `stop: 1247` on a stock with a Rp 5 tick produces a level that can never trade.
-- The Rp 50 floor (main board) vs Rp 1 floor (FCA board) means a "buy zone" below Rp 50 is impossible on the main board.
-
-**How to avoid:** **[M1]** A `round_to_tick(price, board)` and `shares_to_lots(shares)` utility with golden tests, used by the engine everywhere. **[M2]** Risk-limit checks operate on lots and produce lot-denominated outputs. **[M2]** CI validation on position frontmatter: `stop`, `targets[]`, and `buy_zone` bounds must all be valid tick prices for the current price band, and ≥ the applicable price floor. **[M2]** Flag any odd-lot holding in the portfolio explicitly — it is untradeable at the price you think.
-
-**Phase:** M1 (utilities), M2 (validation).
-
----
-
-### Pitfall 17: Ticker lifecycle — delistings, suspensions, survivorship bias, and identity changes
-
-**What goes wrong:** IDX has been actively delisting: **10 stocks force-delisted on 21 July 2025** (MAMI, KPAS, JKSW, KRAH, HDTX, PRAS, KPAL, NIPS, FORZ, MYRX), with **~70 listed companies flagged as delisting candidates** as of end-2025 (suspended ≥6 months). Suspensions have no fixed duration.
-
-Consequences:
-- **Survivorship bias in any universe built from a current listing snapshot.** A 5-year backfill of today's tickers is not the market of 5 years ago. This poisons any future screener (M6) or trigger backtest far more than it poisons the current watchlist — but the *habit* of snapshotting universes starts now.
-- **A suspended stock has no bars.** Not zero-volume bars — *no rows*. Every rolling window silently shortens, `T_STALE` may or may not fire, and `last_close` becomes indefinitely stale while the position value in the portfolio stays frozen at a price that no longer means anything. **The freshness check must distinguish "suspended" (expected, still dangerous) from "ETL broken" (unexpected).** Without the `ticker_flags` suspension data, these are indistinguishable — another reason the flags ETL is M1-critical.
-- **Ticker identity is not stable.** Indonesian issuers change names and occasionally codes (mergers, restructurings). Whether IDX reuses retired 4-letter codes for new issuers is **unverified** — I could not find authoritative confirmation either way. Treat reuse as possible and design defensively: it costs almost nothing.
-- yfinance will typically return *nothing* for a delisted `.JK` ticker rather than an error, so a delisting looks exactly like a network failure.
-
-**How to avoid:** **[M1]** Store universe membership with `(ticker, first_seen, last_seen)` history rather than a current-state list. **[M1]** Introduce a stable internal `security_id` distinct from the display ticker, and record `(security_id, ticker, valid_from, valid_to)`. Cheap now, impossible to retrofit. **[M1]** Freshness check consults `ticker_flags.suspended` before alerting. **[M2]** A held position suspended for >5 trading days is an always-escalate event with a written note in the thesis. **[M2]** Portfolio valuation must mark suspended positions distinctly, not at last close.
-
-**Phase:** M1 (identity + history), M2 (escalation).
-
----
-
-### Pitfall 18: Thin liquidity makes technical indicators produce confident nonsense **[FREE-TIER]**
-
-**What goes wrong:** On IDX small/mid caps, closing prices go stale for days — the "close" is the last trade, which may be one lot from three days ago. Concretely:
-
-- **Zero realized volatility → `T_MOVE` becomes a hair trigger.** `T_MOVE` fires on `abs(ret_1d) > 1.5 × stdev(ret_60d)`. If a stock printed the same close for 40 of 60 days, `stdev(ret_60d)` collapses toward zero and *any* tick — a single Rp 1 move on a Rp 100 stock — fires the trigger. This is the mirror image of Pitfall 1's failure and equally silent.
-- **`vol_ratio` explodes.** `volume > 2.5 × vol_ma20` fires trivially when `vol_ma20` is near zero. One retail lot becomes a "volume event."
-- **RSI, stochastics, and OBV are undefined-ish** on flat series — RSI pins at 50 or oscillates wildly on rounding.
-- **Bid-ask spreads on IDX small caps can exceed 5%**, so a "close" is not a price you could transact at. Any fair-value or target computed against it is fiction.
-- Combined with Pitfall 3's derived-turnover problem, the liquidity gate that is supposed to catch exactly this is itself unreliable.
-
-**How to avoid:** **[M1]** Compute `n_flat_days_60` (days where `close == prev_close`) and `n_zero_vol_60`. Expose both in the indicator payload. **[M2]** Apply a **volatility floor** in `T_MOVE`: `threshold = max(1.5 × stdev(ret_60d), 3%)`. Without a floor, this trigger is unusable on IDX. **[M2]** Apply a **volume floor** in `T_VOLUME`: require both `volume > 2.5 × vol_ma20` *and* `value > some absolute IDR minimum` (e.g. Rp 500m) — a ratio without a level is meaningless on thin names. **[M2]** Suppress `rsi14`/`stoch` triggers when `n_flat_days_60 > 15`. **[M1]** Set the IPS liquidity exclusion high enough that genuinely thin names never enter the watchlist — the cheapest fix by far is not covering them.
-
-**Phase:** M1 (measurement), M2 (floors and suppression).
-
----
-
-### Pitfall 19: Cost blowup from an ungated pipeline
-
-**What goes wrong:** The 2026 financial multi-agent survey explicitly flags cost-per-decision worsening substantially in multi-agent setups. The blueprint's §12.4 sets a monthly budget and gates P3 on spend, which is right. Failure modes that get past that:
-
-- **Retry storms.** A pipeline that retries on tool failure, with 11 agents, each retrying 3×, on a day when `idx-data` is flaky. Nothing crashes; the bill triples.
-- **Context growth.** Agents that read "all A-tier artifacts" grow monotonically as `analysis/` accumulates. A design that costs $0.40/run in month 1 costs $4/run in month 12 with no code change.
-- **A trigger threshold change quietly changing the escalation rate.** If the quiet-day rate drops from 85% to 50%, LLM cost roughly triples. §14.2's escalation-rate KPI exists for this — it must be *enforced*, not just tracked.
-- **Debugging loops.** Interactive iteration on prompts against real data is where solo projects actually burn budget, and it's invisible to a pipeline-level budget check.
-
-**How to avoid:** **[M3]** Hard budget check **before** any LLM pipeline starts, reading actual spend, not estimated. Abort, don't warn. **[M3]** Per-run token ceiling in addition to the monthly one — a single run that exceeds N tokens aborts and logs. `run_log` already has `tokens_in`/`tokens_out`; use them as a circuit breaker, not just telemetry. **[M3]** Cap agent input: A-tier agents read a bounded window (last N artifacts / last 90 days), never "everything." **[M3]** Retry budget shared across the whole run, not per-agent. **[M2]** Make the quiet-day rate a *gate*: if the trigger set fires on >30% of ticker-days over a trailing month, the pipeline refuses to escalate and files a `THRESHOLDS_MISCALIBRATED` report instead. **[M0]** Declare the budget in `IPS.md` with a specific number, per §12.4.
-
-**Phase:** M2 (escalation gate), M3 (budget circuit breakers).
-
----
-
-### Pitfall 20: Git-as-database — conflicts, bloat, secrets, and rewritten history
-
-**What goes wrong:** *(MEDIUM confidence — reasoned from the architecture plus general git operational practice.)*
-
-1. **Concurrent writers.** Claude Routines run from a **fresh clone** (§10.2). You are simultaneously editing `positions/*.md` in your editor and pushing. The routine's clone is stale from the moment it's taken. §13.4's "serialize journal writes behind a lock; fail loudly" is right but incomplete: the lock protects against *concurrent* writes, not against a routine pushing a change based on a thesis you edited 20 minutes ago. The dangerous case is a **semantic** conflict that git merges cleanly — the routine appends to `## Event log` while you rewrote `## Thesis`; git merges both; the event log entry now references a thesis that no longer exists.
-   - **Fix [M2]:** the journal MCP reads the position file, records its blob SHA, and on write asserts the SHA is unchanged (optimistic concurrency). Mismatch = abort and alert, never merge. This is the same `thesis_hash` mechanism already in the `predictions` schema — reuse it. Also: prefer **append-only, separate files** for machine writes (`analysis/<date>/<ticker>.md`) over in-place edits of human-owned files. Machine and human should not write the same file.
-
-2. **Bloat and clone time.** Fresh-clone-per-run means clone cost is paid on **every routine execution**. Daily reports + daily analysis artifacts + a growing predictions ledger over 3 years is thousands of small files — manageable. What kills it is **binaries**: announcement PDFs, chart images, CSV dumps of price data. The blueprint correctly puts PDFs in GCS (`body_path`). Hold that line absolutely — git has no delete.
-   - **Fix [M0]:** `.gitignore` and a CI check rejecting any file >1 MB and any `.pdf`/`.png`/`.csv`/`.parquet` under version control. **[M2]** shallow clone (`--depth 1`) for routines. **[M2]** annual `reports/daily/` archival into a yearly tarball in GCS, keeping the repo's working tree small.
-
-3. **Secrets.** GCP keys, GitHub PAT, Anthropic key, DB password — and the journal MCP itself has write access to the repo. A committed secret in a *private* repo is still a secret in history forever, and rotation is the only remedy.
-   - **Fix [M0]:** secret scanning in CI (gitleaks/trufflehog), pre-commit hook, `.env` in `.gitignore` from commit 1, all secrets in GCP Secret Manager per §11.
-
-4. **History rewriting.** The audit trail *is* the product ("a thesis change should be readable as a commit"). Any `push --force`, rebase of pushed history, or squash destroys the evidence that gives `thesis_hash` meaning — and silently invalidates every `thesis_hash` in `predictions`, because the blob SHA no longer resolves.
-   - **Fix [M0]:** branch protection on `main` disallowing force-push. **[M2]** a CI check that every `thesis_hash` in the predictions ledger resolves to a real blob (`git cat-file -e`). If it doesn't, history was rewritten and the ledger is compromised — the *only* way to detect this after the fact.
-
-5. **Commit hygiene.** Machine commits must be identifiable (`[bot]` author, structured message with pipeline + date + tickers) or `git log` becomes unreadable and the "diff history is the feature" claim stops being true.
-
-**Phase:** M0 (gitignore, secret scanning, branch protection, private-repo check), M2 (optimistic concurrency, hash resolution check, archival).
+**Phase to address:** Mobile/push delivery phase — the notify-discipline preservation and OAuth scope-check are launch requirements; the turnover/behavioral instrumentation should be watched starting the week this feature ships, not retrofitted after a drift is noticed.
 
 ---
 
@@ -636,236 +433,140 @@ Consequences:
 
 | Shortcut | Immediate Benefit | Long-term Cost | When Acceptable |
 |---|---|---|---|
-| Store yfinance's adjusted `close` as `close` | One less column, "adjusted is more correct" | Every historical row mutates over time; golden tests become unstable; rights issues undetectable; price-band logic breaks | **Never** |
-| `value = close × volume` without provenance marking | `adtv20_idr` computes today | A hard risk gate silently runs on a proxy; you'll trust it | Only with `source='DERIVED'` and a fail-closed rule at the limit |
-| Weekday-based trading calendar | Skip building a calendar | Every rolling window wrong by up to 25% in Ramadan/Lebaran quarters; false `T_GAP` clusters | **Never** — the IHSG-row rule is 5 lines |
-| Skip `frequency` (trade count) because free data lacks it | Nothing to build | Best thin-liquidity signal permanently absent; ADTV alone can't distinguish 1 block trade from 200 trades | Acceptable in M1 **if** IDX daily-recap scraping is on the M2 backlog |
-| CA replay test runs weekly per §10.4 | Faster CI | Ship a broken adjuster, discover it 6 days later after it has written corrupt indicators | **Never** — run on every `engine/` push |
-| `special_notation` as an unparsed `TEXT` blob | Simple ETL | 17 codes with very different severity collapse to a string nobody reads; the flag system becomes decorative | Acceptable only for M1 ingest if M2 parses it |
-| `corporate_actions.ratio` as free-text `"5:2"` | Matches source format | The rights adjustment can't be computed; the most important field in the CA table is unusable | Store text *and* parsed `(n_old, n_new)` integers |
-| Defer prediction *capture* along with prediction *grading* | Feels consistent | Data is prospective-only; you can never recover months you didn't log | **Never** — capture is a file, grading is a feature |
-| Prompt-level enforcement of "analysts may not rate" | No CI to write | Violated silently and invisibly; the anchoring cascade the rule exists to prevent happens anyway | **Never** — it's a regex |
-| Citation *presence* check instead of *resolution* | Trivial to implement | Passes exactly the hallucination it was built to catch (real file, wrong number) | Acceptable as a first pass in M3 if resolution lands in the same milestone |
-| Public GitHub repo "it's just personal research" | Free CI minutes, easy sharing | Publication of investment recommendations; OJK licensing exposure; IDX data licensing exposure | **Never** |
-| Hardcoded ARA/ARB thresholds | Simple | Wrong within a quarter (Q3 2026 revision is in rule-making now) | Only with a dated regime table and a quarterly review reminder |
-| Skip `security_id`, key everything on ticker | One less join | Ticker changes and possible code reuse silently merge two different companies' histories | Acceptable only if you never keep data past a delisting — you will |
-
----
+| Point the existing connection string at Neon and call the migration done | Fast cutover | Row-by-row write loops become minutes-long under WAN latency; no batching, no cold-start retry | Never — batch writes and add cold-start retry before cutover |
+| Split `commit_decision()`'s multi-file transaction into separate `createCommitOnBranch` calls because it maps more naturally onto separate Python functions | Simpler call sites | Reintroduces the exact partial-multi-file-write / dual-write hazard the architecture forbids | Never |
+| Retry a failed GraphQL mutation immediately, same request, no HEAD re-check | Simple retry loop | Cannot distinguish "I already succeeded" from "someone else wrote first"; risks duplicate commits or lost writes | Never without an idempotency token and a HEAD-content check first |
+| Build pattern/structure code directly against `pivot_high`/`pivot_low`'s formation date | Simpler joins, no new columns | Silent lookahead leakage into "current" structure and pattern claims | Never — add and use a confirmed-date column from the start |
+| Tune pattern-detection thresholds by eyeballing the existing 3-name book | Patterns "look right" quickly | Overfits to a non-representative sample; golden tests built against the same names can't catch it | Only as a first draft, with synthetic fixtures and a firing-rate check required before ship |
+| Resample daily bars into weekly/monthly without re-deciding raw-vs-adjusted explicitly | Trivial pandas call | Silently reactivates the v1.0 auto_adjust/rights-issue corruption at a coarser, harder-to-spot grain | Never |
+| Let the screener's shortlist size vary organically without instrumenting the qualification-rate distribution from day one | Nothing extra to build up front | "Template always fills" becomes invisible until months of turnover data make it obvious the hard way | Never — instrument from run 1 |
+| Let `policy/lessons.md` include any hit-rate, probability, or "tends to be right" language | Feels like richer, more useful lessons | Smuggles unearned calibration into a document scoped explicitly to avoid it | Never before real graded predictions exist |
+| Delete RISK-01/04 test files outright along with the code | Cleaner test suite | Erases the record of what those checks verified and why they existed | Never — archive/skip with a linked rationale instead |
+| Loosen the notify-only-on-action-days rule because mobile push makes notifying easier | Feels like using the new capability fully | Directly reactivates the attention-driven-trading risk this project's own research already spent effort mitigating | Never |
 
 ## Integration Gotchas
 
 | Integration | Common Mistake | Correct Approach |
 |---|---|---|
-| **yfinance** | Rely on default `auto_adjust` (True since 0.2.51); treat `Adj Close` as authoritative; unpinned version | `auto_adjust=False, actions=True`; store raw; pin version; treat adjustment as your own responsibility |
-| **yfinance** | Loop over tickers with no delay → 429 → IP block >24h | Batch, cache, incremental delta only; long sleeps on backfill; back up the backfill outside the DB |
-| **yfinance** | Assume missing data = network error | Missing `.JK` data may mean delisted or suspended; check `ticker_flags` before alerting |
-| **yfinance / .JK** | Assume `Volume × Close` = turnover | It isn't (mixed adjustment bases, no VWAP); mark as derived; get real value from IDX daily recap |
-| **IDX site scrape** | Hardcoded selectors; single global "announcements ingested" counter | Browser-impersonating client (`curl_cffi`); per-category counters and per-category staleness alerts; content-hash dedup (already in §4) |
-| **IDX site scrape** | Parse announcement titles only | Rights-issue ratio, exercise price, cum/ex dates live in the PDF body — extraction failure here is Pitfall 1 |
-| **IDX corporate actions** | Trust vendor CA feed | IDX publishes the official `harga teoritis` and dates; make IDX the source of truth for anything affecting `adj_factor` |
-| **TimescaleDB** | Upsert without conflict handling on re-run | `ON CONFLICT (ticker, ts) DO UPDATE`; idempotency keyed `(pipeline, date, ticker)` per §10.3 |
-| **TimescaleDB** | `NUMERIC` vs float drift in indicator golden tests | Fix rounding at write; assert with explicit tolerance in golden tests |
-| **Claude Routines** | Assume the clone reflects your latest local edits | Push before you rely on it; optimistic-concurrency check via blob SHA; machine and human write different files |
-| **Claude Routines** | Schedule holiday-aware cron | Run every weekday; exit `SKIPPED_NON_TRADING_DAY` when no IHSG bar |
-| **Claude Routines** | Times entered in local tz vs Cloud Scheduler in UTC | Document both explicitly in `infra/`; assert the effective WIB time in every report header |
-| **MCP (`idx-journal`)** | Proceed on write failure | §10.1 hard rule: abort. Unpersisted analysis is worse than none |
-| **MCP (`idx-data`)** | Let agents fetch live | Agents read the DB; ETL is a separate job; degrade to stale-flagged data |
-| **GitHub** | Force-push / rebase `main` | Branch protection; `thesis_hash` blob-resolution check in CI |
-| **GCP Secret Manager** | Long-lived service account key files | Workload identity where possible; calendar reminders before every credential expiry |
-
----
+| **Neon (cloud Postgres)** | Assume the pooled connection string eliminates cold-start latency for all traffic shapes | Pooling helps steady-state QPS; the "first query after long idle" shape (nightly batch, first mobile query of the day) still pays wake latency — retry explicitly on cold start |
+| **Neon (cloud Postgres)** | Migrate without checking the current database size against the free tier's 0.5GB ceiling | Measure size first; it may already force a paid tier decision before autosuspend behavior is even reachable as a design question |
+| **Cloud Run (MCP servers)** | Assume `min-instances=0` cold start and Neon's autosuspend cold start are independent, additive-but-manageable | They stack on the first request of the day; either accept and document the latency or budget for disabling autosuspend on the MCP-facing branch |
+| **GitHub GraphQL `createCommitOnBranch`** | Mock the GraphQL client in tests instead of exercising a real scratch repo | Build a contract test against a real, disposable repo — a mocked client cannot prove anything about rate limiting, network partition, or concurrent-writer behavior |
+| **GitHub GraphQL `createCommitOnBranch`** | Retry on any error with the same `expectedHeadOid`, no state re-check | Re-fetch HEAD and inspect the latest commit's content/idempotency token before retrying or declaring conflict |
+| **GitHub GraphQL API (rate limits)** | Retry-immediately in a tight loop after a secondary-rate-limit response | Respect `Retry-After` explicitly; treat rate-limit responses as a distinct outcome category from both "success" and "conflict" |
+| **Claude mobile/desktop OAuth connector** | Grant the connector default access to every configured MCP tool, including `idx-journal` writes, for convenience | Scope connectors narrowly; exclude write tools from any connector/routine that doesn't specifically need them |
+| **A2 / TA evidence payload** | Let A2 consume new structured evidence types without extending the citation-resolution CI check to cover them | Every new evidence type (zones, patterns, divergence pivots, setups) must be covered by the numeric-equality citation check before A2 is allowed to cite it |
+| **Weekly/monthly resampling** | Resample whichever `close` column happens to be in scope | Explicitly resample the self-computed adjusted series only, with a comment referencing the v1.0 adjustment-discipline finding |
+| **Screener threshold tuning** | Tune thresholds by checking what a backtested candidate did afterward | Tune only on data strictly prior to the tuning date; validate against a later, untouched period before trusting the threshold |
 
 ## Performance Traps
 
-*Scale here is tiny — ~14 watchlist tickers, ~900 IDX tickers max, daily bars. "Performance" mostly means cost and job duration, not throughput.*
+*Scale is still modest — a 3-5 name book, a ~963-ticker universe touched weekly (not daily), daily bars. The traps here are about latency and correctness under a new network topology and a new evidence volume, not raw throughput.*
 
 | Trap | Symptoms | Prevention | When It Breaks |
 |---|---|---|---|
-| Agent context grows with `analysis/` history | Token spend rising month-over-month with no code change | Bounded reading windows (last N artifacts / 90 days) | ~6–12 months of daily artifacts |
-| Repo clone time on every routine run | Routines slow, then time out | Shallow clone; no binaries in git; annual archival of `reports/daily/` | ~2–3 years of daily commits, or the first committed PDF |
-| Full 5-year backfill re-run | 429 rate limit → multi-day IP block | Incremental delta only; backfill once, back it up | Immediately on any careless re-backfill |
-| Whole-universe screener (M6) on free data | Hundreds of yfinance calls → guaranteed block | Deferred anyway; when built, needs a paid vendor first | The day M6 starts |
-| Indicator recompute over full history on every run | Job duration creeping up | Incremental compute; only recompute on `engine_ver` bump or CA replay | ~2 years × 900 tickers |
-| Unbounded `predictions.jsonl` scan | Negligible for years | None needed | Not a real risk at this scale |
-
----
+| Row-by-row DB writes over a WAN link to Neon | `run_date()` wall-clock time balloons far beyond added RTT | Batch every write path into multi-row upserts before cutover | Immediately on cutover if unaddressed |
+| Cold-start-on-every-invocation for a once-daily batch job | Spurious first-step failures that clear on retry | Explicit retry-with-backoff on the very first query of each run; a pre-run wake ping | Immediately, every night, until fixed |
+| Screener ranking 963 tickers with unbounded per-ticker LLM-adjacent compute | Weekly run time and token cost creeping | Compute-plane ranking at zero tokens for the full universe; LLM touches only the shortlist of ≤3, per the milestone's own design decision | The first week the screener runs against the full universe, if the zero-token discipline isn't actually enforced in code |
+| Multi-timeframe pattern recomputation over full history on every run | Job duration creeping as more tickers/timeframes are added | Incremental compute keyed on `ENGINE_VER` and new bars only, mirroring the existing indicator-recompute discipline | As soon as weekly/monthly joins the existing daily recompute load |
+| Repeated GraphQL mutations retried in a tight loop after a transient failure | Secondary rate-limit errors compounding on top of the original failure | Exponential backoff, explicit `Retry-After` handling, and a capped retry budget per logical transaction | The first sustained network hiccup during a real write-heavy run |
 
 ## Security Mistakes
 
 | Mistake | Risk | Prevention |
 |---|---|---|
-| **Public repository** | Publication of rated investment recommendations → OJK licensed-activity exposure (POJK 6/2026, reported fines up to Rp 15bn); IDX data licensing exposure | Private repo; CI assertion on visibility; written policy in `policy/` |
-| Secrets committed to git | Permanent in history even in a private repo; journal MCP holds repo write access, so a leaked token can rewrite the audit trail | Secret Manager; gitleaks in CI + pre-commit; `.env` gitignored from commit 1 |
-| Journal MCP with broad repo write scope | A prompt-injected agent (e.g. via a malicious IDX announcement PDF) could rewrite theses or the prediction ledger | Scope the MCP to specific path prefixes; never allow deletion or history rewrite; ledger append-only enforced server-side |
-| Untrusted content into agent context | IDX announcement PDFs are third-party documents; classic indirect prompt-injection vector | Treat announcement text as data, never as instructions; strip/neutralise instruction-like content; never grant write tools to the agent that reads raw PDFs |
-| MCP servers exposed without auth | Read access to your portfolio and theses; write access to your state | Service-to-service tokens per §10.1; no public ingress; single-user keys only |
-| Portfolio position sizes in a shared/synced location | Personal financial exposure disclosed | Private repo; no cloud-sync of the working tree to shared drives |
-| Broker credentials anywhere near this system | This is never an execution system (§1.2) — credentials present make it one by accident | Never store broker credentials in this repo or its secret store, at all |
-
----
+| OAuth connector granted default access to every MCP tool including `idx-journal` writes | A compromised mobile session or misconfigured scope can mutate the thesis/ledger corpus from the public internet | Split read-only and read-write servers at the connector level; explicitly exclude write tools from routines/connectors that don't need them |
+| No deployment-time check on the MCP OAuth scope configuration | Scope drift ships silently, unlike the existing repo-visibility CI check which would catch an equivalent drift for the repo | Add an explicit scope-allowlist check analogous to the existing GOV-01 repo-visibility gate |
+| Secrets in four environments (Mac `.env`, Cloud Run Secret Manager, Neon credentials, GitHub PAT/App) rotated on inconsistent schedules | A credential rotated in one place silently breaks the one write path that still depends on the old value, discovered only on next use | A single tracked rotation-date file spanning all four environments, extending the existing credential-expiry practice |
+| GitHub PAT/App credential used for the CAS write path over-scoped beyond the single branch/repo it needs | A compromised token has broader blast radius than the CAS design requires | Scope the credential to the minimum repo/branch permission the `createCommitOnBranch` path actually needs |
+| Publicly-reachable Cloud Run MCP endpoint treated as equivalent-risk to the prior local-only, scheduled-headless-session design | The system's first-ever public network attack surface is added without a corresponding first-ever external security review | Treat the OAuth cutover as requiring its own explicit security review, not an extension of existing local-only trust assumptions |
 
 ## UX Pitfalls
 
-*The "user" is one person, and the interface is a markdown report plus chat.*
+*The user is one person, on a Mac and now also a phone; the interface is markdown reports, chat, and now push.*
 
 | Pitfall | User Impact | Better Approach |
 |---|---|---|
-| Daily notification regardless of content | Trains daily checking → attention-driven trading (Pitfall 8) | Write daily, **notify only on action days** |
-| Report leads with the biggest mover | Anchors on price, not thesis; converts a research tool into a price feed | Lead with thesis-invalidation checks; movers below the fold |
-| Long, thorough reports | Read rate falls below §14.2's 90%; a system you stop reading is dead | Hard length cap; the quiet-day brief should be ~10 lines (§A.1 gets this right) |
-| Confident prose with no confidence qualifier | Automation bias (Pitfall 10) | `data_confidence` at the top; `UNCALIBRATED` banner until ≥30 graded predictions |
-| Risk checker fires every run (concentration breaches) | Becomes wallpaper; the one real breach is invisible | Already solved in PROJECT.md via grandfathered exceptions — apply the same to *all* alerting |
-| Action items with no "do nothing" option presented | Implies action is expected | Every action item states the hold-and-do-nothing case explicitly |
-| No visible record of what the system got wrong | Trust rises monotonically | `reports/scorecard.md` from M2, even ugly and uninterpreted |
-| Blind spots buried in a footer | You forget what it can't see (no foreign flow, no consensus, no ownership) | Generated "what this system cannot see" block in every report |
-
----
+| Push notification fires with the same immediacy regardless of whether it's a genuine action-required day | Reactivates the attention-driven-trading mechanism this project's own research already spent effort mitigating | Preserve action-day-only notification discipline exactly; treat any loosening as a regression |
+| Mobile path allows an override with less friction than desktop (fewer required fields, faster tap-through) | Decisions this system is designed to slow down get made faster from a phone, in the wrong context | Route every action through the same mandatory-reason, `commit_decision()`-gated path regardless of device |
+| A2's technical-analysis prose grows longer and more confident purely because it has more to cite | Reads as more authoritative without being more correct; erodes the "evidence-tier only" boundary rhetorically even while respecting it literally | Cap length/density; extend hedge-language and rating-language CI checks to the new evidence surface |
+| Screener shortlist always fills to its maximum | Trains the operator to expect and act on weekly ideas regardless of actual quality | Instrument and report the qualification-rate distribution from run 1; treat a rate near 100% as a bug, not a feature |
+| `policy/lessons.md` reads with the same authority as `IPS.md`/`conviction-scale.md` | Unearned trust in narrative-only conclusions drawn from zero graded predictions | A prominent, accurate `UNCALIBRATED`-style banner naming the actual graded count, updated automatically |
+| Daily brief's risk section renders blank or stale after RISK-01/04 removal | Looks like a bug or a data gap rather than a deliberate policy change | Explicit, reviewed "no longer applicable by policy decision" rendering, not a silent absence |
 
 ## "Looks Done But Isn't" Checklist
 
-- [ ] **OHLCV ETL:** Often missing raw-vs-adjusted discipline — verify `auto_adjust=False`, `close` is a real traded price, and re-fetching an old window produces byte-identical raw values
-- [ ] **Corporate action handling:** Often missing rights issues entirely (only splits/dividends) — verify a real historical IDX HMETD replays with |ex-date adjusted return| < 15% **and** adjusted turnover == raw turnover
-- [ ] **`adj_factor`:** Often present as a column but always 1.0 — verify it is non-1.0 for at least one ticker in the backfill and that it is *self-computed*, not vendor-copied
-- [ ] **Indicator calculator:** Often missing `adtv20_idr` (§7.1 says generic libraries omit it) and missing the volatility/volume floors — verify `T_MOVE` cannot fire on a Rp 1 tick of a flat stock
-- [ ] **Trading calendar:** Often weekday-based — verify March and May 2026 resolve to 17 and 16 trading days, and that no `freq='B'` or `timedelta(days=N)` appears in `engine/`
-- [ ] **Announcement scraper:** Often "working" while one category silently stopped — verify per-category counters exist and that a deliberately broken category triggers an alert
-- [ ] **`ticker_flags` ETL:** Often current-state only — verify history is retained per `(ticker, ts)` and that special notation is parsed into individual codes, not stored as a blob
-- [ ] **Trigger engine:** Often untested against a quiet market — verify the quiet-day rate exceeds 80% on a 1-year historical replay *before* wiring the LLM tier
-- [ ] **Always-escalates triggers:** Often routed through the same suppression path as everything else — verify `T_STOP`/`T_VALUE_DRY`/`T_FLAG` still appear in the brief with the LLM tier disabled entirely
-- [ ] **Prediction ledger:** Often has rows that can't be graded — verify every row has `made_at`, `ref_price`, `horizon_days`, `matures_at`, `thesis_hash`, and that conviction has a documented probability mapping
-- [ ] **`thesis_hash`:** Often a hash of the file content rather than a git blob SHA that resolves — verify `git cat-file -e <hash>` succeeds for every ledger row
-- [ ] **Journal MCP writes:** Often last-write-wins — verify a stale-blob-SHA write is rejected, not merged
-- [ ] **Scheduled job monitoring:** Often self-reported — verify an *external* dead-man's switch alerts when the job doesn't start at all (kill the job and confirm you get paged)
-- [ ] **`PARTIAL` runs:** Often silently accepted — verify a partial run produces the same alert loudness as a failure, and that the brief header states coverage
-- [ ] **A-tier "may not rate" rule:** Often prompt-only — verify a deliberately rating-laden A-tier artifact **fails CI**
-- [ ] **Citation enforcement:** Often presence-only — verify a claim citing a real artifact with a *wrong number* fails CI
-- [ ] **Repo visibility:** Often assumed — verify CI fails if the repo is public
-- [ ] **Secret scanning:** Often absent until the first leak — verify a deliberately planted fake key fails the build
-- [ ] **Cost circuit breaker:** Often a warning — verify a run that exceeds the per-run token ceiling actually aborts
-
----
+- [ ] **Cloud-migrated ETL:** Often "works" in a quick manual test but never load-tested against realistic WAN latency for a full `run_date()` invocation — verify total wall-clock time against a documented budget, not just "it completed"
+- [ ] **Neon cutover:** Often sized against today's row count only — verify against the free tier's actual storage ceiling and re-confirm after a realistic backfill, not just the current dataset
+- [ ] **GraphQL CAS:** Often tested only for the happy path (a clean write with no contention) — verify a deliberately injected response-loss scenario resolves correctly by re-reading git history, not by trusting the retry "probably worked"
+- [ ] **GraphQL CAS:** Often tested with a mocked client — verify the contract test hits a real, disposable GitHub repo
+- [ ] **Market-structure/pivot code:** Often built directly against pivot formation dates — verify a confirmed-date column exists and every downstream consumer uses it, not the formation date
+- [ ] **Golden tests for TA engine:** Often snapshot-only (same output as last time) — verify at least one test explicitly replays a fixture using only data available as-of a historical date and confirms no repainting
+- [ ] **Pattern-confidence scoring:** Often validated only against real historical tickers — verify synthetic, hand-constructed positive and negative fixtures exist for every pattern family
+- [ ] **Multi-timeframe resampling:** Often assumes whichever `close` column is in scope — verify the resampling code explicitly documents and tests raw-vs-adjusted-series choice
+- [ ] **CA replay test coverage:** Often scoped to daily bars only — verify an equivalent replay test exists at weekly/monthly grain before the multi-timeframe engine ships
+- [ ] **Screener `nothing_qualified` breaker:** Often present in code but never observed to actually fire — verify it has fired at least once in a realistic trial period, not just that the code path exists
+- [ ] **Screener turnover routing:** Often assumed to inherit the existing minimum-holding-period/cooldown machinery — verify a screener-sourced candidate is actually routed through the same checks as a watchlist-sourced one, in code, not by assumption
+- [ ] **Reflection agent scoping:** Often drifts from "process conformance" into "outcome quality" language over time — verify a CI check exists for probability/hit-rate-flavored language, not just a one-time prompt review
+- [ ] **RISK-01/04 removal:** Often verified only by "the check no longer fires" — verify every brief-rendering path that consumed its output degrades gracefully, and that `05-CALIBRATION.md`'s quiet-day figure is either re-measured or explicitly annotated as pre-removal
+- [ ] **Mobile OAuth scope:** Often granted broadly "to make it work" during initial setup and never revisited — verify the deployed scope matches a written, reviewed allowlist
+- [ ] **Mobile notification discipline:** Often loosened quietly once push is technically easy — verify the shipped behavior still matches the action-day-only rule under real production conditions, not just the design intent
 
 ## Recovery Strategies
 
 | Pitfall | Recovery Cost | Recovery Steps |
 |---|---|---|
-| Rights issue unadjusted, discovered late | **HIGH** | Rebuild `adj_factor` from IDX CA announcements; recompute all indicators with an `engine_ver` bump; **re-baseline every position's `stop`/`targets`/`buy_zone` by hand**; mark all predictions made during the corrupted window as `VOID` with a note — do **not** grade them |
-| Stored adjusted prices as `close` | HIGH | Full re-backfill with `auto_adjust=False` (risking rate-limit blocks — this is why the backfill backup matters); recompute everything |
-| Missing prediction capture for months | **UNRECOVERABLE** | Cannot be reconstructed; hindsight bias makes backfilled predictions actively misleading. Start capture now; treat the gap as permanent. **This is the reason to pull capture into M0.** |
-| Yahoo IP-blocked long-term | MEDIUM | Restore from the parquet backup; switch to the pre-identified alternate source behind the `PriceSource` protocol; accept a gap and mark it |
-| IDX scraper broken by site redesign | MEDIUM | Fix selectors; **backfill the missed announcement window manually** — announcement gaps are the one thing you can't re-derive; check `T_ANNOUNCE` didn't silently pass a material event |
-| Trading calendar wrong, windows corrupted | LOW-MEDIUM | Switch to the IHSG-row rule; recompute indicators with an `engine_ver` bump; no data loss |
-| Git history rewritten, `thesis_hash` broken | HIGH | If a pre-rewrite clone exists anywhere (a Routine's cached clone, your laptop, GitHub's reflog/API), recover from it. Otherwise the audit trail's evidentiary value is gone permanently. Prevention (branch protection) is the only real answer |
-| Secret committed | MEDIUM | Rotate immediately — assume compromised. History scrubbing is optional; rotation is not |
-| Repo accidentally made public | **HIGH (legal, not technical)** | Make private immediately; assume forks/caches exist; document the exposure window; consider counsel if anyone acted on the content |
-| Cost blowout | LOW | Budget circuit breaker should prevent it; if not, disable the routine, add the breaker, re-enable |
-| Alert fatigue — you've stopped reading | MEDIUM | Delete or re-threshold every alert that has fired more than once a month without producing action. Fewer, louder alerts. Do not "try harder" |
-| System abandoned for weeks | LOW | `T_STALE` (90 days) plus a weekly digest is the designed recovery. Verify it works by deliberately ignoring the system for two weeks during M2 |
-| Agents converge / debate is theatre | MEDIUM | Divergence metric detects it; response is heterogeneous models (M4), not prompt tuning. **Do not tune prompts until the metric looks good** — that's fitting the metric |
-| Calibration slope flat after 12 months | LOW to fix, HIGH to accept | §14.3 is explicit and correct: stop trusting conviction scores. Do not tune prompts until the number improves |
-
----
+| GraphQL CAS produces a duplicate commit | MEDIUM | Identify the duplicate via idempotency-token comparison; the git history is append-only so no data is lost, but downstream `thesis_hash` consumers referencing the wrong duplicate need manual reconciliation |
+| GraphQL CAS silently drops a write (response lost, retry logic absent or wrong) | HIGH | The only recovery is re-deriving intended state from upstream sources (the position file's prior state, the event log) and re-issuing the write by hand — this is exactly why the spike-first, idempotency-token-first prevention matters |
+| Neon sizing exceeded mid-migration | LOW-MEDIUM | Upgrade to Neon Launch (documented as the accepted fallback in STATE.md); re-verify autosuspend behavior on the new tier before assuming the migration is complete |
+| Weekly/monthly bars found to be built on the wrong (raw vs adjusted) series after ship | MEDIUM-HIGH | Recompute with an `ENGINE_VER` bump; re-run the CA replay test at weekly/monthly grain; review any pattern/structure calls made during the corrupted window |
+| Pattern-detection thresholds discovered to have been tuned against the current 3-name book only | MEDIUM | Rebuild threshold-tuning using synthetic fixtures and a held-out validation period; re-run the full golden suite with an `ENGINE_VER` bump; do not treat existing golden snapshots as ground truth for correctness, only for reproducibility |
+| Screener's `nothing_qualified` breaker never fires in the trial period | LOW to fix, MEDIUM to notice | Tighten thresholds against a walk-forward validation set; the trial period's own turnover data is the real signal — check it even if nobody flagged the breaker issue directly |
+| `policy/lessons.md` found to contain outcome-quality claims | LOW | Strike the offending claims; add the CI language check that should have caught them; this is cheap precisely because the document is prose, not code with downstream dependents |
+| RISK-01/04 removal found to have broken brief rendering | LOW-MEDIUM | Add the defensive rendering that should have shipped with the removal; no data is lost, but the gap between removal and fix is a period the brief was silently degraded |
+| Mobile notification discipline found to have drifted (notifying on quiet days) | LOW to fix, MEDIUM to undo behaviorally | Revert to action-day-only immediately; the harder recovery is any turnover increase that occurred during the drift window, which cannot be undone, only measured and accounted for going forward |
 
 ## Pitfall-to-Phase Mapping
 
 | # | Pitfall | Prevention Phase | Verification |
 |---|---|---|---|
-| 1 | Rights issue (HMETD) corruption **[FREE-TIER]** | **M1** (gate on completion) | CA replay test on ≥3 real IDX rights issues, run on every `engine/` push; adjusted turnover == raw turnover invariant |
-| 2 | yfinance `auto_adjust` / adjusted-as-raw **[FREE-TIER]** | **M1** | Re-fetch drift check: raw values byte-identical across runs; pinned yfinance version |
-| 3 | `adtv20_idr` fabricated from `close × volume` **[FREE-TIER]** | **M1** + M2 | `source='DERIVED'` present; median-based ADTV; §7.3 fails closed on derived value near the limit |
-| 4 | Naive trading calendar | **M1** + M2 | March 2026 = 17 days, May 2026 = 16 days; zero `freq='B'` in `engine/`; IHSG ingested |
-| 5 | ARA/ARB regime changes contaminate volatility | **M1** + M2 | `price_band_regime` table populated; `limit_hit` flag computed; no `T_MOVE` threshold sourced from pre-Sep-2023 data |
-| 6 | FCA / Papan Pemantauan Khusus microstructure | **M1** + M2 | `full_call_auction` historised; special notation parsed into individual codes; FCA turning on for a held position suppresses price triggers and escalates |
-| 7 | No falsification loop **[NO-FEEDBACK]** | **M0** (capture) + M1 (grader fn) + M2 (auto-grade) | Every ledger row gradeable; conviction→probability mapping written; `scorecard.md` regenerating; `UNCALIBRATED` banner live |
-| 8 | Brief increases trading frequency | **M0** (IPS) + M2 (engine cooldown, quiet delivery) + M3 (cap) | Quiet-day rate >80% in a 1-year historical replay *before* the LLM tier is wired; 5-day cooldown engine-enforced; no notification on NO CHANGE days |
-| 9 | Correlated agent error / debate convergence | **M3** (CI rules, metrics); model heterogeneity **deferred to M4** | Rating-language check fails a deliberately bad A-tier artifact; divergence + fact-attrition metrics logged from run 1 |
-| 10 | Automation bias **[NO-FEEDBACK]** | **M0** + M2 + M3 | Blind-spots block in every report; mandatory one-sentence counter-case in the event log, CI-validated |
-| 11 | Hallucinated numbers / citation enforcement | **M3** (+ M1 unit normalisation) | A claim citing a real artifact with a wrong number **fails CI** |
-| 12 | Silent job failure / alert fatigue | **M2** | Kill the job → external dead-man's switch pages you; `PARTIAL` is as loud as `FAILED`; ≤1 alert/week |
-| 13 | Free-tier source decay **[FREE-TIER]** | **M1** | Backfill backed up outside the DB; per-category announcement alerts; `PriceSource` protocol with a named fallback |
-| 14 | Timezone / WIB | **M1** | Known IDX date maps to the right `ohlcv` row; `session_date()` used everywhere |
-| 15 | OJK / regulatory | **M0** | CI asserts repo is private; policy written with POJK references |
-| 16 | Lot / tick / price floor | **M1** + M2 | Frontmatter CI rejects non-tick `stop`/`targets`; sizing expressed in lots |
-| 17 | Ticker lifecycle / survivorship | **M1** + M2 | `security_id` + `(first_seen, last_seen)` present; freshness check consults `suspended` |
-| 18 | Thin liquidity → nonsense indicators **[FREE-TIER]** | **M1** + M2 | Volatility floor and absolute value floor in triggers; `n_flat_days_60` exposed |
-| 19 | Cost blowup | **M2** + M3 | Per-run token ceiling aborts; escalation-rate gate files `THRESHOLDS_MISCALIBRATED` |
-| 20 | Git-as-database | **M0** + M2 | Branch protection; gitleaks; binary/size CI reject; stale-blob-SHA write rejected; every `thesis_hash` resolves |
-
-### Recommended scope adjustments
-
-Three changes to M0–M3 scope fall directly out of this research:
-
-1. **Move mechanical prediction grading from M5 into M1–M2.** Grading is deterministic and belongs in the engine plane; only *reflection and calibration analysis* is genuinely judgment work. The current deferral cuts across the architecture's own plane boundary. Cost: ~a day. Value: the system becomes falsifiable ~9 months earlier. **[NO-FEEDBACK]**
-
-2. **Add IDX daily trading summary (`Ringkasan Saham`) scraping to M1.** It supplies reported turnover (`value`) and trade count (`frequency`), which converts `adtv20_idr` — the field gating position sizing — from a proxy into a measurement. Same work class as the announcement scraper already in scope. **[FREE-TIER]**
-
-3. **Add a threshold-calibration step to M2, gated on the quiet-day KPI.** Replay one year of the trigger set against history and tune until the quiet-day rate exceeds 80% *before* M3 wires any LLM. This is the cheapest possible defence against both the behavioural failure mode and cost blowup, and it must happen before token spend starts. Note it requires the regime segmentation from Pitfall 5 to be meaningful.
+| 1 | Residential-to-cloud ETL latency/partial-failure amplification | Cloud migration phase | One full trial week run dual-target (local + cloud) before cutover; batched-write round-trip count measured, not assumed |
+| 2 | Neon autosuspend vs. nightly-batch and mobile-pull traffic shapes | Cloud migration phase | Cold-start retry logic exercised deliberately; database size checked against tier ceiling before cutover |
+| 3 | Secrets/clock/log sprawl across four environments | Cloud migration phase | A cross-environment health check exists and is used at least once before cutover is declared complete |
+| 4 | GraphQL CAS retry/idempotency/rate-limit failure modes | Cloud migration (CAS) phase — first spike, hard prerequisite | A deliberately injected lost-response scenario resolves correctly against a real scratch repo, verified by re-reading git history |
+| 5 | Pivot lookahead / repainting in market structure and patterns | TA engine phase, before Tier 1 ships | A walk-forward golden test proves no historical-date output changes as later data arrives |
+| 6 | Unfalsifiable pattern/confidence scoring, overfitting to the existing 3-name book | TA engine phase | Synthetic positive/negative fixtures exist per pattern family; a pattern-firing-rate metric is live from the first ship |
+| 7 | Richer evidence payload increases A2's apparent confidence without increasing correctness | TA engine phase, re-verified at screener phase | Citation-resolution CI check extended to every new evidence type; length/hedge-language checks pass against synthetic violations |
+| 8 | Multi-timeframe resampling mixes adjustment regimes | TA engine phase (Tier 1, multi-timeframe item) | CA replay test extended to weekly/monthly grain, using the same real historical rights issues already in the daily fixture set |
+| 9 | Screener as a multiple-comparisons machine wired into a stay-silent system | Weekly digest and screener phase | `nothing_qualified` breaker observed to actually fire in a realistic trial; turnover-ceiling routing verified in code |
+| 10 | Reflection agent produces fluent lessons with no outcome grounding | Reflection agent phase | `UNCALIBRATED`-style banner present and accurate; CI check blocks probability/hit-rate language; a dated re-scoping trigger is written down |
+| 11 | Risk-check removal blast radius (calibration, rendering, audit trail) | Concentration-cap removal phase | Quiet-day rate re-measured or explicitly annotated; brief rendering degrades gracefully against a stubbed absence; RISK-01/04 tests archived, not deleted |
+| 12 | Mobile push reactivates attention-driven trading; new public attack surface | Mobile/push delivery phase | Notification behavior matches action-day-only rule under real conditions; OAuth scope matches a written, reviewed allowlist |
 
 ---
 
 ## Sources
 
-**IDX market microstructure (HIGH confidence — official IDX documents and Indonesian financial press)**
-- IDX 2026 exchange holiday calendar announcement (Peng-00171/BEI.POP/09-2025) — https://www.idx.co.id/StaticData/NewsAndAnnouncement/ANNOUNCEMENTSTOCK/Exchange/Peng-00171%20Libur%20Bursa%202026-No.%20Peng-00171BEI.POP09-2025.pdf — 239 trading days in 2026; calendar revisable mid-year
-- Kontan — 2026 trading calendar detail (17 trading days in March, 16 in May) — https://investasi.kontan.co.id/news/jadwal-libur-bursa-efek-indonesia-akhir-2025-dan-kalender-hari-bursa-sepanjang-2026
-- IDX Peraturan II-A (Perdagangan Efek Bersifat Ekuitas) — https://www.idx.co.id/Media/y0vjxqur/signed_peraturan_ii_a_perdagangan_efek_bersifat_ekuitas.pdf
-- IDX — Pengembangan Papan Pemantauan Khusus, mechanism document (FCA: 5 sessions/day, 10% AR, Rp 1 floor; hybrid: continuous, 10% AR, Rp 50 floor) — https://vintra.co.id/news_file/Mekanisme_Perdagangan_di_Papan_Pemantauan_Khusus.pdf
-- Kompas — BEI changes ARB to 15% and trading halt to 8%, effective 8 April 2025 — https://money.kompas.com/read/2025/04/08/072705226/bei-ubah-batas-auto-reject-bawah-dan-ketentuan-trading-halt-antisipasi-tarif
-- Liputan6 — symmetric auto rejection effective 4 September 2023 (35/25/20 by price band) — https://www.liputan6.com/saham/read/5385332/siap-siap-batasan-auto-rejection-simetris-mulai-berlaku-4-september-2023
-- CNBC Indonesia / Kompas / EmitenNews — Q3 2026 targeted FCA rule revision, criteria 6/7/10 proposed for removal, ARA proposals — https://www.cnbcindonesia.com/market/20260706153805-17-748427/fca-dievaluasi-bursa-revisi-3-kriteria-saham-papan-pemantauan-khusus
-- Bisnis / BIONS — 17 special notation letter codes — https://market.bisnis.com/read/20230928/7/1699137/17-kode-huruf-notasi-bursa-bagi-saham-yang-dipantau-khusus
-- IDX — Unusual Market Activity announcements — https://www.idx.co.id/en-us/news/unusual-market-activity-uma/
-- Pluang / RHB — lot = 100 shares since 6 Jan 2014; odd lots tradeable only in the negotiated market — https://pluang.com/akademi/berita-analisis/1-lot-saham-berapa-lembar
-- Pasardana / Kontan — 10 forced delistings 21 July 2025; ~70 delisting candidates as of Dec 2025 — https://pasardana.id/news/2025/12/30/bei-umumkan-daftar-70-perusahaan-tercatat-yang-berpotensi-delisting
-- Cermati / CNBC Indonesia — *harga teoritis* set by IDX on ex-HMETD; TERP formula `[(a × old price) + (b × exercise price)] / (a+b)` — https://www.cermati.com/artikel/harga-teoritis
-- Wikipedia / Accounting Simplified — TERP formula corroboration — https://en.wikipedia.org/wiki/Theoretical_ex-rights_price
-- IDX Data Services / General Terms of Use — https://www.idx.co.id/media/lbxk4zpy/final-general-term-of-use-version-0-3-2024-efektif-1-january-2024-1.pdf
+**VINN's own prior research and build history (HIGH confidence — this project's own verified findings)**
+- `.planning/milestones/v1.0-research/PITFALLS.md` — the twenty v1.0 pitfalls this document explicitly reactivates and extends for v2.0's specific new surface area (rights-issue/adjustment corruption, ARA/ARB regime contamination, thin-liquidity indicator distortion, hindsight bias and the falsification loop, automation bias, citation-hallucination-via-presence-checking, alert fatigue)
+- `.planning/PROJECT.md` — Current Milestone, Key Decisions (the CAS-design history: proven local flock in Phase 8, the explicit "no production prior art" note on the GraphQL redesign, the screener gate being found circular, the calibration deferral reasoning), Constraints, behavioral-premise framing
+- `.planning/STATE.md` — Blockers/Concerns naming the CAS filesystem loss, Cloudflare egress risk, Neon 0.5GB sizing, `nothing_qualified` as a gate not a metric, `ENGINE_VER` discipline, and concentration-cap removal blast radius as the six risks this milestone itself already flagged
+- `VINN Technical Analysis Enhancement — Implementation Request.md` — the operator's own stated constraints against overfitting, against arbitrary scoring, and for evidence-tier-only A2 output, which this document verifies against rather than assumes will be self-enforcing
 
-**yfinance defects (HIGH confidence — maintainer repo issues)**
-- ranaroussi/yfinance #2666 — dividends conflate dividends and capital gains, corrupting Adj Close — https://github.com/ranaroussi/yfinance/issues/2666
-- ranaroussi/yfinance #1531 — Yahoo sometimes fails to apply splits to past prices — https://github.com/ranaroussi/yfinance/issues/1531
-- ranaroussi/yfinance #2219, #2308, discussion #2293 — `auto_adjust` default flip in 0.2.51, `Adj Close` removal — https://github.com/ranaroussi/yfinance/issues/2219
-- ranaroussi/yfinance #2125, #2422, #2518, discussion #2431 — sustained 429 rate limiting from April 2025, persisting through `curl_cffi` workarounds — https://github.com/ranaroussi/yfinance/issues/2518
-- softhints — `auto_adjust=True` breaking change explainer — https://softhints.com/understanding-yfinance-auto_adjust-true-what-changed-and-how-to-fix-it/
+**Cloud infrastructure (MEDIUM confidence — official docs, not verified against VINN's own production traffic)**
+- Neon documentation on connection latency, auto-suspend/scale-to-zero behavior, and connection pooling — https://neon.com/docs/connect/connection-latency, https://neon.com/blog/using-neons-auto-suspend-with-long-running-applications
+- GitHub GraphQL API rate-limit documentation (primary points-based limit and secondary rate limits triggered by rapid sequential mutations) — https://docs.github.com/en/graphql/overview/rate-limits-and-query-limits-for-the-graphql-api
+- GitHub community discussion on `createCommitOnBranch` usage patterns — https://github.com/orgs/community/discussions/24599
 
-**Multi-agent LLM finance (MEDIUM-HIGH — 2025–2026 arXiv preprints, not peer-reviewed)**
-- arXiv 2603.27539 — Toward Reliable Evaluation of LLM-Based Financial Multi-Agent Systems: debate does not reliably improve decisions, cost-per-decision worsens, coordination primacy, correlated agent error — https://arxiv.org/pdf/2603.27539
-- arXiv 2606.03032 — The Deliberative Illusion: factual attrition and stance homogenization across debate rounds; prompt-based mitigations only modestly effective — https://arxiv.org/pdf/2606.03032
-- arXiv 2606.19826 — Heterogeneous LLM Debate Under Adversarial Peers: mixing model families outperforms homogeneous debate — https://arxiv.org/pdf/2606.19826
-- arXiv 2509.23055 — Peacemaker or Troublemaker: how sycophancy shapes multi-agent debate — https://arxiv.org/pdf/2509.23055
-- arXiv 2604.02668 — Too Polite to Disagree: sycophancy propagation in multi-agent systems — https://arxiv.org/html/2604.02668
-- arXiv 2601.13770 — benchmark of look-ahead bias in point-in-time financial LLM evaluation — https://arxiv.org/pdf/2601.13770
-- arXiv 2605.24564 — mitigating look-ahead bias in LLM financial backtesting — https://arxiv.org/pdf/2605.24564
-- arXiv 2412.20138 — TradingAgents (the framework the blueprint draws on) — https://arxiv.org/abs/2412.20138
-- arXiv 2605.06635 — Cited but Not Verified: source attribution failures in LLM deep-research agents — https://arxiv.org/html/2605.06635v1
-- arXiv 2607.18360 — HALLMARK: three failure modes in LLM citation verifiers — https://arxiv.org/html/2607.18360v1
-- FAITH-class findings — financial LLM accuracy collapse from lookups to multivariate calculation (via survey coverage)
-
-**Behavioral finance (HIGH — peer-reviewed)**
-- Barber & Odean (2008), "All That Glitters: The Effect of Attention and News on the Buying Behavior of Individual and Institutional Investors," Review of Financial Studies — https://faculty.haas.berkeley.edu/odean/papers/Attention/All%20that%20Glitters.pdf
-- Barber, Huang, Odean & Schwarz (2022), "Attention-Induced Trading and Returns: Evidence from Robinhood Users," Journal of Finance — −4.7% average 20-day abnormal return on top-bought names — https://onlinelibrary.wiley.com/doi/abs/10.1111/jofi.13183
-- Barber & Odean (2011), "The Behavior of Individual Investors" — most active traders underperform — https://www.umass.edu/preferen/You%20Must%20Read%20This/Barber-Odean%202011.pdf
-- Tetlock, *Expert Political Judgment* / Tetlock & Gardner, *Superforecasting* — hindsight bias of +31% recalled confidence; wrong-side-of-maybe fallacy; feedback timeliness required for calibration — https://aiimpacts.org/evidence-on-good-forecasting-practices-from-the-good-judgment-project/
-- Automation bias literature review — over-reliance, complacency, skill degradation, amplification by familiarity — https://www.researchgate.net/publication/392771285_Exploring_automation_bias_in_human-AI_collaboration_a_review_and_implications_for_explainable_AI
-
-**Regulatory (MEDIUM — Indonesian press reporting on POJK text; NOT verified against the regulation itself)**
-- Bareksa — POJK 6/2026: financial influencers giving capital-market recommendations require an investment advisor licence, must disclose economic interests — https://www.bareksa.com/berita/saham/2026-06-24/ojk-atur-influencer-investasi-rekomendasi-saham-kini-wajib-punya-izin-dan-ungkap-komisi/amp
-- Kompas — POJK 6/2026 scope and sanctions — https://www.kompas.com/tren/read/2026/06/26/160000165/aturan-baru-ojk--influencer-keuangan-tanpa-sertifikasi-dan-izin-bisa-kena
-- Kontan — POJK 13/2025 (securities firms and influencers) and POJK 6/2026 sanction detail, reported fines to Rp 15bn — https://investasi.kontan.co.id/news/resmi-ojk-atur-influencer-investasi-keuangan-ini-syarat-sanksinya
-- Yahoo ToS / scraping legal posture, hiQ v. LinkedIn (2022) — ToS is contract law and is not overridden by CFAA rulings — https://www.promptcloud.com/blog/scrape-yahoo-finance/
-
-**Tooling**
-- `exchange_calendars` — ships an `XIDX` calendar; community-maintained, Indonesian *cuti bersama* coverage unverified — https://pypi.org/project/exchange_calendars/
-- Sectors — IDX-focused financial data API, named fallback option — https://sectors.app/api-for-idx
-- IDX scraper projects requiring `curl_cffi` browser impersonation (evidence of bot detection on idx.co.id) — https://github.com/ExRonin/Stock-Scrapper-IDX
+**Forecasting/behavioral-finance literature (HIGH confidence — peer-reviewed, already verified and cited in this project's own v1.0 research; reapplied here to the reflection agent and screener)**
+- Tetlock, *Expert Political Judgment*; Tetlock & Gardner, *Superforecasting* — hindsight-bias inflation, wrong-side-of-maybe fallacy, feedback-timeliness requirement for calibration
+- Barber & Odean and related attention-driven-trading literature, as already cited in v1.0's own Pitfall 8 — reapplied here to mobile push as a stronger version of the same mechanism
 
 **Explicitly marked as inference, not sourced**
-- Pitfall 12 (dead-man's switch, PARTIAL-as-failure, alert budget) — operational reasoning, LOW-MEDIUM confidence
-- Pitfall 20 (git-as-database) — reasoned from the blueprint's architecture plus general git practice, MEDIUM confidence
-- The claim that IDX does not reuse retired ticker codes — **could not verify either way**; treated defensively
-- Exact current `fraksi harga` band values — sources disagree; **verify against current IDX Peraturan II-A before encoding**
-- Whether ARB is currently (Aug 2026) still 15% asymmetric or has reverted to symmetric — **verify before calibrating any threshold**
+- The specific latency/failure-mode predictions for VINN's own `daily_engine.py` under WAN conditions (Pitfalls 1-3) — reasoned from the codebase's documented current behavior plus general distributed-systems practice, not measured against VINN's actual cloud traffic, which does not yet exist
+- The GraphQL CAS failure-mode analysis (Pitfall 4) — reasoned from GitHub's documented API behavior plus general distributed-systems CAS practice; **this project's own PROJECT.md already states plainly that no production prior art exists for this specific design, and this research did not find any either**
+- The pattern-firing-rate and screener-qualification-rate numeric thresholds suggested throughout — reasoned analogies to this project's own TRIG-06 quiet-day-rate precedent, not independently derived or benchmarked
 
 ---
-*Pitfalls research for: semi-automated IDX equity research system (free-tier data, multi-agent LLM, solo operator, git-backed state)*
-*Researched: 2026-08-05*
+*Pitfalls research for: VINN v2.0 — Cloud, Technical Depth & Idea Generation milestone*
+*Researched: 2026-09-12*

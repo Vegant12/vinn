@@ -1,453 +1,609 @@
-# Architecture Research
+# Architecture Research — v2.0 Integration
 
-**Domain:** Semi-automated single-operator equity research system — Python ETL + TimescaleDB + MCP servers + git-backed state + scheduled Claude multi-agent pipelines
-**Researched:** 2026-08-05
-**Confidence:** HIGH on Claude/MCP platform mechanics (verified against current official docs), MEDIUM on git-backed-MCP deployment (verified from primitives, no direct prior art found), MEDIUM on testing/idempotency patterns (standard practice, not vendor-documented)
+**Domain:** Subsequent-milestone integration design against a shipped, running system (VINN v1.0) — not greenfield
+**Researched:** 2026-09-12
+**Confidence:** HIGH on everything traced to real file paths and read code; MEDIUM on Neon/Cloud Run operational specifics not yet spiked; the split-brain analysis in particular is derived directly from reading `scripts/daily_engine.py`, `mcp_servers/idx_journal/tools/writes.py` and `engine/journal/cas.py` side by side, not inferred from docs
 
----
+## Executive Verdict
 
-## Executive verdict on the blueprint
-
-The four-plane separation is sound and, more importantly, **enforceable** — the platform primitives to make it structural rather than aspirational all exist and were verified. Three blueprint assumptions do not survive verification unchanged:
-
-| # | Blueprint assumption | Verdict | Where |
-|---|---|---|---|
-| 1 | `idx-journal` wraps a **local working clone**, serialized behind a lock, deployed on scale-to-zero Cloud Run | **Does not survive.** Cloud Run has no durable per-instance disk; GCS FUSE has no file locking (last-write-wins — the exact failure the blueprint forbids); an in-process lock does not span instances. | [§A1](#a1-the-git-as-database-problem) |
-| 2 | Sub-agents give per-agent isolated context windows — the primitive A/R/D-tier separation requires | **Survives, strongly.** Verified verbatim in current docs. But isolation is only half of what the blueprint needs; the *other* half (analysts can't see each other, researchers can't introduce facts) comes from tool allowlists and hooks, not from isolation. | [§A3](#a3-context-isolation-verified--and-what-it-does-not-buy-you) |
-| 3 | The trigger engine loads position frontmatter **via `idx-journal`** (§7.4) | **Unnecessary coupling.** Git *is* the authoritative store; a shallow clone reads it directly. Routing the engine through MCP adds a JSON-RPC hop, a network failure mode, and a false M2 build-order dependency. | [§A5](#a5-build-order-what-actually-depends-on-what) |
-
-Everything else in §3–§10 holds up, and two things are *better* than the blueprint assumes: schema-enforced agent output is a real product feature now, and hooks give you deterministic, code-plane veto power over judgment-plane behaviour.
-
----
-
-## Standard Architecture
-
-### System overview (revised)
-
-```
-┌──────────────────────────────────────────────────────────────────────────┐
-│  JUDGMENT PLANE — Claude (no numeric computation, no direct DB access)   │
-├──────────────────────────────────────────────────────────────────────────┤
-│  ┌────────────────────┐   ┌────────────────────┐   ┌──────────────────┐  │
-│  │  Orchestrator      │   │  A-tier subagents  │   │  R/D-tier        │  │
-│  │  (Routine prompt   │──▶│  A2 A4 A5          │   │  R3 (later R1/R2,│  │
-│  │   or SDK script)   │   │  fresh ctx each    │   │  D1-D3)          │  │
-│  └─────────┬──────────┘   └──────────┬─────────┘   └────────┬─────────┘  │
-│            │       ┌─────────────────┴──────────────────────┘            │
-│            │       │  HOOKS (PreToolUse / SubagentStop) = deterministic   │
-│            │       │  guard rails: dispatch caps, rating linter, citation │
-│            ▼       ▼  check. Code plane policing judgment plane.          │
-├────────────┼───────┼─────────────────────────────────────────────────────┤
-│            │  MCP LAYER — the only doorway between judgment and state    │
-│  ┌─────────▼───────────────┐            ┌─────────────────────────────┐  │
-│  │  idx-data (read-only)   │            │  idx-journal (read/write)   │  │
-│  │  stateless HTTP         │            │  stateless HTTP             │  │
-│  │  Cloud Run, scale-to-0  │            │  Cloud Run, scale-to-0      │  │
-│  │  → Postgres reads only  │            │  → GitHub API (no clone)    │  │
-│  └─────────┬───────────────┘            └──────────┬──────────────────┘  │
-├────────────┼───────────────────────────────────────┼─────────────────────┤
-│  COMPUTE PLANE — pure Python, Cloud Run Jobs, no LLM in the process      │
-│  ┌─────────▼───────────────────────────────────────▼──────────────────┐  │
-│  │  indicators/  triggers/  risk/   ← shared lib: positions/ (parser)  │  │
-│  │  reads TimescaleDB + a shallow git clone. Writes TSDB + git.        │  │
-│  └─────────┬───────────────────────────────────────┬──────────────────┘  │
-├────────────┼───────────────────────────────────────┼─────────────────────┤
-│  DATA PLANE ────────────────────────┐   STATE PLANE                      │
-│  ┌──────────────────────────────┐   │   ┌──────────────────────────────┐ │
-│  │ ETL: yfinance / IDX scrape / │   │   │ TimescaleDB   │   Git (GitHub)│ │
-│  │ macro → normalized upserts   │───┼──▶│ ohlcv, ind.,  │  positions/   │ │
-│  │ (Cloud Run Job, cron)        │   │   │ announcements,│  policy/      │ │
-│  └──────────────────────────────┘   │   │ predictions,  │  analysis/    │ │
-│                                     │   │ run_log       │  reports/     │ │
-│                                     │   └──────────────────────────────┘ │
-└──────────────────────────────────────────────────────────────────────────┘
-```
-
-### Component responsibilities
-
-| Component | Owns | Talks to | Must never |
-|---|---|---|---|
-| **ETL workers** (Cloud Run Job) | Fetching, normalizing, upserting raw market/corporate data | Vendors, IDX site, TimescaleDB | Interpret; compute derived indicators |
-| **`engine.positions`** (shared Python lib) | Parsing + validating position frontmatter (Pydantic) | Filesystem (a git checkout) | Hold state of its own |
-| **Indicator calculator** (Job) | Deriving the §7.1 set, versioned by `engine_ver` | TimescaleDB r/w | Read git; know about theses |
-| **Trigger engine** (Job) | 16 rules → trigger set + evidence; writes `reports/daily/` | TimescaleDB r, shallow git clone r, git w | Call an LLM; call `idx-journal` |
-| **Risk checker** (Job) | §7.3 hard limits, portfolio aggregates | TimescaleDB r, git clone r | Opine; be overridable by an agent |
-| **`idx-data` MCP** | Read-only projection of TimescaleDB + engine outputs for agents | TimescaleDB r | Write anything; expose raw SQL |
-| **`idx-journal` MCP** | The *only* write path from judgment → state | GitHub API, TimescaleDB w (`predictions`) | Hold a long-lived working clone |
-| **Orchestrator** | Routing triggers → agents, sequencing, assembling the brief | MCP layer, subagents | Compute a number; be the only place a rule lives |
-| **Hooks** (code) | Enforcing the [HARD RULE]s at tool-call time | Reads tool input/output | Contain judgment |
-| **A-tier subagents** | Evidence extraction into schema'd artifacts | `idx-data` (subset), `write_analysis_artifact` | Rate; read another A-tier artifact |
-| **R/D-tier subagents** | Adjudication, thesis, levels, rating | `read_analysis_artifacts`, `read_policy`, write tools | Call `idx-data` (structural fact-introduction block) |
-
----
-
-## A1. The git-as-database problem
-
-### What was verified
-
-**Cloud Run has no durable per-instance disk.** `/tmp` is ephemeral and "does not persist across container lifetimes"; files there "are not shared between different running container instances." Cloud Storage volume mounts (GCS FUSE) are available, but GCS FUSE "does not provide concurrency control for multiple writes (file locking) to the same file. When multiple writes try to replace a file, the last write wins and all previous writes are lost." That is verbatim the failure mode §13.4 says is unacceptable. (Confidence: HIGH — Google Cloud docs.)
-
-**MCP itself is now stateless.** Spec revision `2026-07-28` explicitly removed protocol-level sessions and the GET stream endpoint: *"Revision 2026-07-28 changed the behavior of Streamable HTTP… Removal of the GET stream endpoint. Removal of protocol-level sessions."* Earlier revisions' `Mcp-Session-Id` header is to be ignored; `Last-Event-ID` resumption is gone. FastMCP exposes `stateless_http=True` for exactly this shape. So **the transport is not what forces statefulness — the working clone is.** (Confidence: HIGH — MCP spec + FastMCP docs.)
-
-**No production prior art found for "MCP server as git-backed database."** Existing git MCP servers (cyanheads/git-mcp-server, the reference `mcp-server-git`, mseep) all wrap a *local* clone and are designed for stdio/developer-machine use. None of them solve multi-writer durability. Searches surfaced no remote, multi-writer, git-as-authoritative-store MCP deployment. **Treat this as a design you are inventing, not adopting.** (Confidence: MEDIUM — absence of evidence, thoroughly searched.)
-
-### Three viable shapes
-
-| Shape | How writes work | Concurrency safety | Fits scale-to-zero | Verdict |
-|---|---|---|---|---|
-| **(A) Clone-per-request** | Cold start or per-call `git clone --depth 1 --filter=blob:none`; edit; commit; push | Git's ref update is already **compare-and-swap**: a non-fast-forward push is rejected. Retry with `pull --rebase`. | Yes — repo is a few MB of markdown, clone is sub-second | Viable. Good local-dev implementation. |
-| **(B) GitHub GraphQL `createCommitOnBranch`** ⭐ | One API call carries `expectedHeadOid` + `fileChanges.{additions,deletions}` + message. No clone, ever. Reads via Contents/raw API. | `expectedHeadOid` is explicit optimistic concurrency — the mutation fails if HEAD moved. Commits come back **GPG-signed and verified**. | Yes, natively — the server holds zero disk state | **Recommended for the deployed journal MCP.** |
-| **(C) Always-on single instance with a persistent clone** | Cloud Run `min-instances=1`, `max-instances=1`, in-process `asyncio.Lock` | Works, but only because you disabled scaling | No — kills scale-to-zero and the $50/mo budget assumption | Reject. |
-
-### The correction to §6.2
-
-> **Blueprint says:** *"wrap a local clone; each write is `add → commit → push`… Serialize writes behind a lock; last-write-wins on conflict is unacceptable here."*
-
-The instinct is right; the mechanism is wrong. **A lock is not what prevents last-write-wins — a compare-and-swap on the ref is.** A mutex only serializes; two serialized writers can still clobber each other's *semantic* intent (agent A sets `conviction: 3`, agent B sets `rating: HOLD` from a stale read, B's whole-file write reverts A). What you actually want is:
-
-1. **Ref-level CAS** — `expectedHeadOid` (shape B) or non-fast-forward rejection (shape A). Never `push --force`.
-2. **Field-level optimistic concurrency** — `upsert_position(ticker, frontmatter_patch, ..., expected_blob_sha)`. The patch is a *diff of named fields*, not a whole-file replace, and it fails loudly if the blob moved. This is what makes `predictions.thesis_hash` (already in §5.1) do double duty.
-3. **Bounded retry with re-read** — on CAS failure, re-read, re-apply the patch, retry ≤3, then fail loudly. Which is what §13.4 asks for.
-
-Restated as a rule for the roadmap: **the journal MCP is a git *client*, not a git *host*. It should be able to lose its disk between any two calls without consequence.**
-
-### The scheduled-vs-interactive concurrency question, answered
-
-The realistic collision is not two agents inside one pipeline — the orchestrator serializes those. It is **the 17:15 engine job and an interactive session on the same evening**. With CAS this resolves correctly: one commits, the other gets a rejected push, re-reads, and retries against the new HEAD. With a mutex living inside one Cloud Run instance, it does not resolve at all, because the engine job isn't even calling the MCP server (it has its own clone).
-
-**Additional constraint discovered:** if the orchestration surface is Claude Routines, the routine session *also* has a clone and can push directly. That is a **third concurrent writer** the blueprint doesn't account for. See [§A2](#a2-mcp--orchestration-deployment-reality).
-
----
-
-## A2. MCP + orchestration deployment reality
-
-### Remote MCP: what works with headless/scheduled Claude
-
-| Concern | Finding | Confidence |
+| # | Question | Verdict |
 |---|---|---|
-| Transport | Streamable HTTP is the current binding; SSE (2024-11-05 HTTP+SSE) is **deprecated and eligible for removal**. Build streamable HTTP only. Claude Code accepts `--transport http` and treats `streamable-http` as an alias in `.mcp.json`. | HIGH |
-| Statelessness | Protocol sessions removed in `2026-07-28`. FastMCP `stateless_http=True` + `json_response=True` is the serverless-correct configuration. | HIGH |
-| Auth — spec | OAuth 2.1 is the specified path and is **OPTIONAL** ("Authorization is OPTIONAL for MCP implementations"). Servers that do implement it MUST support RFC 9728 Protected Resource Metadata. | HIGH |
-| Auth — Claude Code | Static bearer supported directly: `claude mcp add --transport http idx-data <url> --header "Authorization: Bearer …"`. `/mcp` handles OAuth flows. | HIGH |
-| Auth — claude.ai connectors | OAuth is the GA path. **Request-header (static bearer) auth exists but is explicitly in beta and gated**: *"This feature is being slowly rolled out to customers; contact Anthropic for early access."* Header names are restricted to a reviewed allowlist (`authorization`, `x-api-key`, `x-auth-token`, …), max four headers. | HIGH |
-| Cold start | Scale-to-zero means the first tool call of the day eats a container cold start. Set a per-server `"timeout"` in `.mcp.json` (ms) — the default will bite on a 17:30 run against a cold Cloud Run service + cold Postgres connection. | MEDIUM |
-| Output caps | Claude Code warns above 10k tokens of MCP output and **truncates at 25k by default** (`MAX_MCP_OUTPUT_TOKENS`). `get_ohlcv` over 5 years will blow this. Design read tools to return summaries/windows by default. | HIGH |
-
-**Practical consequence:** if the interactive surface is a claude.ai Project with custom connectors, you are betting on beta header auth or you must implement OAuth 2.1 + RFC 9728 discovery on both MCP servers. That is a meaningful amount of work for a single-user system. **Recommendation: make Claude Code (CLI or web) the interactive surface instead of a claude.ai Project.** You get bearer-token MCP auth today, a real working clone for free, and the same `.claude/agents/` definitions the pipelines use.
-
-### Two servers or one?
-
-**Keep two, but for a different reason than §6 gives.** The blueprint's rationale ("grant a session read-only access") is now achievable with one server, because tool-level permission rules and subagent `tools`/`disallowedTools` allowlists both accept `mcp__<server>__<tool>` and server-level wildcards `mcp__<server>` / `mcp__<server>__*`. Per-tool gating does not require per-server separation.
-
-The reasons the split still earns its keep:
-
-1. **Different failure semantics.** §10.1's [HARD RULE] says an unreachable `idx-journal` aborts the run while an unreachable `idx-data` marks it PARTIAL. Two processes give you two health signals and two independently observable dependency chains.
-2. **Different dependency graphs.** `idx-data` needs Postgres only. `idx-journal` needs GitHub + Postgres. Separate deploy cadence, separate secrets, separate blast radius.
-3. **Coarse allowlisting is what you'll actually maintain.** `disallowedTools: mcp__idx-journal` on every A-tier agent is one line and cannot silently drift when you add a twelfth write tool. Enumerating tool names in eleven agent files will drift.
-4. **They ship at different milestones** (M1 vs M2). Coupling them delays M1.
-
-They can share a Python package and a Dockerfile; "two servers" is two entrypoints, not two codebases.
-
-### Orchestration surface: Routines verified
-
-Claude Routines are real (research preview, announced April 2026, Pro/Max/Team/Enterprise with Claude Code on the web). Verified properties that matter:
-
-- ✅ **Fresh clone confirmed:** *"Each repository is cloned at the start of a run, starting from the default branch."* The blueprint's "the repo *is* the state, so a fresh clone loses nothing" reasoning is correct.
-- ✅ **Minimum interval one hour** — confirmed, fine for EOD. Presets via web/CLI; arbitrary cron via `/schedule update`. Runs "may start a few minutes after the scheduled time due to stagger."
-- ✅ **Runs autonomously with no permission prompts**; can run shell commands and use committed skills.
-- ⚠️ **Branch push policy is a hard constraint the blueprint misses.** *"Claude pushes its work to branches prefixed with `claude/`, which are always accepted."* Pushing to any other branch (i.e. `main`) is checked and **rejected if the branch is protected, has someone else's open PR, or carries commits authored by someone other than you.** For a solo unprotected repo this probably works — but "probably" is doing a lot of work in a system whose O1 objective is *never lose a thesis*. **Design the commit path so the routine writes through `idx-journal` (GitHub API, your PAT, your branch policy) rather than through its clone's `git push`.** That also collapses the three-writer problem back to two.
-- ⚠️ **MCP in routines is the sharp edge.** Routines use claude.ai *connectors* — *"MCP servers you added locally in the CLI with `claude mcp add` … do not appear in the connectors list. To use one of those servers in a routine, add it as a connector at claude.ai/customize/connectors, or declare it in a committed `.mcp.json`."* Both paths have friction: connectors need OAuth or beta header auth; committed `.mcp.json` normally requires interactive approval and workspace trust, and **whether a cloud routine auto-approves a committed `.mcp.json` is UNVERIFIED**. Treat "connect the MCP servers to a routine" as a spike with a real chance of failure, not a checkbox.
-- ✅ **Network:** the Default environment allows only a curated allowlist; your Cloud Run hosts are not on it, so direct HTTP from the routine to your MCP host needs a Custom allowed-domains environment. *"MCP connector traffic is routed through Anthropic's servers rather than that path"* — so the connector route sidesteps this, and the `.mcp.json` route probably does not.
-- ⚠️ **Daily run caps** apply per account on top of subscription usage. Pro-tier caps are tight relative to daily + weekly + monthly routines.
-- ⚠️ **Requires a claude.ai subscription login.** `/schedule` is unavailable with a Console API key or via Bedrock/Vertex/Foundry.
-
-### Orchestrator-as-prompt-file vs script-driven
-
-Three real options, all verified to exist:
-
-| | `.claude/CLAUDE.md` prompt (blueprint) | Dynamic Workflow script | Agent SDK job |
-|---|---|---|---|
-| Who decides what runs next | Claude, turn by turn | **The script** | **Your code** |
-| Where intermediate results live | Claude's context window | Script variables | Your variables |
-| Schema-enforced agent output | No | **Yes** — `agent(prompt, { schema })` | Yes, via structured outputs |
-| Parallel fan-out | Ad-hoc; ~20 concurrent subagent cap | `pipeline(items, fn)`, 16 concurrent, 1000/run | Your concurrency |
-| Deterministic routing | No | Yes | Yes |
-| Testable without an LLM | No | Partially | **Yes** |
-| Infra to run | None (Routine) | None (inside a session) | You run a container |
-| Billing | Subscription | Subscription | API key |
-| Maturity | Stable | v2.1.154+, `/config` gated on Pro | Stable |
-
-Verified workflow shape (from official docs, saved to `.claude/workflows/`):
-
-```javascript
-export const meta = { name: 'daily-delta', description: '…' }
-
-const triggers = await agent('Call get_daily_triggers for today and return the trigger set.', {
-  schema: { type: 'object', required: ['tickers'], properties: { /* … */ } },
-})
-
-const analyses = await pipeline(triggers.tickers, t =>
-  agent(`Dispatch the analyst matching ${t.class} for ${t.ticker}.`, { label: t.ticker }),
-)
-
-return analyses.filter(Boolean)
-```
-
-The `schema` option on `agent()` is the single most useful thing found for this project: it is **the mechanism the blueprint's A-tier schema needs**, and it lives in the orchestration layer where the operator controls it, not in a prompt the agent could talk itself out of.
-
-**Recommendation — sequence, don't choose.** For M3, ship the prompt-file orchestrator in a Routine, because it is genuinely one weekend of work and it validates the pipeline shape. But *build for replaceability*, because the prompt-driven orchestrator will fail exactly where the blueprint's KPIs measure (deterministic routing, `run_log` completeness, the ≤2-analyst rule). Make the swap cheap by keeping these three things **outside** the orchestrator from day one:
-
-1. **Agent definitions** in `.claude/agents/*.md` — the Agent SDK reads the same files via `settingSources`, and Workflows spawn the same subagents. Portable across all three surfaces.
-2. **Routing rules** in a data file (`policy/routing.yml`: trigger class → agent id, escalation thresholds, max analysts). A prompt can read it; a script can import it; a test can assert on it.
-3. **All persistence** behind MCP tools. Never let the orchestrator write files directly, even when it has a clone.
-
-Do that and "move orchestration into a script" is a one-file change, not a rewrite. Get it wrong — routing rules living in prose inside `CLAUDE.md` — and it is M3 all over again.
+| 1 | Where does the TA layer belong | New sibling package `engine/ta/`, not `engine/compute/` — mirrors the existing `engine/risk/`, `engine/triggers/` shape (one small pure module per concern, strict one-directional tier dependency, its own `TA_ENGINE_VER`) |
+| 2 | Storage | New Postgres tables (`ta_structure`, `ta_levels`, `ta_patterns`, `ta_setups`, `ohlcv_resampled`), materialized daily for the dispatched book, materialized weekly for the full universe — never computed-on-read at MCP-tool-call time |
+| 3 | Multi-timeframe | New sibling table, resample-on-write from the ADJUSTED daily series, built from calendar-oracle trading days only, `is_partial` flagged explicitly |
+| 4 | Split-brain | **Real, concretely demonstrated, not hypothetical** — `scripts/daily_engine.py` bypasses `engine/journal/cas.py`'s CAS machinery entirely today (it only reuses the lock) and must be brought onto the same CAS discipline as `idx-journal`, or the migration reintroduces the exact "last write wins" failure the CAS design exists to prevent |
+| 5 | CAS redesign | One `JournalBackend` abstraction (local-clone and GraphQL implementations) is correct; the Mac should move onto the same abstraction too, not keep its bespoke subprocess-git path |
+| 6 | A2 integration | Two new bundled tools (`get_technical_setup`, `get_technical_levels`), not four raw Tier1-4 tools — matches the existing `get_indicators` bundling precedent and the 25k-token MCP output ceiling |
+| 7 | Screener | New entry point `scripts/screener.py`, not a mode of `daily_engine.py`; reuses `engine/analysis/dispatch.py` but needs a new dispatch-plan shape since a screener candidate has no `TriggerRow`; needs a NEW universe-wide ETL scope that does not exist today (`universe/tracked.yml` has 7 tickers, not 963) |
+| 8 | Concentration-cap removal | Touches 3 risk-check functions, 2 schema modules, 1 whole module (`grandfather.py`), 2 policy files, and at least 6 test files — mapped concretely below |
 
 ---
 
-## A3. Context isolation: verified — and what it does not buy you
+## System Overview
 
-### The claim holds
+### Current (v1.0) topology — one filesystem, one lock, two callers
 
-Verified verbatim from current Claude Code docs:
+```
+┌───────────────────────────────── Operator's Mac (single machine) ─────────────────────────────┐
+│                                                                                                  │
+│  launchd (20:00 / 22:00 WIB)                                                                    │
+│      │                                                                                           │
+│      ▼                                                                                           │
+│  scripts/daily_engine.py::run_date()                                                             │
+│      │  ETL (ohlcv_flow, ticker_flags, announcements, reconcile, adjust, indicators)              │
+│      │  triggers.write_date / risk.write_date → Postgres (LOCAL)                                  │
+│      │  _llm_analysis_step → spawns `claude -p` subprocesses (A2/A4/A5/R3)                        │
+│      │        each subprocess talks to idx-data + idx-journal over LOCAL STDIO                    │
+│      │  _commit_brief / _persist_run_log / _write_graded                                          │
+│      │        raw `subprocess.run(["git","add"/"commit"])` INSIDE journal_lock                    │
+│      │        (does NOT call engine.journal.cas.write_with_cas — see Split-Brain below)           │
+│      ▼                                                                                            │
+│  ONE git working tree at REPO_ROOT, ONE `.git/idx-journal.lock` (fcntl.flock)                     │
+│      ▲                                                                                             │
+│      │  mcp_servers/idx_journal/*  (stdio subprocess, spawned per Claude Code session)             │
+│      │        writes.py: update_position/append_event/commit_decision/write_analysis_artifact      │
+│      │        ALL call engine.journal.cas.write_with_cas against THIS SAME REPO_ROOT                │
+│      │                                                                                              │
+│      └── git push origin main ──────────────────────────────────────────────────────► GitHub      │
+│                                                                                                     │
+│  mcp_servers/idx_data/*  (stdio subprocess) → LOCAL Postgres                                        │
+└─────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
 
-> *"Each subagent runs in its own context window with a custom system prompt, specific tool access, and independent permissions."*
+Every writer today shares one filesystem and one advisory lock. The CAS check in
+`engine/journal/cas.py::write_with_cas` (re-verify HEAD/blob *inside* the lock, immediately before
+commit) is only ever exercised between `idx-journal`'s own tools racing each other or racing
+`daily_engine.py`'s use of the *lock alone* — it has never had to reason about a writer with no
+local clone at all.
 
-> *"Each subagent starts with a fresh, isolated context window. It doesn't see your conversation history, the skills you've already invoked, or the files Claude has already read."*
+### v2.0 topology — two machines, two write mechanisms, one ref
 
-A non-fork subagent's initial context is exactly: its own system prompt + environment details, the delegation task message, the CLAUDE.md hierarchy, a git-status snapshot, preloaded `skills`, and (only if it has `SendMessage`) a sibling roster. **The parent's conversation history and tool results are explicitly not included.** Same guarantee in the Agent SDK: *"The only content you pass from parent to subagent is the Agent tool's prompt string."*
+```
+┌─── Operator's Mac (ETL + daily orchestrator; residential egress, stays here) ───┐
+│  launchd → scripts/daily_engine.py::run_date()                                  │
+│      ETL (unchanged) → LOCAL Postgres?  NO — writes to Neon over the internet    │
+│      _commit_brief / _persist_run_log / _write_graded                            │
+│          still raw subprocess git commit + push against a LOCAL clone            │
+│          still only the flock, NOT write_with_cas                                │
+└───────────────────────────────────────┬──────────────────────────────────────────┘
+                                         │  git push origin main (network, can fail/lag)
+                                         ▼
+                                    GitHub origin/main  ◄────────────────┐
+                                         ▲                               │
+                                         │ createCommitOnBranch          │  read (Contents API)
+                                         │ (expectedHeadOid)              │
+┌─── Google Cloud Run (always-on surface for Claude mobile/desktop) ────┴──────────┐
+│  idx-journal (stateless, NO disk, NO local clone)                                 │
+│      writes.py tools → NEW GraphQL JournalBackend (no filelock possible/relevant) │
+│  idx-data (stateless) ──────────────────────────────────► Neon Postgres           │
+└────────────────────────────────────────────────────────────────────────────────────┘
+```
 
-The §11 stack-table rationale — *"Isolated context windows per agent — the primitive this architecture requires and that chat windows cannot provide"* — is **correct and current.** The decision to skip LangGraph stands on this.
+Two independent writer identities now exist against the **same** `origin/main` ref, with **two
+different concurrency primitives that cannot see each other**: the Mac's `fcntl.flock` (visible
+only to processes on the Mac) and Cloud Run's `expectedHeadOid` GraphQL CAS (visible only to
+GitHub, and only exercised by callers who use it). See **Split-Brain Analysis** below — this is
+not a diagram-level concern, it is a concrete bug waiting in `scripts/daily_engine.py` as it
+stands today.
 
-Relevant limits (all verified, all changed recently — pin your CLI version and re-check at each milestone):
-- 20 concurrent subagents per session (`CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS`), 200 per session total, nesting depth 3.
-- Subagents run **in the background by default** as of v2.1.198, and background subagents get a **reduced built-in tool set** — MCP tools survive, but many built-ins are stripped. Same definition, different tool pool depending on foreground/background. This will surprise you.
-- One gotcha with teeth: **`fork` subagents inherit the entire parent conversation.** *"This drops the input isolation that subagents otherwise provide."* If `CLAUDE_CODE_FORK_SUBAGENT=1` is ever set, R1 could be spawned as a fork and silently see R2's output. **Set `CLAUDE_CODE_FORK_SUBAGENT=0` in project settings and treat it as a safety config, not a preference.**
+---
 
-### But isolation ≠ the constraints the blueprint actually needs
+## Component Responsibilities — New vs Modified
 
-Isolation guarantees an agent doesn't see the *conversation*. It does **not** guarantee an agent can't go *fetch* what you don't want it to see. All the artifacts live in git; any agent with `read_analysis_artifacts` or `Read` can pull a sibling's output. The blueprint's two [HARD RULE]s are therefore enforced by the **tool surface and hooks**, not by isolation.
+### New components
 
-#### Enforcing "an analyst may not see another analyst's output"
-
-Structural, three layers:
-
-1. **Tool allowlist.** A-tier `tools:` must not include `read_analysis_artifacts`, `Read`, `Grep`, or `Glob`. Docs are unambiguous: *"A tool you leave out isn't in the subagent's session at all: Claude works without it, with no permission prompt or error."* An A-tier agent gets exactly its `idx-data` read subset plus `write_analysis_artifact`. Nothing else.
-2. **Parallel dispatch.** Fan A2/A4/A5 out simultaneously — a sibling's artifact doesn't exist yet to be read.
-3. **`PreToolUse` hook** as backstop: deny `mcp__idx-journal__read_analysis_artifacts` when `agent_type` starts with `a`. Hook input carries `agent_id` and `agent_type` for subagent calls (verified). Denial is `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"…"}}` on exit 0.
-
-#### Enforcing "a researcher may not introduce facts"
-
-1. **Remove the source of new facts.** R-tier `disallowedTools: mcp__idx-data` — the whole server. A researcher that cannot query market data cannot introduce a market number. This is the single highest-leverage line in the whole design and it is one line of YAML.
-2. **Citation linter as a `SubagentStop` hook.** `SubagentStop` **can block** (exit 2 prevents the subagent from stopping). Extract every numeric token from the R-tier artifact; assert each appears in a cited A-tier file. Deterministic, testable, no LLM.
-3. R1/R2 round-1 isolation is a *protocol* constraint that prompts cannot hold. **Encode it in the tool surface**: give round 1 a tool that returns A-tier only (`read_evidence(ticker, date)`), and expose the rebuttal read as a *different* tool (`read_opponent(ticker, date, round)`) that is only in the agent's allowlist during round 2. Two tools, two agent definitions (`r1-bull-round1`, `r1-bull-round2`), zero trust in prompt compliance. (M4, but design the journal MCP's tool surface for it in M2 so you aren't renaming tools later.)
-
-#### Enforcing "analysts may not rate"
-
-Three complementary mechanisms, in increasing order of reliability:
-
-| Mechanism | Catches | Confidence |
+| Component | Responsibility | Depends on |
 |---|---|---|
-| **Schema-enforced output** — Anthropic structured outputs compile the JSON Schema into a grammar and constrain token generation; `output_config.format` for JSON mode, `strict: true` on tool definitions. In a Workflow, `agent(prompt, { schema })`. | A `rating` field appearing at all. Structurally impossible. | HIGH |
-| **`SubagentStop` linter hook** — regex/vocabulary check for `BUY`, `SELL`, `attractive`, `undervalued`, `overvalued`, `recommend`, `should buy` in the prose body. Blocks the subagent from stopping. | Ratings smuggled into free text. Schemas cannot stop this. | HIGH |
-| **CI check on `analysis/**`** — same linter, second chance, catches anything that got committed. | Drift after a prompt edit. | HIGH |
+| `engine/ta/timeframe.py` | Resample adjusted daily bars into weekly/monthly bars, calendar-oracle-aware, partial-bar flagged | `engine.compute.adjust`, `engine.etl.calendar` |
+| `engine/ta/structure.py` | HH/HL/LH/LL sequencing, trend classification, BOS, CHoCH, consolidation/breakout/breakdown/retest | `engine.compute.indicators.fractal_pivots`, `engine/ta/timeframe.py` |
+| `engine/ta/levels.py` | Support/resistance zone clustering from pivots + 52w hi/lo + SMA200 + prior breakout levels | `engine/ta/structure.py`, `engine.compute.indicators` |
+| `engine/ta/breakouts.py` | Breakout/breakdown quality classification (developing/confirmed/weak/failed) | `engine/ta/structure.py`, `engine/ta/levels.py`, `engine.compute.indicators` (vol_ratio) |
+| `engine/ta/patterns.py` | Deterministic chart-pattern detection (Tier 2, all 13 named patterns) with explicit validation criteria | `engine/ta/structure.py`, `engine/ta/levels.py` |
+| `engine/ta/confirmation.py` | Volume confirmation, RSI/MACD divergence over pivots, failed-breakout detection, momentum/structure conflicts | `engine.compute.indicators`, `engine/ta/structure.py`, `engine/ta/patterns.py` |
+| `engine/ta/setups.py` | Tier 4 synthesis: setup taxonomy, scenarios, entry/target/invalidation zones, decomposable evidence score | ALL of the above — last in the tier graph by construction |
+| `engine/ta/version.py` | `TA_ENGINE_VER` — a THIRD version stamp, sibling to `ENGINE_VER`/`RATIO_ENGINE_VER`, for the same reason those two are already separate (a pattern-rule tweak must not force re-snapshotting price indicators, and vice versa) | — |
+| `infra/schema.sql` additions | `ohlcv_resampled`, `ta_structure`, `ta_levels`, `ta_patterns`, `ta_setups` tables | — |
+| `mcp_servers/idx_data/tools/technical.py` | `get_technical_setup`, `get_technical_levels` tools | `engine/ta/*` tables |
+| `engine/journal/backend.py` (or similar) | `JournalBackend` protocol + `LocalCloneBackend` + `GraphQLBackend` implementations | replaces the filesystem-only assumptions in `engine/journal/cas.py` |
+| `engine/screener/rank.py` | Deterministic universe ranking over `ta_setups` + `indicators.adtv20_idr` + `fundamental_ratios` | `engine/ta/setups.py`, `engine/risk/limits.py`-style constants in a new `policy/screener.md` |
+| `scripts/screener.py` | New weekly entry point, own cron, own run-log, `nothing_qualified` circuit breaker | `engine/screener/rank.py`, `engine/analysis/dispatch.py` |
+| `mcp_servers/idx_journal/tools/writes.py::add_watchlist_entry` | New write tool — CREATES a `watchlist/<TICKER>.md`, which no existing tool does | new existence-based CAS semantics (see below) |
+| `engine/analysis/reflection.py` (or an `R4`/reflection agent definition under `.claude/agents/`) | Reads thesis diffs + override log + R3 artifacts, writes `policy/lessons.md` | git history only — no DB, no TA engine dependency |
+| `policy/screener.md` | Rubric — placeholder name already reserved in `engine/tests/test_policy_docs.py::RUBRIC_FILES` | — |
 
-**The important nuance:** a JSON schema forbids a *field*; it cannot forbid the sentence "the setup looks attractive here" inside a `findings` string. Schema alone is necessary and insufficient. The blueprint says *"An A-tier output containing 'BUY', 'attractive', 'undervalued', or a recommendation is a schema violation"* — that framing is only true if you build the linter. Build the linter.
+### Modified components
 
----
-
-## A4. Where the four planes leak
-
-The plane model is right. Here is where it leaks in practice and what closes each leak.
-
-| # | Leak | How it happens | Structural fix |
-|---|---|---|---|
-| L1 | **Judgment → Compute.** "The agent should calculate the 20-day average volume." | An agent has `Bash`, or `idx-data` exposes a `query_sql` tool, or an agent is handed a raw OHLCV series and asked a question that requires arithmetic. | No `Bash`/`PowerShell`/`Write`/`Edit` in any A/R/D tool list. **No generic SQL tool on `idx-data` — ever.** Every `idx-data` tool returns a *named, precomputed* field. If an agent needs a number that doesn't exist, that's a compute-plane backlog item, not a prompt. |
-| L2 | **Judgment → Data.** An agent fills a gap by estimating. | `idx-data` omits a field when it's null; the agent infers. | Return explicit `null` plus `data_asof: null` and a `missing: [...]` list — never omit. Make `data_gaps` a required non-empty-able schema field (§8.3 already says this; make it a schema constraint, not a prompt line). |
-| L3 | **State → Compute.** A `positions` cache appears in Postgres. | Someone finds joining theses to time series in SQL convenient. | No positions table in `schema.sql`. A CI grep for `positions` in `.sql` files. §3.3's [HARD RULE] is correct; give it a test. |
-| L4 | **Compute → Judgment.** The trigger engine starts scoring materiality. | A "suppression" heuristic grows into narrative judgment. | Triggers must be expressible as a boolean over named numeric fields, one function per rule, one golden test per rule. If a rule needs a paragraph to explain, it belongs to A4. |
-| L5 | **Judgment → State without the doorway.** The orchestrator writes a file directly with `Write` because it has a clone. | Routines give the session a real working tree. This is the most likely leak in M3. | `disallowedTools: Write, Edit` on the orchestrator agent. All persistence through `idx-journal`. Otherwise the `record_prediction` [HARD RULE] in §6.2 is trivially bypassable. |
-| L6 | **The `record_prediction` coupling is unenforceable as specified.** §6.2 requires `upsert_position` to reject a rating/conviction change "without an accompanying `record_prediction` call in the same session" — but the 2026-07-28 MCP spec has **no protocol-level session**. The server cannot see "the same session." | Restructure the tool: make it a **single transactional tool**, `commit_decision(ticker, frontmatter_patch, prediction, body_sections, expected_blob_sha)`, that writes the prediction row and the git commit or neither. Keep `upsert_position` for non-rating edits and have it **reject any patch touching `rating` or `conviction`** outright. Now the rule is enforced by the type system, not by session bookkeeping. **This is the most important correction in this document after §A1.** |
-
-### The "LLMs never compute numbers" rule, made real
-
-Stating it is not enforcing it. Enforcement is four things:
-
-1. **Tool surface** — every number an agent can state is a field name it read from `idx-data`, never a series it was given to reduce.
-2. **`data_asof` on every response** (§6.1 already requires this) plus a **provenance linter**: for every numeric token in an agent artifact, either it appears verbatim in a recorded MCP response for that run, or it is flagged. This needs the MCP tool-call log — record it. This is the same linter as the R-tier citation check, generalized, and it is what turns §6.1's [HARD RULE] from an aspiration into a gate.
-3. **No Bash.** Not "please don't use Bash."
-4. **`engine_ver`** on `indicators` (already in the schema) so a number's definition is reproducible.
-
----
-
-## A5. Build order: what actually depends on what
-
-### Real dependency graph (M0 → M3)
-
-```
-M0  repo skeleton + Pydantic position schema + hand-written theses + IPS
-     │
-     ├──────────────────────────────┬─────────────────────────────┐
-     ▼                              ▼                             ▼
-M1a  TimescaleDB + schema.sql   M2a engine.positions lib     M0b CI: schema
-     ▼                              │  (parser/validator)         validation
-M1b  ETL: OHLCV + backfill          │  ← depends only on M0       (fast, free,
-     ▼                              │                              catches drift)
-M1c  indicators + golden tests      │
-     │  + CA replay test            │
-     ├──────────────┐               │
-     ▼              ▼               ▼
-M1d  idx-data   ┌─ M2b trigger engine ─┐   ← reads TSDB + shallow clone.
-     MCP        │  (16 rules)          │     NO dependency on idx-journal.
-     (read-only)│  M2c risk checker    │
-     │          └──────────┬───────────┘
-     │                     ▼
-     │          M2d  P0 job: cron 17:15 → engine → reports/daily/ committed
-     │                     │            ← FIRST WORKING DAILY BRIEF. Zero LLM.
-     │                     ▼
-     └────────▶  M2e  idx-journal MCP (GitHub API, CAS writes)
-                          ▼
-                 M3a  agents (A2/A4/A5/R3) + policy/routing.yml
-                          ▼
-                 M3b  hooks: dispatch cap, rating linter, citation linter
-                          ▼
-                 M3c  orchestrator + Routine + commit_decision wired
-```
-
-### The three build-order corrections
-
-**1. The trigger engine does not need the journal MCP.** §7.4's *"Load all position frontmatter via idx-journal"* is a needless coupling. The engine is a Python job; it can `git clone --depth 1` and parse `positions/*.md` with the same `engine.positions` library the MCP server uses. This is **not** a dual-write violation — git is still the single authoritative home, and the engine is reading it directly rather than through a proxy. Routing through MCP would add a JSON-RPC hop, a second network failure mode on the critical path of the one job that must never miss a day, and a false M2 ordering constraint.
-
-**Restructured as: `engine.positions` is a shared library. `idx-journal` is a thin MCP adapter over it. The trigger engine imports it.** Which means M2b (triggers) and M2e (journal MCP) are **parallel, not sequential** — the largest schedule win available in M2.
-
-**2. `idx-data` can and should ship before `idx-journal`.** No dependency at all: `idx-data` is read-only over Postgres. It is also the cheapest way to de-risk the entire MCP deployment story (transport, auth, cold start, output caps, connector plumbing) on a server where a bug cannot corrupt state. The blueprint already has this order (M1 → M2); the finding is that it's *load-bearing*, not incidental. **Do not let `idx-journal` slip into M1.**
-
-**3. The smallest slice that produces a working daily brief is M0 + M1a–c + M2a–d — and it contains no MCP server and no LLM at all.**
-
-```
-cron 17:15 → ETL → indicators → clone positions/ → evaluate 16 rules
-           → risk checks → render reports/daily/YYYY-MM-DD.md
-           → commit + push
-```
-
-That is the blueprint's own M2 exit criterion (*"a daily brief appears every trading day with zero LLM cost"*) and it is reachable without `idx-data` or `idx-journal` existing. **Treat it as the true MVP and sequence toward it directly.** The MCP servers are then additive: `idx-data` makes the brief interrogable, `idx-journal` makes it writable by agents. If both MCP servers were deleted, the O1 (never lose a thesis) and O2 (surface change within a day) objectives would still be met. That is the correct shape for a system whose stated failure mode is doing too much.
-
-**Corollary for phase planning:** put the MCP layer *after* the deterministic brief in the roadmap, and be explicit that a phase-level failure in the MCP work does not block the system from being useful.
-
----
-
-## A6. Idempotency and safe reruns
-
-### The schema needs two changes before this works
-
-`run_log` as specified (§5.1) has `id UUID PRIMARY KEY` and no natural key. §10.3 says pipelines are *"keyed on `(pipeline, date, ticker)` and check `run_log` before starting"* — but the table cannot express that key, and check-then-insert is a race regardless. Fix:
-
-```sql
-ALTER TABLE run_log ADD COLUMN run_date DATE NOT NULL;
-ALTER TABLE run_log ADD COLUMN ticker_key TEXT NOT NULL DEFAULT '*';  -- '*' for book-wide
-CREATE UNIQUE INDEX run_log_natural_key ON run_log (pipeline, run_date, ticker_key);
-```
-
-Then **claim, don't check** — the standard pattern:
-
-```sql
-INSERT INTO run_log (id, pipeline, run_date, ticker_key, started_at, status)
-VALUES (gen_random_uuid(), $1, $2, $3, now(), 'RUNNING')
-ON CONFLICT (pipeline, run_date, ticker_key) DO NOTHING
-RETURNING id;
-```
-
-Zero rows back means someone else owns this run — exit clean. One row back means you own it. A `RUNNING` row older than a timeout is reclaimable. This is atomic; check-then-insert is not.
-
-`predictions` has the same problem: `id UUID PRIMARY KEY` random means a rerun creates a duplicate rated call, breaking O4 (100% coverage) and the calibration math. Fix with a deterministic id — `uuid5(namespace, f"{ticker}|{made_at}|{thesis_hash}")` — plus `ON CONFLICT (id) DO NOTHING`. `thesis_hash` is already in the schema and is exactly the right discriminator: same thesis blob + same day + same ticker = same call.
-
-### The pattern per layer
-
-| Layer | Idempotency mechanism | Notes |
+| Component | Change | Reason |
 |---|---|---|
-| **ETL — OHLCV** | `INSERT … ON CONFLICT (ticker, ts) DO UPDATE SET …` (upsert). Refetch a rolling window (e.g. last 5 trading days) every run rather than only new bars — this is also how corporate-action re-adjustments propagate. | Natural PK already exists. |
-| **ETL — announcements** | Content-hash PK (`sha256(url+title)`) + `ON CONFLICT DO NOTHING`. Already in §5.1. | The blueprint got this one right. |
-| **ETL — watermarks** | A `etl_watermark(source, last_success_ts)` table, advanced only after a successful transaction commit. Never derive the watermark from `max(ts)` in the target table — that silently skips on partial failures. | Not in the current schema. Add it. |
-| **Indicators** | Recompute deterministically from OHLCV, upsert on `(ticker, ts)`. Bump `engine_ver` on any formula change and **recompute forward from the change date**, don't backfill silently. | |
-| **Git — file writes** | **Make every write declarative** (set file to content X), never imperative (append line). Declarative writes are naturally idempotent: a rerun stages identical bytes, `git commit` finds nothing, no-op. | |
-| **Git — `append_event`** | ⚠️ This is the one non-idempotent tool in §6.2. An append is not a set. **Fix:** the event log is a *derived rendering* of dated event records. Store events as `analysis/<TICKER>/<DATE>/events.yml` (declarative, one file per run) and regenerate the `## Event log` table in `positions/<T>.md` from all of them. Rerun overwrites `events.yml`; the table regenerates identically. | Blueprint §10.3 assumes date-stamped artifact paths make reruns safe — true for `analysis/`, false for `append_event`. |
-| **Git — concurrency** | `expectedHeadOid` / non-fast-forward rejection + bounded retry with re-read. Never force-push. | See §A1. |
-| **LLM pipeline** | Reruns are not free (tokens) and not deterministic (output varies). Gate on the `run_log` claim above. Write artifacts to date-stamped paths so a rerun *replaces* rather than accumulates. Accept that rerun output differs — that is a property of the judgment plane, and it is why the deterministic brief must be independently reproducible. | |
+| `engine/journal/cas.py` | `write_with_cas`'s `apply_write: Callable[[], None]` contract (mutates files on disk) cannot survive for a backend with no filesystem — becomes a thin wrapper over `JournalBackend.commit(files, expected_head, message)` | Cloud Run has no disk (confirmed: `mcp_servers/idx_journal/server.py` docstring already says "this server holds NO database connection"; it currently DOES hold a git clone, which is exactly what goes away) |
+| `mcp_servers/idx_journal/tools/writes.py` | Every tool (`update_position`, `append_event`, `commit_decision`, `write_analysis_artifact`) currently builds new content via an `apply_write()` closure that calls `read_thesis_file`/`write_thesis_file` against a path on disk — must be refactored to build content as bytes/strings FIRST (mostly already true for `commit_decision`'s `_build_transaction`), then hand it to `JournalBackend.commit()` | No working tree to mutate in the GraphQL backend |
+| `engine/journal/frontmatter_io.py` | `read_thesis_file`/`write_thesis_file` — verify/extend to operate on in-memory content, not just `Path` | needed by the above |
+| `scripts/daily_engine.py::_commit_brief`, `_persist_run_log`, `_write_graded` | Currently raw `subprocess.run(["git","add"/"commit"])` inside `journal_lock` — must move onto the SAME `JournalBackend`/CAS path `idx-journal` uses (or at minimum gain a fetch-and-fast-forward-check immediately before commit) | **This is the split-brain fix — see below. Concretely verified: these three functions never call `engine.journal.cas.write_with_cas` today.** |
+| `scripts/record_override.py` | Same class of fix as above (greps show it shares the commit-path pattern) | same reason |
+| `mcp_servers/idx_data/server.py` | stdio → streamable HTTP; process-spawn-boundary-as-auth (D-06 in the module docstring) no longer applies — needs `RemoteAuthProvider`/OAuth or a static bearer verifier | Cloud Run requires HTTP transport, not stdio |
+| `engine/risk/checks.py` | Delete `check_single_position`, `check_sector`, `check_top5_concentration`; shrink `CHECK_ORDER`/`_CHECK_FUNCS` | v2.0 concentration-cap removal |
+| `engine/risk/limits.py` | Delete `SINGLE_POSITION_CAP_PCT`, `CONVICTION_LOW_CAP_PCT`, `CONVICTION_LOW_THRESHOLD`, `SECTOR_CAP_PCT`, `TOP5_CAP_PCT`, `TOP5_COUNT`, `TOP5_BREACH_VERDICT` | same |
+| `engine/risk/grandfather.py` | Entire module retires | same — no check calls `grandfather_for` once RISK-01/04 are gone |
+| `engine/schema/grandfathered.py` | Entire module retires alongside it | same |
+| `engine/risk/engine.py` | `build_book`'s `grandfathered` parameter and plumbing removed; `BookSnapshot.grandfathered` field removed | same |
+| `engine/risk/version.py` | `RISK_RULESET_VER` bump — mandatory, per the module's own versioning discipline | fewer check_ids emitted is a change in verdict-set output |
+| `engine/schema/risk_verdict.py` | `CheckId` Literal narrows from 6 values to 3 | same |
+| `policy/IPS.md` | `## Position Sizing` and `## Grandfathered Breaches` sections rewritten with the removal reasoning on record, not deleted silently (the v2.0 Key Decision's own text requires this) | same |
+| `policy/grandfathered_breaches.yml` | Retired/archived | same |
+| `.claude/agents/a2.md` | Tool list gains `mcp__idx-data__get_technical_setup`(, `get_technical_levels`); "call in this order" line gains a step | A2 needs to consume the new TA evidence |
+| `scripts/daily_engine.py::DATA_STEPS` | New `("ta", _data_step_ta)` entry after `("indicators", ...)` | daily TA materialization for the dispatched book |
 
-**Design rule that makes all of this fall out:** *every write in the system is either an upsert on a natural key or a whole-file set at a deterministic path.* No appends, no auto-increment identity, no random UUIDs on rows that represent facts.
+### Explicitly NOT changed (verified, not assumed)
+
+- `engine/brief/render.py::_section_risk` — loops over whatever `check_id`s are present, sorted generically. **No code change needed** when the three concentration checks stop being emitted; confirmed by reading the function (it has no hardcoded reference to `single_position`/`sector`/`top5_concentration`).
+- `engine/triggers/engine.py`, `engine/triggers/rules.py` — the trigger engine is untouched by the risk-cap removal (they are separate rule sets); untouched by the TA engine too, unless a future phase decides a trigger rule should read `ta_setups` (out of scope here — the TA spec's own Tier 3 §9 "failed breakout" language deliberately says "this should connect naturally with the market-structure and level engines," which is evidence extraction, not a new trigger).
+- `mcp_servers/idx_data/db.py`'s connection-pool shape — Cloud Run's stateless-HTTP FastMCP pattern is additive to the existing lifespan/pool pattern already in `server.py`, not a rewrite of it.
 
 ---
 
-## A7. Testing strategy
+## Architectural Patterns
 
-The strongest property of this architecture for testability is one the blueprint didn't argue for explicitly: **every agent writes its output to a file at a deterministic path.** That makes each tier independently testable by staging the previous tier's artifacts on disk. Preserve this property at all costs; it is worth more than the isolation guarantee.
+### Pattern 1: Tier-layered pure compute with a DB shell (already the house style — extend it, don't replace it)
 
-### The pyramid
+**What:** `engine/compute/indicators.py` already splits into `compute_from_bars` (pure, no I/O,
+golden-tested) and `compute_indicators`/`write_indicators` (thin DB shell). `engine/ta/*` should
+repeat this exactly, once per tier module: a pure `*_from_bars`/`*_from_context` function taking
+already-loaded bars/indicator-rows/lower-tier outputs, and a thin shell that loads from Postgres
+and writes back.
 
-| Layer | Technique | Runs in CI | Notes |
-|---|---|---|---|
-| **Indicators** | **Golden-file / approval tests.** Committed input fixture (small OHLCV slice, real data, real IDX ticker with real quirks) + committed expected output. Compare with an explicit float tolerance; equality on floats will flake across numpy versions. Provide a `--regen` flag and require an `engine_ver` bump in the same commit as any golden diff — enforce that pairing in CI, which is exactly §10.4's intent. | Yes, every push to `engine/indicators/` | Cover `adtv20_idr` first; §7.1 flags it as the field generic libraries omit. |
-| **Corporate actions** | **Replay test** — raw unadjusted OHLCV spanning a known historical IDX rights issue, plus the expected adjusted series. Add a **property assertion** alongside the golden values: total-return continuity across the ex-date within tolerance. The property catches classes of error the specific golden file doesn't. Add one case per action type (RIGHTS, SPLIT, BONUS, DIVIDEND) as data becomes available. | Yes | §13.2 calls this load-bearing. It is. Weekly (per §10.4) is too infrequent — run it on every push to `engine/`. |
-| **Triggers** | **Table-driven tests**, ≥3 rows per rule: fires, does not fire, boundary. 16 rules × 3 = 48 cases, all pure functions over a fixture dict. Also test the *evidence payload* shape, not just the boolean — evidence is what the agent reads. | Yes | |
-| **Risk checks** | Table-driven over synthetic portfolios, including the grandfathered-exception path from PROJECT.md Key Decisions. Assert that a grandfathered breach warns and a *new* breach blocks. | Yes | |
-| **Position schema** | Pydantic model + a test that every file in `positions/` validates. This is §10.4's check and it is the cheapest safety net in the project. | Yes, every push | Ship in M0, before anything reads the files. |
-| **MCP tools** | **Contract tests** against a seeded ephemeral Postgres (testcontainers or a CI service container). Assert: every response carries `data_asof` and `source`; null fields are explicit; output stays under the token cap for realistic parameters. | Yes | The `data_asof` assertion enforces §6.1's [HARD RULE] mechanically. |
-| **Journal writes** | Test against a scratch repo (local bare remote for shape-A, a throwaway GitHub repo for shape-B). Assert: CAS failure on a stale `expected_blob_sha`; rerun produces zero new commits; `commit_decision` writes both prediction row and commit or neither. | Yes (shape A), nightly (shape B) | |
-| **Agent artifact schema** | Pure-function validators over `analysis/**` and `reports/**`. **No LLM required.** Run the same validators in the `SubagentStop` hook and in CI — one implementation, two call sites. | Yes | |
-| **The linters (rating / citation / provenance)** | Unit-test them against handwritten *violating* artifacts. This is how you know the guard rails actually catch things — a linter with no failing fixture is decoration. | Yes | |
-| **Orchestrator routing** | If routing lives in `policy/routing.yml`, test it as data: trigger classes → expected agent set, including the ≤2 cap and the >2 → escalate-to-P3 rule. **No LLM required.** | Yes | This is the single strongest argument for extracting routing from the prompt. |
-| **Pipeline stage in isolation** | Stage fixture `analysis/<T>/<date>/A2.md` + `A4.md` on disk, run only R3, assert its output validates and that its claims cite the staged files. Deterministic *inputs*; assert on *structure and provenance*, never on prose. | Manual / nightly | |
-| **End-to-end judgment quality** | A small held-out set of real historical trigger days with a recorded "what actually happened." Run manually at milestone boundaries. Score: did it correctly say INTACT vs WEAKENED? | **No** — never gate CI on LLM output | This is an eval, not a test. Treat the distinction as load-bearing. |
+**When to use:** Every new `engine/ta/*.py` module.
 
-### The rule for testing LLM stages deterministically
+**Why this avoids circular dependencies:** Tier N's pure function takes Tier (N-1)'s *typed output*
+as a plain argument (a dataclass or list of dicts), never re-derives it and never imports a sibling
+Tier-N module. `engine/ta/setups.py` (Tier 4) imports `engine/ta/structure.py`,
+`engine/ta/levels.py`, `engine/ta/breakouts.py`, `engine/ta/patterns.py`, `engine/ta/confirmation.py`
+— never the reverse. Enforce this with a simple import-direction test (mirrors the existing
+`engine/tests/test_repo_layout.py` idiom) rather than trusting convention alone.
 
-You cannot make the model deterministic. You can make **everything around it** deterministic, and then assert only on things that are:
+**Example (shape, not literal code):**
+```python
+# engine/ta/structure.py
+@dataclass(frozen=True)
+class StructureContext:
+    bars: Sequence[AdjustedBar]
+    pivot_high: np.ndarray
+    pivot_low: np.ndarray
+    timeframe: Timeframe
 
-- **Assert on structure**, never prose: schema validity, required sections present, `data_gaps` non-empty.
-- **Assert on provenance**: every number traceable to a recorded MCP response; every R-tier claim citing an A-tier file.
-- **Assert on invariants**: A-tier artifact contains no rating vocabulary; R-tier introduced no number absent from A-tier.
-- **Assert on the deterministic layer independently**: the daily brief's numbers come from the engine, so a golden-file test on the brief's *data section* is possible even though its narrative section is not testable.
+def structure_from_context(ctx: StructureContext) -> list[StructureRow]: ...  # PURE
 
-Record the MCP tool-call log per run. It is what makes provenance checkable, it is what makes the pipeline debuggable when the model does something odd, and it costs one table.
+# engine/ta/setups.py (Tier 4)
+from engine.ta.structure import StructureRow
+from engine.ta.levels import LevelZone
+from engine.ta.patterns import PatternMatch
+def synthesize_setup(
+    structure: StructureRow, levels: Sequence[LevelZone], patterns: Sequence[PatternMatch], ...
+) -> SetupRow: ...  # PURE — composes typed outputs, never recomputes them
+```
+
+### Pattern 2: Materialize once, serve many — the same table IS the cache
+
+**What:** VINN has no cache layer anywhere (Redis, in-memory memoization) and should not gain one
+for this milestone. `indicators` is already "compute once (daily job), read many times (MCP tools,
+triggers, risk)"; `ta_structure`/`ta_levels`/`ta_patterns`/`ta_setups` should be the same shape:
+one row per `(ticker, ts, timeframe)`, `engine_ver`-stamped, upserted via `db.upsert_many`, read by
+MCP tools with zero recomputation at call time.
+
+**When to use:** Every TA output that both the daily A2 path and the weekly screener path need.
+
+**Trade-off:** This is what makes the 3-ticker-daily vs 963-ticker-weekly cardinality difference a
+**write-side** cost problem, not a **read-side** one. The daily job computes TA for ~6-10 dispatched
+tickers; the weekly screener computes it for the full universe. Both write to the same tables;
+neither ever triggers a live computation from an MCP tool call.
+
+### Pattern 3: Resample-on-write, never resample-on-read
+
+**What:** Weekly/monthly OHLCV bars are computed once (in the daily or a dedicated batch step) from
+the ADJUSTED daily series and stored in a new `ohlcv_resampled(ticker, ts, timeframe, ...)` table —
+never resampled inside an MCP tool handler or inside `engine/ta/structure.py` on every call.
+
+**When to use:** Any time a weekly/monthly bar is needed by more than one downstream consumer
+(structure, levels, patterns, confirmation all need the SAME weekly bars — computing them
+independently in each module would both duplicate logic and risk three slightly different
+resampling implementations drifting apart).
+
+**Correctness traps this pattern must close** (see also the dedicated Multi-Timeframe section
+below): partial in-progress final bar, ISO-week boundaries against a market with multi-day
+Lebaran closures, and building weekly/monthly bars from the RAW series instead of the adjusted one
+(which would create a fake gap across a rights issue landing mid-week).
+
+### Pattern 4: One JournalBackend, two implementations, one caller contract
+
+**What:** `write_with_cas`'s current five-parameter shape (`repo: Path`, `rel_paths`, `apply_write:
+Callable[[], None]`, ...) assumes a working tree. Replace with a `JournalBackend` protocol:
+
+```python
+class FileChange(NamedTuple):
+    path: str
+    content: bytes | None  # None = delete
+
+class JournalBackend(Protocol):
+    def read_head(self, cas_path: str) -> tuple[str, str]: ...      # (head_sha, blob_sha)
+    def commit(
+        self, changes: Sequence[FileChange], *, expected_head: str, message: str
+    ) -> str | None: ...                                            # short sha, or None (no-op)
+
+class LocalCloneBackend:      # Mac: git subprocess + flock, same primitives as today
+    ...
+
+class GraphQLBackend:          # Cloud Run: createCommitOnBranch(expectedHeadOid)
+    ...
+```
+
+Every caller in `mcp_servers/idx_journal/tools/writes.py` changes from "mutate files, then commit"
+to "render new content as bytes, then call `backend.commit(...)`" — a real refactor, not a
+config flag, because `apply_write()` today literally calls `write_thesis_file(post, abs_path)`
+against a real path.
+
+**When to use:** This is the mandatory shape for the idx-journal CAS redesign. **The Mac should
+also use it** (see Split-Brain Analysis) rather than keeping `scripts/daily_engine.py`'s bespoke
+subprocess-git commit path, specifically because a `LocalCloneBackend` that also re-validates
+against `origin/main` before committing is what actually closes the split-brain gap — the flock
+alone does not, once a second, remote writer exists.
+
+---
+
+## Multi-Timeframe: Derivation and Correctness Traps
+
+**Derivation:** Resample-on-write into a new `ohlcv_resampled(ticker, ts, timeframe, open, high,
+low, close, volume, value, frequency, is_partial, source, as_of)` table — a **sibling** table to
+`ohlcv`, not an extra column added to `ohlcv`'s existing `(ticker, ts)` primary key. `ohlcv` is read
+by `adjust.py`, `indicators.py`, `reconcile.py`, `engine/risk/correlation.py` and more; widening its
+PK to include `timeframe` is a far larger blast radius than a new table, for no benefit (nothing
+currently reads `ohlcv` expecting anything but daily rows).
+
+**Build weekly/monthly bars from the ADJUSTED series** (`engine.compute.adjust.adjusted_bars`),
+never the raw one — the same `adj_factor` that already prevents a stock split from creating a fake
+gap in daily indicators must prevent the same fake gap from appearing at week/month granularity.
+There is no separate weekly adjustment step; this is single-source-of-truth by construction, not an
+extra mechanism.
+
+**Aggregation, from calendar-oracle trading days only:**
+- `open` = first adjusted daily open in the period actually traded (never assume 5 daily bars per
+  week — see below)
+- `high`/`low` = max/min across the period's actual bars
+- `close` = last adjusted daily close
+- `volume`/`value`/`frequency` = sum across the period (turnover and trade count are additive; this
+  matches `adtv20_idr`'s own existing "never treat turnover as anything but IDX-reported and
+  additive" discipline in `engine/compute/indicators.py`)
+
+**Correctness traps, concretely:**
+
+1. **Partial final bar.** The current (still-forming) week or month must carry `is_partial: True`.
+   Treating it as complete would let a single Monday session's range masquerade as the whole week's
+   high/low, corrupting every structure/pattern/level computation that reads it. Golden-test a
+   fixture generated "as of a Wednesday."
+2. **Week-boundary alignment against a non-continuous calendar.** Indonesia's Lebaran closure can
+   span most or all of an ISO calendar week. A week with zero trading days must be skipped entirely
+   (no empty bar); a week with 1-2 trading days is still a valid, if thin, weekly bar — never
+   padded up to a "normal" 5-bar week. This is the same discipline `engine/compute/indicators.py`'s
+   own docstring already states for daily rolling windows ("NEVER reindex or forward-fill... onto a
+   continuous daily calendar") — multi-timeframe resampling is the same rule at a different grain,
+   and should reuse `engine/etl/calendar.py`'s oracle rather than day-of-week arithmetic.
+3. **Corporate-action consistency across timeframes.** Already closed by building weekly/monthly
+   from the same `adj_factor`-adjusted series — call this out explicitly in the golden-test suite
+   (a rights issue landing mid-week is a mandatory fixture) rather than assuming it falls out for
+   free.
+4. **A stale/short warm-up at higher timeframes.** `sma200` at the WEEKLY grain needs 200 WEEKLY
+   bars (roughly 4 years), which is close to VINN's entire backfill depth — expect `None` weekly
+   SMA200 for a meaningful warm-up period on every ticker, and treat that as correct (matching the
+   existing `_warmup_start`/None-not-a-shortened-window discipline in `indicators.py`), not a bug to
+   paper over.
+
+---
+
+## Split-Brain Analysis (the highest-risk integration question)
+
+### What is actually true today, read directly from the code
+
+`scripts/daily_engine.py`'s `_commit_brief`, `_persist_run_log`, and `_write_graded` each:
+1. acquire `engine.journal.cas.journal_lock(repo_root)`,
+2. run raw `subprocess.run(["git","add",...])` / `["git","commit","-m",...]`,
+3. release the lock, then separately call `_push` (`git push origin main`) **outside** the lock.
+
+None of these three call `engine.journal.cas.write_with_cas`. They reuse **only the lock**, not the
+CAS check (`cas_check` re-verifying HEAD/blob immediately before commit). This works in v1.0 purely
+because every writer — `daily_engine.py` and every `idx-journal` MCP tool — is a process on the same
+Mac, sharing the same `.git/idx-journal.lock`, and `_push`'s failure mode is explicitly tolerant:
+*"a push failure must not cost the day its local brief/commits"* (verbatim from `_push`'s
+docstring) — i.e., a local commit is allowed to stand even when the push that would reconcile it
+with `origin/main` fails.
+
+### Why v2.0's topology turns this into a real bug, not a latent one
+
+Once `idx-journal` moves to Cloud Run and is redesigned around GraphQL `createCommitOnBranch` +
+`expectedHeadOid`, its CAS check is against **`origin/main`, as GitHub sees it** — it has no way to
+know about a commit sitting in the Mac's local clone that has not yet been pushed. Concretely:
+
+1. The Mac's `daily_engine.py` commits locally (lock held, no CAS re-check against `origin/main` at
+   all — it never checks anything beyond "did I hold the lock").
+2. The Mac's push has not yet succeeded (network latency is normal; `_push` explicitly tolerates
+   outright failure).
+3. In that window, Cloud Run's `idx-journal` receives a `commit_decision`/`update_position` call.
+   Its `expectedHeadOid` is checked against `origin/main`'s current (still-stale, pre-Mac-push)
+   HEAD — which is VALID from GitHub's point of view, because the Mac's newer commit hasn't landed
+   there yet. The GraphQL commit succeeds.
+4. The Mac's queued push now either (a) fails outright as a non-fast-forward push — the Mac's local
+   history has silently diverged from `origin/main`, and per `_push`'s own documented contract this
+   is tolerated, not corrected — or (b) if the Mac's push races through first, Cloud Run's
+   `expectedHeadOid` check would instead have failed and been correctly rejected. **Which of these
+   happens is a pure timing accident**, and outcome (a) leaves the Mac's local repo permanently
+   diverged from the authoritative remote, with every subsequent Mac commit built on top of the
+   wrong parent.
+
+This is not a diagram-level worry — it is the direct, provable consequence of `daily_engine.py`
+never having needed a real CAS check before, because it always owned the only clone that mattered.
+
+### The one shared file that makes this concrete rather than abstract
+
+`ledger/predictions.jsonl` is written by **three** call sites today: `idx-journal`'s
+`commit_decision`, `idx-journal`'s (nonexistent-yet, but structurally similar) grading path, and
+`daily_engine.py`'s `_write_graded` (`store.write_graded_fields`, which does a full read-modify-
+write of the whole file). `_write_graded`'s own docstring already names the risk *within the single-
+machine world*: "unlocked it can overwrite a concurrent, already-committed `commit_decision()`
+append with a stale snapshot." Post-migration, the **lock stops being sufficient even for that
+same-machine race description**, because a `commit_decision()` call landing via Cloud Run's GraphQL
+path never touches the Mac's flock at all — there is no shared primitive left protecting this file.
+
+### Recommendation
+
+**Collapse to one write mechanism.** Two options, in order of recommendation:
+
+1. **(Recommended, in-scope for v2.0) Bring `daily_engine.py` and `record_override.py` onto the same
+   `JournalBackend`/CAS discipline `idx-journal` uses**, using the `LocalCloneBackend` variant (see
+   Pattern 4). Concretely: before every commit, `LocalCloneBackend` does `git fetch origin main` and
+   refuses to commit unless the Mac's local HEAD is (or can be fast-forwarded to) `origin/main`'s
+   HEAD — i.e., the Mac's local clone stops trusting its own last-known state and re-validates
+   against the remote ref immediately before every write, exactly the discipline GraphQL's
+   `expectedHeadOid` already provides for free. A push failure becomes a **hard stop that leaves the
+   commit un-landed and retried next run**, not a "local commit stands, diverges" outcome. This is a
+   contained, mechanical change to three functions in `daily_engine.py`, one in `record_override.py`,
+   and the introduction of `engine/journal/backend.py`'s `LocalCloneBackend` — no change to
+   `idx-journal`'s redesign is required for this to work.
+2. **(Architecturally cleaner, larger effort, defer past v2.0 unless (1) proves insufficient) The
+   Mac stops doing local `git commit` entirely and calls the same GraphQL `GraphQLBackend` Cloud Run
+   uses.** This fully unifies the write path (one mechanism, not two coordinated ones) at the cost of
+   making every Mac commit dependent on GitHub reachability and losing the "local commit survives a
+   temporarily unreachable network" resilience `daily_engine.py` currently has for free. Name this as
+   the longer-term target, not a v2.0 requirement.
+
+Either way, the CAS authority shifts conceptually from **"the Mac's local clone"** to **"`origin/
+main` as GitHub sees it"** — the Mac's clone becomes a cache that must re-validate before every
+write, the same discipline this project already applies one level up ("git is authoritative,
+Postgres is not").
+
+---
+
+## Journal CAS Interface Redesign
+
+`engine/journal/cas.py`'s current public surface (`read_cas_token`, `pre_edit_blob_sha`,
+`cas_check`, `journal_lock`, `write_with_cas`) is entirely coupled to a `Path` working tree via
+`subprocess.run(["git", ...], cwd=repo)`. To support both a Mac-local implementation and a Cloud-
+Run GraphQL implementation behind the same contract:
+
+- Extract a `JournalBackend` Protocol (see Pattern 4) with `read_head(cas_path) -> (head, blob)` and
+  `commit(changes: Sequence[FileChange], expected_head, message) -> sha | None`.
+- Every caller in `mcp_servers/idx_journal/tools/writes.py` must stop mutating files via
+  `write_thesis_file(post, abs_path)` inside an `apply_write()` closure and instead **render the new
+  file content as bytes first**, then pass it to `backend.commit(...)`. `commit_decision`'s
+  `_build_transaction` already does most of this (it builds `merged` dict + `event_row` string
+  before any write happens) — `update_position` and `append_event` need the same treatment.
+  `write_analysis_artifact` is the simplest case (whole-file overwrite, no merge).
+- `engine/journal/frontmatter_io.py`'s `read_thesis_file`/`write_thesis_file` need to be checked (and
+  likely extended) to operate on in-memory content, not only a `Path` — a `GraphQLBackend` has no
+  filesystem to read from before it can build a patched frontmatter blob; the read side must fetch
+  current content via GitHub's Contents/GraphQL read API and hand it through the same
+  `frontmatter_io` parsing logic.
+- **One abstraction, not two divergent code paths** — the whole point of "no dual-write" is that the
+  same validation and rendering logic runs identically regardless of where the bytes land. The Mac
+  should use `LocalCloneBackend` (extended with the fetch-and-fast-forward-check from the Split-Brain
+  section); Cloud Run uses `GraphQLBackend`. Both implement the same two-method Protocol.
+- Existing tests to extend, not rewrite from scratch: `engine/tests/test_idx_journal_cas.py`,
+  `test_journal_lock_retrofit.py`, `test_no_force_push.py` — all currently assume a real local
+  scratch repo; keep them as the `LocalCloneBackend` test suite and add a parallel suite against a
+  throwaway GitHub repo (or a mocked GraphQL transport) for `GraphQLBackend`.
+
+---
+
+## A2 Integration
+
+**Two new tools, not four, and not one monolith:**
+
+1. `get_technical_setup(ticker, date, timeframe)` — the Tier 4 synthesis payload: structure summary,
+   a handful of nearest levels (already clustered, not the raw list), active *confirmed* patterns,
+   key confirmation/divergence flags, named conflicts, and the decomposable evidence score. This
+   mirrors how `get_indicators` already bundles ~25 fields into one `IndicatorSnapshot` rather than
+   one tool per indicator — the same bundling instinct applies here.
+2. `get_technical_levels(ticker, timeframe)` — the full zone list (type, price_low/high, strength,
+   touch_count, last_tested, distance_from_price), separate because it is naturally a many-row
+   response the setup payload should not carry by default; called only when a finding needs to cite
+   a specific zone.
+
+**Why not `get_structure`/`get_patterns` as their own raw tools:** those are Tier 1/2 *intermediate*
+outputs already folded into `get_technical_setup`'s payload, per the TA spec's own example shape
+(`setup: {evidence: {structure, pattern, resistance_break, ...}}`). A separate raw-structure tool
+would be a strictly less useful, unbundled duplicate of data A2 already receives.
+
+**Response-size discipline:** `mcp_servers/envelope.py`'s `MAX_SERIES_ROWS = 500` and the
+already-flagged 25k-token MCP output ceiling both argue for keeping `get_technical_setup`'s payload
+bounded by construction (one setup object per ticker/date/timeframe, not a series) and
+`get_technical_levels` under the same truncate-and-flag contract every other series tool in
+`mcp_servers/idx_data/tools/market.py` already follows (`truncated: bool`, top-N by strength).
+
+**A2's tool order and evidence-only discipline:** `.claude/agents/a2.md`'s explicit call order
+("get_triggers, get_quote, get_ohlcv, get_indicators, get_flags, get_index") gains one step —
+`get_technical_setup` inserted after `get_indicators` — and its `tools:` frontmatter list gains
+`mcp__idx-data__get_technical_setup`(, `get_technical_levels`). No change is needed to A2's HARD
+RULE 1 enforcement (`write_analysis_artifact`'s schema-level rating/valuation-vocabulary refusal
+already covers any new `findings` entries regardless of which tool sourced them) — the new evidence
+is just more `findings`, each still carrying its own `as_of`/`source` copied verbatim from the new
+tool's `Envelope`, per A2's existing PIPE-06 discipline.
+
+**Multi-timeframe cost control:** A2 should call `get_technical_setup` once per timeframe it
+actually needs (daily by default; weekly/monthly only when cross-timeframe alignment matters for
+the trigger class that dispatched it), not receive all three timeframes crammed into one call —
+this keeps each response small and re-uses the existing per-call idiom rather than inventing a new
+one.
+
+---
+
+## Screener Pipeline
+
+**New entry point, not a mode flag:** `scripts/screener.py`, sibling to `scripts/daily_engine.py`,
+matching this codebase's established one-script-per-pipeline pattern (`daily_engine.py`,
+`backfill_phase3.py`, `catchup_phase11.py`). `daily_engine.py`'s docstring makes explicit,
+load-bearing promises ("ZERO TOKENS on a quiet day," a fixed six-step order) that a very
+differently-shaped weekly pipeline (rank whole universe → filter → shortlist ≤3 → dispatch) should
+not be interleaved into.
+
+**Deterministic ranking, zero tokens:** `engine/screener/rank.py::rank_universe(conn, as_of) ->
+list[ScreenerCandidate]` — pure composition of `engine.ta.setups` Tier 4 output, `indicators.
+adtv20_idr` (liquidity floor) and `fundamental_ratios` (fundamental floor), with thresholds declared
+in a new `policy/screener.md` (already reserved as a placeholder name in `engine/tests/
+test_policy_docs.py::RUBRIC_FILES`) — the same "constants live in policy, code reads them"
+discipline `engine/risk/limits.py` already models for RISK-0x.
+
+**No interaction with the trigger/risk engines is needed for ranking** — both are scoped to
+`positions/*.md` `HOLDING` rows (confirmed: `engine/triggers/positions.py`, `engine/risk/engine.py::
+load_holdings` both glob `positions/*.md`), and a screener candidate is by definition NOT a holding.
+The screener's shortlist is dispatched through the SAME `engine/analysis/dispatch.py` machinery, but
+needs a **new dispatch-plan shape**: `plan_dispatch`/`dispatch` today take `Sequence[TriggerRow]`,
+and a screener candidate has no `TriggerRow` at all (no trigger fired; it was ranked). This is new,
+explicit code — not a reuse-as-is.
+
+**Circuit breaker as a first-class, queryable outcome:** `nothing_qualified` must be a typed field
+on the screener's run outcome (mirroring `DailyRunOutcome.quiet`), persisted somewhere queryable
+(a new `screener_run_log` table, or an extension of the existing `run_log.jsonl` shape) so a
+12-week "how often did it return zero" trend is checkable the same way TRIG-06's quiet-day rate is
+today.
+
+**Shortlist → watchlist promotion needs a genuinely new write tool.** Every existing `idx-journal`
+write tool (`update_position`, `append_event`, `commit_decision`) requires its target file to
+already exist; none of them create a new `watchlist/<TICKER>.md`. A new `add_watchlist_entry` tool
+is required, and its CAS semantics are different in kind from the existing patch-an-existing-blob
+contract — the check here is "does this file already exist" (an existence/creation race), not
+"has this blob moved." Design it as its own small state machine rather than forcing it through
+`write_with_cas`'s blob-patch shape.
+
+**The universe-wide ETL gap is the largest hidden scope item in this milestone.** Reading
+`universe/tracked.yml` directly: it lists **7 tickers**, not 963, with the file's own comment
+"Scope is 7 tickers, not the ~963-ticker universe — screener-scale ingestion is M6 (deferred)."
+Two separate cost axes, and they scale differently:
+- **HTTP request cost does NOT scale with ticker count** — per `CLAUDE.md`'s own stack research,
+  `TradingSummary/GetStockSummary?length=-1&date=YYYYMMDD` returns the ENTIRE ~963-ticker universe
+  in one call per date. Widening daily OHLCV/flow ingestion to the full universe is not 963x more
+  IDX requests; it is closer to the same request count with a larger per-call payload.
+- **Per-ticker compute cost DOES scale with ticker count.** `adjust.write_adj_factors`,
+  `indicators.write_indicators`, and every new `engine/ta/*` module all run in an explicit
+  `for ticker in tickers` Python loop today (confirmed pattern in `engine/etl/ohlcv_flow.py::
+  run_for_date`, mirrored in `indicators.py::main`). At 963 tickers this loop remains correct but
+  its wall-clock cost is unmeasured. **Recommend an explicit cost-measurement spike before
+  committing to a weekly cadence design** — this is exactly the kind of unverified assumption this
+  project's own research discipline (CLAUDE.md's Cloudflare-egress precedent) says must be spiked,
+  not assumed.
+
+---
+
+## Concentration-Cap Removal — Concrete Blast Radius
+
+Read directly from `engine/risk/checks.py`, `engine/risk/limits.py`, `engine/risk/grandfather.py`,
+`engine/risk/engine.py`, `engine/risk/version.py`, `engine/schema/risk_verdict.py`,
+`engine/schema/grandfathered.py`, `engine/brief/render.py`, `policy/IPS.md`,
+`policy/grandfathered_breaches.yml`, and a repo-wide grep for grandfather/single_position/sector/
+top5 vocabulary:
+
+| File | Change |
+|---|---|
+| `engine/risk/checks.py` | Delete `check_single_position`, `check_sector`, `check_top5_concentration`; shrink `CHECK_ORDER` and `_CHECK_FUNCS` to `liquidity`, `ticker_flag`, `correlated_cluster` |
+| `engine/risk/limits.py` | Delete `SINGLE_POSITION_CAP_PCT`, `CONVICTION_LOW_CAP_PCT`, `CONVICTION_LOW_THRESHOLD`, `SECTOR_CAP_PCT`, `TOP5_CAP_PCT`, `TOP5_COUNT`, `TOP5_BREACH_VERDICT` (liquidity/correlation constants untouched) |
+| `engine/risk/grandfather.py` | Entire module retires — no surviving check calls `grandfather_for` |
+| `engine/schema/grandfathered.py` | Entire module retires alongside it |
+| `engine/risk/engine.py` | `build_book`'s `grandfathered` parameter/plumbing and `BookSnapshot.grandfathered` (in `engine/risk/book.py`) removed |
+| `engine/risk/version.py` | `RISK_RULESET_VER` bump mandatory — this changes the verdict-set output shape, exactly what the version stamp exists to gate |
+| `engine/schema/risk_verdict.py` | `CheckId` Literal narrows from 6 values to 3 — a schema-level breaking change |
+| `policy/IPS.md` | `## Position Sizing` and `## Grandfathered Breaches` rewritten with the removal reasoning recorded, per the v2.0 Key Decision's explicit text — not silently deleted |
+| `policy/grandfathered_breaches.yml` | Retired/archived |
+| `engine/schema/position.py` | `position_cap_pct` becomes vestigial once `check_single_position`'s `cap_coupling_ok` sanity check is gone — verify nothing else reads it before deciding whether to deprecate the frontmatter field itself |
+| `engine/brief/render.py::_section_risk` | **No change needed** — confirmed by reading the function: it is check-id-agnostic, loops over whatever rows exist, sorted generically |
+| `engine/tests/test_risk_checks.py`, `test_risk_engine.py` | Remove/rewrite cases for the three retired checks |
+| `engine/tests/test_grandfathered.py` | Deletes outright |
+| `engine/tests/test_risk_verdict_schema.py` | `CheckId` enumeration narrows |
+| `engine/tests/test_phase5_coverage.py` | Likely asserts all RISK-0x ids are exercised — needs updating to the new set |
+| `engine/tests/test_policy_docs.py`, `test_brief_render.py`, `test_brief_load.py` | Fixtures referencing single_position/sector/top5 rows need updating |
+| `mcp_servers/idx_data/tools/triggers_risk.py` | Response shape narrows automatically if it forwards rows generically (verify its own schema/docstring doesn't separately enumerate check ids) |
+| `scripts/record_override.py` | Verify whether any override-reason vocabulary is tied to RISK-01/04 specifically and needs narrowing |
+
+**One thing STATE.md flags that this reading does NOT confirm:** the blocker note names
+"`05-CALIBRATION.md`'s quiet-day rate" as touched by this removal. Quiet-day rate is computed from
+**trigger** evaluation (`engine/triggers/engine.py`), not risk verdicts — a book that stops BLOCKing
+on concentration can still fire `T_STOP`/`T_FLAG`/etc., so the quiet-day number should be
+structurally unaffected. Recommend an explicit empirical re-check in the removal phase rather than
+assuming the coupling STATE.md worried about is real.
+
+---
+
+## Scaling Considerations
+
+| Scale | What changes |
+|---|---|
+| **Daily book (~6-10 dispatched tickers, today's reality)** | TA Tiers 1-4 computed once per trading day inside `daily_engine.py`'s existing step chain; trivial cost, same order of magnitude as today's `indicators` step |
+| **Weekly full universe (~963 tickers, screener)** | The per-ticker Python loop (adjust → indicators → TA tiers) now runs 963x, not ~7x. HTTP fetch cost stays flat (one `GetStockSummary` call per date covers the whole universe) — **compute cost, not fetch cost, is the new bottleneck**, and it is currently unmeasured |
+| **Multi-timeframe (x3: daily/weekly/monthly)** | Multiplies whichever of the above is in play by roughly 3x for structure/levels/patterns; weekly/monthly bar COUNTS are much smaller per ticker (a 5-year daily history is ~1,250 rows; the same span is ~60 monthly bars), so the per-timeframe compute cost is NOT uniform — daily dominates |
+| **MCP response size** | Already-established `MAX_SERIES_ROWS=500` and the 25k-token MCP output ceiling (documented in `.planning/milestones/v1.0-research/ARCHITECTURE.md` §A2) apply identically to the two new tools; `get_technical_setup`'s single-object shape is bounded by construction, `get_technical_levels` needs the same truncate-and-flag discipline every series tool already has |
+
+**First bottleneck to actually break:** the weekly screener's per-ticker compute loop over ~963
+tickers — size it empirically (a timed dry run over even 100 tickers) before committing to a
+specific weekly cron window, rather than assuming it is cheap because the daily case is cheap.
 
 ---
 
 ## Anti-Patterns
 
-### AP1: Mutex-as-conflict-resolution for git writes
-**What people do:** serialize writes behind a lock and consider the concurrency problem solved.
-**Why it's wrong:** a lock serializes; it does not prevent a serialized writer from clobbering the previous writer's semantic change from a stale read. And on scale-to-zero compute the lock doesn't even span instances.
-**Instead:** compare-and-swap at the ref (`expectedHeadOid`) *and* at the blob (`expected_blob_sha`), with field-level patches and bounded retry. Then a lock is unnecessary.
+### Anti-Pattern 1: Trusting the flock to protect a file two different processes can now write from two different machines
 
-### AP2: The MCP server as the only way to read state
-**What people do:** route every reader through the MCP layer for "consistency," including code that could read the store directly.
-**Why it's wrong:** MCP is an *LLM* interface. Making a Python job speak JSON-RPC to reach files it could `git clone` adds latency, a failure mode, and a build-order dependency, for zero correctness gain. "No dual write" is about *authoritative homes*, not access paths.
-**Instead:** one shared library; MCP is one adapter over it, the engine is another.
+**What people do:** assume "we already have a lock, so concurrent writes are handled" and migrate
+`idx-journal` to Cloud Run without touching `daily_engine.py`'s commit paths.
+**Why it's wrong:** the flock is a same-filesystem primitive. Once Cloud Run's GraphQL writer has no
+filesystem to share, the lock silently stops meaning what it used to for the shared file
+(`ledger/predictions.jsonl` above all).
+**Instead:** collapse to one CAS-checked write mechanism (see Split-Brain Analysis).
 
-### AP3: Rules that live in prose
-**What people do:** put "dispatch at most 2 analysts per ticker" in `CLAUDE.md` and consider it enforced.
-**Why it's wrong:** it is a request, not a constraint. It is untestable, and when it is violated you find out from a token bill.
-**Instead:** rules that can be data go in a data file and get a unit test. Rules that must be enforced at runtime go in a `PreToolUse` hook that can return `permissionDecision: "deny"`.
+### Anti-Pattern 2: A generic "computed technical value" JSONB blob instead of typed, versioned tables
 
-### AP4: A generic query tool on the read-only MCP server
-**What people do:** ship `run_sql(query)` or `get_series(table, filters)` because it's flexible and saves adding tools.
-**Why it's wrong:** it hands the judgment plane a compute-plane capability. Every "the agent should calculate…" leak in this system will come through a generic tool.
-**Instead:** named tools returning named precomputed fields. When an agent needs a number that doesn't exist, that is a compute-plane ticket.
+**What people do:** dump the whole Tier 1-4 payload into one `indicators.extra_jsonb` column to
+avoid a schema migration.
+**Why it's wrong:** breaks the golden-file/`ENGINE_VER` discipline this whole compute plane depends
+on (a JSONB blob's internal shape isn't something a snapshot test can diff cleanly field-by-field),
+and makes the screener's SQL-level filtering (liquidity/fundamental floors joined against setup
+scores) either impossible or a JSONB-path query nobody will want to maintain.
+**Instead:** typed tables, one per tier's output, matching the existing `indicators`/
+`risk_verdicts` convention exactly.
 
-### AP5: Trusting schema alone to stop ratings
-**What people do:** define an A-tier output schema with no `rating` field and declare HARD RULE 1 enforced.
-**Why it's wrong:** grammar-constrained decoding controls *fields*, not the contents of a free-text string. "The setup looks attractive" is schema-valid.
-**Instead:** schema for shape + a vocabulary linter in a `SubagentStop` hook + the same linter in CI.
+### Anti-Pattern 3: Computing TA on-demand inside the MCP tool handler "to keep things simple"
 
-### AP6: Letting the orchestrator hold a filesystem
-**What people do:** the Routine has a real clone, so the orchestrator writes the daily brief with `Write` because it's right there.
-**Why it's wrong:** it bypasses every invariant the journal MCP enforces — the prediction coupling, CAS, commit-message structure, schema validation.
-**Instead:** `disallowedTools: Write, Edit` on the orchestrator. The clone is for *reading* and for the engine's own commits, never for judgment-plane writes.
+**What people do:** have `get_technical_setup` call `engine.ta.setups.synthesize_setup(...)` live,
+on every A2 call, reasoning "it's just Python, it's fast enough."
+**Why it's wrong:** it works for 1 ticker on 1 date and quietly becomes the wrong architecture the
+moment the same computation needs to run 963 times a week — two different call sites end up with
+two different performance profiles for what should be one shared, cached fact.
+**Instead:** always materialize (Pattern 2); the MCP tool is a pure Postgres read, identically for
+both the daily and the weekly caller.
 
-### AP7: Building on a research-preview product's specifics
-**What people do:** encode Routines' behaviour (fresh clone, `claude/` branch policy, connector plumbing) into the design.
-**Why it's wrong:** Routines is explicitly research preview — *"Behavior, limits, and the API surface may change."* Daily run caps and subscription-login requirements are policy, not architecture.
-**Instead:** treat the scheduler as a swappable trigger. Anything a Routine can do, a Cloud Run Job with the Agent SDK can also do. Keep agents, routing, and persistence outside the orchestrator so the swap costs a day.
+### Anti-Pattern 4: Folding the screener into `daily_engine.py` as an `--if-saturday` branch
+
+**What people do:** add a conditional inside the existing daily orchestrator to "reuse the
+scaffolding."
+**Why it's wrong:** `daily_engine.py`'s docstring is a set of promises (zero tokens on a quiet day,
+a fixed six-step order, one commit) that a fundamentally different pipeline shape (rank 963 →
+filter → shortlist → dispatch, weekly cadence, different failure semantics) would either violate or
+silently reinterpret.
+**Instead:** a new script, sharing library code (`engine/analysis/dispatch.py`, `engine/ta/*`)
+without sharing the orchestrator itself.
 
 ---
 
@@ -457,79 +613,110 @@ Record the MCP tool-call log per run. It is what makes provenance checkable, it 
 
 | Service | Integration pattern | Gotchas |
 |---|---|---|
-| GitHub (state) | GraphQL `createCommitOnBranch` with `expectedHeadOid` for writes; Contents/raw API for reads. PAT or GitHub App in Secret Manager. | Commits come back GPG-signed and verified. 5,000 req/hr authenticated — ample. Batch a whole pipeline's file changes into one commit; that also makes the commit readable, which is the point of using git. |
-| Claude (judgment) | Routine (subscription billing) or Agent SDK (API-key billing). Not both. | Routines require a claude.ai login; unavailable via Console API key, Bedrock, Vertex, Foundry. Daily run caps apply per account. |
-| MCP transport | Streamable HTTP only. FastMCP `stateless_http=True, json_response=True`. | HTTP+SSE (2024-11-05) is deprecated and eligible for removal — do not implement it. Set per-server `timeout` in `.mcp.json` for cold starts. |
-| TimescaleDB | psycopg3 from ETL/engine/MCP. Connection pooling matters on scale-to-zero — cold connection setup is on the critical path of the first tool call. | Hypertables on `ohlcv`, `indicators`, `flow`, `macro` (already specified). Add `run_log` natural key and an `etl_watermark` table. |
-| IDX site | Scrape + content-hash dedup. | §13.2's alert (zero announcements in 3 trading days) is the canary. Wire it in M1, not later. |
+| Neon Postgres | psycopg3, same `engine/etl/db.py` connection helper, DSN swapped from local to Neon | Free tier is 0.5 GB / 100 CU-h — size the new `ta_*` tables against it before committing; `indicators` alone was already estimated at hundreds of MB universe-wide in v1.0 research, so a 963-ticker `ta_setups` table needs sizing too |
+| Cloud Run (`idx-data`) | Streamable HTTP, `stateless_http=True`, OAuth or static bearer | stdio's "process-spawn boundary is the auth" (current `server.py` docstring) stops being true; needs a real auth layer |
+| Cloud Run (`idx-journal`) | GraphQL `createCommitOnBranch` + `expectedHeadOid`, no local clone | See Split-Brain Analysis — this is the load-bearing risk item |
+| GitHub GraphQL API | One mutation per commit, batched file changes | 5,000 req/hr authenticated is ample; batch a whole transactional write (e.g. `commit_decision`'s position+ledger pair) into one mutation call, matching the existing "one commit or none" guarantee |
+| Claude mobile/desktop (OAuth connector) | Connects to the Cloud Run `idx-data`/`idx-journal` endpoints | Per v1.0 research: OAuth is the GA path for claude.ai connectors; static header auth is beta/gated — plan for OAuth as the primary mechanism, not the fallback |
 
 ### Internal boundaries
 
 | Boundary | Communication | Notes |
 |---|---|---|
-| ETL ↔ engine | Via TimescaleDB only | Never in-process; ETL failure must not fail indicator computation for other tickers |
-| engine ↔ git | Direct, shallow clone, via `engine.positions` | Reading the authoritative store directly. Not a dual-write. |
-| engine ↔ `idx-journal` | **None.** | Removes §7.4's coupling; unblocks parallel M2 work |
-| `idx-data` ↔ `idx-journal` | **None.** Separate processes, shared library, separate deploys | Different failure semantics per §10.1 |
-| orchestrator ↔ subagents | Agent tool; delegation prompt in, final message out | Only the prompt string crosses. Verified. |
-| subagents ↔ state | MCP tools only. Never `Write`/`Edit`/`Bash`. | The doorway. |
-| hooks ↔ everything | `PreToolUse` (can deny), `SubagentStop` (can block), `PostToolUse` (can rewrite output via `updatedToolOutput`) | Code plane policing judgment plane. The blueprint has no equivalent concept — add it. |
+| `engine/ta/*` tiers ↔ each other | Direct Python import, one-directional (Tier N imports Tier <N only) | Enforce with an import-direction test, mirroring `engine/tests/test_repo_layout.py` |
+| `engine/ta/*` ↔ Postgres | Thin DB shell per module, matching `indicators.py`'s `compute_from_bars`/`compute_indicators` split | Keeps every tier's core logic golden-testable with no live database |
+| `engine/screener/rank.py` ↔ `engine/ta/setups.py` | Reads already-materialized `ta_setups` rows, never recomputes | Pattern 2 |
+| `engine/screener/*` ↔ `engine/analysis/dispatch.py` | Reuses the A-tier dispatch/artifact-writing machinery via a new, explicit dispatch-plan type — NOT `policy/routing.yml`'s trigger-class keys, which assume a `TriggerRow` that a screener candidate does not have | New code, not a reuse-as-is |
+| `mcp_servers/idx_journal` ↔ `engine/journal/backend.py` | `JournalBackend` Protocol, two implementations | Pattern 4 |
+| `scripts/daily_engine.py` ↔ `engine/journal/backend.py` | Should ALSO go through `LocalCloneBackend`, not its own bespoke subprocess-git calls | Split-Brain fix |
+| A2 (`.claude/agents/a2.md`) ↔ `mcp_servers/idx_data/tools/technical.py` | Two new bundled tools, same Envelope/provenance discipline as every existing tool | A2 Integration section |
 
 ---
 
-## Scaling Considerations
+## Suggested Build Order
 
-Scale here is not users; it is tickers, trading days, and tokens.
+Dependencies stated explicitly; items on the same lettered phase are parallel-safe.
 
-| Scale | What changes |
-|---|---|
-| **5 positions / ~20 watchlist (now)** | Everything fits. Sub-second clones, trivial Postgres, ~$0 compute. The bottleneck is entirely human: writing theses. |
-| **~50 watchlist** | `get_daily_triggers` output approaches Claude Code's 25k-token MCP truncation limit — return summaries, not full evidence payloads. Indicator computation still trivial. |
-| **~900 tickers (full IDX, needed for M6 screener)** | ETL becomes the bottleneck (yfinance rate limits, IDX scraping politeness). Indicators need batching. Hypertable compression starts mattering. The screener's hard filters must run in SQL, never in Python-over-all-rows. Deferred with M6 — but keep the ETL interface batch-shaped so this isn't a rewrite. |
-| **Token spend** | The real scaling axis. P0 gating is the whole cost control (§12.4). If quiet-day rate drops below ~70%, cost scales linearly with false triggers. Instrument trigger precision (§14.2) from M2, not M5 — it is the input to the only cost lever you have. |
+**Phase A — Cloud foundation (gates everything cloud-related):**
+1. Neon Postgres provisioning; size the v1.0 tables plus the planned new `ta_*`/`ohlcv_resampled`
+   tables against the free tier before committing (STATE.md's own flagged concern).
+2. `idx-data` → Cloud Run + HTTP transport + auth — ships first, same rationale v1.0's own research
+   already established ("cheapest way to de-risk the MCP deployment story on a server where a bug
+   cannot corrupt state").
+3. `idx-journal` GraphQL `JournalBackend` — build and test **in isolation** first (a throwaway
+   scratch GitHub repo, create/read/CAS-conflict probes) before wiring it into
+   `mcp_servers/idx_journal/tools/writes.py`. This is STATE.md's own named highest-risk item;
+   treat it as a spike, not a checkbox.
 
-**First bottleneck to actually break:** MCP response size against the 25k-token cap, on `get_ohlcv` and `get_daily_triggers`. Design read tools to return windows and summaries from day one.
+**Phase B — parallel with A, zero cross-dependency (do these while A is in flight):**
+4. Concentration-cap removal (mapped concretely above).
+5. Reflection/lessons agent (`policy/lessons.md`) — works purely off git history, no DB/TA/cloud
+   dependency at all.
+6. SEED-002 (manual disclosure entry) / SEED-003 (quarterly de-cumulation) — independent data-plane
+   work.
+
+**Phase C — depends on A.3's spike succeeding:**
+7. Wire the real `JournalBackend` (`GraphQLBackend`) into `mcp_servers/idx_journal/tools/writes.py`'s
+   four tools (refactor `apply_write` closures into render-then-commit).
+8. **The split-brain fix in `scripts/daily_engine.py` and `scripts/record_override.py`** — bring
+   both onto `LocalCloneBackend` (with the fetch-and-fast-forward-check). This MUST land before
+   Cloud Run's `idx-journal` is pointed at the production repo, not after.
+
+**Phase D — parallel with C, depends only on A.1 (Neon schema applied):**
+9. `engine/ta/timeframe.py` + new tables + `TA_ENGINE_VER` scaffolding — build the storage and
+   test harness first so every subsequent tier has somewhere to write.
+10. `engine/ta/structure.py` + `engine/ta/levels.py` (parallel-buildable with each other).
+11. `engine/ta/breakouts.py` (depends on 10).
+12. `engine/ta/patterns.py` (depends on 10).
+13. `engine/ta/confirmation.py` (depends on 10-12).
+14. `engine/ta/setups.py` (depends on 10-13 — last by construction).
+15. Wire into `scripts/daily_engine.py::DATA_STEPS` as a new `("ta", ...)` step.
+
+**Phase E — depends on D:**
+16. A2 integration: `get_technical_setup`/`get_technical_levels` tools, `.claude/agents/a2.md`
+    update. Ship before the screener so the TA engine is validated by real daily use first.
+
+**Phase F — depends on A/C:**
+17. Push notification + OAuth mobile/desktop connector wiring.
+
+**Phase G — depends on D fully; largest unknown in the milestone:**
+18. Cost-measurement spike: time the existing adjust+indicators loop (plus the new TA tiers) over a
+    sample of the full ~963-ticker universe BEFORE committing to a weekly cadence design.
+19. Universe-wide daily OHLCV/flow ETL (one `GetStockSummary?length=-1` call/date, per CLAUDE.md's
+    own stack finding — request cost stays flat; only the per-ticker compute loop scales).
+20. `engine/screener/rank.py` + `policy/screener.md` + `scripts/screener.py` (new weekly entry
+    point) + `nothing_qualified` circuit breaker/`screener_run_log`.
+21. New `add_watchlist_entry` idx-journal write tool (existence-based CAS, not a blob patch).
+22. Screener → A-tier dispatch integration (new dispatch-plan type, reusing `engine/analysis/
+    dispatch.py`).
+
+**Phase H — no dependency, slot in anytime after A:**
+23. Weekly digest (read-only rollup of triggers/thesis-changes/risk state) — lowest-risk item in
+    the milestone, independent of the TA engine and screener.
 
 ---
 
 ## Sources
 
-**Official — Claude Code / Agent SDK** (all fetched 2026-08-05, HIGH confidence)
-- [Create custom subagents](https://code.claude.com/docs/en/sub-agents) — context isolation, `tools`/`disallowedTools`, background default, concurrency/depth/session limits, fork isolation caveat
-- [Subagents in the SDK](https://code.claude.com/docs/en/agent-sdk/subagents) — `AgentDefinition`, what subagents inherit, parallelization, tool restrictions
-- [Orchestrate subagents at scale with dynamic workflows](https://code.claude.com/docs/en/workflows) — `agent()`, `pipeline()`, `schema`, 16-concurrent / 1000-agent caps, resume semantics
-- [Automate work with routines](https://code.claude.com/docs/en/routines) — Anthropic-managed cloud, per-run repo clone from default branch, `claude/` branch push policy, connector/`.mcp.json` constraints, network allowlist, one-hour minimum interval, daily caps
-- [Connect Claude Code to tools via MCP](https://code.claude.com/docs/en/mcp) — transports, `--header` bearer auth, scopes, `.mcp.json` approval, `MAX_MCP_OUTPUT_TOKENS`
-- [Hooks](https://code.claude.com/docs/en/hooks) — `PreToolUse` `permissionDecision: "deny"`, `SubagentStop` blocking, `PostToolUse` `updatedToolOutput`, `agent_id`/`agent_type` in subagent hook input
-
-**Official — MCP specification** (revision `2026-07-28`, HIGH confidence)
-- [Transports overview](https://modelcontextprotocol.io/docs/concepts/transports)
-- [Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http) — removal of protocol-level sessions and the GET stream; HTTP+SSE deprecated
-- [Authorization](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization) — OAuth 2.1, RFC 9728; authorization is OPTIONAL
-
-**Official — Anthropic platform / claude.ai** (HIGH confidence)
-- [Structured outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs) — `output_config.format`, `strict: true` tool use, grammar-constrained decoding
-- [Third party connectors with remote MCP](https://claude.com/docs/connectors/custom/remote-mcp) — OAuth vs request-header auth; header auth is beta and gated, allowlisted header names, max four
-
-**Official — Google Cloud** (HIGH confidence)
-- [Configure Cloud Storage volume mounts for Cloud Run services](https://docs.cloud.google.com/run/docs/configuring/services/cloud-storage-volume-mounts) — GCS FUSE has no file locking; last write wins
-- [Configure an ephemeral disk for Cloud Run services](https://docs.cloud.google.com/run/docs/configuring/services/ephemeral-disk) — `/tmp` not durable, not shared between instances
-
-**Official — GitHub** (MEDIUM–HIGH confidence)
-- [A simpler API for authoring commits](https://github.blog/changelog/2021-09-13-a-simpler-api-for-authoring-commits/) — `createCommitOnBranch`, automatic GPG signing. `expectedHeadOid` semantics inferred from the mutation's input schema rather than read verbatim — **verify against the GraphQL schema before implementing.**
-- [REST API endpoints for Git trees](https://docs.github.com/en/rest/git/trees) — blobs/tree/commit/ref path as the REST fallback
-
-**Ecosystem** (MEDIUM confidence — community sources, corroborated)
-- [FastMCP stateless mode](https://gofastmcp.com) / [Deploy a stateless MCP server on Modal](https://modal.com/docs/examples/mcp_server_stateless) — `stateless_http=True`, `json_response=True` for multi-instance/serverless
-- [cyanheads/git-mcp-server](https://github.com/cyanheads/git-mcp-server), [Top MCP servers for Git tools](https://apidog.com/blog/top-10-mcp-servers-for-git-tools/) — surveyed for prior art; all wrap a local clone for developer-machine use. **No production remote git-as-database MCP found.**
-- [Claude Routines guide](https://www.mindstudio.ai/blog/claude-code-routines-scheduled-agents) — launch timing and plan limits, corroborated against official docs
-
-**Unverified / flagged**
-- Whether a cloud Routine auto-approves a committed `.mcp.json` (workspace-trust interaction). **Spike this before committing M3 to the Routine path.**
-- Whether a saved `/workflow` command can be invoked from a Routine prompt — docs confirm the `ultracode` *keyword* does not fire from a scheduled-task prompt, but say nothing about saved workflow commands.
-- `expectedHeadOid` exact conflict-error shape and retry semantics.
-- Cloud Run cold-start latency for a stateless FastMCP container against the 17:30 pipeline window — measure in M1.
+- Direct reading of: `scripts/daily_engine.py`, `engine/journal/cas.py`,
+  `mcp_servers/idx_journal/server.py`, `mcp_servers/idx_journal/tools/writes.py`,
+  `mcp_servers/idx_data/server.py`, `mcp_servers/idx_data/tools/market.py`, `mcp_servers/envelope.py`,
+  `engine/compute/indicators.py`, `engine/compute/version.py`, `engine/risk/checks.py`,
+  `engine/risk/engine.py`, `engine/risk/grandfather.py`, `engine/risk/limits.py`,
+  `engine/brief/render.py`, `.claude/agents/a2.md`, `policy/IPS.md`, `policy/routing.yml`,
+  `engine/schema/watchlist.py`, `universe/tracked.yml`, `infra/schema.sql`, `.planning/PROJECT.md`,
+  `.planning/STATE.md`, `.planning/seeds/SEED-001-weekly-stock-screener.md` (all HIGH confidence —
+  read directly, 2026-09-12)
+- `.planning/milestones/v1.0-research/ARCHITECTURE.md` — the v1.0 architecture research this
+  document builds on, especially §A1 (git-as-database), §A2 (MCP deployment reality), §A5 (build
+  order precedent for idx-data shipping before idx-journal)
+- `VINN Technical Analysis Enhancement — Implementation Request.md` — the operator's TA
+  specification and its stated architectural principles (evidence-only A2, deterministic compute,
+  `ENGINE_VER` discipline, computational-cost awareness)
+- `CLAUDE.md` — the corrected technology-stack reference, specifically §3.1 (IDX `GetStockSummary`
+  single-call-for-whole-universe finding, load-bearing for the screener's ETL cost analysis) and §7
+  (Claude orchestration / MCP auth findings)
 
 ---
-*Architecture research for: semi-automated single-operator IDX equity research system (M0–M3)*
-*Researched: 2026-08-05*
+*Architecture research for: VINN v2.0 (Cloud, Technical Depth & Idea Generation) — integration against the shipped v1.0 system*
+*Researched: 2026-09-12*

@@ -1,17 +1,17 @@
 ---
 gsd_state_version: 1.0
-milestone: v1.0
-milestone_name: milestone
-status: verifying
-stopped_at: "Completed 12-04-PLAN.md: closed OPS-03's remaining gap (12-VERIFICATION.md truth #8) -- upsert_run_row's carry-forward is now gated on row.status != FAILED, and RunLogRow._coherent rejects FAILED+committed=True at validation time. 133/133 Phase 12 tests pass, ruff/mypy clean. Findings #2/#3 from 12-VERIFICATION.md remain open, carried forward."
-last_updated: "2026-09-12T03:22:36.097Z"
+milestone: v2.0
+milestone_name: cloud-technical-depth-idea-generation
+status: defining_requirements
+stopped_at: "Milestone v2.0 started. PROJECT.md updated with the Current Milestone section, five new Key Decisions, and revised Out of Scope entries (M6 screener moved in, M5 split three ways). Next: research decision, then REQUIREMENTS.md, then roadmap."
+last_updated: "2026-09-12T00:00:00.000Z"
 last_activity: 2026-09-12
 progress:
-  total_phases: 13
-  completed_phases: 13
-  total_plans: 113
-  completed_plans: 113
-  percent: 100
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
@@ -21,16 +21,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-08-05)
 
 **Core value:** Never lose a thesis or the reasoning behind it — every position has a written, falsifiable rationale in git, and every rated call is logged so decision quality becomes measurable rather than remembered.
-**Current focus:** Phase 12 — ledger-write-safety-grading-fix
+**Current focus:** Milestone v2.0 — Cloud, Technical Depth & Idea Generation
 
 ## Current Position
 
-Phase: 999.1
-Plan: Not started
-Status: Phase complete — ready for verification
-Last activity: 2026-09-12
+Phase: Not started (defining requirements)
+Plan: —
+Status: Defining requirements
+Last activity: 2026-09-12 — Milestone v2.0 started
 
-Progress: [██████████] 100%
+Progress: [░░░░░░░░░░] 0%
 
 ## Performance Metrics
 
@@ -101,12 +101,14 @@ None yet.
 
 ### Blockers/Concerns
 
-- **Spike 1 (Phase 2) — unresolved.** Whether the `curl_cffi` recipe survives a ~1,250-request backfill from the production host. Blocks the hosting decision and all of Phase 3. Fallback ladder documented in research/SUMMARY.md Part 5.
-- **Spike 2 (Phase 2) — unresolved.** Whether the IDX `Remarks` fixed-width field decodes reliably. Blocks DATA-09/DATA-10 and `T_FLAG`. Fallback: `ListingBoard == "Watchlist"` plus announcement filtering.
-- **Spike 3 (Phase 9) — unresolved.** Whether a scheduled Claude routine reaches a project MCP server without a blocking approval prompt. Blocks all agent definitions. Fallback: Agent SDK over localhost on the same host.
-- **IND-05 is a gate, not a task.** The corporate-action replay test must pass before the data plane is considered complete — an unadjusted rights issue corrupts every indicator silently.
-- **TRIG-06 gate — RESOLVED 2026-09-02 by operator accept-as-is.** Quiet-day rate is 68.25%, below the 80% floor; the operator re-signed off on 2026-09-02 accepting it and letting Phase 9 (already built and run on it) stand. Rationale and the Phase 9 sequencing-bypass acknowledgement: `.planning/phases/05-trigger-risk-engine/05-CALIBRATION.md` § `Phase 10 Operator Re-Sign-off`. Reopens if a position gains `buy_zone`/`stop`/`targets`, DATA-15 lands, or the book grows past three positions.
-- Nothing is provisioned — no host, no database, no accounts. Phase 2 makes the hosting decision on Spike 1 evidence.
+**All v1.0 blockers are resolved** — Spikes 1/2/3 closed in Phases 2 and 9, IND-05's replay gate is CI-enforced on every push, TRIG-06 accepted as-is by dated operator sign-off 2026-09-02. Carried forward for v2.0:
+
+- **Journal CAS loses its filesystem.** Moving `idx-journal` to Cloud Run removes the local clone and `flock` that Phase 8's compare-and-swap is built on. The replacement is the GitHub GraphQL `createCommitOnBranch` + `expectedHeadOid` design this project already specified in v1.0 and shelved — but that design has **no production prior art** and was never built. Treat it as the highest-risk item in the Cloud Run work and spike it before anything depends on it.
+- **Cloudflare egress must not regress.** Phase 2's spike passed 1250/1250 only from the operator's residential IP. ETL deliberately stays on the Mac for this reason. Any phase that proposes moving a fetch path to Cloud Run needs its own egress evidence, not an assumption.
+- **Neon Free is 0.5 GB.** The live database holds 1.1M+ OHLCV rows plus indicators, announcements and financials. Size it against the free tier before migrating; Neon Launch (~$2–4/mo) is the documented fallback and fits the $50 budget.
+- **`nothing_qualified` is a gate, not a metric.** The screener must be able to return zero ideas. If the circuit breaker never fires in twelve weeks, the threshold is wrong — instrument it from the first run, not retrospectively.
+- **`ENGINE_VER` discipline holds across the TA work.** Fourteen new deterministic capabilities land in the compute plane; every change to an indicator calculation still requires an explicit version bump, and existing golden snapshots must not be edited to make new code pass.
+- **Concentration-cap removal touches shipped, tested code.** RISK-01 and RISK-04 have passing test suites and calibration history built on them. Removing them is a deletion with blast radius into `05-CALIBRATION.md`'s quiet-day rate, the daily brief's risk section, and `policy/IPS.md` — not a config flag.
 
 ### Quick Tasks Completed
 
@@ -137,6 +139,6 @@ Items acknowledged and deferred at v1.0 milestone close on 2026-09-12 (see `.pla
 
 ## Session Continuity
 
-Last session: 2026-09-12T03:47:00.000Z
-Stopped at: Completed quick task 260912-eoi: renamed project from "IDX Research System"/idx-research to VINN (pyproject.toml, uv.lock, RUNBOOK.md, CLAUDE.md/PROJECT.md/ROADMAP.md/research-SUMMARY.md, and the GitHub repo Vegant12/idx-research -> Vegant12/vinn with local remote updated). mcp_servers/idx_data/idx_journal, .mcp.json, the live launchd label, and IDX_RESEARCH_BLUEPRINT.md deliberately unchanged.
+Last session: 2026-09-12
+Stopped at: Milestone v2.0 "Cloud, Technical Depth & Idea Generation" started via /gsd-new-milestone. Scope confirmed across two rounds of questioning: remote MCP on Cloud Run + Neon, pull-and-push delivery to Claude mobile/desktop, all four TA tiers, weekly digest + SEED-001 screener, reflection agent, removal of all three concentration caps, and SEED-002/SEED-003. PROJECT.md and STATE.md updated and committed. Next: research decision, REQUIREMENTS.md, then roadmap.
 Resume file: None

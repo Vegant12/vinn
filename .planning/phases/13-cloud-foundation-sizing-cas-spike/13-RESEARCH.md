@@ -328,17 +328,19 @@ mutation($input: CreateCommitOnBranchInput!) {
 | A3 | Neon's Free tier is available in all 8 listed AWS regions (no region-specific Free-tier gating) | Pattern 3 (Region choice) | If a specific region turns out to be Launch-tier-only, the region recommendation would need to shift to a still-nearby but Free-eligible alternative (e.g., `aws-us-east-1` instead of `aws-us-west-2`) — moderate risk to the specific region pick, no risk to the overall provisioning approach. Verify directly in the Neon console when creating the project (a two-click check) before treating the region choice as final. |
 | A4 | A client-side `httpx` timeout shorter than GitHub's server-side processing time reliably reproduces the "sent but response lost" scenario, without needing a proxy/toxiproxy-style deliberate connection kill | Pitfall 1 (spike test plan) | If a plain short timeout doesn't reliably produce a true "server processed it, client never learned" outcome (e.g., if `httpx` always successfully cancels before the server received anything), the spike would need a lower-level injection mechanism (a local TCP proxy that forwards the request then drops the connection before relaying the response) to genuinely test JRNL-10. This is a real risk to the spike's methodology, not just a cosmetic detail — flagged explicitly for the planner to build a fallback injection method into the plan rather than assume the simple timeout approach works on the first try. |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **Does the WAN-write budget need to account for Neon's autosuspend on EVERY run, or can autosuspend be disabled/mitigated on Free?**
    - What we know: Neon Free's autosuspend is 5 minutes and is not documented as configurable on the Free tier (Launch/Scale tiers have more autosuspend control, per `PITFALLS.md` Pitfall 2).
    - What's unclear: whether a scheduled "wake ping" a few minutes before the 20:00/22:00 WIB `launchd` fire (Pitfall 2's mitigation #4) is worth building in THIS phase, or whether it's acceptable to just fold the cold-start tax into the measured budget and defer the wake-ping optimization to a later phase if the budget proves too tight.
    - Recommendation: measure both cold and warm (Pitfall 4 above) in this phase; defer the wake-ping mechanism itself unless the cold-start tax alone threatens the 20:00→22:00 fallback window.
+   - **RESOLVED:** Fold the cold-start tax into the measured budget; defer the wake-ping mechanism. See `13-03-PLAN.md` (`COLD_IDLE_MINUTES = 6.0`, ensuring autosuspend has actually triggered before a `--cold` sample) and `13-06-PLAN.md` (operationalizes the cold/warm decomposition without building a wake-ping).
 
 2. **What exact wall-clock number should the WAN-write budget be?**
    - What we know: local writes are effectively instantaneous (sub-millisecond per query, local Docker Postgres); the nightly job's total `run_date()` wall-clock time today is not captured anywhere in the research read this session (worth pulling from `run_log`/`etl_run_log`'s existing timestamps as the local baseline before proposing a multiplier).
    - What's unclear: the exact current local baseline wall-clock time for a full `run_date()` invocation.
    - Recommendation: the plan's first task should query `etl_run_log`'s own timestamp columns for the last several real runs to establish the local baseline empirically (this data already exists in the local database — no new instrumentation needed to get the *local* number), then apply the cold+warm Neon measurement from Pitfall 4 to propose a concrete ceiling (e.g., "local baseline × 3, or an absolute 10-minute ceiling, whichever is larger, checked against the 20:00→22:00 WIB fallback window").
+   - **RESOLVED:** `WARM_BUDGET_SECONDS = 60.0`, `COLD_BUDGET_SECONDS = 90.0`, `RUN_TOTAL_BUDGET_SECONDS = 900.0`, derived from the real 348.4s local run on 2026-09-10 and the 20:00→22:00 WIB fallback window. See `13-03-PLAN.md` for the constants and derivation, `13-06-PLAN.md` for the measured verdict and operator agreement gate.
 
 ## Environment Availability
 

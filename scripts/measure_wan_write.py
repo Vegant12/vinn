@@ -1,0 +1,238 @@
+"""scripts/measure_wan_write.py -- CLOUD-04 (Phase 13). WAN-write timing harness.
+
+CLOUD-04 says "within a measured, agreed wall-clock budget -- not 'it completed once'". This
+harness exists precisely because "it completed once" is explicitly NOT the acceptance criterion:
+it builds a REPRESENTATIVE ~1,850-row, five-table batch (the same shape a real nightly
+`daily_engine.py` run writes, sized off real `etl_run_log` counts, never a `SELECT 1`), times it
+against local Postgres and against Neon in both a warm and a deliberately-idle cold branch, and
+declares PASS/FAIL against pre-declared wall-clock ceilings.
+
+It writes ONLY synthetic rows -- every row is tagged with a `ZZWAN*` ticker (four ticker-keyed
+tables) or `source == "wan_measure"` (etl_run_log), and every `ts` falls in the year 1900, a
+range no real IDX market data occupies -- and it deletes every one of them on exit, so a
+measurement run never pollutes real market data.
+
+This module is built in two layers: this pass (Task 1) gives it the baseline reader, budget
+constants, and a deterministic synthetic batch builder. Task 2 adds the timing modes, the JSONL
+evidence log, and the CLI/verdict logic that turns these primitives into a runnable harness.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import re
+import statistics
+from pathlib import Path
+from typing import Any
+
+import psycopg
+
+from engine.config import Settings
+from engine.ledger.run_log_store import RUN_LOG_PATH, read_run_log
+
+PHASE_DIR = Path(".planning/phases/13-cloud-foundation-sizing-cas-spike")
+DEFAULT_LOG = PHASE_DIR / "13-wan-write-log.jsonl"
+
+SYNTHETIC_TICKER_PREFIX = "ZZWAN"      # never a real IDX ticker
+SYNTHETIC_SOURCE = "wan_measure"       # tags every synthetic row for cleanup
+SYNTHETIC_YEAR = 1900                  # a ts range no real market data occupies
+BASELINE_RUNS = 10
+DAILY_RUN_KEY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+# Per-table minimum row counts for the representative "typical night" batch. Floors, not
+# targets: the real per-source counts come from etl_run_log and win when larger.
+# 7 = the current universe/tracked.yml scope; 1820 = 7 tickers x 260 trading days, the
+# indicator-recompute window Phase 11 added, which is the heaviest single-night write.
+FLOOR: dict[str, int] = {
+    "ohlcv": 7, "flow": 7, "ticker_flags": 7, "indicators": 1820, "etl_run_log": 6,
+}
+
+# ---------------------------------------------------------------------------
+# CLOUD-04 BUDGET. CONTEXT.md left this number to planning's discretion; these are it.
+# Derived from the real local baseline: the last full OK nightly run (2026-09-10) took
+# 348.4 s end to end, dominated by paced IDX fetches, not by database writes. The launchd
+# schedule fires at 20:00 WIB with a 22:00 WIB fallback and a 23:20 WIB watchdog cutoff, so
+# the whole run has a ~2 h window. Adding WAN database latency must not eat that window.
+# ---------------------------------------------------------------------------
+WARM_BUDGET_SECONDS = 60.0     # representative batch, Neon pooled endpoint, warm branch
+COLD_BUDGET_SECONDS = 90.0     # same batch after >= COLD_IDLE_MINUTES idle; implies a
+                               # cold-start tax budget of 30 s (Neon Free autosuspends at 5 min)
+COLD_IDLE_MINUTES = 6.0        # idle time required before a --cold run is honest
+RUN_TOTAL_BUDGET_SECONDS = 900.0   # whole-nightly-run ceiling, checked post-cutover in plan 13-06
+                                   # against ledger/run_log.jsonl duration_s. 348 s observed
+                                   # local + <= 90 s cold DB tax leaves > 100 min of margin.
+
+
+def resolve_target_dsn(target: str, settings: Settings) -> str:
+    """`target` is "local" or "neon". Raises ValueError naming the missing env var when the
+    corresponding DSN is unset -- never falls back to a default database."""
+    if target == "local":
+        if settings.postgres_dsn is None:
+            raise ValueError(
+                "IDX_POSTGRES_DSN is not set. Set it in .env before measuring the local "
+                "baseline or running --local."
+            )
+        return settings.postgres_dsn.get_secret_value()
+    if target == "neon":
+        if settings.neon_dsn_pooled is None:
+            raise ValueError(
+                "IDX_NEON_DSN_POOLED is not set. Set it in .env before running --warm or --cold."
+            )
+        dsn = settings.neon_dsn_pooled.get_secret_value()
+        if "-pooler." not in dsn:
+            raise ValueError(
+                "IDX_NEON_DSN_POOLED does not look like the pooled endpoint (expected "
+                "'-pooler.' in the host). Everyday traffic must use the pooled endpoint; the "
+                "unpooled one is for migrations only."
+            )
+        return dsn
+    raise ValueError(f"unknown target: {target!r}")
+
+
+def local_baseline(path: Path = RUN_LOG_PATH) -> dict[str, Any]:
+    """The real local wall-clock baseline from `ledger/run_log.jsonl`, over the last
+    `BASELINE_RUNS` OK runs. SKIPPED/FAILED/PARTIAL rows are excluded -- they exit before, or
+    fail during, a real full run and would understate the true per-night cost. A log with zero
+    OK rows returns nulls rather than raising."""
+    rows = read_run_log(path)
+    ok_rows = [row for row in rows if row.status == "OK" and row.duration_s is not None]
+    ok_rows.sort(key=lambda row: row.date)
+    considered = ok_rows[-BASELINE_RUNS:]
+
+    if not considered:
+        return {
+            "runs_considered": 0,
+            "median_duration_s": None,
+            "max_duration_s": None,
+            "latest_ok_date": None,
+        }
+
+    durations = [row.duration_s for row in considered]
+    return {
+        "runs_considered": len(considered),
+        "median_duration_s": statistics.median(durations),
+        "max_duration_s": max(durations),
+        "latest_ok_date": considered[-1].date.isoformat(),
+    }
+
+
+def db_baseline(conn: psycopg.Connection[Any]) -> dict[str, int]:
+    """MAX `rows_written` per `source`, across the last 10 distinct daily `run_key` values in
+    `etl_run_log` -- the real per-source write volume the synthetic batch is sized from."""
+    sql = """
+        SELECT source, MAX(rows_written) AS rows_written
+        FROM etl_run_log
+        WHERE run_key IN (
+            SELECT DISTINCT run_key FROM etl_run_log
+            WHERE run_key ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+            ORDER BY run_key DESC LIMIT 10)
+        GROUP BY source
+    """
+    with conn.cursor() as cur:
+        cur.execute(sql)
+        return {row[0]: int(row[1]) for row in cur.fetchall()}
+
+
+def batch_sizes(db_counts: dict[str, int]) -> dict[str, int]:
+    """Per target table, the larger of the real db count and the documented floor."""
+    return {table: max(db_counts.get(table, 0), floor) for table, floor in FLOOR.items()}
+
+
+def _ticker_ts(i: int) -> tuple[str, dt.date]:
+    ticker = f"{SYNTHETIC_TICKER_PREFIX}{(i % 7) + 1}"
+    ts = dt.date(SYNTHETIC_YEAR, 1, 1) + dt.timedelta(days=i // 7)
+    return ticker, ts
+
+
+def build_batch(sizes: dict[str, int]) -> dict[str, list[dict[str, Any]]]:
+    """Deterministic synthetic rows for the five target tables, sized by `sizes`. Every
+    ticker-keyed row is tagged `ZZWAN*`/year 1900; `etl_run_log` rows are tagged
+    `source=SYNTHETIC_SOURCE`. Numeric fill is derived from the row index only -- no
+    randomness, no wall-clock reads -- so two calls with the same sizes are byte-identical."""
+    as_of = dt.date(SYNTHETIC_YEAR, 12, 31)
+
+    ohlcv_rows: list[dict[str, Any]] = []
+    for i in range(sizes.get("ohlcv", 0)):
+        ticker, ts = _ticker_ts(i)
+        price = float(100 + (i % 50))
+        volume = 1_000 + i
+        ohlcv_rows.append({
+            "ticker": ticker, "ts": ts,
+            "open": price, "high": price + 1.0, "low": price - 1.0, "close": price,
+            "prev_close": price,
+            "volume": volume, "value": volume * int(price), "frequency": 10 + (i % 5),
+            "listed_shares": 1_000_000, "adj_factor": 1.0,
+            "source": SYNTHETIC_SOURCE, "as_of": as_of,
+        })
+
+    flow_rows: list[dict[str, Any]] = []
+    for i in range(sizes.get("flow", 0)):
+        ticker, ts = _ticker_ts(i)
+        flow_rows.append({
+            "ticker": ticker, "ts": ts,
+            "foreign_buy": 100 + i, "foreign_sell": 50 + i,
+            "source": SYNTHETIC_SOURCE, "as_of": as_of,
+        })
+
+    flags_rows: list[dict[str, Any]] = []
+    for i in range(sizes.get("ticker_flags", 0)):
+        ticker, ts = _ticker_ts(i)
+        flags_rows.append({
+            "ticker": ticker, "ts": ts,
+            "uma": False, "suspended": False, "special_notation": [],
+            "full_call_auction": False, "listing_board": "Main",
+            "auto_rejection_regime": None, "limit_hit": "NONE",
+            "source": SYNTHETIC_SOURCE, "as_of": as_of,
+        })
+
+    indicators_rows: list[dict[str, Any]] = []
+    for i in range(sizes.get("indicators", 0)):
+        ticker, ts = _ticker_ts(i)
+        indicators_rows.append({
+            "ticker": ticker, "ts": ts, "engine_ver": "wan-measure",
+            "sma20": 100.0, "sma50": 100.0, "sma200": 100.0,
+            "ema12": 100.0, "ema26": 100.0,
+            "macd": 0.0, "macd_signal": 0.0, "macd_hist": 0.0,
+            "rsi14": 50.0, "stoch_k": 50.0, "stoch_d": 50.0, "roc20": 0.0,
+            "atr14": 1.0, "bb_upper": 101.0, "bb_mid": 100.0, "bb_lower": 99.0,
+            "realized_vol60": 0.2,
+            "vol_ma20": 1000.0, "vol_ratio": 1.0, "obv": 1000 + i,
+            # D-07 provenance pair, always set together (adtv20_provenance_complete).
+            "adtv20_idr": 1_000_000 + i, "adtv20_source": "MEDIAN_OF_IDX_REPORTED_VALUE",
+            "pivot_high": None, "pivot_low": None, "dist_to_sma200_pct": 0.0,
+            "high_52w": 110.0, "low_52w": 90.0,
+            "source": SYNTHETIC_SOURCE, "as_of": as_of,
+        })
+
+    run_log_rows: list[dict[str, Any]] = []
+    for i in range(sizes.get("etl_run_log", 0)):
+        run_log_rows.append({
+            "source": SYNTHETIC_SOURCE, "run_key": f"wan-measure-{i}",
+            "status": "OK", "rows_written": 0,
+        })
+
+    return {
+        "ohlcv": ohlcv_rows,
+        "flow": flow_rows,
+        "ticker_flags": flags_rows,
+        "indicators": indicators_rows,
+        "etl_run_log": run_log_rows,
+    }
+
+
+def cleanup(conn: psycopg.Connection[Any]) -> dict[str, int]:
+    """Delete every synthetic row this harness could have written, in dependent-first order,
+    and return the per-table deleted count. Called from a `finally:` block on every writing
+    path -- a leftover synthetic row is a hard failure, never a warning."""
+    statements = (
+        ("indicators", "DELETE FROM indicators WHERE ticker LIKE 'ZZWAN%'"),
+        ("ticker_flags", "DELETE FROM ticker_flags WHERE ticker LIKE 'ZZWAN%'"),
+        ("flow", "DELETE FROM flow WHERE ticker LIKE 'ZZWAN%'"),
+        ("ohlcv", "DELETE FROM ohlcv WHERE ticker LIKE 'ZZWAN%'"),
+        ("etl_run_log", "DELETE FROM etl_run_log WHERE source = 'wan_measure'"),
+    )
+    deleted: dict[str, int] = {}
+    with conn.cursor() as cur:
+        for table, sql in statements:
+            cur.execute(sql)
+            deleted[table] = cur.rowcount
+    return deleted

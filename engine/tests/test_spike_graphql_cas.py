@@ -16,6 +16,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import httpx
+
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "spike_graphql_cas.py"
 _spec = importlib.util.spec_from_file_location("spike_graphql_cas", SCRIPT)
 assert _spec and _spec.loader
@@ -81,3 +83,70 @@ def test_build_mutation_variables() -> None:
     assert variables["input"]["branch"]["repositoryNameWithOwner"] == "o/r"
     assert variables["input"]["branch"]["branchName"] == "main"
     assert variables["input"]["message"]["headline"] == "h"
+
+
+# ---------------------------------------------------------------------------
+# Task 2: classify_outcome / resolve_ambiguous
+# ---------------------------------------------------------------------------
+
+
+def test_classify_outcome_timeout_is_ambiguous() -> None:
+    exc = httpx.ReadTimeout("timed out")
+    assert sgc.classify_outcome(exc, None) == "ambiguous"
+
+
+def test_classify_outcome_transport_error_is_ambiguous() -> None:
+    exc = httpx.ConnectError("connection reset")
+    assert sgc.classify_outcome(exc, None) == "ambiguous"
+
+
+def test_classify_outcome_committed() -> None:
+    request = httpx.Request("POST", "https://api.github.com/graphql")
+    response = httpx.Response(
+        200,
+        json={"data": {"createCommitOnBranch": {"commit": {"oid": "abc123", "url": "u"}}}},
+        request=request,
+    )
+    assert sgc.classify_outcome(None, response) == "committed"
+
+
+def test_classify_outcome_rate_limited_status() -> None:
+    request = httpx.Request("POST", "https://api.github.com/graphql")
+    response = httpx.Response(429, json={"message": "rate limited"}, request=request)
+    assert sgc.classify_outcome(None, response) == "rate_limited"
+
+
+def test_classify_outcome_rate_limited_body_text() -> None:
+    request = httpx.Request("POST", "https://api.github.com/graphql")
+    response = httpx.Response(
+        200,
+        json={"errors": [{"message": "You have exceeded a secondary rate limit"}]},
+        request=request,
+    )
+    assert sgc.classify_outcome(None, response) == "rate_limited"
+
+
+def test_classify_outcome_http_error_fallback() -> None:
+    request = httpx.Request("POST", "https://api.github.com/graphql")
+    response = httpx.Response(500, text="server error", request=request)
+    assert sgc.classify_outcome(None, response) == "http_error"
+
+
+def test_resolve_ambiguous_counts_zero() -> None:
+    assert sgc.resolve_ambiguous([{"oid": "a", "message": "no token here"}], "abc-123") == 0
+
+
+def test_resolve_ambiguous_counts_one() -> None:
+    nodes = [
+        {"oid": "a", "message": "spike: write [idem:abc-123]"},
+        {"oid": "b", "message": "unrelated"},
+    ]
+    assert sgc.resolve_ambiguous(nodes, "abc-123") == 1
+
+
+def test_resolve_ambiguous_counts_two_is_duplicate() -> None:
+    nodes = [
+        {"oid": "a", "message": "spike: write [idem:abc-123]"},
+        {"oid": "b", "message": "spike: retry [idem:abc-123]"},
+    ]
+    assert sgc.resolve_ambiguous(nodes, "abc-123") == 2

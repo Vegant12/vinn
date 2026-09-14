@@ -60,8 +60,8 @@
   5. A genuine two-writer race against the real GitHub API is rejected by `expectedHeadOid`, the same test class that validated the original flock design in Phase 8
 **Plans**: 6 plans in 4 waves
 Plans:
-- [ ] 13-01-PLAN.md — Neon DSN settings + `scripts/migrate_to_neon.py` (dump/restore/verify, row-count reconciliation) [wave 1]
-- [ ] 13-02-PLAN.md — `scripts/spike_graphql_cas.py`: 3-scenario GraphQL CAS spike harness, network-free unit tests [wave 1]
+- [x] 13-01-PLAN.md — Neon DSN settings + `scripts/migrate_to_neon.py` (dump/restore/verify, row-count reconciliation) [wave 1]
+- [x] 13-02-PLAN.md — `scripts/spike_graphql_cas.py`: 3-scenario GraphQL CAS spike harness, network-free unit tests [wave 1]
 - [ ] 13-03-PLAN.md — `scripts/measure_wan_write.py`: local baseline, representative batch, cold/warm timing, budget constants [wave 2]
 - [ ] 13-04-PLAN.md — Run the CAS spike against a real disposable repo; record the PASS/FAIL verdict; destroy the repo [wave 2]
 - [ ] 13-05-PLAN.md — Provision Neon Free (aws-us-west-2), run the reconciled cutover, record region + screener storage budget [wave 3]
@@ -232,7 +232,7 @@ Plans:
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 13. Cloud Foundation — Sizing & CAS Spike | 0/TBD | Not started | - |
+| 13. Cloud Foundation — Sizing & CAS Spike | 2/6 | In Progress|  |
 | 14. idx-data to Cloud Run (read-only) | 0/TBD | Not started | - |
 | 15. Mac Split-Brain Fix | 0/TBD | Not started | - |
 | 16. idx-journal to Cloud Run (GraphQLBackend cutover) | 0/TBD | Not started | - |

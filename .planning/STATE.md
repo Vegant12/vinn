@@ -2,12 +2,12 @@
 gsd_state_version: 1.0
 milestone: v2.0
 milestone_name: cloud-technical-depth-idea-generation
-status: defining_requirements
-stopped_at: "Milestone v2.0 started. PROJECT.md updated with the Current Milestone section, five new Key Decisions, and revised Out of Scope entries (M6 screener moved in, M5 split three ways). Next: research decision, then REQUIREMENTS.md, then roadmap."
-last_updated: "2026-09-12T00:00:00.000Z"
+status: roadmap_created
+stopped_at: "v2.0 roadmap created and revised: 15 phases (13-27), 74/74 requirements mapped, zero orphans. Sequencing follows the four converged research files exactly (CAS spike first, Mac split-brain fix before idx-journal cutover, idx-data before idx-journal, TA before A2 before screener). The TA engine was split at operator decision from one 26-requirement phase into a foundation phase plus one phase per tier (20-24), so each tier carries its own verification gate. Next: /gsd-plan-phase 13."
+last_updated: "2026-09-12T05:19:00.000Z"
 last_activity: 2026-09-12
 progress:
-  total_phases: 0
+  total_phases: 15
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -25,10 +25,10 @@ See: .planning/PROJECT.md (updated 2026-08-05)
 
 ## Current Position
 
-Phase: Not started (defining requirements)
+Phase: 13 (Cloud Foundation — Sizing & CAS Spike) — not started
 Plan: —
-Status: Defining requirements
-Last activity: 2026-09-12 — Milestone v2.0 started
+Status: Roadmap created, ready to plan Phase 13
+Last activity: 2026-09-12 — v2.0 roadmap created (Phases 13-23)
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -73,6 +73,8 @@ Progress: [░░░░░░░░░░] 0%
 Decisions are logged in PROJECT.md Key Decisions table.
 Recent decisions affecting current work:
 
+- [Roadmap v2.0]: 11 phases (13-23) derived from the 74 v2.0 requirements, following the ordering all four research files converged on rather than a feature-group-convenience grouping — the GraphQL CAS spike (Phase 13) is first and non-parallelizable, the Mac split-brain fix (Phase 15) lands before idx-journal's Cloud Run cutover (Phase 16), idx-data (Phase 14) ships before idx-journal, TA-01/TA-24 (confirmed-date pivots, walk-forward golden tests) are settled as Phase 20's first success criterion before Tier 1 ships, A2 integration (Phase 21) precedes the screener (Phase 23), and concentration-cap removal/reflection agent/backlog seeds (Phases 17-19) are called out as zero-dependency parallel-track work.
+
 - [Roadmap]: Build order restructured away from the blueprint's M0–M6 list — mechanical prediction grading pulled forward, repo-visibility CI check moved to the front, trigger engine decoupled from the journal service.
 - [Roadmap]: The deterministic daily brief (Phases 6–7) is treated as the true MVP; the MCP layer and LLM tier are additive and cannot block core value.
 - [Roadmap]: Phase 8 (MCP services) runs in parallel with Phases 6–7, because the trigger engine reads position files from a shallow git clone (TRIG-05).
@@ -103,12 +105,13 @@ None yet.
 
 **All v1.0 blockers are resolved** — Spikes 1/2/3 closed in Phases 2 and 9, IND-05's replay gate is CI-enforced on every push, TRIG-06 accepted as-is by dated operator sign-off 2026-09-02. Carried forward for v2.0:
 
-- **Journal CAS loses its filesystem.** Moving `idx-journal` to Cloud Run removes the local clone and `flock` that Phase 8's compare-and-swap is built on. The replacement is the GitHub GraphQL `createCommitOnBranch` + `expectedHeadOid` design this project already specified in v1.0 and shelved — but that design has **no production prior art** and was never built. Treat it as the highest-risk item in the Cloud Run work and spike it before anything depends on it.
-- **Cloudflare egress must not regress.** Phase 2's spike passed 1250/1250 only from the operator's residential IP. ETL deliberately stays on the Mac for this reason. Any phase that proposes moving a fetch path to Cloud Run needs its own egress evidence, not an assumption.
-- **Neon Free is 0.5 GB.** The live database holds 1.1M+ OHLCV rows plus indicators, announcements and financials. Size it against the free tier before migrating; Neon Launch (~$2–4/mo) is the documented fallback and fits the $50 budget.
-- **`nothing_qualified` is a gate, not a metric.** The screener must be able to return zero ideas. If the circuit breaker never fires in twelve weeks, the threshold is wrong — instrument it from the first run, not retrospectively.
-- **`ENGINE_VER` discipline holds across the TA work.** Fourteen new deterministic capabilities land in the compute plane; every change to an indicator calculation still requires an explicit version bump, and existing golden snapshots must not be edited to make new code pass.
-- **Concentration-cap removal touches shipped, tested code.** RISK-01 and RISK-04 have passing test suites and calibration history built on them. Removing them is a deletion with blast radius into `05-CALIBRATION.md`'s quiet-day rate, the daily brief's risk section, and `policy/IPS.md` — not a config flag.
+- **Journal CAS loses its filesystem.** Moving `idx-journal` to Cloud Run removes the local clone and `flock` that Phase 8's compare-and-swap is built on. The replacement is the GitHub GraphQL `createCommitOnBranch` + `expectedHeadOid` design this project already specified in v1.0 and shelved — but that design has **no production prior art** and was never built. **Phase 13 spikes this first, non-parallelizable**, with the fallback (write path stays local, reads go cloud) already decided in advance — see `REQUIREMENTS.md`'s Operator Decisions table.
+- **The Mac's own commit paths bypass CAS today.** `daily_engine.py`'s `_commit_brief`/`_persist_run_log`/`_write_graded` and `record_override.py` hold only the advisory flock, never `write_with_cas` — harmless while every writer shares one filesystem, a real split-brain bug once `idx-journal` writes remotely. **Phase 15 must land before Phase 16's cutover**, not after.
+- **Cloudflare egress must not regress.** Phase 2's spike passed 1250/1250 only from the operator's residential IP. ETL deliberately stays on the Mac for this reason (out of scope, per `REQUIREMENTS.md`). No v2.0 phase proposes moving a fetch path to Cloud Run.
+- **Neon Free is 0.5 GB.** The live database measures 26 MB (corrected from the stale ~135 MB/1.1M-row projection). **Phase 13** sizes and provisions Neon against this real baseline, including a budgeted decision on the screener's future universe-wide storage approach; Neon Launch (~$1–6/mo) is the documented fallback and fits the $50 budget.
+- **`nothing_qualified` is a gate, not a metric.** The screener (**Phase 23**) must be able to return zero ideas. If the circuit breaker never fires in a realistic multi-week trial, the threshold is wrong — instrumented from the first run, not retrospectively; an empirical per-ticker compute-cost spike gates the cadence design first.
+- **`ENGINE_VER` discipline holds across the TA work (Phase 20).** A third version stamp, `TA_ENGINE_VER`, ships sibling to `ENGINE_VER`/`RATIO_ENGINE_VER`. TA-01/TA-24 (confirmed-date pivots, walk-forward golden tests) are settled before Tier 1 ships so no later tier inherits a repainting bug.
+- **Concentration-cap removal touches shipped, tested code (Phase 17).** RISK-01 and RISK-04 have passing test suites and calibration history built on them. Removing them is a deletion with blast radius into `05-CALIBRATION.md`'s quiet-day rate, the daily brief's risk section, and `policy/IPS.md` — the calibration re-check, defensive-rendering audit and policy rewrite must land in the same change as the code deletion, not staged after.
 
 ### Quick Tasks Completed
 
@@ -140,5 +143,5 @@ Items acknowledged and deferred at v1.0 milestone close on 2026-09-12 (see `.pla
 ## Session Continuity
 
 Last session: 2026-09-12
-Stopped at: Milestone v2.0 "Cloud, Technical Depth & Idea Generation" started via /gsd-new-milestone. Scope confirmed across two rounds of questioning: remote MCP on Cloud Run + Neon, pull-and-push delivery to Claude mobile/desktop, all four TA tiers, weekly digest + SEED-001 screener, reflection agent, removal of all three concentration caps, and SEED-002/SEED-003. PROJECT.md and STATE.md updated and committed. Next: research decision, REQUIREMENTS.md, then roadmap.
+Stopped at: v2.0 domain research (STACK/FEATURES/ARCHITECTURE/PITFALLS.md) completed, then REQUIREMENTS.md (74 requirements across 11 categories) defined, then ROADMAP.md created — 11 phases (13-23), 100% requirement coverage, REQUIREMENTS.md's Traceability table and Coverage summary updated with real phase numbers. Next: `/gsd-plan-phase 13`.
 Resume file: None

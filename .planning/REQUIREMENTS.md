@@ -162,26 +162,29 @@ Blocked on ledger maturity, not engineering: 3 predictions, 0 graded, first matu
 
 ## Traceability
 
-Populated during roadmap creation.
-
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| CLOUD-01..07 | TBD | Pending |
-| JRNL-08..13 | TBD | Pending |
-| TA-01..26 | TBD | Pending |
-| PIPE-19..22 | TBD | Pending |
-| RISK-07..12 | TBD | Pending |
-| REFL-01/02/05/06/07 | TBD | Pending |
-| DGST-01..03 | TBD | Pending |
-| SCRN-01..04, 06..10 | TBD | Pending |
-| DELIV-05..09 | TBD | Pending |
-| INT-03 | TBD | Pending |
-| DATA-19, IND-08 | TBD | Pending |
+| CLOUD-04, CLOUD-05 | Phase 13 | Pending |
+| JRNL-10, JRNL-13 | Phase 13 | Pending |
+| CLOUD-01, CLOUD-02, CLOUD-03, CLOUD-06, CLOUD-07 | Phase 14 | Pending |
+| JRNL-08, JRNL-09 | Phase 15 | Pending |
+| JRNL-11, JRNL-12 | Phase 16 | Pending |
+| RISK-07..12 | Phase 17 | Pending |
+| REFL-01/02/05/06/07 | Phase 18 | Pending |
+| DATA-19, IND-08 | Phase 19 | Pending |
+| TA-01, TA-06, TA-23, TA-24 | Phase 20 (TA Foundation) | Pending |
+| TA-02, TA-03, TA-04, TA-05, TA-07 | Phase 21 (Tier 1) | Pending |
+| TA-08..TA-14, TA-25, TA-26 | Phase 22 (Tier 2) | Pending |
+| TA-15, TA-16, TA-17, TA-18 | Phase 23 (Tier 3) | Pending |
+| TA-19, TA-20, TA-21, TA-22 | Phase 24 (Tier 4) | Pending |
+| PIPE-19..22 | Phase 25 | Pending |
+| DELIV-05..09, INT-03 | Phase 26 | Pending |
+| DGST-01..03, SCRN-01..04, 06..10 | Phase 27 | Pending |
 
 **Coverage:**
 - v2.0 requirements: 74 total
-- Mapped to phases: 0
-- Unmapped: 74 ⚠️ (roadmap not yet created)
+- Mapped to phases: 74
+- Unmapped: 0 ✓
 
 ## Operator Decisions Recorded at Definition
 
@@ -199,3 +202,4 @@ Five further decisions were judged phase-planning detail rather than scope: the 
 ---
 *Requirements defined: 2026-09-12*
 *Last updated: 2026-09-12 at initial definition for milestone v2.0*
+*Last updated: 2026-09-12 — roadmap created: 74/74 requirements mapped to Phases 13-23, zero orphans. See `.planning/ROADMAP.md`.*

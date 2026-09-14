@@ -12,21 +12,28 @@ tables) or `source == "wan_measure"` (etl_run_log), and every `ts` falls in the 
 range no real IDX market data occupies -- and it deletes every one of them on exit, so a
 measurement run never pollutes real market data.
 
-This module is built in two layers: this pass (Task 1) gives it the baseline reader, budget
-constants, and a deterministic synthetic batch builder. Task 2 adds the timing modes, the JSONL
-evidence log, and the CLI/verdict logic that turns these primitives into a runnable harness.
+Usage:
+    uv run python scripts/measure_wan_write.py --baseline
+    uv run python scripts/measure_wan_write.py --local
+    uv run python scripts/measure_wan_write.py --warm
+    uv run python scripts/measure_wan_write.py --cold [--skip-idle-check]
 """
 from __future__ import annotations
 
+import argparse
 import datetime as dt
+import json
 import re
 import statistics
+import sys
+import time
 from pathlib import Path
 from typing import Any
 
 import psycopg
 
-from engine.config import Settings
+from engine.config import Settings, load_settings
+from engine.etl.db import connect, upsert_many
 from engine.ledger.run_log_store import RUN_LOG_PATH, read_run_log
 
 PHASE_DIR = Path(".planning/phases/13-cloud-foundation-sizing-cas-spike")
@@ -236,3 +243,254 @@ def cleanup(conn: psycopg.Connection[Any]) -> dict[str, int]:
             cur.execute(sql)
             deleted[table] = cur.rowcount
     return deleted
+
+
+def _count_leftover_synthetic_rows(conn: psycopg.Connection[Any]) -> int:
+    sql = (
+        "SELECT "
+        "(SELECT count(*) FROM ohlcv WHERE ticker LIKE 'ZZWAN%') + "
+        "(SELECT count(*) FROM flow WHERE ticker LIKE 'ZZWAN%') + "
+        "(SELECT count(*) FROM ticker_flags WHERE ticker LIKE 'ZZWAN%') + "
+        "(SELECT count(*) FROM indicators WHERE ticker LIKE 'ZZWAN%') + "
+        "(SELECT count(*) FROM etl_run_log WHERE source = 'wan_measure')"
+    )
+    with conn.cursor() as cur:
+        cur.execute(sql)
+        row = cur.fetchone()
+        return int(row[0]) if row else 0
+
+
+def _utc_now_iso() -> str:
+    return dt.datetime.now(dt.UTC).isoformat()
+
+
+def _log_row(log_path: Path, row: dict[str, Any]) -> None:
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    with log_path.open("a", encoding="utf-8", newline="\n") as fh:
+        fh.write(json.dumps(row) + "\n")
+        fh.flush()
+
+
+_TABLE_ORDER: tuple[str, ...] = ("ohlcv", "flow", "ticker_flags", "indicators", "etl_run_log")
+_CONFLICT_KEYS: dict[str, list[str]] = {
+    "ohlcv": ["ticker", "ts"],
+    "flow": ["ticker", "ts"],
+    "ticker_flags": ["ticker", "ts"],
+    "indicators": ["ticker", "ts"],
+    "etl_run_log": ["source", "run_key"],
+}
+
+
+def run_batch(
+    conn: psycopg.Connection[Any],
+    batch: dict[str, list[dict[str, Any]]],
+    log_path: Path,
+    *,
+    phase: str,
+) -> dict[str, Any]:
+    """Write the five tables in a fixed order, ONE `upsert_many` call per table -- its batching
+    is already correct and is never re-implemented here (Pitfall 3). Per-table timing is logged
+    as a flushed JSONL row so a run interrupted mid-batch still leaves partial evidence."""
+    per_table: list[dict[str, Any]] = []
+    total_elapsed_s = 0.0
+    total_rows = 0
+
+    for table in _TABLE_ORDER:
+        rows = batch.get(table, [])
+        columns = list(rows[0].keys()) if rows else []
+        t0 = time.monotonic()
+        n = upsert_many(
+            conn,
+            table=table,
+            columns=columns,
+            conflict_key=_CONFLICT_KEYS[table],
+            rows=rows,
+        )
+        elapsed_s = time.monotonic() - t0
+        total_elapsed_s += elapsed_s
+        total_rows += n
+        entry = {"table": table, "rows": n, "elapsed_s": elapsed_s}
+        per_table.append(entry)
+        _log_row(log_path, {"ts": _utc_now_iso(), "event": "table_write", "phase": phase, **entry})
+
+    return {
+        "phase": phase,
+        "total_elapsed_s": total_elapsed_s,
+        "total_rows": total_rows,
+        "per_table": per_table,
+    }
+
+
+def connect_timing(
+    dsn: str, log_path: Path | None = None
+) -> tuple[float, psycopg.Connection[Any]]:
+    """Time a fresh connection plus one `SELECT 1` round trip, isolating Neon's cold-start tax
+    (Pitfall 4) from the batch time it takes below. Logs a `connect` JSONL row when `log_path`
+    is given -- the newest such row is also what `--cold`'s idle check reads."""
+    t0 = time.monotonic()
+    conn: psycopg.Connection[Any] = psycopg.connect(dsn, autocommit=True)
+    conn.execute("SELECT 1")
+    elapsed_s = time.monotonic() - t0
+    if log_path is not None:
+        _log_row(log_path, {"ts": _utc_now_iso(), "event": "connect", "elapsed_s": elapsed_s})
+    return elapsed_s, conn
+
+
+def verdict(result: dict[str, Any]) -> str:
+    """Explicit named criteria, never "it ran". `warm` and `cold` are graded against separate
+    budgets; `local` is always a reference measurement (BASELINE), never a gate."""
+    phase = result.get("phase")
+    total_elapsed_s = float(result.get("total_elapsed_s", 0.0))
+
+    if phase == "warm":
+        return "PASS" if total_elapsed_s <= WARM_BUDGET_SECONDS else "FAIL"
+    if phase == "cold":
+        connect_elapsed_s = float(result.get("connect_elapsed_s", 0.0))
+        return "PASS" if total_elapsed_s + connect_elapsed_s <= COLD_BUDGET_SECONDS else "FAIL"
+    if phase == "local":
+        return "BASELINE"
+    return "FAIL"
+
+
+def _last_neon_activity(log_path: Path) -> dt.datetime | None:
+    """The newest `connect` or `table_write` timestamp in the JSONL log -- what `--cold`'s idle
+    check reads to decide whether Neon has actually had time to autosuspend."""
+    if not log_path.exists():
+        return None
+    latest: dt.datetime | None = None
+    with log_path.open("r", encoding="utf-8") as fh:
+        for line in fh:
+            line = line.strip()
+            if not line:
+                continue
+            row = json.loads(line)
+            if row.get("event") in ("connect", "table_write"):
+                ts = dt.datetime.fromisoformat(row["ts"])
+                if latest is None or ts > latest:
+                    latest = ts
+    return latest
+
+
+def _parse_args(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="measure_wan_write.py",
+        description=(
+            "CLOUD-04: measure a representative WAN-write batch against Neon, decomposed into "
+            "cold/warm/local numbers against a pre-declared wall-clock budget. 'It completed "
+            "once' is explicitly NOT the acceptance criterion."
+        ),
+    )
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument(
+        "--baseline", action="store_true", help="print the real local baseline only, no writes"
+    )
+    mode.add_argument(
+        "--local", action="store_true", help="time the representative batch against local Postgres"
+    )
+    mode.add_argument(
+        "--warm", action="store_true", help="time the representative batch against Neon, warm"
+    )
+    mode.add_argument(
+        "--cold", action="store_true", help="time the representative batch against Neon, cold"
+    )
+    parser.add_argument("--log", type=Path, default=DEFAULT_LOG, help="JSONL evidence log path")
+    parser.add_argument(
+        "--scale", type=float, default=1.0, help="multiply every batch size (sensitivity checks)"
+    )
+    parser.add_argument(
+        "--skip-idle-check",
+        action="store_true",
+        help="record a knowingly-warm --cold number without checking Neon idle time",
+    )
+    return parser.parse_args(argv)
+
+
+def _run_writing_mode(
+    *, phase: str, dsn: str, log_path: Path, scale: float, lb: dict[str, Any]
+) -> int:
+    connect_elapsed_s, conn = connect_timing(dsn, log_path)
+    leftover = 0
+    try:
+        db_counts = db_baseline(conn)
+        raw_sizes = batch_sizes(db_counts)
+        sizes = {table: max(1, round(count * scale)) for table, count in raw_sizes.items()}
+        batch = build_batch(sizes)
+        result = run_batch(conn, batch, log_path, phase=phase)
+        result["connect_elapsed_s"] = connect_elapsed_s
+        result_verdict = verdict(result)
+
+        print(f"local_baseline: {lb}")
+        print(f"db_baseline: {db_counts}")
+        print(
+            f"total_elapsed_s={result['total_elapsed_s']:.3f} "
+            f"total_rows={result['total_rows']} connect_elapsed_s={connect_elapsed_s:.3f}"
+        )
+        print(f"VERDICT: {result_verdict}")
+
+        _log_row(log_path, {
+            "ts": _utc_now_iso(),
+            "event": "summary",
+            "phase": phase,
+            "verdict": result_verdict,
+            "total_elapsed_s": result["total_elapsed_s"],
+            "total_rows": result["total_rows"],
+            "connect_elapsed_s": connect_elapsed_s,
+            "budget_warm_s": WARM_BUDGET_SECONDS,
+            "budget_cold_s": COLD_BUDGET_SECONDS,
+            "local_median_run_s": lb.get("median_duration_s"),
+        })
+        exit_code = 0 if result_verdict in ("PASS", "BASELINE") else 1
+    finally:
+        deleted = cleanup(conn)
+        _log_row(log_path, {"ts": _utc_now_iso(), "event": "cleanup", "deleted": deleted})
+        leftover = _count_leftover_synthetic_rows(conn)
+        conn.close()
+
+    if leftover:
+        print(f"FAIL: cleanup left {leftover} synthetic rows behind")
+        return 1
+    return exit_code
+
+
+def main(argv: list[str]) -> int:
+    args = _parse_args(argv[1:])
+    log_path: Path = args.log
+
+    if args.baseline:
+        settings = load_settings()
+        local_dsn = resolve_target_dsn("local", settings)
+        lb = local_baseline()
+        with connect(local_dsn) as conn:
+            db_counts = db_baseline(conn)
+        print(f"local_baseline: {lb}")
+        print(f"db_baseline: {db_counts}")
+        _log_row(log_path, {
+            "ts": _utc_now_iso(), "event": "baseline", "local": lb, "db": db_counts,
+        })
+        return 0
+
+    phase = "local" if args.local else ("warm" if args.warm else "cold")
+
+    if phase == "cold" and not args.skip_idle_check:
+        last_activity = _last_neon_activity(log_path)
+        if last_activity is not None:
+            idle_s = (dt.datetime.now(dt.UTC) - last_activity).total_seconds()
+            required_s = COLD_IDLE_MINUTES * 60
+            if idle_s < required_s:
+                print(
+                    f"FAIL: last Neon activity was {idle_s:.0f}s ago; a --cold measurement "
+                    f"needs >= {required_s:.0f}s idle (Neon Free autosuspends at 5 min). Wait, "
+                    "or pass --skip-idle-check to record a knowingly-warm number."
+                )
+                return 1
+
+    settings = load_settings()
+    target = "local" if phase == "local" else "neon"
+    dsn = resolve_target_dsn(target, settings)
+    lb = local_baseline()
+
+    return _run_writing_mode(phase=phase, dsn=dsn, log_path=log_path, scale=args.scale, lb=lb)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))

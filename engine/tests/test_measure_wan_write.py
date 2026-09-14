@@ -1,12 +1,17 @@
-"""Tests for scripts/measure_wan_write.py -- CLOUD-04. Pure functions run offline. Task 2 adds
-an `@pytest.mark.integration` test covering the timing/CLI layer against a live Postgres."""
+"""Tests for scripts/measure_wan_write.py -- CLOUD-04. Pure functions run offline; one test
+(`test_run_batch_against_local_postgres`) is `@pytest.mark.integration` and needs a live
+Postgres (`docker compose up -d postgres`, `--run-integration`). No test ever touches Neon --
+this harness's cold/warm modes are exercised manually against a real Neon project, not in CI."""
 from __future__ import annotations
 
+import datetime as dt
 import importlib.util
 import json
 import sys
 from pathlib import Path
 from typing import Any
+
+import pytest
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "measure_wan_write.py"
 _spec = importlib.util.spec_from_file_location("measure_wan_write", SCRIPT)
@@ -115,3 +120,66 @@ def test_build_batch_indicators_provenance_pair() -> None:
     for row in batch["indicators"]:
         assert row["adtv20_idr"] is not None
         assert row["adtv20_source"] == "MEDIAN_OF_IDX_REPORTED_VALUE"
+
+
+# ---------------------------------------------------------------------------------------
+# Task 2: verdict / cold-idle gate / run_batch against a live Postgres
+# ---------------------------------------------------------------------------------------
+
+
+def test_verdict_warm_threshold() -> None:
+    assert mw.verdict({"phase": "warm", "total_elapsed_s": mw.WARM_BUDGET_SECONDS - 1.0}) == "PASS"
+    assert mw.verdict({"phase": "warm", "total_elapsed_s": mw.WARM_BUDGET_SECONDS}) == "PASS"
+    assert mw.verdict({"phase": "warm", "total_elapsed_s": mw.WARM_BUDGET_SECONDS + 1.0}) == "FAIL"
+
+
+def test_verdict_cold_threshold() -> None:
+    base = {"phase": "cold", "total_elapsed_s": 10.0}
+    just_under = mw.COLD_BUDGET_SECONDS - 10.0 - 1.0
+    at_threshold = mw.COLD_BUDGET_SECONDS - 10.0
+    just_over = mw.COLD_BUDGET_SECONDS - 10.0 + 1.0
+    assert mw.verdict({**base, "connect_elapsed_s": just_under}) == "PASS"
+    assert mw.verdict({**base, "connect_elapsed_s": at_threshold}) == "PASS"
+    assert mw.verdict({**base, "connect_elapsed_s": just_over}) == "FAIL"
+
+
+def test_verdict_local_is_baseline_not_a_gate() -> None:
+    assert mw.verdict({"phase": "local", "total_elapsed_s": 999.0}) == "BASELINE"
+
+
+def test_cold_requires_idle(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    log_path = tmp_path / "log.jsonl"
+    recent_ts = (dt.datetime.now(dt.UTC) - dt.timedelta(seconds=10)).isoformat()
+    log_path.write_text(
+        json.dumps({"ts": recent_ts, "event": "table_write", "phase": "warm"}) + "\n",
+        encoding="utf-8",
+    )
+
+    def _must_not_be_called(*args: Any, **kwargs: Any) -> str:
+        raise AssertionError("resolve_target_dsn must not run when the idle check fails")
+
+    monkeypatch.setattr(mw, "resolve_target_dsn", _must_not_be_called)
+
+    exit_code = mw.main(["measure_wan_write.py", "--cold", "--log", str(log_path)])
+
+    assert exit_code == 1
+    captured = capsys.readouterr()
+    assert "idle" in captured.out
+    assert "autosuspend" in captured.out
+
+
+@pytest.mark.integration
+def test_run_batch_against_local_postgres(pg_conn: Any, tmp_path: Path) -> None:
+    sizes = {"ohlcv": 7, "flow": 7, "ticker_flags": 7, "indicators": 14, "etl_run_log": 2}
+    batch = mw.build_batch(sizes)
+    log_path = tmp_path / "log.jsonl"
+
+    result = mw.run_batch(pg_conn, batch, log_path, phase="local")
+    assert result["total_rows"] == 37
+
+    mw.cleanup(pg_conn)
+    with pg_conn.cursor() as cur:
+        cur.execute("SELECT count(*) FROM ohlcv WHERE ticker LIKE 'ZZWAN%'")
+        assert cur.fetchone()[0] == 0

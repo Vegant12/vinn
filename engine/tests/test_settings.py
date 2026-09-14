@@ -151,3 +151,42 @@ def test_journal_cas_max_attempts_override(tmp_path: Path) -> None:
     )
     settings = load_settings(env_file=env_file)
     assert settings.journal_cas_max_attempts == 7
+
+
+_NEON_DSN = "postgresql://neon_user:s3cr3t-pw@ep-test-123.us-west-2.aws.neon.tech/idx?sslmode=require"
+
+
+def test_neon_dsns_load_from_env(tmp_path: Path) -> None:
+    env_file = _write_env(
+        tmp_path / ".env",
+        f"IDX_EGRESS_LABEL=operator-macbook\nIDX_NEON_DSN_UNPOOLED={_NEON_DSN}\n",
+    )
+    settings = load_settings(env_file=env_file)
+    assert settings.neon_dsn_unpooled is not None
+    assert settings.neon_dsn_unpooled.get_secret_value() == _NEON_DSN
+
+
+def test_neon_dsns_default_to_none(tmp_path: Path) -> None:
+    env_file = _write_env(tmp_path / ".env", "IDX_EGRESS_LABEL=operator-macbook\n")
+    settings = load_settings(env_file=env_file)
+    assert settings.neon_dsn_unpooled is None
+    assert settings.neon_dsn_pooled is None
+
+
+def test_neon_dsn_is_masked_in_repr(tmp_path: Path) -> None:
+    env_file = _write_env(
+        tmp_path / ".env",
+        f"IDX_EGRESS_LABEL=operator-macbook\nIDX_NEON_DSN_POOLED={_NEON_DSN}\n",
+    )
+    settings = load_settings(env_file=env_file)
+    assert "s3cr3t-pw" not in repr(settings.neon_dsn_pooled)
+    assert "s3cr3t-pw" not in str(settings)
+
+
+def test_misspelled_neon_key_rejected(tmp_path: Path) -> None:
+    env_file = _write_env(
+        tmp_path / ".env",
+        f"IDX_EGRESS_LABEL=operator-macbook\nIDX_NEON_DSN_POOL={_NEON_DSN}\n",
+    )
+    with pytest.raises(ValidationError):
+        load_settings(env_file=env_file)

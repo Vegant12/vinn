@@ -58,6 +58,17 @@ class Settings(BaseSettings):
     # operator uncomments this line in their local .env, per .env.example's own instructions.
     # Python code never reads this field; only the DSN fields above are used at the call site.
     postgres_password: SecretStr | None = None  # IDX_POSTGRES_PASSWORD, docker compose only
+
+    # Phase 13 / CLOUD-04, CLOUD-05: Neon cutover. Two strings, not one, because Neon exposes
+    # both and they are not interchangeable. The UNPOOLED (direct) endpoint is for one-time
+    # session-consistency-requiring operations -- pg_dump/pg_restore, CREATE INDEX CONCURRENTLY.
+    # The POOLED (-pooler, PgBouncer transaction mode) endpoint is for everyday
+    # engine.etl.db.connect() traffic once the cutover is reconciled. No defaults on purpose:
+    # an unset Neon DSN must fail at the call site, never silently fall back to the local
+    # docker-compose Postgres, which is exactly the mistake that would make a "successful"
+    # migration verification meaningless.
+    neon_dsn_unpooled: SecretStr | None = None  # IDX_NEON_DSN_UNPOOLED
+    neon_dsn_pooled: SecretStr | None = None  # IDX_NEON_DSN_POOLED
     # 03-03: scratch directory for archives/PDFs that must never be committed (GOV-02 --
     # .zip/.pdf/.xlsx are forbidden extensions). Gitignored. Only extracted, truncated
     # text/HTML/XML derived from what lands here is ever written into engine/tests/fixtures/.

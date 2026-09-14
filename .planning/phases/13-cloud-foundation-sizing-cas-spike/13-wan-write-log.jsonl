@@ -1,0 +1,9 @@
+{"ts": "2026-09-14T04:03:31.362050+00:00", "event": "baseline", "local": {"runs_considered": 3, "median_duration_s": 348.42357, "max_duration_s": 717.946327, "latest_ok_date": "2026-09-10"}, "db": {"adjust": 7220, "indicators": 7, "ohlcv_flow": 14, "ticker_flags": 7}}
+{"ts": "2026-09-14T04:03:42.427899+00:00", "event": "connect", "elapsed_s": 0.037268790998496115}
+{"ts": "2026-09-14T04:03:42.457786+00:00", "event": "table_write", "phase": "local", "table": "ohlcv", "rows": 7, "elapsed_s": 0.010018749977461994}
+{"ts": "2026-09-14T04:03:42.462642+00:00", "event": "table_write", "phase": "local", "table": "flow", "rows": 7, "elapsed_s": 0.004700541030615568}
+{"ts": "2026-09-14T04:03:42.468498+00:00", "event": "table_write", "phase": "local", "table": "ticker_flags", "rows": 7, "elapsed_s": 0.005760415981058031}
+{"ts": "2026-09-14T04:03:42.516088+00:00", "event": "table_write", "phase": "local", "table": "indicators", "rows": 1820, "elapsed_s": 0.047496500017587095}
+{"ts": "2026-09-14T04:03:42.519315+00:00", "event": "table_write", "phase": "local", "table": "etl_run_log", "rows": 6, "elapsed_s": 0.003038124996237457}
+{"ts": "2026-09-14T04:03:42.519427+00:00", "event": "summary", "phase": "local", "verdict": "BASELINE", "total_elapsed_s": 0.07101433200296015, "total_rows": 1847, "connect_elapsed_s": 0.037268790998496115, "budget_warm_s": 60.0, "budget_cold_s": 90.0, "local_median_run_s": 348.42357}
+{"ts": "2026-09-14T04:03:42.549677+00:00", "event": "cleanup", "deleted": {"indicators": 1820, "ticker_flags": 7, "flow": 7, "ohlcv": 7, "etl_run_log": 6}}

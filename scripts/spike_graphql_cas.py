@@ -207,11 +207,30 @@ def build_mutation_variables(
     }
 
 
+_MUTATION_COUNTER: dict[str, int] = {"mutations": 0}
+
+
+def enforce_mutation_budget(counter: dict[str, int]) -> None:
+    """Raise SystemExit once `counter['mutations']` exceeds MAX_MUTATIONS_TOTAL.
+
+    Called inside attempt_commit's caller path for every scenario -- attempt_commit is the
+    single point every scenario funnels mutations through, so enforcing the budget there
+    covers baseline, lost-response and two-writer-race uniformly.
+    """
+    if counter["mutations"] > MAX_MUTATIONS_TOTAL:
+        raise SystemExit(
+            f"mutation budget exhausted ({MAX_MUTATIONS_TOTAL}); stop and inspect the log "
+            "rather than burning GitHub quota"
+        )
+
+
 def attempt_commit(
     client: httpx.Client, variables: dict[str, Any], *, timeout: httpx.Timeout | None = None
 ) -> httpx.Response:
     """POST the createCommitOnBranch mutation. Does NOT raise on a GraphQL-level error body
     -- the caller classifies the outcome."""
+    _MUTATION_COUNTER["mutations"] += 1
+    enforce_mutation_budget(_MUTATION_COUNTER)
     resolved_timeout = (
         timeout
         if timeout is not None
@@ -604,6 +623,234 @@ def scenario_lost_response(
     return result
 
 
+def _race_writer_result(
+    client: httpx.Client,
+    *,
+    repo: str,
+    name: str,
+    idem_token: str,
+    payload: bytes,
+    expected_head: str,
+    barrier: threading.Barrier,
+) -> dict[str, Any]:
+    """Build the mutation, wait at the barrier, attempt the commit, and classify the
+    outcome. Runs on its own thread -- see scenario_two_writer_race."""
+    headline = f"spike: race writer {name} [idem:{idem_token}]"
+    variables = build_mutation_variables(
+        repo=repo,
+        branch=BRANCH,
+        path=SPIKE_FILE,
+        contents=payload,
+        headline=headline,
+        expected_head=expected_head,
+    )
+    barrier.wait()  # release both threads together -- makes the race genuinely overlapping
+    exc: Exception | None = None
+    response: httpx.Response | None = None
+    try:
+        response = attempt_commit(client, variables)
+    except (httpx.TimeoutException, httpx.TransportError) as caught:
+        exc = caught
+
+    outcome = classify_outcome(exc, response)
+    oid: str | None = None
+    raw_errors: list[dict[str, Any]] = []
+    error_class: str | None = None
+    if response is not None:
+        try:
+            body = response.json()
+        except ValueError:
+            body = {}
+        commit = (body.get("data") or {}).get("createCommitOnBranch") or {}
+        oid = (commit.get("commit") or {}).get("oid")
+        raw_errors = body.get("errors") or []
+        if raw_errors:
+            error_class = classify_graphql_error(raw_errors)
+
+    return {
+        "outcome": outcome,
+        "error_class": error_class,
+        "oid": oid,
+        "raw_errors": raw_errors,
+        "idem_token": idem_token,
+    }
+
+
+def scenario_two_writer_race(
+    client_factory: Any, repo: str, log_path: Path, secret: str
+) -> dict[str, Any]:
+    """Two genuinely overlapping writers race the same `expectedHeadOid`. Exactly one must
+    win; the loser's rejection must classify as stale_head, not a rate limit
+    (13-RESEARCH.md Pitfall 5). Structurally mirrors
+    engine/tests/test_idx_journal_cas.py::test_two_writers_one_commit's threading.Barrier
+    harness.
+    """
+    for round_num in range(1, RACE_ROUNDS_MAX + 1):
+        read_client = client_factory()
+        try:
+            expected_head, _ = read_head(read_client, repo)
+        finally:
+            read_client.close()
+
+        idem_a = str(uuid.uuid4())
+        idem_b = str(uuid.uuid4())
+        barrier = threading.Barrier(2)
+        results: dict[str, dict[str, Any]] = {}
+        client_a = client_factory()
+        client_b = client_factory()
+
+        def _run(
+            name: str,
+            client: httpx.Client,
+            idem_token: str,
+            payload: bytes,
+            _results: dict[str, dict[str, Any]] = results,
+            _expected_head: str = expected_head,
+            _barrier: threading.Barrier = barrier,
+        ) -> None:
+            _results[name] = _race_writer_result(
+                client,
+                repo=repo,
+                name=name,
+                idem_token=idem_token,
+                payload=payload,
+                expected_head=_expected_head,
+                barrier=_barrier,
+            )
+
+        thread_a = threading.Thread(target=_run, args=("A", client_a, idem_a, b"writer-A\n"))
+        thread_b = threading.Thread(target=_run, args=("B", client_b, idem_b, b"writer-B\n"))
+        thread_a.start()
+        thread_b.start()
+        thread_a.join()
+        thread_b.join()
+        client_a.close()
+        client_b.close()
+
+        for name, row in results.items():
+            # ALWAYS log the loser's full (redacted) error body -- never assert merely on
+            # "the request failed".
+            log_row(
+                log_path,
+                {"event": "race_attempt", "round": round_num, "writer": name, **row},
+                secret,
+            )
+
+        committed = [name for name, row in results.items() if row["outcome"] == "committed"]
+        losers = [name for name in results if name not in committed]
+
+        if len(committed) == 1 and len(losers) == 1:
+            loser_name = losers[0]
+            loser_class = results[loser_name]["error_class"]
+
+            if loser_class == "rate_limited":
+                # A rate-limited round is a harness fault, not a JRNL-13 result -- discard
+                # and retry with more pacing.
+                log_row(
+                    log_path,
+                    {"event": "race_round_discarded", "round": round_num, "reason": "rate_limited"},
+                    secret,
+                )
+                time.sleep(RACE_ROUND_GAP_SECONDS)
+                continue
+
+            winner_name = committed[0]
+            if loser_class == "stale_head":
+                verify_client = client_factory()
+                try:
+                    time.sleep(MUTATION_PACE_SECONDS)
+                    _, history = read_head(verify_client, repo)
+                finally:
+                    verify_client.close()
+                winner_commits = resolve_ambiguous(history, results[winner_name]["idem_token"])
+                loser_commits = resolve_ambiguous(history, results[loser_name]["idem_token"])
+                outcome = "pass" if winner_commits == 1 and loser_commits == 0 else "fail"
+                detail = (
+                    f"writer {winner_name} committed, writer {loser_name} rejected as "
+                    f"stale_head; history re-read shows winner={winner_commits} "
+                    f"loser={loser_commits}"
+                )
+            else:
+                winner_commits = None
+                loser_commits = None
+                outcome = "fail"
+                detail = (
+                    f"loser {loser_name} rejected with class {loser_class!r}, "
+                    "not stale_head"
+                )
+
+            result: dict[str, Any] = {
+                "scenario": "two-writer-race",
+                "outcome": outcome,
+                "rounds": round_num,
+                "winner": winner_name,
+                "loser_error_class": loser_class,
+                "winner_commits_with_token": winner_commits,
+                "loser_commits_with_token": loser_commits,
+                "detail": detail,
+            }
+            log_row(log_path, {"event": "result", **result}, secret)
+            return result
+
+        if len(committed) == 2:
+            result = {
+                "scenario": "two-writer-race",
+                "outcome": "fail",
+                "rounds": round_num,
+                "winner": None,
+                "loser_error_class": None,
+                "winner_commits_with_token": None,
+                "loser_commits_with_token": None,
+                "detail": "both writers committed -- expectedHeadOid did not serialise",
+            }
+            log_row(log_path, {"event": "result", **result}, secret)
+            return result
+
+        # neither writer committed
+        result = {
+            "scenario": "two-writer-race",
+            "outcome": "fail",
+            "rounds": round_num,
+            "winner": None,
+            "loser_error_class": None,
+            "winner_commits_with_token": None,
+            "loser_commits_with_token": None,
+            "detail": "neither writer committed",
+        }
+        log_row(log_path, {"event": "result", **result}, secret)
+        return result
+
+    # RACE_ROUNDS_MAX rounds all hit secondary rate limiting -- inconclusive, not a JRNL-13
+    # result. Harness paced too fast; fix pacing and rerun rather than counting this as PASS.
+    result = {
+        "scenario": "two-writer-race",
+        "outcome": "inconclusive",
+        "rounds": RACE_ROUNDS_MAX,
+        "winner": None,
+        "loser_error_class": "rate_limited",
+        "winner_commits_with_token": None,
+        "loser_commits_with_token": None,
+        "detail": (
+            "harness paced too fast -- every round hit secondary rate limiting; this is "
+            "NOT a JRNL-13 result"
+        ),
+    }
+    log_row(log_path, {"event": "result", **result}, secret)
+    return result
+
+
+def verdict(results: dict[str, str]) -> str:
+    """"PASS" iff baseline, lost-response and two-writer-race are all present and "pass".
+
+    Mirrors scripts/spike_idx_access.py::verdict's explicit-named-criteria style -- never
+    "it ran without error".
+    """
+    required = ("baseline", "lost-response", "two-writer-race")
+    if all(results.get(key) == "pass" for key in required):
+        return "PASS"
+    return "FAIL"
+
+
 def _parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="spike_graphql_cas.py",
@@ -644,32 +891,42 @@ def main(argv: list[str]) -> int:
     secret = token()
     repo = f"{GITHUB_OWNER}/{args.repo_name}"
 
-    with httpx.Client() as client:
-        if args.scenario == "baseline":
-            result = scenario_baseline(client, repo, args.log, secret)
-            print(f"VERDICT: {'PASS' if result['outcome'] == 'pass' else 'FAIL'}")
-            return 0 if result["outcome"] == "pass" else 1
-
-        if args.scenario == "lost-response":
-            result = scenario_lost_response(client, repo, args.log, secret, mode="timeout")
-            if result["outcome"] == "inconclusive":
-                log_row(
-                    args.log,
-                    {"event": "injection_escalated", "from": "timeout", "to": "tcp-proxy"},
-                    secret,
-                )
+    if args.scenario == "two-writer-race":
+        # Each writer needs its OWN httpx.Client (client_factory) -- a shared client would
+        # not exercise genuinely independent connections for the race.
+        result = scenario_two_writer_race(lambda: httpx.Client(), repo, args.log, secret)
+    else:
+        with httpx.Client() as client:
+            if args.scenario == "baseline":
+                result = scenario_baseline(client, repo, args.log, secret)
+            else:  # lost-response
                 result = scenario_lost_response(
-                    client, repo, args.log, secret, mode="tcp-proxy"
+                    client, repo, args.log, secret, mode="timeout"
                 )
-            if result["outcome"] == "inconclusive":
-                # An inconclusive JRNL-10 is a FAIL -- never report inconclusive as a pass.
-                print("VERDICT: FAIL (inconclusive)")
-                return 1
-            print(f"VERDICT: {'PASS' if result['outcome'] == 'pass' else 'FAIL'}")
-            return 0 if result["outcome"] == "pass" else 1
+                if result["outcome"] == "inconclusive":
+                    log_row(
+                        args.log,
+                        {"event": "injection_escalated", "from": "timeout", "to": "tcp-proxy"},
+                        secret,
+                    )
+                    result = scenario_lost_response(
+                        client, repo, args.log, secret, mode="tcp-proxy"
+                    )
 
-        # two-writer-race is wired in Task 3.
-        raise SystemExit(f"scenario {args.scenario!r} is not yet implemented")
+    # An inconclusive result is a FAIL -- never report inconclusive as a pass.
+    scenario_verdict = "PASS" if result["outcome"] == "pass" else "FAIL"
+    log_row(
+        args.log,
+        {
+            "event": "summary",
+            "scenario": args.scenario,
+            "outcome": result["outcome"],
+            "verdict": scenario_verdict,
+        },
+        secret,
+    )
+    print(f"VERDICT: {scenario_verdict}")
+    return 0 if scenario_verdict == "PASS" else 1
 
 
 if __name__ == "__main__":

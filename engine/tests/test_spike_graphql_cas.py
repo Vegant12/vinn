@@ -150,3 +150,71 @@ def test_resolve_ambiguous_counts_two_is_duplicate() -> None:
         {"oid": "b", "message": "spike: retry [idem:abc-123]"},
     ]
     assert sgc.resolve_ambiguous(nodes, "abc-123") == 2
+
+
+# ---------------------------------------------------------------------------
+# Task 3: classify_graphql_error / verdict
+# ---------------------------------------------------------------------------
+
+
+def test_classify_graphql_error_stale_head() -> None:
+    errors = [
+        {"type": "STALE_DATA", "message": "expectedHeadOid ... is not the current head"}
+    ]
+    assert sgc.classify_graphql_error(errors) == "stale_head"
+
+
+def test_classify_graphql_error_stale_head_ref_message() -> None:
+    errors = [{"message": "Ref cannot be updated: expected 'abc' but got 'def'"}]
+    assert sgc.classify_graphql_error(errors) == "stale_head"
+
+
+def test_classify_graphql_error_rate_limited() -> None:
+    errors = [
+        {"type": "RATE_LIMITED", "message": "You have exceeded a secondary rate limit"}
+    ]
+    assert sgc.classify_graphql_error(errors) == "rate_limited"
+
+
+def test_classify_graphql_error_other() -> None:
+    errors = [{"type": "FORBIDDEN", "message": "Resource not accessible"}]
+    assert sgc.classify_graphql_error(errors) == "other"
+
+
+def test_classify_graphql_error_rate_limit_checked_before_stale_head() -> None:
+    # A rate-limit body that happens to echo OID-shaped text must not be misread as a
+    # conflict (13-RESEARCH.md Pitfall 5).
+    errors = [
+        {
+            "type": "RATE_LIMITED",
+            "message": "secondary rate limit hit while checking expectedHeadOid",
+        }
+    ]
+    assert sgc.classify_graphql_error(errors) == "rate_limited"
+
+
+def test_verdict_all_pass() -> None:
+    assert (
+        sgc.verdict({"baseline": "pass", "lost-response": "pass", "two-writer-race": "pass"})
+        == "PASS"
+    )
+
+
+def test_verdict_inconclusive_is_fail() -> None:
+    assert (
+        sgc.verdict(
+            {"baseline": "pass", "lost-response": "inconclusive", "two-writer-race": "pass"}
+        )
+        == "FAIL"
+    )
+
+
+def test_verdict_missing_key_is_fail() -> None:
+    assert sgc.verdict({"baseline": "pass", "lost-response": "pass"}) == "FAIL"
+
+
+def test_verdict_any_fail_is_fail() -> None:
+    assert (
+        sgc.verdict({"baseline": "pass", "lost-response": "fail", "two-writer-race": "pass"})
+        == "FAIL"
+    )

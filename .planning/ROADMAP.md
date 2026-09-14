@@ -58,7 +58,14 @@
   3. The Mac's ETL and daily engine complete writes against Neon within a measured, operator-agreed wall-clock budget — not "it completed once"
   4. A standalone GraphQL CAS spike against a disposable scratch GitHub repo proves that a deliberately injected lost-response scenario resolves correctly, verified by re-reading real git history — or the spike is declared failed and the named fallback (write path stays local, reads go cloud) is recorded as the decision
   5. A genuine two-writer race against the real GitHub API is rejected by `expectedHeadOid`, the same test class that validated the original flock design in Phase 8
-**Plans**: TBD
+**Plans**: 6 plans in 4 waves
+Plans:
+- [ ] 13-01-PLAN.md — Neon DSN settings + `scripts/migrate_to_neon.py` (dump/restore/verify, row-count reconciliation) [wave 1]
+- [ ] 13-02-PLAN.md — `scripts/spike_graphql_cas.py`: 3-scenario GraphQL CAS spike harness, network-free unit tests [wave 1]
+- [ ] 13-03-PLAN.md — `scripts/measure_wan_write.py`: local baseline, representative batch, cold/warm timing, budget constants [wave 2]
+- [ ] 13-04-PLAN.md — Run the CAS spike against a real disposable repo; record the PASS/FAIL verdict; destroy the repo [wave 2]
+- [ ] 13-05-PLAN.md — Provision Neon Free (aws-us-west-2), run the reconciled cutover, record region + screener storage budget [wave 3]
+- [ ] 13-06-PLAN.md — Measure WAN writes warm/cold against live Neon, agree the budget, decide and apply the DSN flip [wave 4]
 
 ### Phase 14: idx-data to Cloud Run (read-only)
 **Goal**: The read-only MCP server is deployed to Cloud Run and reachable from Claude mobile and desktop, de-risking the deployment story on a server where a bug cannot corrupt state before the write-capable server follows.

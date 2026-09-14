@@ -29,10 +29,14 @@ from __future__ import annotations
 
 import argparse
 import base64
+import contextlib
 import datetime as dt  # noqa: F401 -- retained for scenario timestamping in later tasks
 import json
 import os
 import re
+import socket
+import socketserver
+import ssl
 import subprocess
 import sys
 import threading  # noqa: F401 -- used by scenario_two_writer_race (Task 3)
@@ -290,6 +294,316 @@ def scenario_baseline(
     return result
 
 
+def classify_graphql_error(errors: list[dict[str, Any]]) -> str:
+    """Classify a GraphQL error array as "stale_head", "rate_limited" or "other".
+
+    Match case-insensitively on the union of every error's `type` and `message`.
+    Rate-limit matching runs BEFORE stale-head matching so a rate-limit body that happens
+    to echo the OID cannot be misread as a conflict (13-RESEARCH.md Pitfall 5). Brought
+    forward from Task 3 because Task 2's classify_outcome delegates to it and Task 2's own
+    ruff gate requires no undefined names -- Task 3 adds the two-writer-race tests/wiring
+    that consume this function, not its implementation.
+    """
+    combined = " ".join(
+        f"{error.get('type', '')} {error.get('message', '')}" for error in errors
+    ).lower()
+
+    rate_limit_markers = ("rate_limit", "rate limit", "secondary rate", "abuse detection")
+    if any(marker in combined for marker in rate_limit_markers):
+        return "rate_limited"
+
+    stale_markers = (
+        "expectedheadoid",
+        "stale_data",
+        "ref cannot be updated",
+        "is not the current head",
+    )
+    if any(marker in combined for marker in stale_markers):
+        return "stale_head"
+    if "expected " in combined and "but got" in combined:
+        return "stale_head"
+
+    return "other"
+
+
+def classify_outcome(exc: Exception | None, response: httpx.Response | None) -> str:
+    """Classify a single mutation attempt's outcome.
+
+    Returns one of "committed", "rejected", "ambiguous", "rate_limited", "http_error".
+
+    The rate-limit check (by status code or a "secondary rate limit" body-text match) runs
+    BEFORE the errors-array delegation to classify_graphql_error, so a rate-limit body that
+    happens to echo the OID cannot be misread as a conflict (13-RESEARCH.md Pitfall 5).
+    """
+    if isinstance(exc, (httpx.TimeoutException, httpx.TransportError)):
+        # The server may or may not have processed the mutation; the client cannot know --
+        # this is exactly the JRNL-10 condition.
+        return "ambiguous"
+
+    if response is None:
+        return "http_error"
+
+    body_text = (response.text or "").lower()
+    if response.status_code in (403, 429) or "secondary rate limit" in body_text:
+        return "rate_limited"
+
+    if response.status_code == 200:
+        try:
+            payload = response.json()
+        except ValueError:
+            return "http_error"
+        commit = payload.get("data", {}).get("createCommitOnBranch") or {}
+        if isinstance(commit, dict) and (commit.get("commit") or {}).get("oid"):
+            return "committed"
+        errors = payload.get("errors")
+        if errors:
+            error_class = classify_graphql_error(errors)
+            if error_class == "stale_head":
+                return "rejected"
+            if error_class == "rate_limited":
+                return "rate_limited"
+            return "http_error"
+        return "http_error"
+
+    return "http_error"
+
+
+def resolve_ambiguous(history_nodes: list[dict[str, str]], idem: str) -> int:
+    """Count commits in `history_nodes` whose message contains the caller's idem token."""
+    marker = f"[idem:{idem}]"
+    return sum(1 for node in history_nodes if marker in node["message"])
+
+
+class _DropHandler(socketserver.BaseRequestHandler):
+    """Relay the client's bytes to the real api.github.com in full, then close both
+    sockets without relaying a single response byte."""
+
+    def handle(self) -> None:
+        try:
+            raw_upstream = socket.create_connection(("api.github.com", 443), timeout=10.0)
+        except OSError:
+            return
+        try:
+            ctx = ssl.create_default_context()
+            with ctx.wrap_socket(raw_upstream, server_hostname="api.github.com") as upstream:
+                self.request.settimeout(10.0)
+                try:
+                    while True:
+                        chunk = self.request.recv(65536)
+                        if not chunk:
+                            break
+                        upstream.sendall(chunk)
+                except OSError:
+                    pass
+                # Deliberately do NOT read or relay any response bytes -- the commit
+                # genuinely reaches GitHub, the client genuinely never learns the outcome.
+        finally:
+            with contextlib.suppress(OSError):
+                self.request.close()
+
+
+class ResponseDroppingProxy:
+    """A stdlib TCP proxy for JRNL-10 mode tcp-proxy.
+
+    13-RESEARCH.md A4 flags that a plain client-side timeout may cancel before the request
+    is fully sent, which would test nothing. This proxy opens a genuine TLS connection to
+    api.github.com, relays the client's request bytes upstream in full, then severs the
+    connection before any response byte is relayed back.
+    """
+
+    def __init__(self) -> None:
+        self._server: socketserver.ThreadingTCPServer | None = None
+        self._thread: threading.Thread | None = None
+        self.port: int = 0
+
+    def __enter__(self) -> ResponseDroppingProxy:
+        self._server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), _DropHandler)
+        self._server.daemon_threads = True
+        self.port = self._server.server_address[1]
+        self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
+        self._thread.start()
+        return self
+
+    def __exit__(self, *exc_info: object) -> None:
+        if self._server is not None:
+            self._server.shutdown()
+            self._server.server_close()
+        self._server = None
+        self._thread = None
+
+
+def _filler_payload(size_kib: int = 64) -> bytes:
+    unit = b"0123456789abcdef"
+    repeated = unit * ((size_kib * 1024) // len(unit) + 1)
+    return repeated[: size_kib * 1024]
+
+
+def _large_payload_variables(
+    *, repo: str, branch: str, headline: str, expected_head: str, file_count: int = 12
+) -> dict[str, Any]:
+    """A deliberately large multi-file payload (12 x ~64 KiB) so the server needs
+    measurably longer than a short client-side timeout to process the write."""
+    filler = _filler_payload()
+    additions = [
+        {"path": f"spike-lost/{i}.txt", "contents": base64.b64encode(filler).decode()}
+        for i in range(file_count)
+    ]
+    return {
+        "input": {
+            "branch": {"repositoryNameWithOwner": repo, "branchName": branch},
+            "message": {"headline": headline},
+            "fileChanges": {"additions": additions},
+            "expectedHeadOid": expected_head,
+        }
+    }
+
+
+def scenario_lost_response(
+    client: httpx.Client, repo: str, log_path: Path, secret: str, *, mode: str
+) -> dict[str, Any]:
+    """Deliberately inject a lost-response outcome and resolve it by re-reading real git
+    history for the caller's own idempotency token -- never by blind retry.
+
+    mode="timeout": a short client-side read timeout against a deliberately large payload.
+    mode="tcp-proxy": the mandated fallback (ResponseDroppingProxy) when a plain timeout
+    cannot reliably reproduce "server processed it, client never learned" within
+    INJECTION_ATTEMPTS_MAX attempts (13-RESEARCH.md Assumption A4).
+    """
+    head_before = ""
+    head_after = ""
+    idem_token = ""
+    injection_attempts = 0
+    injection_outcome = "committed"  # sentinel until an attempt classifies as ambiguous
+
+    proxy: ResponseDroppingProxy | None = None
+    try:
+        if mode == "tcp-proxy":
+            proxy = ResponseDroppingProxy()
+            proxy.__enter__()
+
+        for attempt in range(1, INJECTION_ATTEMPTS_MAX + 1):
+            injection_attempts = attempt
+            head_before, _ = read_head(client, repo)
+            idem_token = str(uuid.uuid4())
+            headline = f"spike: lost-response write [idem:{idem_token}]"
+            variables = _large_payload_variables(
+                repo=repo, branch=BRANCH, headline=headline, expected_head=head_before
+            )
+
+            exc: Exception | None = None
+            response: httpx.Response | None = None
+
+            if mode == "timeout":
+                short_timeout = httpx.Timeout(connect=5.0, read=0.8, write=5.0, pool=5.0)
+                try:
+                    response = attempt_commit(client, variables, timeout=short_timeout)
+                except httpx.TimeoutException as caught:
+                    exc = caught
+            elif mode == "tcp-proxy":
+                assert proxy is not None
+                proxy_client = httpx.Client(
+                    base_url=f"https://127.0.0.1:{proxy.port}",
+                    verify=False,
+                    headers={"Host": "api.github.com"},
+                )
+                try:
+                    try:
+                        response = proxy_client.post(
+                            "/graphql",
+                            json={"query": MUTATION, "variables": variables},
+                            headers={"Authorization": f"Bearer {token()}"},
+                            timeout=httpx.Timeout(
+                                connect=5.0, read=5.0, write=5.0, pool=5.0
+                            ),
+                        )
+                    except httpx.TransportError as caught:
+                        exc = caught
+                finally:
+                    proxy_client.close()
+            else:
+                raise ValueError(f"unknown lost-response mode: {mode!r}")
+
+            injection_outcome = classify_outcome(exc, response)
+            log_row(
+                log_path,
+                {
+                    "event": "attempt",
+                    "scenario": "lost-response",
+                    "mode": mode,
+                    "attempt": attempt,
+                    "idem_token": idem_token,
+                    "injection_outcome": injection_outcome,
+                },
+                secret,
+            )
+            if injection_outcome == "ambiguous":
+                break
+    finally:
+        if proxy is not None:
+            proxy.__exit__(None, None, None)
+
+    if injection_outcome != "ambiguous":
+        result: dict[str, Any] = {
+            "scenario": "lost-response",
+            "mode": mode,
+            "outcome": "inconclusive",
+            "idem_token": idem_token,
+            "commits_with_token": None,
+            "commits_with_token_recheck": None,
+            "head_before": head_before,
+            "head_after": head_after,
+            "injection_attempts": injection_attempts,
+            "detail": (
+                f"{mode} injection did not produce an ambiguous outcome in "
+                f"{INJECTION_ATTEMPTS_MAX} attempts -- inconclusive"
+            ),
+        }
+        log_row(log_path, {"event": "result", **result}, secret)
+        return result
+
+    # Resolution protocol -- this ORDER is the whole point: re-read history FIRST, check the
+    # caller's own prior success FIRST. A production caller would only retry with a FRESH
+    # expectedHeadOid if count == 0; the spike records that decision, it does not blind-retry.
+    time.sleep(MUTATION_PACE_SECONDS)
+    head_after, history = read_head(client, repo)
+    commits_with_token = resolve_ambiguous(history, idem_token)
+
+    time.sleep(5.0)
+    _, history_recheck = read_head(client, repo)
+    commits_with_token_recheck = resolve_ambiguous(history_recheck, idem_token)
+
+    if commits_with_token >= 2:
+        outcome = "fail"
+        detail = "duplicate write -- retry was not idempotent"
+    elif commits_with_token != commits_with_token_recheck:
+        outcome = "fail"
+        detail = (
+            f"count unstable across re-read ({commits_with_token} then "
+            f"{commits_with_token_recheck}) -- possible replica-lag false lost-write"
+        )
+    else:
+        outcome = "pass"
+        detail = (
+            f"idempotency token present in {commits_with_token} commit(s), "
+            "stable across re-read"
+        )
+
+    result = {
+        "scenario": "lost-response",
+        "mode": mode,
+        "outcome": outcome,
+        "idem_token": idem_token,
+        "commits_with_token": commits_with_token,
+        "commits_with_token_recheck": commits_with_token_recheck,
+        "head_before": head_before,
+        "head_after": head_after,
+        "injection_attempts": injection_attempts,
+        "detail": detail,
+    }
+    log_row(log_path, {"event": "result", **result}, secret)
+    return result
+
+
 def _parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="spike_graphql_cas.py",
@@ -336,7 +650,25 @@ def main(argv: list[str]) -> int:
             print(f"VERDICT: {'PASS' if result['outcome'] == 'pass' else 'FAIL'}")
             return 0 if result["outcome"] == "pass" else 1
 
-        # lost-response and two-writer-race are wired in Tasks 2/3.
+        if args.scenario == "lost-response":
+            result = scenario_lost_response(client, repo, args.log, secret, mode="timeout")
+            if result["outcome"] == "inconclusive":
+                log_row(
+                    args.log,
+                    {"event": "injection_escalated", "from": "timeout", "to": "tcp-proxy"},
+                    secret,
+                )
+                result = scenario_lost_response(
+                    client, repo, args.log, secret, mode="tcp-proxy"
+                )
+            if result["outcome"] == "inconclusive":
+                # An inconclusive JRNL-10 is a FAIL -- never report inconclusive as a pass.
+                print("VERDICT: FAIL (inconclusive)")
+                return 1
+            print(f"VERDICT: {'PASS' if result['outcome'] == 'pass' else 'FAIL'}")
+            return 0 if result["outcome"] == "pass" else 1
+
+        # two-writer-race is wired in Task 3.
         raise SystemExit(f"scenario {args.scenario!r} is not yet implemented")
 
 

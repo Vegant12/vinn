@@ -336,6 +336,7 @@ def classify_graphql_error(errors: list[dict[str, Any]]) -> str:
         "stale_data",
         "ref cannot be updated",
         "is not the current head",
+        "but expected",
     )
     if any(marker in combined for marker in stale_markers):
         return "stale_head"

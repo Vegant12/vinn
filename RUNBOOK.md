@@ -295,6 +295,20 @@ Phase 3's flag source is confirmed as the fallback: `flags_from_listing_board()`
 a diagnostic only. Full evidence: `.planning/phases/02-idx-access-host-foundation/02-SPIKE-2-RECORD.md`.
 Re-run: `uv run python scripts/spike_remarks_decode.py --limit 12`.
 
+## Phase 13 — GraphQL CAS spike verdict
+
+**VERDICT: PASS** (2026-09-15), host `operator-macbook-home`. All three scenarios
+(baseline, lost-response, two-writer-race) ran once against the real GitHub GraphQL API
+and a real disposable private repo (`Vegant12/vinn-cas-spike`, since deleted), verified
+against real git history rather than the HTTP response. The lost-response case resolved a
+genuinely ambiguous outcome via re-read (idempotency token found exactly once, stable
+across two re-reads); the two-writer-race case produced exactly one winner and one loser
+correctly classified `stale_head` — after fixing a one-line classifier gap that had
+misread GitHub's real conflict-error wording as unrecognized. **Operationally: the
+`GraphQLBackend` design is viable and Phase 16 may cut `idx-journal`'s write path over to
+`createCommitOnBranch` + `expectedHeadOid`, subject to Phase 15 landing first.** Full
+evidence and rationale: `.planning/phases/13-cloud-foundation-sizing-cas-spike/13-CAS-SPIKE-RESULT.md`.
+
 ## Account security
 
 Manual checklist item: confirm 2FA is enabled on the `Vegant12` GitHub account at

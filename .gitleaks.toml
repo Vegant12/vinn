@@ -13,3 +13,9 @@ description = "T-01-11: the GOV-03 negative test's own synthetic high-entropy fi
 regexTarget = "match"
 regexes = ['''abcd1234EFGH5678ijkl9012MNOP3456qrst7890''']
 paths = ['''^engine/tests/test_gitleaks\.py$''']
+
+[[allowlists]]
+description = "Phase 13-04: idem_token fields in the GraphQL CAS spike's JSONL evidence log (scripts/spike_graphql_cas.py) are UUID4 correlation IDs used to re-find a commit in real git history, not credentials. log_row()/redact() in that script already strips SPIKE_GITHUB_PAT from every row before it is written -- gitleaks' generic-api-key rule flags the UUID4s themselves on entropy alone. Scoped to the match text (UUID4 shape only, nothing resembling a GitHub PAT's github_pat_-prefixed shape) and to this single evidence file, not the whole path."
+regexTarget = "match"
+regexes = ['''[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}''']
+paths = ['''^\.planning/phases/13-cloud-foundation-sizing-cas-spike/13-cas-spike-log\.jsonl$''']

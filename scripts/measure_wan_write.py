@@ -471,13 +471,22 @@ def _run_writing_mode(
         })
         exit_code = 0 if result_verdict in ("PASS", "BASELINE") else 1
     finally:
-        deleted = cleanup(conn)
-        _log_row(log_path, {"ts": _utc_now_iso(), "event": "cleanup", "deleted": deleted})
-        leftover = _count_leftover_synthetic_rows(conn)
-        conn.close()
+        # Nested try/finally so a mid-batch exception (e.g. a transient network error against
+        # Neon) still gets its cleanup + leftover-row diagnostic printed BEFORE the original
+        # exception propagates, and so conn.close() runs even if cleanup() itself raises
+        # (WR-02) -- an unclosed connection with undeleted ZZWAN*/wan_measure rows and no
+        # diagnostic is exactly the "corrupted reconciliation state" this harness exists to
+        # avoid against a live production Neon database.
+        try:
+            deleted = cleanup(conn)
+            _log_row(log_path, {"ts": _utc_now_iso(), "event": "cleanup", "deleted": deleted})
+            leftover = _count_leftover_synthetic_rows(conn)
+            if leftover:
+                print(f"FAIL: cleanup left {leftover} synthetic rows behind")
+        finally:
+            conn.close()
 
     if leftover:
-        print(f"FAIL: cleanup left {leftover} synthetic rows behind")
         return 1
     return exit_code
 

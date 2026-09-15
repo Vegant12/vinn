@@ -469,6 +469,52 @@ launchctl print     gui/$(id -u)/com.idxresearch.dailyengine                    
 
 Local Postgres is not torn down by this phase and remains a warm rollback target.
 
+## Phase 13 — WAN-write budget
+
+CLOUD-04's write path is flipped. **As of 2026-09-15, the daily engine and ETL write to Neon**:
+`IDX_POSTGRES_DSN` in `.env` holds the same value as `IDX_NEON_DSN_POOLED` (verify with
+`uv run python -c "from engine.etl.db import resolve_dsn; print('pooler' in resolve_dsn())"`,
+which must print `True`). Full derivation, the measured cold/warm decomposition and the operator's
+decision are in
+`.planning/phases/13-cloud-foundation-sizing-cas-spike/13-WAN-BUDGET.md`.
+
+**The three agreed ceilings:**
+
+- Warm batch (Neon pooled endpoint, branch already awake): **60.0 s**
+- Cold batch + connect (Neon Free autosuspends after 5 min idle; implies a 30 s cold-start-tax
+  budget): **90.0 s**
+- Whole nightly run, checked against `ledger/run_log.jsonl`'s `duration_s`: **900.0 s**
+
+**Re-measuring the WAN-write budget** (e.g. after a Neon plan change, a region change, or if a
+nightly run starts running long):
+
+```bash
+uv run python scripts/measure_wan_write.py --warm
+# then wait >= 7 minutes with zero Neon traffic before:
+uv run python scripts/measure_wan_write.py --cold
+```
+
+Each prints `VERDICT: PASS` or `VERDICT: FAIL` against the ceilings above and appends evidence to
+`.planning/phases/13-cloud-foundation-sizing-cas-spike/13-wan-write-log.jsonl`. Never pass
+`--skip-idle-check` outside of deliberately reproducing a known-warm number — it defeats the
+honesty of the cold measurement.
+
+**What an over-budget nightly run looks like:** a `ledger/run_log.jsonl` row with `status="OK"`
+(or `"PARTIAL"`) and `duration_s` above 900.0. A `status="SKIPPED"` row for calendar-staleness or
+missing-chart reasons (see Phase 11 known limits, below) is not a budget failure regardless of its
+own `duration_s` — those runs exit before reaching the database writes this budget covers.
+
+**If a real run does exceed 900.0 s:** treat it as a budget FAIL and roll back — see the
+Rollback steps above (revert `IDX_POSTGRES_DSN` to local, confirm `docker compose ps postgres`
+shows `idx-postgres` healthy, re-run `daily_engine.py --force` locally) and
+`.planning/phases/13-cloud-foundation-sizing-cas-spike/13-NEON-SIZING.md` section 7 for the full
+data-divergence caveat. Do not average an over-budget run into a later "usually fine."
+
+**Open item:** the first real post-flip nightly `OK` run has not yet been observed (today's forced
+attempt hit the unrelated calendar-staleness SKIP described below, before reaching any database
+write). Whoever next sees the nightly job fire successfully should confirm its `duration_s` against
+the 900.0 s ceiling and update `13-WAN-BUDGET.md` if it does not hold.
+
 ## Phase 11 — closing the historical gap (one-time, operator-run)
 
 Run this ONCE, before letting the newly-wired daily job take over. It is deliberately not

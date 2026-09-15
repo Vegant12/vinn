@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v2.0
 milestone_name: Cloud, Technical Depth & Idea Generation
-status: executing
-stopped_at: Completed 13-05-PLAN.md
-last_updated: "2026-09-15T03:37:24.040Z"
-last_activity: 2026-09-15 -- Phase 13 plan 05 (Neon provisioning/cutover/sizing) complete
+status: verifying
+stopped_at: Completed 13-06-PLAN.md
+last_updated: "2026-09-15T05:46:38.349Z"
+last_activity: 2026-09-15
 progress:
   total_phases: 15
-  completed_phases: 0
+  completed_phases: 1
   total_plans: 6
-  completed_plans: 5
-  percent: 83
+  completed_plans: 6
+  percent: 100
 ---
 
 # Project State
@@ -27,8 +27,8 @@ See: .planning/PROJECT.md (updated 2026-08-05)
 
 Phase: 13 (cloud-foundation-sizing-cas-spike) — EXECUTING
 Plan: 6 of 6 (13-01 through 13-05 complete; 13-06 remaining)
-Status: Executing Phase 13
-Last activity: 2026-09-15 -- Phase 13 plan 05 (Neon provisioning/cutover/sizing) complete
+Status: Phase complete — ready for verification
+Last activity: 2026-09-15
 
 Progress: [████████░░] 83%
 
@@ -66,6 +66,7 @@ Progress: [████████░░] 83%
 | Phase 10 P02 | 3min | 2 tasks | 1 files |
 | Phase 12 P04 | 25min | 3 tasks | 4 files |
 | Phase 13 P05 | 30min | 3 tasks | 5 files |
+| Phase 13 P06 | 55min | 3 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -97,6 +98,9 @@ Recent decisions affecting current work:
 - [Phase 12]: [Phase 12-04]: D-03 adds the FAILED-implies-not-committed invariant to RunLogRow._coherent as well as the upsert_run_row call-site gate -- confirmed live that pydantic v2's model_copy(update=...) does not re-run validators, so the schema invariant alone would not have caught the original bug at the call site; it is defence-in-depth for every other RunLogRow constructor path
 - [Phase 13]: [Phase 13-05]: Neon Free project 'vinn' provisioned in aws-us-west-2, paired with Cloud Run's future us-west1 for Phase 14; measured Jakarta-to-Neon RTT median 1.50s closes Assumption A1; IDX_POSTGRES_DSN deliberately left local, the flip is plan 13-06's decision
 - [Phase 13]: [Phase 13-05]: pg_restore's missing --dbname argument in scripts/migrate_to_neon.py (built in 13-01) was a genuine blocking bug, not a plan deviation -- fixed by passing the bare database name only, preserving the password-never-in-argv guarantee
+- [Phase 13]: [Phase 13-06]: Operator selected adopt-and-flip -- adopted the measured 60s/90s/900s WAN-write budget as CLOUD-04's agreed ceiling and flipped IDX_POSTGRES_DSN to the live Neon pooled endpoint; the Mac's ETL and daily engine now write over WAN
+- [Phase 13]: [Phase 13-06]: The 2026-09-15 forced nightly run returned SKIPPED for a pre-existing, unrelated calendar-staleness reason (not a budget failure); the most recent OK row (2026-09-10, 348.4s, pre-flip local DSN) was used as the whole-run reference and labelled explicitly as pre-flip -- no post-flip OK run has yet been observed, recorded as an open item rather than glossed over
+- [Phase 13]: [Phase 13-06]: Fixed docker-compose.yml's project-name mismatch (broke docker compose ps after the idx-research -> VINN directory rename) via a top-level name: key in the compose file itself, not a .env variable, because engine/config.py's Settings(extra=forbid) rejects any non-IDX_-prefixed .env key
 
 ### Pending Todos
 
@@ -145,6 +149,6 @@ Items acknowledged and deferred at v1.0 milestone close on 2026-09-12 (see `.pla
 
 ## Session Continuity
 
-Last session: 2026-09-15T03:37:24.037Z
-Stopped at: Completed 13-05-PLAN.md
+Last session: 2026-09-15T05:46:38.341Z
+Stopped at: Completed 13-06-PLAN.md
 Resume file: None

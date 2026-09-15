@@ -30,7 +30,7 @@
 
 ### v2.0 Cloud, Technical Depth & Idea Generation (Phases 13-27)
 
-- [ ] **Phase 13: Cloud Foundation — Sizing & CAS Spike** - Neon is sized and proven with a real pg_dump/pg_restore round trip, and the GraphQL journal-write redesign is proven or explicitly abandoned before anything depends on it
+- [x] **Phase 13: Cloud Foundation — Sizing & CAS Spike** - Neon is sized and proven with a real pg_dump/pg_restore round trip, and the GraphQL journal-write redesign is proven or explicitly abandoned before anything depends on it (completed 2026-09-15)
 - [ ] **Phase 14: idx-data to Cloud Run (read-only)** - The read-only MCP server is reachable from Claude mobile/desktop over OAuth, de-risking the deployment story before a write-capable server follows
 - [ ] **Phase 15: Mac Split-Brain Fix** - The Mac's own commit paths move onto the same CAS discipline idx-journal uses, closing the split-brain gap before a second, remote writer exists
 - [ ] **Phase 16: idx-journal to Cloud Run (GraphQLBackend cutover)** - The write-capable journal server moves to Cloud Run via the proven (or the Mac keeps writes if the spike failed) CAS design
@@ -65,7 +65,7 @@ Plans:
 - [x] 13-03-PLAN.md — `scripts/measure_wan_write.py`: local baseline, representative batch, cold/warm timing, budget constants [wave 2]
 - [x] 13-04-PLAN.md — Run the CAS spike against a real disposable repo; record the PASS/FAIL verdict; destroy the repo [wave 2]
 - [x] 13-05-PLAN.md — Provision Neon Free (aws-us-west-2), run the reconciled cutover, record region + screener storage budget [wave 3]
-- [ ] 13-06-PLAN.md — Measure WAN writes warm/cold against live Neon, agree the budget, decide and apply the DSN flip [wave 4]
+- [x] 13-06-PLAN.md — Measure WAN writes warm/cold against live Neon, agree the budget, decide and apply the DSN flip [wave 4]
 
 ### Phase 14: idx-data to Cloud Run (read-only)
 **Goal**: The read-only MCP server is deployed to Cloud Run and reachable from Claude mobile and desktop, de-risking the deployment story on a server where a bug cannot corrupt state before the write-capable server follows.
@@ -232,7 +232,7 @@ Plans:
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 13. Cloud Foundation — Sizing & CAS Spike | 5/6 | In Progress|  |
+| 13. Cloud Foundation — Sizing & CAS Spike | 6/6 | Complete   | 2026-09-15 |
 | 14. idx-data to Cloud Run (read-only) | 0/TBD | Not started | - |
 | 15. Mac Split-Brain Fix | 0/TBD | Not started | - |
 | 16. idx-journal to Cloud Run (GraphQLBackend cutover) | 0/TBD | Not started | - |

@@ -132,10 +132,19 @@ def restore_neon(dump_path: Path, *, pg_env: dict[str, str]) -> None:
     --single-transaction --exit-on-error is mandatory (13-RESEARCH.md Pitfall 2 mitigation):
     without them, pg_restore can exit 0 having silently skipped statements it failed to apply,
     leaving a partially-restored database that looks like a clean success.
+
+    Unlike pg_dump, pg_restore has no default "connect using PGDATABASE" mode -- without
+    -d/--dbname it just parses the archive and demands -f instead, refusing to connect at all
+    ("one of -d/--dbname and -f/--file must be specified"). --dbname here is only ever the bare
+    database name pulled from pg_env (e.g. "neondb"), never a full conninfo/DSN string, so the
+    password still only ever reaches pg_restore via PGPASSWORD in the environment, never argv
+    (T-13-27 / test_password_never_reaches_argv).
     """
     run_pg_tool(
         [
             "pg_restore",
+            "--dbname",
+            pg_env["PGDATABASE"],
             "--clean",
             "--if-exists",
             "--single-transaction",

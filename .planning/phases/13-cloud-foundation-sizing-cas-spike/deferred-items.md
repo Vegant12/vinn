@@ -43,3 +43,31 @@ failing `live_conn`-style tests (`test_phase999_1_coverage.py`, `test_phase3_cov
 read from. Per the Scope Boundary rule: not fixed, not re-run repeatedly hoping for a different
 result, logged here for whichever phase/plan owns the calendar-oracle-staleness or
 parallel-worktree-shared-database concerns to pick up.
+
+## 2026-09-15 -- plan 13-05 Task 2/3: local Postgres container was stopped at session start;
+`test_phase9_coverage.py` fails against a deleted phase-09 planning directory
+
+**Context 1 (fixed inline under Rule 3, not deferred):** `idx-postgres`'s docker container had
+exited 17 hours prior to this session (unrelated to this plan). It was `docker start`ed to unblock
+Task 2's pre-cutover `--verify-only` baseline capture; this is noted here only for the record, not
+as a deferred item -- it was a blocking issue directly preventing this plan's own task and was
+fixed per Rule 3.
+
+**Deferred (out of scope):** the plan's own final verification step
+(`uv run pytest engine/tests/ -q`) was run to confirm the suite is "still green" as the plan's
+`<verification>` item 7 requires. Two failures were observed, both in
+`engine/tests/test_phase9_coverage.py`:
+
+- `test_every_pipe_requirement_is_claimed_by_a_plan`
+- `test_every_validation_md_test_file_exists`
+
+Root cause: both raise `FileNotFoundError` on
+`.planning/phases/09-analysis-pipeline/09-VALIDATION.md` -- the entire
+`.planning/phases/09-analysis-pipeline/` directory no longer exists on disk (confirmed via `ls`
+and `git log`; the directory was evidently pruned/renumbered at some point after Phase 9 closed,
+per `git log -- .planning/phases/09-analysis-pipeline/` showing only historical commits, none
+recent). This is unrelated to any file this plan (13-05) creates or modifies
+(`scripts/migrate_to_neon.py`, `13-neon-reconciliation.txt`, `13-NEON-SIZING.md`, `RUNBOOK.md`) and
+predates this session. Per the Scope Boundary rule: not fixed here, logged for whichever
+phase/plan owns Phase 9's planning-directory layout (or the `.planning` pruning process) to
+reconcile `test_phase9_coverage.py`'s expectations with the directory's current, renumbered state.

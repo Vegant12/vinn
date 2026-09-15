@@ -88,6 +88,32 @@ def test_batch_sizes_uses_floor() -> None:
     assert sizes["etl_run_log"] == mw.FLOOR["etl_run_log"]  # missing key -> floor
 
 
+def test_table_counts_from_sources_maps_ohlcv_flow_to_both_tables() -> None:
+    # ohlcv_flow writes into TWO physical tables -- its count must reach both (WR-01).
+    table_counts = mw._table_counts_from_sources({"ohlcv_flow": 5000, "ticker_flags": 9})
+    assert table_counts["ohlcv"] == 5000
+    assert table_counts["flow"] == 5000
+    assert table_counts["ticker_flags"] == 9
+    # indicators/etl_run_log have no etl_run_log source of their own -- absent from the result.
+    assert "indicators" not in table_counts
+    assert "etl_run_log" not in table_counts
+
+
+def test_db_baseline_shaped_input_beats_floor_through_batch_sizes() -> None:
+    # Regression for WR-01: db_baseline() keys by etl_run_log.source ("ohlcv_flow",
+    # "ticker_flags", ...), never by physical table name. Feeding that source-keyed shape
+    # straight into batch_sizes() (the pre-fix bug) would miss every key and floor-size
+    # everything; routing it through _table_counts_from_sources() first must let a real
+    # production count that exceeds FLOOR win.
+    source_counts = {"ohlcv_flow": 5000, "ticker_flags": 9}
+    sizes = mw.batch_sizes(mw._table_counts_from_sources(source_counts))
+    assert sizes["ohlcv"] == 5000  # 5000 > FLOOR["ohlcv"] (7) -- real count wins
+    assert sizes["flow"] == 5000
+    assert sizes["ticker_flags"] == 9  # 9 > FLOOR["ticker_flags"] (7) -- real count wins
+    assert sizes["indicators"] == mw.FLOOR["indicators"]  # no source -> floor
+    assert sizes["etl_run_log"] == mw.FLOOR["etl_run_log"]  # no source -> floor
+
+
 def test_build_batch_is_deterministic() -> None:
     sizes = {"ohlcv": 7, "flow": 7, "ticker_flags": 7, "indicators": 14, "etl_run_log": 2}
     assert mw.build_batch(sizes) == mw.build_batch(sizes)

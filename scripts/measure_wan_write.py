@@ -140,8 +140,38 @@ def db_baseline(conn: psycopg.Connection[Any]) -> dict[str, int]:
 
 
 def batch_sizes(db_counts: dict[str, int]) -> dict[str, int]:
-    """Per target table, the larger of the real db count and the documented floor."""
+    """Per target table, the larger of the real db count and the documented floor.
+
+    `db_counts` must already be keyed by physical table name (see `_table_counts_from_sources`
+    for the etl_run_log.source -> table translation `db_baseline()`'s raw output needs first).
+    """
     return {table: max(db_counts.get(table, 0), floor) for table, floor in FLOOR.items()}
+
+
+# etl_run_log.source values (e.g. "ohlcv_flow", confirmed via each ETL module's own
+# ETL_SOURCE constant) do not match the physical table names FLOOR/batch_sizes() key on -- and
+# one source (ohlcv_flow) writes into TWO tables. Without this mapping, db_baseline()'s
+# source-keyed counts never match a FLOOR key and the synthetic batch is silently always
+# floor-sized (WR-01). `indicators` and `etl_run_log` have no etl_run_log source of their own,
+# so FLOOR stays authoritative for those two -- this map intentionally has no entry for them.
+SOURCE_TO_TABLES: dict[str, tuple[str, ...]] = {
+    "ohlcv_flow": ("ohlcv", "flow"),
+    "ticker_flags": ("ticker_flags",),
+}
+
+
+def _table_counts_from_sources(source_counts: dict[str, int]) -> dict[str, int]:
+    """Translate `db_baseline()`'s etl_run_log.source -> rows_written mapping into a physical
+    table -> rows_written mapping via SOURCE_TO_TABLES, so `batch_sizes()` can actually find a
+    real production count for a table when one exists. A source that writes multiple tables
+    (ohlcv_flow) contributes its count to every table it writes. Tables with no known source
+    are simply absent from the result, so `batch_sizes()` falls back to FLOOR for them."""
+    table_counts: dict[str, int] = {}
+    for source, tables in SOURCE_TO_TABLES.items():
+        count = source_counts.get(source, 0)
+        for table in tables:
+            table_counts[table] = max(table_counts.get(table, 0), count)
+    return table_counts
 
 
 def _ticker_ts(i: int) -> tuple[str, dt.date]:
@@ -412,7 +442,7 @@ def _run_writing_mode(
     leftover = 0
     try:
         db_counts = db_baseline(conn)
-        raw_sizes = batch_sizes(db_counts)
+        raw_sizes = batch_sizes(_table_counts_from_sources(db_counts))
         sizes = {table: max(1, round(count * scale)) for table, count in raw_sizes.items()}
         batch = build_batch(sizes)
         result = run_batch(conn, batch, log_path, phase=phase)

@@ -1,0 +1,90 @@
+=== BEFORE RESTORE ===
+(uv run python scripts/migrate_to_neon.py --verify-only, run before --dump/--restore; Neon project
+was freshly created and empty. This failure is EXPECTED and is the pre-cutover baseline, not a
+defect.)
+
+FAIL: 16 table(s) do not reconcile
+table_name                          local       neon    match
+-------------------------------------------------------------
+announcements                         122          - MISMATCH
+corporate_actions                      39          - MISMATCH
+etl_run_log                          4088          - MISMATCH
+financials                            164          - MISMATCH
+flow                                 7220          - MISMATCH
+fundamental_ratios                    122          - MISMATCH
+index_daily                          1142          - MISMATCH
+indicators                           6850          - MISMATCH
+macro                                2464          - MISMATCH
+ohlcv                                7220          - MISMATCH
+ownership                             333          - MISMATCH
+price_reconciliation                 7261          - MISMATCH
+risk_verdicts                          26          - MISMATCH
+ticker_flags                        12957          - MISMATCH
+trigger_runs                            2          - MISMATCH
+triggers                                4          - MISMATCH
+TOTAL local=50014 neon=0
+
+=== AFTER RESTORE ===
+(uv run python scripts/migrate_to_neon.py --verify-only, run after --dump then --restore
+completed. This is the CLOUD-05 proof -- an independent, non-derived per-table row-count diff,
+not pg_restore's exit code.)
+
+table_name                          local       neon    match
+-------------------------------------------------------------
+announcements                         122        122       OK
+corporate_actions                      39         39       OK
+etl_run_log                          4088       4088       OK
+financials                            164        164       OK
+flow                                 7220       7220       OK
+fundamental_ratios                    122        122       OK
+index_daily                          1142       1142       OK
+indicators                           6850       6850       OK
+macro                                2464       2464       OK
+ohlcv                                7220       7220       OK
+ownership                             333        333       OK
+price_reconciliation                 7261       7261       OK
+risk_verdicts                          26         26       OK
+ticker_flags                        12957      12957       OK
+trigger_runs                            2          2       OK
+triggers                                4          4       OK
+TOTAL local=50014 neon=50014
+OK: all 16 tables reconcile (50014 rows)
+
+=== CONNECT RTT (5 samples, Jakarta -> aws-us-west-2) ===
+(for i in 1 2 3 4 5; do /usr/bin/time -p psql "$IDX_NEON_DSN_UNPOOLED" -tAc "select 1" 2>&1 | grep real; done)
+
+real 1.50
+real 1.69
+real 1.51
+real 1.49
+real 1.46
+
+median: 1.50s
+
+Notes: all five samples land between 1.46s and 1.69s, well under the 2.0s flag threshold named in
+the plan. This is the first measured Jakarta-to-Oregon RTT number for this project and closes
+Assumption A1 (13-RESEARCH.md) -- proximity is confirmed empirically, not merely inferred from
+geography. It is a single bare `select 1` per connection (full TLS handshake + auth + query), not
+a warmed connection pool, so it is a conservative (worst-case) per-call number; the pooled
+endpoint used for everyday interactive traffic would be faster on repeat calls.
+
+=== CUTOVER TIMELINE ===
+launchd pause (bootout):   2026-09-15T03:19:48Z
+dump byte size:            1,467,468 bytes (var/neon/vinn.dump)
+launchd resume (bootstrap): 2026-09-15T03:28:45Z
+
+=== NEON-SIDE SIZE (measured post-restore) ===
+pg_size_pretty(pg_database_size): 19 MB
+base tables in public schema: 16 (matches local's 16 populated tables)
+
+=== DEVIATION NOTE ===
+scripts/migrate_to_neon.py's restore_neon() was missing a --dbname argument to pg_restore.
+pg_restore (unlike pg_dump) has no default "connect via PGDATABASE" mode -- without -d/--dbname
+it refuses to connect at all and demands -f instead ("one of -d/--dbname and -f/--file must be
+specified"). Fixed by passing --dbname <bare database name from pg_env> (never a full DSN/conninfo
+string), preserving the T-13-27 guarantee that the password only ever reaches pg_restore via
+PGPASSWORD in the environment, never argv -- verified against the existing
+test_password_never_reaches_argv regression test, which stayed green. See commit f08947a.
+Restore was re-run once after the fix and succeeded; no partial state was ever created because
+--single-transaction --exit-on-error rolled back the failed attempt cleanly (13-RESEARCH.md
+Pitfall 2's guarantee held in practice, not just in design).

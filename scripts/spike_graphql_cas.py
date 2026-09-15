@@ -140,7 +140,13 @@ def create_scratch_repo(name: str) -> str:
     """Create a PRIVATE disposable scratch repo, verify visibility, return owner/name.
 
     CLAUDE.md's private-repo constraint is regulatory, not a preference -- a public scratch
-    repo is an abort condition, not a warning.
+    repo is an abort condition, not a warning. If the post-create visibility check fails, this
+    makes a best-effort attempt to delete the just-created repo BEFORE aborting -- an org policy
+    override, a `gh` CLI regression, or an eventually-consistent visibility read could otherwise
+    leave a real, possibly non-private, orphaned repo on the account with no automatic
+    remediation. The cleanup attempt's outcome (success or failure) is reported in the abort
+    message either way; a failed cleanup never masks the original visibility problem -- this
+    still aborts.
     """
     gh(
         "repo",
@@ -154,9 +160,20 @@ def create_scratch_repo(name: str) -> str:
     raw_visibility = gh("repo", "view", f"{GITHUB_OWNER}/{name}", "--json", "visibility")
     parsed = json.loads(raw_visibility)
     if parsed != {"visibility": "PRIVATE"}:
+        name_with_owner = f"{GITHUB_OWNER}/{name}"
+        try:
+            cleanup_ok = delete_scratch_repo(name_with_owner)
+        except subprocess.CalledProcessError:
+            cleanup_ok = False
+        cleanup_detail = (
+            "succeeded"
+            if cleanup_ok
+            else "FAILED -- manual `gh repo delete` required immediately"
+        )
         raise SystemExit(
-            f"scratch repo {GITHUB_OWNER}/{name} is not PRIVATE ({parsed}) -- aborting. "
-            "CLAUDE.md's private-repo constraint is regulatory: a public repo is publication."
+            f"scratch repo {name_with_owner} is not PRIVATE ({parsed}) -- aborting. "
+            f"Best-effort delete after the fact: {cleanup_detail}. CLAUDE.md's private-repo "
+            "constraint is regulatory: a public repo is publication."
         )
     return f"{GITHUB_OWNER}/{name}"
 

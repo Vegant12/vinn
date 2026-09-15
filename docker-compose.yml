@@ -8,6 +8,17 @@
 # IDX_POSTGRES_DSN; idx-journal touches no database at all. If the transport ever moves to
 # localhost HTTP (the documented escape hatch, CLAUDE.md §7), that is when they become services
 # in this file.
+#
+# Phase 13 plan 06: pin the Compose project name explicitly. The repo directory was renamed
+# idx-research -> VINN (quick task 260912-eoi) after this container was first created; without
+# an explicit `name:`, Compose derives the project name from the current directory basename
+# ("vinn"), which no longer matches the running container's actual project label
+# ("idx-research") and makes `docker compose ps` report empty against a container that is in
+# fact healthy (`docker ps -a` still finds it). Pinning `name:` here — not via a COMPOSE_
+# variable in .env, which engine/config.py's Settings (env_prefix="IDX_", extra="forbid")
+# would reject as an unrecognised field — repairs `docker compose ps/up/down` for this
+# directory without touching or recreating the container.
+name: idx-research
 services:
   postgres:
     image: postgres:18

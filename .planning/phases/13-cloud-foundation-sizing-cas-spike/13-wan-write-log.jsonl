@@ -7,3 +7,35 @@
 {"ts": "2026-09-14T04:03:42.519315+00:00", "event": "table_write", "phase": "local", "table": "etl_run_log", "rows": 6, "elapsed_s": 0.003038124996237457}
 {"ts": "2026-09-14T04:03:42.519427+00:00", "event": "summary", "phase": "local", "verdict": "BASELINE", "total_elapsed_s": 0.07101433200296015, "total_rows": 1847, "connect_elapsed_s": 0.037268790998496115, "budget_warm_s": 60.0, "budget_cold_s": 90.0, "local_median_run_s": 348.42357}
 {"ts": "2026-09-14T04:03:42.549677+00:00", "event": "cleanup", "deleted": {"indicators": 1820, "ticker_flags": 7, "flow": 7, "ohlcv": 7, "etl_run_log": 6}}
+{"ts": "2026-09-15T03:44:37.702032+00:00", "event": "connect", "elapsed_s": 1.7926071250112727}
+{"ts": "2026-09-15T03:44:38.194952+00:00", "event": "table_write", "phase": "warm", "table": "ohlcv", "rows": 7, "elapsed_s": 0.2327614170499146}
+{"ts": "2026-09-15T03:44:38.407136+00:00", "event": "table_write", "phase": "warm", "table": "flow", "rows": 7, "elapsed_s": 0.21180712501518428}
+{"ts": "2026-09-15T03:44:38.618503+00:00", "event": "table_write", "phase": "warm", "table": "ticker_flags", "rows": 7, "elapsed_s": 0.21037654095562175}
+{"ts": "2026-09-15T03:44:40.164486+00:00", "event": "table_write", "phase": "warm", "table": "indicators", "rows": 1820, "elapsed_s": 1.5450124160270207}
+{"ts": "2026-09-15T03:44:40.373307+00:00", "event": "table_write", "phase": "warm", "table": "etl_run_log", "rows": 6, "elapsed_s": 0.2083286250126548}
+{"ts": "2026-09-15T03:44:40.374480+00:00", "event": "summary", "phase": "warm", "verdict": "PASS", "total_elapsed_s": 2.408286124060396, "total_rows": 1847, "connect_elapsed_s": 1.7926071250112727, "budget_warm_s": 60.0, "budget_cold_s": 90.0, "local_median_run_s": 348.42357}
+{"ts": "2026-09-15T03:44:41.426888+00:00", "event": "cleanup", "deleted": {"indicators": 1820, "ticker_flags": 7, "flow": 7, "ohlcv": 7, "etl_run_log": 6}}
+{"ts": "2026-09-15T03:52:04.277217+00:00", "event": "connect", "elapsed_s": 2.1867452920414507}
+{"ts": "2026-09-15T03:52:04.766063+00:00", "event": "table_write", "phase": "cold", "table": "ohlcv", "rows": 7, "elapsed_s": 0.2250852080178447}
+{"ts": "2026-09-15T03:52:04.977799+00:00", "event": "table_write", "phase": "cold", "table": "flow", "rows": 7, "elapsed_s": 0.21073237498058006}
+{"ts": "2026-09-15T03:52:05.199547+00:00", "event": "table_write", "phase": "cold", "table": "ticker_flags", "rows": 7, "elapsed_s": 0.22087508399272338}
+{"ts": "2026-09-15T03:52:07.623951+00:00", "event": "table_write", "phase": "cold", "table": "indicators", "rows": 1820, "elapsed_s": 2.4234825830208138}
+{"ts": "2026-09-15T03:52:07.837752+00:00", "event": "table_write", "phase": "cold", "table": "etl_run_log", "rows": 6, "elapsed_s": 0.21273233304964378}
+{"ts": "2026-09-15T03:52:07.838674+00:00", "event": "summary", "phase": "cold", "verdict": "PASS", "total_elapsed_s": 3.2929075830616057, "total_rows": 1847, "connect_elapsed_s": 2.1867452920414507, "budget_warm_s": 60.0, "budget_cold_s": 90.0, "local_median_run_s": 348.42357}
+{"ts": "2026-09-15T03:52:08.884388+00:00", "event": "cleanup", "deleted": {"indicators": 1820, "ticker_flags": 7, "flow": 7, "ohlcv": 7, "etl_run_log": 6}}
+{"ts": "2026-09-15T03:59:27.969104+00:00", "event": "connect", "elapsed_s": 2.585819125000853}
+{"ts": "2026-09-15T03:59:28.491274+00:00", "event": "table_write", "phase": "cold", "table": "ohlcv", "rows": 7, "elapsed_s": 0.24280983302742243}
+{"ts": "2026-09-15T03:59:28.716870+00:00", "event": "table_write", "phase": "cold", "table": "flow", "rows": 7, "elapsed_s": 0.22419595904648304}
+{"ts": "2026-09-15T03:59:28.958207+00:00", "event": "table_write", "phase": "cold", "table": "ticker_flags", "rows": 7, "elapsed_s": 0.24027116602519527}
+{"ts": "2026-09-15T03:59:30.634986+00:00", "event": "table_write", "phase": "cold", "table": "indicators", "rows": 1820, "elapsed_s": 1.675733832991682}
+{"ts": "2026-09-15T03:59:30.856988+00:00", "event": "table_write", "phase": "cold", "table": "etl_run_log", "rows": 6, "elapsed_s": 0.220426874991972}
+{"ts": "2026-09-15T03:59:30.858125+00:00", "event": "summary", "phase": "cold", "verdict": "PASS", "total_elapsed_s": 2.6034376660827547, "total_rows": 1847, "connect_elapsed_s": 2.585819125000853, "budget_warm_s": 60.0, "budget_cold_s": 90.0, "local_median_run_s": 348.42357}
+{"ts": "2026-09-15T03:59:31.978897+00:00", "event": "cleanup", "deleted": {"indicators": 1820, "ticker_flags": 7, "flow": 7, "ohlcv": 7, "etl_run_log": 6}}
+{"ts": "2026-09-15T03:59:48.542239+00:00", "event": "connect", "elapsed_s": 0.0139044169918634}
+{"ts": "2026-09-15T03:59:48.562577+00:00", "event": "table_write", "phase": "local", "table": "ohlcv", "rows": 7, "elapsed_s": 0.006016624975018203}
+{"ts": "2026-09-15T03:59:48.566121+00:00", "event": "table_write", "phase": "local", "table": "flow", "rows": 7, "elapsed_s": 0.0034254160127602518}
+{"ts": "2026-09-15T03:59:48.568213+00:00", "event": "table_write", "phase": "local", "table": "ticker_flags", "rows": 7, "elapsed_s": 0.0020124579896219075}
+{"ts": "2026-09-15T03:59:48.609545+00:00", "event": "table_write", "phase": "local", "table": "indicators", "rows": 1820, "elapsed_s": 0.04123966698534787}
+{"ts": "2026-09-15T03:59:48.611628+00:00", "event": "table_write", "phase": "local", "table": "etl_run_log", "rows": 6, "elapsed_s": 0.0018582080374471843}
+{"ts": "2026-09-15T03:59:48.611786+00:00", "event": "summary", "phase": "local", "verdict": "BASELINE", "total_elapsed_s": 0.054552374000195414, "total_rows": 1847, "connect_elapsed_s": 0.0139044169918634, "budget_warm_s": 60.0, "budget_cold_s": 90.0, "local_median_run_s": 348.42357}
+{"ts": "2026-09-15T03:59:48.618449+00:00", "event": "cleanup", "deleted": {"indicators": 1820, "ticker_flags": 7, "flow": 7, "ohlcv": 7, "etl_run_log": 6}}

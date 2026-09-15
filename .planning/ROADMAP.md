@@ -64,7 +64,7 @@ Plans:
 - [x] 13-02-PLAN.md — `scripts/spike_graphql_cas.py`: 3-scenario GraphQL CAS spike harness, network-free unit tests [wave 1]
 - [x] 13-03-PLAN.md — `scripts/measure_wan_write.py`: local baseline, representative batch, cold/warm timing, budget constants [wave 2]
 - [x] 13-04-PLAN.md — Run the CAS spike against a real disposable repo; record the PASS/FAIL verdict; destroy the repo [wave 2]
-- [ ] 13-05-PLAN.md — Provision Neon Free (aws-us-west-2), run the reconciled cutover, record region + screener storage budget [wave 3]
+- [x] 13-05-PLAN.md — Provision Neon Free (aws-us-west-2), run the reconciled cutover, record region + screener storage budget [wave 3]
 - [ ] 13-06-PLAN.md — Measure WAN writes warm/cold against live Neon, agree the budget, decide and apply the DSN flip [wave 4]
 
 ### Phase 14: idx-data to Cloud Run (read-only)
@@ -232,7 +232,7 @@ Plans:
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 13. Cloud Foundation — Sizing & CAS Spike | 4/6 | In Progress|  |
+| 13. Cloud Foundation — Sizing & CAS Spike | 5/6 | In Progress|  |
 | 14. idx-data to Cloud Run (read-only) | 0/TBD | Not started | - |
 | 15. Mac Split-Brain Fix | 0/TBD | Not started | - |
 | 16. idx-journal to Cloud Run (GraphQLBackend cutover) | 0/TBD | Not started | - |

@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v2.0
 milestone_name: Cloud, Technical Depth & Idea Generation
 status: executing
-stopped_at: Phase 13 context gathered
-last_updated: "2026-09-14T03:17:11.536Z"
-last_activity: 2026-09-14 -- Phase 13 execution started
+stopped_at: Completed 13-05-PLAN.md
+last_updated: "2026-09-15T03:37:24.040Z"
+last_activity: 2026-09-15 -- Phase 13 plan 05 (Neon provisioning/cutover/sizing) complete
 progress:
   total_phases: 15
   completed_phases: 0
   total_plans: 6
-  completed_plans: 0
-  percent: 0
+  completed_plans: 5
+  percent: 83
 ---
 
 # Project State
@@ -26,11 +26,11 @@ See: .planning/PROJECT.md (updated 2026-08-05)
 ## Current Position
 
 Phase: 13 (cloud-foundation-sizing-cas-spike) — EXECUTING
-Plan: 1 of 6
+Plan: 6 of 6 (13-01 through 13-05 complete; 13-06 remaining)
 Status: Executing Phase 13
-Last activity: 2026-09-14 -- Phase 13 execution started
+Last activity: 2026-09-15 -- Phase 13 plan 05 (Neon provisioning/cutover/sizing) complete
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [████████░░] 83%
 
 ## Performance Metrics
 
@@ -65,6 +65,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 10 P01 | 2min | 2 tasks | 2 files |
 | Phase 10 P02 | 3min | 2 tasks | 1 files |
 | Phase 12 P04 | 25min | 3 tasks | 4 files |
+| Phase 13 P05 | 30min | 3 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -94,6 +95,8 @@ Recent decisions affecting current work:
 - [Phase quick-260910-tb3]: The 2026-09-10 20:00 WIB fire was the first full OK-day chain to complete end-to-end (commit c04ed0d, decisions: 4, status: OK), but daily_engine.err.log ended with "notify: `alerter` not found" and ack_at stayed null -- the DELIV-01 banner never displayed on an ACTION REQUIRED day. Second instance of the same launchd-minimal-PATH root cause __UV_BIN_DIR__ was added for (260903-ejy): `alerter` lives at /opt/homebrew/bin/alerter and is invoked by bare name via subprocess.run in scripts/notify_daily.py, which was absent from the plist's PATH string. Appended /opt/homebrew/bin as a literal path (not a new install-time token) immediately after __UV_BIN_DIR__; documented in RUNBOOK Phase 11 and Phase 7 known-limits sections; live agent reinstalled and alerter resolution proved via `env -i PATH="<corrected>" which alerter` -> /opt/homebrew/bin/alerter. The DELIV-01 re-fire and the human Acknowledge-banner click are explicitly NOT done by this task -- left as the orchestrator's next deliberate follow-up before Phase 11 plan 11-04 Task 2's observation is complete.
 - [Phase 12]: [Phase 12-04]: D-02 gates upsert_run_row's committed/commit_sha carry-forward on row.status != FAILED rather than reconciling status upward to PARTIAL -- a FAILED rerun's row now honestly reports committed=False/commit_sha=None even though the earlier commit still exists in git log, and alert_gate.py's ALERT_STATUSES still fires on FAILED regardless
 - [Phase 12]: [Phase 12-04]: D-03 adds the FAILED-implies-not-committed invariant to RunLogRow._coherent as well as the upsert_run_row call-site gate -- confirmed live that pydantic v2's model_copy(update=...) does not re-run validators, so the schema invariant alone would not have caught the original bug at the call site; it is defence-in-depth for every other RunLogRow constructor path
+- [Phase 13]: [Phase 13-05]: Neon Free project 'vinn' provisioned in aws-us-west-2, paired with Cloud Run's future us-west1 for Phase 14; measured Jakarta-to-Neon RTT median 1.50s closes Assumption A1; IDX_POSTGRES_DSN deliberately left local, the flip is plan 13-06's decision
+- [Phase 13]: [Phase 13-05]: pg_restore's missing --dbname argument in scripts/migrate_to_neon.py (built in 13-01) was a genuine blocking bug, not a plan deviation -- fixed by passing the bare database name only, preserving the password-never-in-argv guarantee
 
 ### Pending Todos
 
@@ -142,6 +145,6 @@ Items acknowledged and deferred at v1.0 milestone close on 2026-09-12 (see `.pla
 
 ## Session Continuity
 
-Last session: 2026-09-14T02:07:28.321Z
-Stopped at: Phase 13 context gathered
-Resume file: .planning/phases/13-cloud-foundation-sizing-cas-spike/13-CONTEXT.md
+Last session: 2026-09-15T03:37:24.037Z
+Stopped at: Completed 13-05-PLAN.md
+Resume file: None

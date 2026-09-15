@@ -417,6 +417,58 @@ the 1 MiB cap alone would reject a real dump of this size regardless):
 pg_dump "$IDX_POSTGRES_DSN" -Fc -f ~/idx-backups/idx-$(date +%Y%m%d).dump
 ```
 
+## Phase 13 — Neon cutover
+
+A Neon Free project (`vinn`, `aws-us-west-2`/Oregon) was provisioned and local Postgres was
+dumped and restored into it, with every table's row count independently reconciled (CLOUD-05; see
+`.planning/phases/13-cloud-foundation-sizing-cas-spike/13-NEON-SIZING.md` for the region pairing,
+sizing table and screener-storage budget, and
+`.planning/phases/13-cloud-foundation-sizing-cas-spike/13-neon-reconciliation.txt` for the raw
+before/after diff and RTT samples). **`IDX_POSTGRES_DSN` still points at local Postgres today** —
+the DSN flip to Neon is plan 13-06's decision, taken only after the WAN-write budget is measured.
+
+**Which DSN is used for what:**
+
+- `IDX_NEON_DSN_UNPOOLED` — migrations only (`pg_dump`/`pg_restore` need session consistency;
+  the `-pooler.` endpoint runs PgBouncer in transaction mode and cannot give it).
+- `IDX_NEON_DSN_POOLED` — everyday application traffic once 13-06 flips the cutover (host
+  contains `-pooler.`).
+- `IDX_POSTGRES_DSN` — still local Postgres, unchanged by this phase.
+
+**Re-running the migration tool** (idempotent — `--dump`/`--restore` can be re-run any time; the
+migration is not wired into CI, it is an operator-run tool invoked by hand):
+
+```bash
+uv run python scripts/migrate_to_neon.py --dump         # pg_dump local -> var/neon/vinn.dump
+uv run python scripts/migrate_to_neon.py --restore       # pg_restore into Neon (refuses -pooler.)
+uv run python scripts/migrate_to_neon.py --verify-only    # read-only per-table row-count diff,
+                                                            # exit 0 iff every table reconciles --
+                                                            # the only accepted proof of a
+                                                            # successful cutover, never
+                                                            # pg_restore's exit code alone
+uv run python scripts/migrate_to_neon.py --all            # dump, restore, verify in one call
+```
+
+**Pausing/resuming the nightly job around a re-cutover** — bracket any repeat dump/restore with
+this pair so no nightly run writes locally between the dump and the verification:
+
+```bash
+launchctl bootout   gui/$(id -u)/com.idxresearch.dailyengine                              # pause
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.idxresearch.dailyengine.plist  # resume
+launchctl print     gui/$(id -u)/com.idxresearch.dailyengine                               # inspect
+```
+
+**Rollback** (if Neon proves unreachable or too slow after 13-06 eventually flips the DSN):
+
+1. Revert `IDX_POSTGRES_DSN` in `.env` to `postgresql://idx:<password>@127.0.0.1:5433/idx`.
+2. Confirm `docker compose ps postgres` shows `idx-postgres` healthy.
+3. Re-run `uv run python scripts/daily_engine.py --date <date> --force` to prove local writes work.
+4. Data-divergence caveat: any night written to Neon after the flip is missing locally — a
+   rollback restores the write target, it does not back-fill the gap; re-run those specific dates
+   against the local DSN afterward.
+
+Local Postgres is not torn down by this phase and remains a warm rollback target.
+
 ## Phase 11 — closing the historical gap (one-time, operator-run)
 
 Run this ONCE, before letting the newly-wired daily job take over. It is deliberately not

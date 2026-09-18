@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import datetime as dt
 import importlib.util
+import subprocess
 import sys
 from collections.abc import Generator
 from pathlib import Path
@@ -288,6 +289,31 @@ def test_push_failure_is_recorded_not_fatal(
     assert any("push" in e for e in outcome.errors)
 
 
+def test_push_failure_surfaces_git_stderr_not_just_exit_code(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, patched: None
+) -> None:
+    """git-push-fails-under-launchd (2026-09-18): a `subprocess.CalledProcessError`'s
+    `str()` is only "Command [...] returned non-zero exit status N" -- the actual git stderr
+    (e.g. "remote: Repository not found.") that `subprocess.run(capture_output=True)` already
+    captured must reach `outcome.errors`, or a real, self-explanatory failure reason is
+    silently discarded in favor of a useless exit code (exactly what happened in production:
+    daily_engine.err.log showed only the exit code for two straight nights)."""
+
+    def _boom(repo_root: Path) -> None:
+        raise subprocess.CalledProcessError(
+            128, ["git", "push", "origin", "main"],
+            stderr="remote: Repository not found.\n"
+            "fatal: repository 'https://github.com/Vegant12/vinn.git/' not found\n",
+        )
+
+    monkeypatch.setattr(de, "_push", _boom)
+
+    outcome = de.run_date(object(), day=DAY, repo_root=repo)
+
+    assert outcome.committed is True
+    assert any("Repository not found" in e for e in outcome.errors)
+
+
 def test_push_attempted_on_skipped_day(
     repo: Path, monkeypatch: pytest.MonkeyPatch, patched: None
 ) -> None:
@@ -300,6 +326,33 @@ def test_push_attempted_on_skipped_day(
     de.run_date(object(), day=DAY, repo_root=repo)
 
     assert calls == [repo]
+
+
+def test_skipped_day_push_failure_surfaces_git_stderr(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+    patched: None,
+) -> None:
+    """Same defect, the OTHER call site: `_finish_without_brief`'s except block is what
+    actually printed the production incident's exact (uninformative) log line --
+    "failed to persist/push run-log row: Command [...] returned non-zero exit status 128" --
+    to daily_engine.err.log for both 2026-09-17 night fires. This is the SKIPPED/holiday and
+    calendar-abort path, distinct from the trading-day `step("push", ...)` path covered by
+    test_push_failure_surfaces_git_stderr_not_just_exit_code above."""
+    monkeypatch.setattr(de.calendar, "is_trading_day", lambda conn, day: False)
+
+    def _boom(repo_root: Path) -> None:
+        raise subprocess.CalledProcessError(
+            128, ["git", "push", "origin", "main"],
+            stderr="remote: Repository not found.\n"
+            "fatal: repository 'https://github.com/Vegant12/vinn.git/' not found\n",
+        )
+
+    monkeypatch.setattr(de, "_push", _boom)
+
+    de.run_date(object(), day=DAY, repo_root=repo)
+
+    captured = capsys.readouterr()
+    assert "Repository not found" in captured.err
 
 
 # ==========================================================================================

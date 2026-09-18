@@ -328,6 +328,21 @@ def _empty_outcome(
     )
 
 
+def _exc_detail(exc: BaseException) -> str:
+    """git-push-fails-under-launchd (2026-09-18): `subprocess.CalledProcessError.__str__`
+    renders ONLY `"Command [...] returned non-zero exit status N."` -- never `.stderr`, even
+    though `subprocess.run(..., capture_output=True)` already captured it. Every exception
+    logged by `step()` and `_finish_without_brief` used bare `f"...: {exc}"`, which is why a
+    real, self-explanatory git error ("remote: Repository not found.") was silently
+    discarded in favor of an uninformative exit code, turning a one-line diagnosis into a
+    multi-step debug session. Routed through here so any future subprocess failure is
+    diagnosable straight from the log."""
+    stderr = getattr(exc, "stderr", None)
+    if stderr:
+        return f"{exc}: {stderr.strip() if isinstance(stderr, str) else stderr!r}"
+    return str(exc)
+
+
 def _push(repo_root: Path, *, branch: str = "main") -> None:
     """CR-01: `.github/workflows/daily-watchdog.yml` checks out the REMOTE repo -- it can only
     ever see commits that have actually reached `origin`. Without this, a healthy local run and
@@ -713,7 +728,7 @@ def run_date(
         try:
             return fn()
         except Exception as exc:  # noqa: BLE001 -- a broken step must not cost the day its brief
-            errors.append(f"{name}: {exc}")
+            errors.append(f"{name}: {_exc_detail(exc)}")
             return None
 
     resolved_generated_at = generated_at or dt.datetime.now(JAKARTA_TZ)
@@ -810,8 +825,10 @@ def run_date(
             )
             _push(repo_root)
         except Exception as exc:  # noqa: BLE001 -- a skip/abort must still return cleanly
-            print(f"{day.isoformat()}: failed to persist/push run-log row: {exc}",
-                  file=sys.stderr)
+            print(
+                f"{day.isoformat()}: failed to persist/push run-log row: {_exc_detail(exc)}",
+                file=sys.stderr,
+            )
         if do_notify:
             notify_rc = step(
                 "notify",

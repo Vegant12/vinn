@@ -404,6 +404,64 @@ def test_top_up_staledata_yields_stale_with_zero_upserts() -> None:
     assert fake.upserts == []
 
 
+class _StatefulConn:
+    """In-memory etl_run_log + index_daily -- just the SQL run_log.run() and top_up() issue.
+    Unlike FakeConn it remembers what earlier calls wrote, which the same-day-refetch bug needs."""
+
+    def __init__(self) -> None:
+        self.runs: dict[tuple[str, str], str] = {}
+        self.days: set[dt.date] = set()
+
+    def execute(self, sql: str, params: Any = None) -> _FakeCursorResult:
+        key = (params["source"], params["run_key"]) if params and "run_key" in params else None
+        if "SELECT 1 FROM etl_run_log" in sql:
+            return _FakeCursorResult((1,) if self.runs.get(key) == "OK" else None)  # type: ignore[arg-type]
+        if "SELECT 1 FROM index_daily" in sql:
+            return _FakeCursorResult((1,) if params["day"] in self.days else None)
+        if sql.startswith("INSERT INTO etl_run_log"):
+            self.runs[key] = "FAILED"  # type: ignore[index]
+        elif sql.startswith("UPDATE etl_run_log"):
+            self.runs[key] = params["status"]  # type: ignore[index]
+        return _FakeCursorResult(None)
+
+    def cursor(self) -> _FakeCursor:
+        recorder: list[tuple[str, list[dict[str, object]]]] = []
+        outer = self
+
+        class _Cursor(_FakeCursor):
+            def executemany(self, sql: str, rows: Sequence[dict[str, object]]) -> None:
+                outer.days.update(row["ts"] for row in rows)  # type: ignore[misc]
+
+        return _Cursor(recorder)
+
+
+def _chart(*days: dt.date) -> Ok:
+    def epoch_ms(d: dt.date) -> int:
+        return int(dt.datetime(d.year, d.month, d.day, tzinfo=dt.UTC).timestamp() * 1000)
+
+    return Ok(data={"ChartData": [{"Date": epoch_ms(d), "Close": 6400.5} for d in days]})
+
+
+def test_top_up_refetches_same_day_until_the_as_of_bar_lands() -> None:
+    """2026-09-17 regression: an OK top-up made before IDX published the day's bar (the 09:09 WIB
+    manual kickstart) must not stop the 20:00/22:00 fires from fetching it once it exists."""
+    day = dt.date(2026, 9, 17)
+    conn = _StatefulConn()
+    typed = cast("psycopg.Connection[Any]", conn)
+
+    early = top_up(typed, ScriptedFetcher([_chart(day - dt.timedelta(days=1))]), as_of=day)
+    assert early.status == "OK"
+    assert day not in conn.days
+
+    late = top_up(typed, ScriptedFetcher([_chart(day - dt.timedelta(days=1), day)]), as_of=day)
+    assert late.status == "OK"  # was SKIPPED, with the bar never fetched
+    assert day in conn.days
+
+    # Bar is in: idempotency is intact -- a further fire makes zero fetches.
+    done = top_up(typed, ScriptedFetcher([]), as_of=day)
+    assert done.status == "SKIPPED"
+
+
 # ---------------------------------------------------------------------------
 # Task 3: calendar.py -- the trading-day oracle (integration, live Postgres)
 # ---------------------------------------------------------------------------

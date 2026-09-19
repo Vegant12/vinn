@@ -251,6 +251,14 @@ def _upsert_index_daily(
     )
 
 
+def _has_bar(conn: psycopg.Connection[Any], day: dt.date) -> bool:
+    row = conn.execute(
+        "SELECT 1 FROM index_daily WHERE index_code = %(index_code)s AND ts = %(day)s",
+        {"index_code": INDEX_CODE, "day": day},
+    ).fetchone()
+    return row is not None
+
+
 def run_for_month(
     conn: psycopg.Connection[Any],
     fetcher: Fetcher,
@@ -311,9 +319,16 @@ def top_up(
     'chart:{as_of.isoformat()}'. Used by the daily pipeline in Phase 7; the backfill uses
     run_for_month. Later writes win on ON CONFLICT DO UPDATE (db.upsert_many's default), and
     `source` is recorded per row so a month-vs-chart divergence on the same date is traceable,
-    never silently overwritten without a trace."""
+    never silently overwritten without a trace.
+
+    An OK run only proves the fetch worked, not that IDX had published `as_of`'s bar yet (a
+    pre-market or pre-publication fetch is OK with a chart ending at as_of-1). So the DATA-17 skip
+    also requires the bar to be in index_daily; otherwise a later same-day fire (the 22:00
+    fallback) would be a no-op and the day would never be ingested. A day that never gets a bar
+    (weekend/holiday) simply refetches once per fire -- one idempotent request."""
     run_key = f"chart:{as_of.isoformat()}"
-    with run_log.run(conn, source=ETL_SOURCE, run_key=run_key, skip_if_done=not force) as handle:
+    skip_if_done = not force and _has_bar(conn, as_of)
+    with run_log.run(conn, source=ETL_SOURCE, run_key=run_key, skip_if_done=skip_if_done) as handle:
         if handle.skipped:
             return RunOutcome(
                 run_key=run_key, status="SKIPPED", rows_written=0, source=SOURCE_CHART

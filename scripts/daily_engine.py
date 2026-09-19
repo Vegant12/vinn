@@ -788,9 +788,10 @@ def run_date(
         data_ctx = step("ingest-context", lambda: _data_step_context(conn, day=day))
         if data_ctx is not None:
             ihsg_outcome = step("ingest-ihsg", functools.partial(_data_step_ihsg, data_ctx))
-            # 'SKIPPED' means engine/etl/run_log.already_done() already saw an OK run for
-            # chart:{day} -- the oracle was refreshed by an earlier invocation today, which is
-            # just as authoritative as refreshing it again.
+            # 'SKIPPED' means top_up saw an OK run for chart:{day} AND `day`'s bar already in
+            # index_daily -- the oracle was refreshed by an earlier invocation today, which is
+            # just as authoritative as refreshing it again. (An OK run whose chart lacked the
+            # bar is not skipped: top_up refetches it, see ihsg.top_up.)
             oracle_refreshed = (
                 ihsg_outcome is not None
                 and getattr(ihsg_outcome, "status", None) in ("OK", "SKIPPED")

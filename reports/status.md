@@ -1,5 +1,5 @@
 ---
-generated_at: 2026-09-18T20:00:10+07:00
+generated_at: 2026-09-21T20:01:40+07:00
 pipeline: daily-engine-heartbeat
 ---
 
@@ -7,11 +7,11 @@ pipeline: daily-engine-heartbeat
 
 ## Last run
 
-- **date:** 2026-09-18
+- **date:** 2026-09-21
 - **status:** FAILED
-- **started:** 2026-09-18T20:00:10+07:00
-- **finished:** 2026-09-18T20:00:12+07:00
-- **duration:** 1.6s
+- **started:** 2026-09-21T20:01:40+07:00
+- **finished:** 2026-09-21T20:01:47+07:00
+- **duration:** 7.0s
 - **tickers covered:** — (0)
 - **decisions:** 0
 - **blocking gap:** no
@@ -22,13 +22,14 @@ pipeline: daily-engine-heartbeat
 
 ## Errors
 
-- calendar: 2026-09-18 is outside the loaded range 2021-12-01..2026-09-16
+- calendar: 2026-09-21 is outside the loaded range 2021-12-01..2026-09-16
 
 ## Recent runs
 
 | date | status | duration | decisions | blocking gap | acknowledged |
 |------|--------|----------|-----------|--------------|--------------|
-| 2026-09-18 | FAILED | 1.6s | 0 | no | — |
+| 2026-09-21 | FAILED | 7.0s | 0 | no | — |
+| 2026-09-18 | FAILED | 1.5s | 0 | no | — |
 | 2026-09-17 | SKIPPED | 3.1s | 0 | no | — |
 | 2026-09-15 | SKIPPED | 1.6s | 0 | no | — |
 | 2026-09-10 | OK | 348.4s | 4 | no | 2026-09-10T21:15:21+07:00 |

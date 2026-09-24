@@ -61,6 +61,24 @@ def test_challenge_page_classified_not_parsed() -> None:
     assert result.feed == FEED
 
 
+def test_challenge_page_served_with_403_is_still_a_challenge() -> None:
+    # Live-reproduced 2026-09-24 against idx.co.id/primary/helper/GetIndexChart: Cloudflare
+    # serves this exact challenge page with a 403, not the 200 the classifier's original branch
+    # order assumed. Before the fix this fell into the status_code>=400 branch and was
+    # misclassified as REASON_HTTP_ERROR/retriable=False, silently defeating the retry/backoff
+    # path this exists for (ihsg-topup-skips-refetch reopened session).
+    resp = FakeResponse(
+        status_code=403,
+        headers={"content-type": "text/html; charset=UTF-8"},
+        text="<!DOCTYPE html><html><head><title>Just a moment...</title></head></html>",
+    )
+    result = classify_response(resp, feed=FEED)
+    assert isinstance(result, StaleData)
+    assert result.reason == REASON_CHALLENGE
+    assert result.retriable is True
+    assert result.feed == FEED
+
+
 def test_non_json_html_without_marker_is_non_retriable() -> None:
     resp = FakeResponse(
         status_code=200,
@@ -131,6 +149,19 @@ def test_classify_text_response_challenge() -> None:
     resp = FakeResponse(
         status_code=200,
         headers={"content-type": "text/html; charset=utf-8"},
+        text="<html><title>Just a moment...</title></html>",
+    )
+    result = classify_text_response(resp, feed="notasi-khusus")
+    assert isinstance(result, StaleData)
+    assert result.reason == REASON_CHALLENGE
+    assert result.retriable is True
+    assert result.feed == "notasi-khusus"
+
+
+def test_classify_text_response_challenge_served_with_403() -> None:
+    resp = FakeResponse(
+        status_code=403,
+        headers={"content-type": "text/html; charset=UTF-8"},
         text="<html><title>Just a moment...</title></html>",
     )
     result = classify_text_response(resp, feed="notasi-khusus")

@@ -77,7 +77,18 @@ Plans:
   3. Operator adds VINN as a custom connector in both Claude mobile and Claude desktop and successfully calls a read tool
   4. No secret (the database password in particular) appears in any cloud-environment variable visible to a routine
   5. The daily pipeline on the Mac still runs to completion, proven live, on a day when Cloud Run is unavailable
-**Plans**: TBD
+**Plans**: 9 plans
+
+Plans:
+- [ ] 14-01-PLAN.md — fastmcp 4.x upgrade + auth.py (GitHubProvider, numeric-id allowlist) + Neon-backed encrypted client_storage
+- [ ] 14-02-PLAN.md — Dockerfile/.dockerignore/.gcloudignore + verify_oauth_gate.py + verify_no_plaintext_secrets.py
+- [ ] 14-03-PLAN.md — deploy_cloud_run.py (single gcloud entry point) + provision_cloud_run_db_role.py (read-only Neon role)
+- [ ] 14-04-PLAN.md — idx-data server.py transport/auth wiring + _oauth_spike stub + local HTTP 401/allowlist proofs
+- [ ] 14-05-PLAN.md — GCP project, IAM, budget, Neon role, seven secrets, two GitHub OAuth Apps (checkpoints)
+- [ ] 14-06-PLAN.md — deploy vinn-oauth-spike; scripted 401 gate + real Claude OAuth round trip (D-06)
+- [ ] 14-07-PLAN.md — spike cold-start persistence + wrong-allowlist denial proof; teardown (D-07)
+- [ ] 14-08-PLAN.md — deploy real idx-data; desktop + mobile connectors; RUNBOOK + infra/SECRETS.md
+- [ ] 14-09-PLAN.md — CLOUD-07 induced-outage proof across a real launchd window
 
 ### Phase 15: Mac Split-Brain Fix
 **Goal**: The Mac's own commit paths (`daily_engine.py`, `record_override.py`) move onto the same CAS-checked write discipline `idx-journal` uses, so a second remote writer cannot silently diverge the Mac's local history from `origin/main`.

@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v2.0
 milestone_name: Cloud, Technical Depth & Idea Generation
-status: verifying
+status: executing
 stopped_at: Phase 14 context gathered
-last_updated: "2026-09-26T03:33:52.164Z"
-last_activity: 2026-09-15
+last_updated: "2026-09-26T05:51:18.023Z"
+last_activity: 2026-09-26 -- Phase 14 execution started
 progress:
   total_phases: 15
   completed_phases: 1
-  total_plans: 6
+  total_plans: 15
   completed_plans: 6
-  percent: 100
+  percent: 40
 ---
 
 # Project State
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-08-05)
 
 **Core value:** Never lose a thesis or the reasoning behind it — every position has a written, falsifiable rationale in git, and every rated call is logged so decision quality becomes measurable rather than remembered.
-**Current focus:** Phase 13 — cloud-foundation-sizing-cas-spike
+**Current focus:** Phase 14 — idx-data-to-cloud-run-read-only
 
 ## Current Position
 
-Phase: 13 (cloud-foundation-sizing-cas-spike) — EXECUTING
-Plan: 6 of 6 (13-01 through 13-05 complete; 13-06 remaining)
-Status: Phase complete — ready for verification
-Last activity: 2026-09-15
+Phase: 14 (idx-data-to-cloud-run-read-only) — EXECUTING
+Plan: 1 of 9
+Status: Executing Phase 14
+Last activity: 2026-09-26 -- Phase 14 execution started
 
 Progress: [████████░░] 83%
 

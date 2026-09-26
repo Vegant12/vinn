@@ -6,13 +6,15 @@ surface today is small -- the point is that the discipline exists before Phase 3
 Postgres URL and Phase 8 adds an MCP token. Phase 3 has now added the Postgres URL. Phase 8
 added no MCP token -- D-05/D-06 put both MCP servers on local stdio, where the process-spawn
 boundary is the authentication and there is no credential to hold; it added the two journal
-lock/CAS tuning fields below instead.
+lock/CAS tuning fields below instead. Phase 14 adds the fields idx-data's http transport needs
+on Cloud Run (mcp_transport onward, below).
 """
 from __future__ import annotations
 
 import os
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -82,6 +84,24 @@ class Settings(BaseSettings):
     # silently overwriting", not "eventually succeeds".
     journal_lock_timeout_seconds: float = 5.0  # IDX_JOURNAL_LOCK_TIMEOUT_SECONDS
     journal_cas_max_attempts: int = 3  # IDX_JOURNAL_CAS_MAX_ATTEMPTS
+
+    # Phase 14 / CLOUD-01, CLOUD-02, CLOUD-06: idx-data over streamable HTTP on Cloud Run.
+    # stdio (the default) needs none of these -- the local .mcp.json path is unchanged. Under
+    # http every field except the kv-table name is required and is checked by
+    # mcp_servers.idx_data.auth.build_auth, never defaulted. On Cloud Run the four SecretStr
+    # fields below arrive through `--set-secrets` (Secret Manager), never `--set-env-vars`.
+    mcp_transport: Literal["stdio", "http"] = "stdio"  # IDX_MCP_TRANSPORT
+    # IDX_MCP_BASE_URL: public https://...run.app root, no /mcp suffix
+    mcp_base_url: str | None = None
+    # IDX_GITHUB_OAUTH_CLIENT_ID: public identifier, not secret
+    github_oauth_client_id: str | None = None
+    github_oauth_client_secret: SecretStr | None = None  # IDX_GITHUB_OAUTH_CLIENT_SECRET
+    mcp_jwt_signing_key: SecretStr | None = None  # IDX_MCP_JWT_SIGNING_KEY
+    # IDX_MCP_STORAGE_ENCRYPTION_KEY: a Fernet key
+    mcp_storage_encryption_key: SecretStr | None = None
+    # IDX_MCP_ALLOWED_GITHUB_IDS: comma-separated numeric GitHub user ids
+    mcp_allowed_github_ids: str | None = None
+    mcp_oauth_kv_table: str = "mcp_oauth_kv"  # IDX_MCP_OAUTH_KV_TABLE
 
 
 def assert_env_file_permissions(path: Path) -> None:

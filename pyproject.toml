@@ -90,3 +90,10 @@ strict = true
 [[tool.mypy.overrides]]
 module = "engine.compute.indicators"
 warn_unused_ignores = false
+
+# asyncpg ships no py.typed marker / stubs (Phase 14, mcp_servers/idx_data/client_storage.py's
+# NeonPooledKVBackend._create_pool). Narrowly scoped to asyncpg itself, not a blanket
+# ignore-missing-imports for the whole project.
+[[tool.mypy.overrides]]
+module = ["asyncpg", "asyncpg.*"]
+ignore_missing_imports = true

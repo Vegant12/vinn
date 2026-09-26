@@ -1,0 +1,42 @@
+# Phase 14 (CLOUD-01/T-14-09). Two things never enter the Docker build context.
+#
+# First: theses (positions/, watchlist/) are git-authoritative (CLAUDE.md "no dual-write") and
+# must not be baked into the image as a stale second copy. The consequence is that get_peers
+# on Cloud Run sees no position files and returns its empty/not-covered result -- a documented
+# known limit, not a bug (see mcp_servers/idx_data/tools/peers.py).
+#
+# Second: secrets (.env*, *.pem, *.key, secrets/) and planning/governance docs (.planning/,
+# .git, *.md at repo root) never leave the operator's Mac.
+#
+# policy/ and universe/ are deliberately kept IN the build context: they are small config, not
+# secrets or theses, and idx-data tools read them at runtime.
+#
+# Keep this list identical to .gcloudignore (minus the .gcloudignore self-reference line) --
+# engine/tests/test_cloud_run_container.py enforces the two files never drift apart.
+.git
+.github/
+.claude/
+.planning/
+.venv/
+**/__pycache__/
+**/*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.env
+.env.*
+*.pem
+*.key
+secrets/
+var/
+logs/
+.raw_data/
+positions/
+watchlist/
+analysis/
+reports/
+ledger/
+launchd/
+engine/tests/
+docker-compose.yml
+*.md

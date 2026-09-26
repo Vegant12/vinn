@@ -1,12 +1,27 @@
 """mcp_servers/idx_data/server.py -- the read-only MCP server (DSVC-01..05).
 
-Launched as a local stdio subprocess by Claude Code via .mcp.json (D-05). D-06: the
-process-spawn boundary IS the authentication -- FastMCP's StaticTokenVerifier/JWTVerifier/
-RemoteAuthProvider machinery is HTTP-transport-only and does not apply to stdio.
+Launched as a local stdio subprocess by Claude Code via .mcp.json (D-05), and also served over
+streamable HTTP on Cloud Run when IDX_MCP_TRANSPORT=http (Phase 14 CLOUD-01/02). One env var
+branches transport, auth and middleware inside this single file -- never two divergent server
+modules (STACK.md's read-only/read-write split is about the two *services*, idx-data vs.
+idx-journal, not a stdio/http fork within one of them).
+
+D-06, updated for both transports:
+- stdio (the default, unchanged from Phase 8): the process-spawn boundary IS the
+  authentication. There is no network, so there is nothing for FastMCP's auth machinery to
+  gate, and `build_auth`/`build_middleware` return None/[] without ever calling
+  `get_settings()`.
+- http (Cloud Run, CLOUD-01/02): the server is reachable from the public internet, the Cloud
+  Run service itself runs with `--allow-unauthenticated` ingress (STACK.md Section 6.2 -- IAM
+  is the wrong layer for a single-operator OAuth connector), so `GitHubProvider` (built by
+  `mcp_servers.idx_data.auth.build_auth`) is the SOLE authentication layer, and
+  `AuthMiddleware(operator_only(...))` (built by `build_middleware`) is the authorization layer
+  on top of it -- see mcp_servers/idx_data/auth.py for the full design rationale.
 
 CRITICAL: never print() anywhere in this package. stdout is the JSON-RPC protocol stream; a
 stray write corrupts message framing and the client reports a connect failure with no other
-symptom. Use logging (which FastMCP routes to stderr) or nothing.
+symptom. Use logging (which FastMCP routes to stderr) or nothing. This still holds under HTTP
+-- log via `logging`, which reaches stderr and Cloud Logging.
 """
 from __future__ import annotations
 
@@ -15,6 +30,7 @@ from contextlib import asynccontextmanager
 
 from fastmcp import FastMCP
 
+from mcp_servers.idx_data.auth import build_auth, build_middleware, serve, transport_from_env
 from mcp_servers.idx_data.db import POOL_KEY, open_pool
 
 
@@ -27,7 +43,14 @@ async def lifespan(server: FastMCP) -> AsyncIterator[dict[str, object]]:
         pool.close()
 
 
-mcp = FastMCP("idx-data", lifespan=lifespan)
+_TRANSPORT = transport_from_env()
+
+mcp = FastMCP(
+    "idx-data",
+    lifespan=lifespan,
+    auth=build_auth(_TRANSPORT),
+    middleware=build_middleware(_TRANSPORT),
+)
 
 
 def _register_all() -> None:
@@ -50,4 +73,4 @@ _register_all()
 
 
 if __name__ == "__main__":
-    mcp.run()
+    serve(mcp, _TRANSPORT)

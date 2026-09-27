@@ -19,3 +19,9 @@ description = "Phase 13-04: idem_token fields in the GraphQL CAS spike's JSONL e
 regexTarget = "match"
 regexes = ['''[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}''']
 paths = ['''^\.planning/phases/13-cloud-foundation-sizing-cas-spike/13-cas-spike-log\.jsonl$''']
+
+[[allowlists]]
+description = "Phase 14-05: github_oauth_client_id values in infra/cloud_run.json are GitHub OAuth App Client IDs (public identifiers of the form Ov23li..., not client secrets -- T-14-28/T-14-29). GitHub publishes these in every OAuth authorization URL; they carry no ability to act as the app without the paired client secret, which lives only in Secret Manager and is never written to this repo. gitleaks' generic-api-key rule flags them on entropy/shape alone. Scoped to the line and to this single non-secret config file."
+regexTarget = "line"
+regexes = ['''^\s*"github_oauth_client_id":\s*"Ov23[A-Za-z0-9]+"\s*,?\s*$''']
+paths = ['''^infra/cloud_run\.json$''']

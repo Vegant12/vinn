@@ -9,14 +9,14 @@
     "vinn-oauth-spike": {
       "module": "mcp_servers._oauth_spike.server",
       "secret_prefix": "vinn-spike",
-      "github_oauth_client_id": "",
+      "github_oauth_client_id": "Ov23liZxoNqeO6vIwjJ3",
       "allowed_github_ids": "278754547",
       "oauth_kv_table": "mcp_oauth_kv_spike"
     },
     "idx-data": {
       "module": "mcp_servers.idx_data.server",
       "secret_prefix": "vinn-idx-data",
-      "github_oauth_client_id": "",
+      "github_oauth_client_id": "Ov23liNWdKArU2O7o15Y",
       "allowed_github_ids": "278754547",
       "oauth_kv_table": "mcp_oauth_kv"
     }

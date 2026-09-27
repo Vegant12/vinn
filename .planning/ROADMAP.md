@@ -83,8 +83,8 @@ Plans:
 - [x] 14-01-PLAN.md — fastmcp 4.x upgrade + auth.py (GitHubProvider, numeric-id allowlist) + Neon-backed encrypted client_storage
 - [x] 14-02-PLAN.md — Dockerfile/.dockerignore/.gcloudignore + verify_oauth_gate.py + verify_no_plaintext_secrets.py
 - [x] 14-03-PLAN.md — deploy_cloud_run.py (single gcloud entry point) + provision_cloud_run_db_role.py (read-only Neon role)
-- [ ] 14-04-PLAN.md — idx-data server.py transport/auth wiring + _oauth_spike stub + local HTTP 401/allowlist proofs
-- [ ] 14-05-PLAN.md — GCP project, IAM, budget, Neon role, seven secrets, two GitHub OAuth Apps (checkpoints)
+- [x] 14-04-PLAN.md — idx-data server.py transport/auth wiring + _oauth_spike stub + local HTTP 401/allowlist proofs
+- [x] 14-05-PLAN.md — GCP project, IAM, budget, Neon role, seven secrets, two GitHub OAuth Apps (checkpoints)
 - [ ] 14-06-PLAN.md — deploy vinn-oauth-spike; scripted 401 gate + real Claude OAuth round trip (D-06)
 - [ ] 14-07-PLAN.md — spike cold-start persistence + wrong-allowlist denial proof; teardown (D-07)
 - [ ] 14-08-PLAN.md — deploy real idx-data; desktop + mobile connectors; RUNBOOK + infra/SECRETS.md
@@ -244,7 +244,7 @@ Plans:
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 13. Cloud Foundation — Sizing & CAS Spike | 6/6 | Complete   | 2026-09-15 |
-| 14. idx-data to Cloud Run (read-only) | 3/9 | In Progress|  |
+| 14. idx-data to Cloud Run (read-only) | 5/9 | In Progress|  |
 | 15. Mac Split-Brain Fix | 0/TBD | Not started | - |
 | 16. idx-journal to Cloud Run (GraphQLBackend cutover) | 0/TBD | Not started | - |
 | 17. Concentration Cap Removal | 0/TBD | Not started | - |

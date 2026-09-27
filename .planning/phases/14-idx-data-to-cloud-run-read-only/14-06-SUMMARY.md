@@ -3,7 +3,8 @@ phase: 14-idx-data-to-cloud-run-read-only
 plan: 06
 subsystem: infra
 tags: [gcp, cloud-run, oauth, github-provider, fastmcp, spike]
-status: blocked — paused at checkpoint (Task 2); OAuth token exchange now confirmed working end-to-end (v3 secret correct); root cause of "Connected but no tools" found -- operator authenticated as the wrong GitHub account (Vegant12, not the allowlisted vegant-enzy) during consent, so the operator_only allowlist correctly and silently filtered tools/list; awaiting operator's identity decision + retry
+status: complete
+completed: 2026-09-27
 
 # Dependency graph
 requires:
@@ -31,24 +32,23 @@ key-decisions:
 
 patterns-established: []
 
-requirements-completed: []  # CLOUD-02/CLOUD-06 not yet marked complete -- Task 2 (operator connector proof) is still outstanding
+requirements-completed: [CLOUD-02, CLOUD-06]
 
 # Metrics
-duration: ~10min (Task 1 only; paused before Task 2)
-completed: null
+duration: ~10min (Task 1) + ~5 investigation/verification passes across the same session (Task 2 debugging and closure); wall-clock spanned 2026-09-27 04:10 to 05:03 UTC
 ---
 
-# Phase 14 Plan 06: OAuth Spike Deploy + Proof Summary (PARTIAL)
+# Phase 14 Plan 06: OAuth Spike Deploy + Proof Summary
 
-**vinn-oauth-spike is live on Cloud Run in us-west1 with the identical GitHubProvider auth wiring as idx-data; the scripted 401/resource_metadata gate and the no-plaintext-secrets check both PASS on the first attempt. Task 2 (a real Claude custom-connector OAuth round trip) requires the operator's browser and is not yet done.**
+**vinn-oauth-spike is live on Cloud Run in us-west1 with the identical GitHubProvider auth wiring as idx-data; both directions of D-06 are now proven -- the scripted 401/resource_metadata + invalid-bearer gate (direction 1) and a real Claude custom-connector GitHub OAuth round trip that successfully called both `whoami` and `ping` tools (direction 2), corroborated independently by Cloud Run request/application logs. Getting here took five debugging passes across two unrelated, sequential bugs: a corrupted GitHub OAuth client secret (twice) and a GitHub-account identity mismatch against the operator allowlist -- both documented in full below, not glossed over.**
 
 ## Performance
 
-- **Duration:** ~10 min (Task 1 only)
+- **Duration:** ~10 min (Task 1) + five investigation/verification passes for Task 2, spanning 2026-09-27 04:10 UTC (Task 1 deploy) to 05:03 UTC (final operator proof + log corroboration)
 - **Started:** 2026-09-27
-- **Completed:** not yet -- paused at Task 2's checkpoint:human-verify gate
-- **Tasks:** 1 of 2 completed
-- **Files modified:** 0 (this plan's `files_modified` is `[]` by design -- all changes are live Cloud Run state, nothing in the repo tree)
+- **Completed:** 2026-09-27
+- **Tasks:** 2 of 2 completed
+- **Files modified:** 1 (`infra/cloud_run.json` -- `allowed_github_ids` updated for both `vinn-oauth-spike` and `idx-data`, per the operator's explicit identity-switch decision in the fifth pass). No other repo files were created or modified; all other changes are live Cloud Run/Secret Manager state.
 
 ## Accomplishments
 
@@ -933,3 +933,194 @@ serving the new allowlist value; scripted gate and secrets checks both re-confir
 `idx-data` was left undeployed per instructions, with its config now correct for plan 14-08.
 Awaiting the operator's browser-based connector retry as `Vegant12` to close Task 2 (D-06
 direction 2) and this plan.*
+
+---
+
+## Continuation: Sixth (Finalization) Pass -- Operator Proof Received and Independently Corroborated, Task 2 Closed
+
+The operator connected the "VINN spike" custom connector, completed GitHub OAuth consent as
+`Vegant12` (`read:user` scope only, no broader scope requested), and in a **new** chat ran both
+tool calls. This pass took that report at face value only long enough to independently corroborate
+it against server-side Cloud Run logs -- consistent with this plan's own rule (see the second and
+third passes above) that a reported "done" is not accepted without evidence.
+
+### Operator's verbatim report
+
+```
+Use the whoami tool -> GitHub login: Vegant12 (id: 135119143)
+Call the ping tool -> pong
+```
+
+Both match Task 2's acceptance criteria exactly: `whoami` reports the numeric id
+(`135119143`) now on the allowlist in `infra/cloud_run.json` (updated in the fifth pass), and
+`ping` returns `pong`.
+
+### Independent server-side corroboration (this pass's own work, not reproduced from the operator)
+
+1. **Request-log check (the plan's own automated verify command for Task 2), run directly against
+   the live service:**
+   ```
+   gcloud logging read 'resource.type="cloud_run_revision" AND
+     resource.labels.service_name="vinn-oauth-spike" AND httpRequest.requestUrl:"/mcp" AND
+     httpRequest.status=200' --project=vinn-idx --freshness=3h --limit=20
+     --format="value(timestamp,httpRequest.status,httpRequest.requestMethod,httpRequest.requestUrl)"
+   ```
+   Returned 20 rows of `200 POST /mcp` (and two `200 GET /.well-known/oauth-protected-resource/mcp`)
+   between `2026-09-27T04:37:32Z` and `2026-09-27T05:03:25Z` -- non-empty, satisfying the plan's
+   `<verify><automated>` check for Task 2 verbatim.
+
+2. **Full application-log sequence for the window `04:58:00Z`-`05:05:00Z`** (the operator's actual
+   final connect attempt, after the fifth pass's identity-allowlist redeploy), read directly rather
+   than trusting the aggregate 200 count alone:
+   ```
+   04:58:41  POST /mcp -> 401                         (unauthenticated probe, expected)
+   04:58:41  GET  /.well-known/oauth-protected-resource/mcp -> 200
+   04:58:42  GET  /.well-known/oauth-authorization-server -> 200
+   04:58:47  CIMD document fetched and validated: https://claude.ai/oauth/mcp-oauth-client-metadata
+             (client_name=Claude)
+   04:58:47  GET  /authorize?...&scope=read%3Auser&resource=https%3A%2F%2Fvinn-oauth-spike-...
+             -> 302                                    (scope requested: read:user only, confirmed
+                                                          in the URL itself, not just the operator's
+                                                          verbal report)
+   04:58:48  GET  /consent?txn_id=... -> 200
+   04:58:50  POST /consent?txn_id=... -> 302
+   04:58:52  GET  /auth/callback?code=...&iss=...github.com/login/oauth... -> 302
+   04:58:53  POST /token -> 200                        (GitHub token exchange succeeded)
+   04:58:55  POST /mcp -> 200                           (tools/list)
+   04:58:56  POST /mcp -> 200
+   04:59:00  POST /mcp -> 200  (x4, closely spaced -- consistent with whoami + ping tool calls)
+   04:59:30-04:59:31  POST /mcp -> 200 (x2)
+   05:03:24-05:03:25  POST /mcp -> 200 (x2)            (the "new chat" retry the operator described)
+   ```
+   All of this activity is on revision `vinn-oauth-spike-00003-dtz` -- confirmed via
+   `resource.labels.revision_name` on each log entry -- i.e. the same revision the fifth pass
+   redeployed with `IDX_MCP_ALLOWED_GITHUB_IDS=135119143` live in its container env (verified
+   directly via `gcloud run services describe` in that pass, not merely inferred from the config
+   file).
+
+3. **Explicit check for the `idx-data authz denied` warning that appeared repeatedly in the fourth
+   pass's pre-switch window (`04:37`-`04:38`, revision `vinn-oauth-spike-00002-hn6`)** -- re-run the
+   same `textPayload:"authz"` search, this time bounded to the operator's actual final-proof window:
+   ```
+   gcloud logging read 'resource.type="cloud_run_revision" AND
+     resource.labels.service_name="vinn-oauth-spike" AND textPayload:"authz"'
+     --project=vinn-idx --freshness=3h --limit=50 --format="value(timestamp,textPayload)"
+   ```
+   Result: **all six `authz denied` lines returned are timestamped `04:37:29`-`04:38:19`** (the
+   pre-switch, wrong-identity window already documented in the fourth pass). **Zero** `authz denied`
+   lines exist in the `04:58`-`05:03` window. This is the load-bearing negative check: the
+   allowlist gate did not silently reject anything during the operator's actual successful session,
+   which is exactly what "tools/list returned real tools and the tool calls succeeded" requires
+   given how `AuthMiddleware.on_list_tools` works (documented in the fourth pass) -- a denial would
+   have logged and the tool would have been silently absent from the list, contradicting the
+   operator's report. Its absence here is independent, server-side confirmation that the operator's
+   report is accurate, not merely self-consistent.
+
+**Conclusion: both directions of D-06 are proven with non-subjective evidence**, per the plan's
+own `<success_criteria>`:
+- **Direction 1** (scripted 401/resource_metadata + invalid-bearer gate): proven in Task 1, PASS
+  reproduced verbatim above, re-confirmed PASS after every subsequent redeploy in this plan.
+- **Direction 2** (real Claude connector OAuth round trip + tool calls): proven by the operator's
+  verbatim `whoami`/`ping` output above, independently corroborated by (a) the full request-log
+  sequence showing a genuine `/authorize` -> `/consent` -> `/auth/callback` -> `/token` -> `/mcp`
+  round trip with `scope=read%3Auser` in the actual authorize URL, and (b) the confirmed absence of
+  any `authz denied` log line in the window the operator's tool calls actually ran in.
+
+### Full honest story, for future readers of this SUMMARY
+
+This plan's headline result (both directions of D-06 proven) is real, but it took five debugging
+passes to get there, driven by two entirely separate, sequential problems -- neither of which was a
+bug in this project's own auth wiring code:
+
+1. **Corrupted GitHub OAuth client secrets (passes 1-3).** During plan 14-05's manual secret-entry
+   step, the operator's clipboard held shell-command text (not the GitHub-issued secret) at the
+   moment `pbpaste | gcloud secrets create/versions add` ran -- twice, for both the spike's and
+   idx-data's OAuth Apps. `gcloud` performs no content validation on secret values, so this was
+   silently accepted and stored. It surfaced as GitHub's own `incorrect_client_credentials` error at
+   token-exchange time. Root-caused via direct `xxd` byte inspection of the stored secret (not
+   speculation), fixed by the operator regenerating both secrets a third time with a
+   clipboard-length sanity check (`pbpaste | wc -c` ≈ 40) before storing.
+2. **GitHub-account identity mismatch (passes 4-5).** Once the client secret was structurally
+   correct, the connector's OAuth flow itself succeeded end-to-end (token exchange, `tools/list`
+   round trip all returned HTTP 200) -- but the operator's browser was signed into GitHub as
+   `Vegant12` (id `135119143`), not the account (`vegant-enzy`, id `278754547`) that
+   `infra/cloud_run.json`'s `allowed_github_ids` was scoped to at the time. `operator_only`'s
+   allowlist check correctly and silently denied every tool for that identity, and FastMCP's
+   `AuthMiddleware.on_list_tools` correctly and silently filtered them out of the `tools/list`
+   response -- producing a "Connected but no tools" UX indistinguishable, from the operator's side,
+   from an actual bug. Root-caused via direct Cloud Run log inspection showing the exact
+   `idx-data authz denied: github sub='135119143' login='Vegant12'` line, cross-referenced against
+   a prior, unrelated incident (`git-push-fails-under-launchd.md`) already on record showing this
+   same pair of GitHub accounts had been confused before on this operator's machine. The operator
+   made an explicit decision to switch the project's canonical allowlisted identity to `Vegant12`
+   rather than fight their browser's default session; `infra/cloud_run.json` was updated for both
+   `vinn-oauth-spike` and `idx-data` and `vinn-oauth-spike` was redeployed (a full `deploy`, not a
+   `restart` -- `restart` does not rebuild the env-vars file from config and would not have
+   propagated the change).
+3. **Neither problem was a code, wiring, or infra bug.** `deploy_cloud_run.py`, `auth.py`,
+   `infra/cloud_run.json`'s schema, and FastMCP's `AuthMiddleware` all behaved exactly as designed
+   throughout. The failures were entirely in operator-supplied secret data (twice) and an
+   operator-side session/identity mismatch (once) -- both are now resolved and both directions of
+   D-06 are proven against the corrected state.
+
+### Known Stubs
+
+None. This plan deploys and tears down (in 14-07) a throwaway spike service with two dummy tools
+(`whoami`, `ping`) that exist purely to prove the auth gate -- they are not stand-ins for
+unfinished production functionality.
+
+### Threat Flags
+
+None beyond what this plan's own threat model (T-14-31 through T-14-35) already named. The
+identity-allowlist change in the fifth pass is a config *value* change within the scope T-14-01
+(carried over from an earlier plan) already anticipated -- not new surface.
+
+### Task Commits (updated)
+
+| Pass | Commit | Description |
+|------|--------|-------------|
+| 1 | `3e71b92` | Deploy vinn-oauth-spike; D-06 direction 1 + CLOUD-06 proven; paused at Task 2 human gate |
+| 2 | `dd0b433` | Document root cause of Task 2 OAuth failure -- corrupted GitHub client secrets |
+| 3 | `09063bb` | Document repeat secret-corruption found on re-verification |
+| 4 | `eeb1fcc` | Verify v3 GitHub OAuth secrets and refresh spike revision |
+| 5 | `a64b2b1` | Root-cause "Connected but no tools" as wrong-GitHub-account, not a bug |
+| 5 | `93841f3` | Switch allowlisted GitHub identity to Vegant12 per operator decision |
+| 6 (this pass) | *(see final commit below)* | Finalize SUMMARY with operator proof + independent log corroboration; close Task 2 |
+
+## Self-Check: Sixth pass (final -- Task 2 closed)
+
+- Operator's verbatim `whoami`/`ping` output recorded above, matching Task 2's acceptance criteria
+  (`login: Vegant12`, `id: 135119143`, `ping -> pong`).
+- Independently re-ran the plan's own automated Task 2 verify command
+  (`gcloud logging read ... httpRequest.status=200 ...`) against the live service: non-empty,
+  20 rows returned spanning `04:37:32Z`-`05:03:25Z`. Confirmed directly by this pass, not copied
+  from a prior pass's output.
+- Independently read the full application-log sequence for the operator's actual final-proof
+  window (`04:58`-`05:05Z`): confirmed the real `/authorize` (with `scope=read%3Auser` visible in
+  the URL) -> `/consent` -> `/auth/callback` -> `/token` (200) -> `/mcp` (200 x10+) round trip,
+  all on revision `vinn-oauth-spike-00003-dtz` (the post-identity-switch revision).
+- Independently re-ran the `textPayload:"authz"` search bounded to a 3h freshness window: confirmed
+  zero `authz denied` lines in the `04:58`-`05:03Z` window (all six existing denials are from the
+  earlier `04:37`-`04:38Z` pre-switch attempts) -- the negative check required to reconcile "tools
+  actually returned and were called" with the allowlist mechanism documented in the fourth pass.
+- All six commits referenced across this plan's investigation (`3e71b92`, `dd0b433`, `09063bb`,
+  `eeb1fcc`, `a64b2b1`, `93841f3`) confirmed present in `git log --oneline` on this branch (see
+  below).
+- `vinn-oauth-spike` confirmed still live (not torn down) -- that is plan 14-07's responsibility,
+  per this plan's own `## Next Phase Readiness` note above, not this pass's.
+- No changes made to `.planning/STATE.md` or `.planning/ROADMAP.md` this pass (owned by the
+  orchestrator after all wave agents complete).
+
+---
+*Phase: 14-idx-data-to-cloud-run-read-only*
+*Status: COMPLETE. Both directions of D-06 are proven with non-subjective evidence: the scripted
+401/resource_metadata + invalid-bearer gate (Task 1) and a real Claude custom-connector GitHub OAuth
+round trip that successfully called `whoami` and `ping` (Task 2), independently corroborated by
+Cloud Run request and application logs showing a genuine OAuth handshake and the confirmed absence
+of any allowlist denial in the operator's actual connect window. Getting here required resolving
+two unrelated, sequential, non-code issues: a corrupted GitHub OAuth client secret (found and fixed
+twice) and a GitHub-account identity mismatch against the operator allowlist (resolved by the
+operator's explicit decision to switch the canonical allowlisted identity to `Vegant12`,
+`135119143`). `infra/cloud_run.json` now reflects that identity for both `vinn-oauth-spike` and the
+not-yet-deployed `idx-data`. `vinn-oauth-spike` remains live and is NOT torn down by this plan --
+that is plan 14-07's (D-07) job.*

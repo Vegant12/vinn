@@ -3,7 +3,7 @@ phase: 14-idx-data-to-cloud-run-read-only
 plan: 06
 subsystem: infra
 tags: [gcp, cloud-run, oauth, github-provider, fastmcp, spike]
-status: blocked — paused at checkpoint (Task 2); version 3 of both secrets now shape-verified as plausible real GitHub client secrets and vinn-oauth-spike restarted onto them (revision 00002-hn6); awaiting operator's browser connector retry
+status: blocked — paused at checkpoint (Task 2); OAuth token exchange now confirmed working end-to-end (v3 secret correct); root cause of "Connected but no tools" found -- operator authenticated as the wrong GitHub account (Vegant12, not the allowlisted vegant-enzy) during consent, so the operator_only allowlist correctly and silently filtered tools/list; awaiting operator's identity decision + retry
 
 # Dependency graph
 requires:
@@ -581,9 +581,201 @@ The operator to redo the browser connector flow now:
   step; it still requires the operator's browser.
 
 ---
+
+## Continuation: Fourth Investigation Pass (2026-09-27, "Connected but VINN spike has no tools")
+
+The operator successfully connected the "VINN spike" custom connector (shown as Connected in
+Claude's settings) -- proof the v3 client secret from the third pass is correct and the GitHub
+token exchange now succeeds. But asking Claude to "Use the whoami tool" invoked an unrelated
+shell `whoami` (not this MCP server's tool), and the operator separately reported "VINN spike
+doesn't have any tools." This pass investigated that specific symptom with live server-side
+evidence, per RESEARCH.md's Pitfall 4 guidance ("curl/inspect the deployed endpoint directly
+before assuming a Claude-platform bug").
+
+### What was checked, in order
+
+1. **RESEARCH.md Pitfall 4** ("Public, currently-open bugs in Claude's own custom-connector
+   implementation can look identical to a misconfiguration on this project's side") -- read in
+   full. It documents two known external failure classes (OAuth completes but the model never
+   receives the tool list; Claude sends a request with no `Authorization` header after a token
+   was already issued) at MEDIUM confidence (issue titles only, not individually verified), and
+   explicitly directs: check the server-side 401/`WWW-Authenticate` contract first, then search
+   the connector issue tracker, before assuming server-side wiring is wrong.
+
+2. **`mcp_servers/idx_data/auth.py`** (`operator_only`, `build_middleware`) and **FastMCP 4.0.10's
+   own `AuthMiddleware`** (`.venv/.../fastmcp/server/middleware/authorization.py`) -- read the
+   actual `on_list_tools` implementation. Its own docstring states plainly: *"Filters
+   tools/resources/prompts from list responses based on auth checks"*. Concretely: for every
+   tool, it builds an `AuthContext(token=token, component=tool)` and runs the configured `auth`
+   callable (here, `operator_only(allowed)`); any tool that check returns `False` for is silently
+   dropped from the `tools/list` response -- **no error, no exception, no distinguishable signal
+   between "you're not authorized" and "there are no tools."** This is precisely the "Connected
+   but no tools" shape the operator reported, and it does not require any bug in FastMCP or
+   Claude's connector implementation to produce -- a correctly-functioning allowlist gate
+   produces this exact UX when the authenticated identity is not on the allowlist.
+
+3. **Cloud Run request logs for the service around the operator's actual connection window**
+   (`gcloud logging read ... freshness=6h`, then a narrower window from `04:37:00Z` onward) --
+   inspected the literal sequence of requests, not just aggregate status codes:
+   - `04:37:18` -- `/authorize` (302), GitHub consent flow starts
+   - `04:37:24` -- `/auth/callback` (302, success -- **this time** the client secret was
+     correct, unlike the `incorrect_client_credentials` 500s at 04:16/04:29 from before the
+     restart)
+   - `04:37:25` -- `POST /token` -> `200` (GitHub token exchange succeeded)
+   - `04:37:27`-`04:37:28` -- `POST /mcp` -> `200` (this is the `tools/list` call; HTTP-level
+     success, not a 401 or 500)
+   - `04:37:29` -- **`idx-data authz denied: github sub='135119143' login='Vegant12'`** (logged
+     by `operator_only`'s own `logger.warning`, twice -- once per tool, `ping` and `whoami`)
+   - Repeated identically at `04:37:32`-`04:37:35` and `04:38:17`-`04:38:19` (the operator's
+     subsequent tool-call attempts / connector retries)
+
+   **This is the smoking gun, not an inference:** the GitHub identity the operator actually
+   authenticated as during this session's browser flow is `sub=135119143`, `login=Vegant12` --
+   **not** `sub=278754547` (`login=vegant-enzy`), which is the only id in
+   `infra/cloud_run.json`'s `allowed_github_ids` / the deployed `IDX_MCP_ALLOWED_GITHUB_IDS`
+   secret-adjacent config value. `operator_only` correctly and silently denied every tool for
+   this identity, and `AuthMiddleware.on_list_tools` correctly and silently filtered them out of
+   the `tools/list` response Claude received. **"Connected but no tools" is the intended,
+   working behavior of the allowlist gate reacting to the wrong GitHub account -- not a bug.**
+
+4. **Traced why two different GitHub ids are in play at all** (`grep` across `.planning/` for
+   `278754547` / `135119143` / `Vegant12` / `vegant-enzy`):
+   - `14-03-PLAN.md` line 87 explicitly records, from 2026-09-26: *"278754547 is the numeric id
+     of GitHub account `vegant-enzy` (the account `gh` is authenticated as on the operator's
+     Mac, verified with `gh api user`). Note: the git author name `Vegant12` is NOT the GitHub
+     login."* -- i.e. this project already has two distinct, previously-confused GitHub
+     identities on record: `Vegant12` (id `135119143`, the repo owner / git author identity)
+     and `vegant-enzy` (id `278754547`, a second account, deliberately chosen as the OAuth
+     allowlist identity).
+   - `.planning/debug/resolved/git-push-fails-under-launchd.md` documents a **prior, separate**
+     incident where the *`gh` CLI's* active account silently switched from `Vegant12` to
+     `vegant-enzy` and broke git push -- i.e. this exact pair of accounts getting crossed is a
+     recurring failure mode on this operator's machine, previously seen in the `gh` CLI context
+     and now recurring in the browser/GitHub-OAuth-consent context.
+   - `14-05-SUMMARY.md` recorded the operator confirming `vegant-enzy`/`278754547` as the
+     intended OAuth identity at that time, matching what was already in `infra/cloud_run.json`
+     -- so the config value is not wrong or stale; it reflects a real, previously-confirmed
+     decision. What changed is which account the operator's *browser* happened to be logged into
+     when they clicked through GitHub's consent screen this time.
+
+### Root cause (confirmed, not inferred)
+
+**The operator's browser was authenticated to GitHub as `Vegant12` (id `135119143`) at the moment
+they completed the connector's OAuth consent, not `vegant-enzy` (id `278754547`) -- the account
+`infra/cloud_run.json`'s `allowed_github_ids` is deliberately scoped to.** GitHub's OAuth consent
+screen authorizes whichever account is currently logged into the browser session; it does not
+prompt for an account choice unless the operator explicitly logs out or uses an account-switcher
+/ separate browser profile. The resulting access token is completely valid and the OAuth flow
+itself worked end-to-end (this is real progress: the v3 client-secret fix from the prior pass is
+proven correct). But `operator_only`'s authorization allowlist -- a deliberate, working, already
+security-reviewed control (T-14-01) -- correctly rejects that identity for every tool, and
+`AuthMiddleware`'s `tools/list` filtering makes that rejection look identical to "this connector
+has no tools" in Claude's UI, with no error surfaced anywhere the operator would see it. The
+"whoami invoked a shell command instead" symptom is a separate, secondary artifact of the same
+root state: with zero tools actually exposed by the VINN spike connector, Claude's model fell
+back to interpreting "use the whoami tool" as a request to run the OS `whoami` command via
+whatever other tool/shell capability was available in that chat, rather than failing outright --
+this is expected downstream behavior once the MCP server legitimately advertises no tools, not a
+separate bug to chase.
+
+**This is not a code bug, not a FastMCP defect, and not one of RESEARCH.md Pitfall 4's two named
+Claude-platform bug classes** (OAuth completing but no tool list ever surfacing regardless of
+identity; missing-`Authorization`-header-after-token-issued) -- both of those would show as
+`tools/list` returning nothing *regardless of which account authorized*, whereas here the server
+logs prove a specific, correctly-functioning authorization decision against a specific, wrong-for-
+the-allowlist identity. No code or config bug was found anywhere in `auth.py`,
+`_oauth_spike/server.py`, `deploy_cloud_run.py`, or `infra/cloud_run.json` -- all wiring, including
+the allowlist check itself, works exactly as designed.
+
+### Why no redeploy or code fix was made this pass
+
+Per the plan's own decision rule: this is not a bug to fix, it is an identity mismatch to
+resolve, and which identity is "correct" going forward is the operator's call, not something to
+decide unilaterally by editing a security allowlist (`IDX_MCP_ALLOWED_GITHUB_IDS` is an
+authorization boundary control, T-14-01) without explicit direction. Two legitimate paths exist
+and only the operator can choose between them:
+
+1. **Keep `vegant-enzy` (`278754547`) as the allowlisted identity** (matches the already-recorded,
+   previously-confirmed decision in `14-05-SUMMARY.md`) -- in which case the fix is purely
+   operator-side: before retrying the connector flow, ensure the browser's active GitHub session
+   is `vegant-enzy`, not `Vegant12`. Concretely: open `github.com/logout` (or a private/incognito
+   window), sign in as `vegant-enzy`, *then* go through Settings -> Connectors -> the VINN spike
+   connector's GitHub consent step again. If the connector is already "Connected" from the
+   `Vegant12` session, disconnect it first so a fresh `/authorize` round-trip actually re-prompts
+   GitHub rather than reusing a cached grant.
+2. **Add `Vegant12` (`135119143`) to the allowlist instead or in addition** -- if the operator
+   intends to use their primary/git-author account for this connector going forward. This
+   requires editing `infra/cloud_run.json`'s `allowed_github_ids` for `vinn-oauth-spike` (and,
+   before plan 14-08 deploys it, `idx-data`) to include `135119143`, then
+   `scripts/deploy_cloud_run.py restart vinn-oauth-spike` to pick up the new
+   `IDX_MCP_ALLOWED_GITHUB_IDS` value, then re-run `verify_oauth_gate.py`. This is a real,
+   scriptable fix, but it is an authorization-scope decision (T-14-01's whole point is
+   restricting this to a specific, deliberately-chosen identity) and is deferred to the operator's
+   explicit instruction rather than applied automatically.
+
+**No code, wiring, or infra bug was found this pass.** `vinn-oauth-spike` remains healthy;
+`verify_oauth_gate.py`'s prior PASS (third pass, unchanged since) still holds -- the 401 gate is
+insensitive to which GitHub account eventually authenticates.
+
+### Cost implications
+
+None. No new GCP resources, secrets, redeploys, or billing surface were touched this pass --
+this was a pure log-inspection and code-reading investigation. `vinn-oauth-spike` remains
+scale-to-zero, well within the CLAUDE.md $50/month cap.
+
+### Updated CHECKPOINT
+
+**Type:** decision-then-human-action
+**Plan:** 14-06
+**Progress:** 1/2 tasks complete (Task 2's OAuth mechanics are now proven working end-to-end;
+what remains is purely an identity/account choice, not a technical blocker)
+
+**Current Task:** Task 2 -- Operator connects Claude to the spike and calls its tools
+**Status:** the connector's OAuth flow itself is confirmed working (token exchange succeeded,
+`tools/list` returned HTTP 200). The only remaining issue is that the operator authenticated as
+the wrong GitHub account (`Vegant12`, not the allowlisted `vegant-enzy`) during this attempt.
+
+### Awaiting
+
+**The operator must first decide** which GitHub account should be the long-term allowlisted
+identity for this project's Claude connectors (`vegant-enzy`/`278754547`, the value already on
+record since plan 14-05; or `Vegant12`/`135119143`, the account that was actually active in the
+browser this time) -- then:
+
+- **If keeping `vegant-enzy`:** log out of `Vegant12` in the browser / use a private window,
+  sign in as `vegant-enzy`, disconnect and re-add the VINN spike connector (Settings ->
+  Connectors), approve GitHub consent as `vegant-enzy`, then in a **NEW** chat ask "Use the
+  whoami tool" (expect `{"login": "vegant-enzy", "sub": "278754547"}`) and "Call the ping tool"
+  (expect `pong`). Report the verbatim result.
+- **If switching to `Vegant12`:** say so explicitly, and the executor will update
+  `infra/cloud_run.json`'s `allowed_github_ids` for `vinn-oauth-spike` (and flag `idx-data` for
+  the same change before plan 14-08), restart the Cloud Run service, and re-run
+  `verify_oauth_gate.py` before asking for another connector retry.
+
+## Self-Check: Fourth pass (log inspection + code reading, no repo changes, no redeploy)
+
+- Pitfall 4 read in full from `14-RESEARCH.md`: confirmed, quoted above.
+- `AuthMiddleware.on_list_tools`'s tools/list-filtering behavior read directly from the installed
+  FastMCP 4.0.10 source (`authorization.py`), not assumed: confirmed, docstring and code both
+  quoted above.
+- Cloud Run logs for the operator's actual connection window (04:37:18-04:38:19) inspected via
+  `gcloud logging read`, not summarized from memory: confirmed, full sequence reproduced above
+  including the exact `idx-data authz denied: github sub='135119143' login='Vegant12'` lines.
+- Root cause is a specific, named, evidence-backed identity mismatch (`Vegant12` vs the
+  allowlisted `vegant-enzy`), cross-referenced against this project's own prior
+  `git-push-fails-under-launchd.md` incident showing the same two accounts have been confused
+  before on this machine: confirmed, not fabricated.
+- No code, wiring, or infra bug found; no redeploy performed; `infra/cloud_run.json` left
+  unmodified pending the operator's identity decision: confirmed.
+- No changes to STATE.md or ROADMAP.md (per this pass's explicit instructions).
+
+---
 *Phase: 14-idx-data-to-cloud-run-read-only*
-*Status: STILL BLOCKED at Task 2 checkpoint:human-action, but unblocked for retry -- third
-verification pass confirms both regenerated secrets (version 3) are shaped like real GitHub OAuth
-client secrets (40-char hex, no shell-command corruption), and a forced Cloud Run restart
-(`vinn-oauth-spike-00002-hn6`) now serves that version. Awaiting the operator's browser-based
-connector retry and its verbatim result.*
+*Status: Task 2's OAuth mechanics (token exchange, tools/list round-trip) are now proven working
+end-to-end against the real Claude connector -- this is the first pass where the failure is fully
+explained and is NOT a bug: the operator authenticated via the wrong GitHub account (`Vegant12`,
+sub 135119143) during the browser consent flow, not the allowlisted `vegant-enzy` (sub
+278754547), so `operator_only`'s authorization gate correctly and silently filtered every tool
+out of the `tools/list` response. Awaiting the operator's decision on which identity to use going
+forward, then either a browser-side retry (same account) or an executor-side allowlist update
+(new account) before Task 2 can close.*

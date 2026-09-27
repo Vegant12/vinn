@@ -3,7 +3,7 @@ phase: 14-idx-data-to-cloud-run-read-only
 plan: 06
 subsystem: infra
 tags: [gcp, cloud-run, oauth, github-provider, fastmcp, spike]
-status: blocked — paused at checkpoint (Task 2), real bug found in the Secret Manager data from 14-05
+status: blocked — paused at checkpoint (Task 2); operator's first re-store attempt (secret version 2) reproduced the identical Secret Manager corruption from 14-05
 
 # Dependency graph
 requires:
@@ -321,5 +321,137 @@ browser session, can produce a valid client secret.
 - Task 2 still not complete -- blocked on the operator regenerating both secrets and redoing the browser OAuth flow.
 
 ---
+
+## Continuation: Second Verification Pass (2026-09-27, after operator reported "done")
+
+The operator reported regenerating both GitHub OAuth App client secrets and re-storing them via
+`pbpaste | gcloud secrets versions add ... --data-file=-`. This pass verified that claim with
+evidence before letting the operator retry the browser connector flow, per this plan's own
+non-negotiable rule: reported completion is not accepted at face value.
+
+### What was checked
+
+1. **New secret versions exist.** `gcloud secrets versions list` for both
+   `vinn-spike-github-oauth-client-secret` and `vinn-idx-data-github-oauth-client-secret` shows a
+   version `2` (created `2026-09-27T04:23:33` / `04:24:14`), alongside the original corrupted
+   version `1` from plan 14-05.
+
+2. **Shape/content check of version 2 (read via `gcloud secrets versions access`, redirected
+   straight to a scratch file, never printed to the transcript or logged).** Result: **the bug
+   reproduced identically.** Both secrets' new version-2 content:
+   - is 109 and 111 bytes respectively -- far longer than a GitHub OAuth client secret (GitHub
+     issues a fixed ~40-character token, not a 100+ byte string)
+   - begins with the literal ASCII bytes `pbpaste | gcloud sec...` (confirmed via `xxd` on the
+     first 20 bytes only)
+   - contains the literal substring `gcloud secrets versions add` and `--data-file`
+
+   **Conclusion: the operator's clipboard held the shell command text (again) at the moment they
+   ran `pbpaste | gcloud secrets versions add ...`, not the GitHub-issued client secret.** This is
+   the exact same failure mode as plan 14-05's original corruption, now repeated in version 2 of
+   both secrets. The operator's "done" report was not accurate -- the underlying data is still
+   wrong.
+
+3. **`verify_oauth_gate.py` re-run against the deployed service** (to confirm the service itself
+   is still healthy and nothing regressed while investigating):
+   ```
+   [no-auth] POST https://vinn-oauth-spike-323878773208.us-west1.run.app/mcp -> 401
+   [resource_metadata] https://vinn-oauth-spike-323878773208.us-west1.run.app/.well-known/oauth-protected-resource/mcp
+   [invalid-bearer] POST https://vinn-oauth-spike-323878773208.us-west1.run.app/mcp -> 401
+   PASS
+   ```
+   This PASS is expected and does **not** indicate the client secret is fixed -- the 401 gate is
+   the application-layer check that runs before any GitHub token exchange, so it's insensitive to
+   the client secret's content entirely. It only confirms the previously-deployed revision is
+   still serving correctly and no infrastructure regressed during this investigation.
+
+4. **No Cloud Run redeploy/restart was performed this pass.** The plan's own guidance
+   (`scripts/deploy_cloud_run.py`'s `restart` subcommand, which forces a new revision so `:latest`
+   secret references re-resolve) exists precisely for the scenario where a *correct* new secret
+   version needs picking up. Since version 2 is confirmed to still be wrong, forcing a new
+   revision now would just serve the identical broken secret under a new revision name --
+   pure noise, no value. Restart should be run only after the operator confirms a genuinely
+   correct new version exists.
+
+5. **No automated way to test the actual GitHub token exchange exists.** Checked 14-07-PLAN.md
+   for any scripted proof of the OAuth code-exchange step (the "same-session"/"separate-session"
+   proofs it describes are about persistence-across-cold-start and allowlist denial, run *after*
+   Task 2 of this plan succeeds -- they are not a substitute for it and both still require the
+   operator's browser). **There is no way to script or otherwise automate the actual
+   `authorization_code` -> `access_token` exchange with GitHub** -- it requires a real browser
+   redirect through GitHub's consent UI, which only the operator's own session can drive. This
+   statement is made plainly rather than fabricating a pass: the client-secret correctness can only
+   be proven by the operator completing the connector flow and it either succeeding or reproducing
+   `incorrect_client_credentials`.
+
+### Root cause of the repeat (for the operator, to break the loop)
+
+The pattern that has now failed twice: GitHub shows a regenerated client secret exactly once, in
+the browser, with an on-page "Copy" button. If *anything* else is copied to the clipboard between
+that click and running `pbpaste | gcloud secrets versions add ...` -- including copying the
+`gcloud` command itself from these instructions to have it ready in a terminal -- the clipboard
+at execution time holds the wrong text, and `gcloud` accepts it silently (no format validation).
+The likely sequence: copy the command template first (to have it staged), then generate the
+secret, click Copy on GitHub's page, switch to the terminal -- but if the paste happens before the
+GitHub copy fully registers, or if a second copy (e.g. selecting the command again to check it)
+happens after the GitHub copy, the clipboard reverts to the command text.
+
+**Concretely safer sequence for the retry:**
+1. Open a terminal and pre-type (but do NOT press Enter or copy) the two `gcloud secrets versions
+   add` command skeletons.
+2. Go to GitHub, regenerate the secret, click GitHub's "Copy" button on the freshly-generated
+   secret **last**, immediately before switching to the terminal.
+3. Before piping into `gcloud`, run `pbpaste | wc -c` alone first (no `gcloud` in the pipeline) --
+   a real GitHub client secret is roughly 40 characters. If the count is anywhere near 100+, the
+   clipboard is wrong; stop, go back to GitHub, and re-copy without doing anything else in between.
+4. Only once `pbpaste | wc -c` shows a plausible length, run
+   `pbpaste | gcloud secrets versions add <secret-name> --project=vinn-idx --data-file=-`.
+5. Repeat for the second secret, redoing the "copy last, verify length first" sequence from
+   scratch -- do not assume the clipboard still holds the first secret's value; it should hold the
+   *second* app's freshly generated secret only.
+
+### Updated CHECKPOINT
+
+**Type:** human-action
+**Plan:** 14-06
+**Progress:** 1/2 tasks complete (Task 2 still blocked)
+
+**Current Task:** Task 2 -- Operator connects Claude to the spike and calls its tools
+**Status:** blocked -- both secrets' version 2 still contain shell-command text, not a real
+GitHub client secret. Confirmed by direct byte-level inspection this pass, not by re-running the
+browser flow.
+**Blocked by:** the operator must redo the secret-generation-and-storage step for both GitHub
+OAuth Apps, verifying clipboard content length *before* piping into `gcloud`, per the safer
+sequence above.
+
+### Awaiting
+
+1. Operator regenerates both secrets again (`VINN oauth-spike` client id `Ov23liZxoNqeO6vIwjJ3`;
+   `VINN idx-data (production)` client id `Ov23liNWdKArU2O7o15Y`), this time verifying
+   `pbpaste | wc -c` shows a plausible ~40-character length before running
+   `gcloud secrets versions add` for each.
+2. Reply so the executor can re-inspect version 3 of both secrets (shape-check only, never
+   printing the raw value), and only then force a Cloud Run revision refresh
+   (`scripts/deploy_cloud_run.py restart vinn-oauth-spike`) and re-run `verify_oauth_gate.py`
+   before asking the operator to retry the connector flow:
+   Settings -> Connectors -> Add custom connector ->
+   `https://vinn-oauth-spike-323878773208.us-west1.run.app/mcp` -> Connect -> approve the FastMCP
+   consent page -> GitHub consent for `read:user` only (STOP and report if GitHub asks for more) ->
+   in a NEW chat, ask "Use the whoami tool" (expect `{"login": "...", "sub": "278754547"}`) and
+   "Call the ping tool" (expect `pong`) -> report the verbatim result.
+
+## Self-Check: Second pass (verification, no repo changes)
+
+- New secret versions exist (version 2 for both): confirmed via `gcloud secrets versions list`.
+- Version 2 content reproduces the exact same corruption as version 1 (shell-command text, not a
+  GitHub secret): confirmed via direct byte inspection (`xxd` on first 20 bytes, substring grep
+  for `gcloud secrets versions add`), not speculation.
+- `verify_oauth_gate.py` still PASSes against the live service: confirmed, pasted verbatim above.
+- No Cloud Run redeploy/restart performed (correctly withheld, since forcing a new revision now
+  would not fix anything -- the secret is still wrong).
+- No fabricated OAuth-token-exchange proof: explicitly confirmed no automated path exists for this
+  step; it requires the operator's browser.
+- No changes to STATE.md or ROADMAP.md (per this pass's explicit instructions).
+
+---
 *Phase: 14-idx-data-to-cloud-run-read-only*
-*Status: BLOCKED at Task 2 checkpoint:human-action -- root cause found (corrupted GitHub OAuth client secrets in Secret Manager), awaiting operator to regenerate both secrets and redo the browser-based OAuth consent flow*
+*Status: STILL BLOCKED at Task 2 checkpoint:human-action -- second verification pass confirms both regenerated secrets (version 2) are again corrupted with shell-command text, not real GitHub client secrets. Awaiting operator to redo the secret-storage step with a clipboard-length check before piping into gcloud.*

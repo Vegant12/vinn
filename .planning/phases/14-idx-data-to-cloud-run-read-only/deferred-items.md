@@ -69,3 +69,23 @@ touching `scripts/deploy_cloud_run.py`, `scripts/provision_cloud_run_db_role.py`
 `uv run pytest engine/tests/test_cloud_run_deploy_scripts.py -q` (this plan's own scope) is fully
 green: 27 passed. `uv run ruff check scripts/deploy_cloud_run.py
 scripts/provision_cloud_run_db_role.py` is clean.
+
+## 14-06
+
+### Both GitHub OAuth client secrets in Secret Manager are corrupted -- not caused by this plan, requires operator action
+
+Debugging Task 2's `incorrect_client_credentials` OAuth error (see 14-06-SUMMARY.md "Root Cause
+Investigation" for the full trace) found that the payload stored in **both**
+`vinn-spike-github-oauth-client-secret` and `vinn-idx-data-github-oauth-client-secret` (created in
+plan 14-05 Task 2, operator-run `pbpaste | gcloud secrets create ...`) is not a GitHub client
+secret at all -- it is the literal text of the shell command the operator was instructed to run
+(`... --project=vinn-idx --replication-policy=automatic --data-file=- && pbcopy < /dev/null`),
+confirmed via a byte-level hex dump of both secrets' `latest` version. The operator's clipboard did
+not contain the actual GitHub-issued secret at the moment the pipe ran.
+
+This is out of scope for 14-06 to fix directly: only the operator can produce the real secret
+value (GitHub shows a client secret exactly once, and it must never be typed/guessed by the
+executor). Recreating both secret versions with the correct value is the operator's action,
+tracked as the checkpoint in 14-06-SUMMARY.md. No code or wiring bug was found -- `deploy_cloud_run.py`'s `--set-secrets` mapping and `auth.py`'s `IDX_GITHUB_OAUTH_CLIENT_SECRET` env var
+name both plumb correctly to whatever is in the secret's `latest` version; the data itself is
+simply wrong.

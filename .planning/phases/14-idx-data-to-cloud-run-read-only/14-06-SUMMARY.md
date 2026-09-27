@@ -3,7 +3,7 @@ phase: 14-idx-data-to-cloud-run-read-only
 plan: 06
 subsystem: infra
 tags: [gcp, cloud-run, oauth, github-provider, fastmcp, spike]
-status: partial — paused at checkpoint (Task 2)
+status: blocked — paused at checkpoint (Task 2), real bug found in the Secret Manager data from 14-05
 
 # Dependency graph
 requires:
@@ -109,11 +109,86 @@ No deviations were needed for Task 1 -- deploy, gate, and secrets checks all pas
 
 No repo-tracked files were created or modified by Task 1 (per the plan's `files_modified: []` -- this task's output is entirely live Cloud Run/GCP state, evidenced above and reproducible via the commands in `<interfaces>`). No commit was made for Task 1.
 
-## CHECKPOINT REACHED (Task 2)
+## Root Cause Investigation (operator hit `incorrect_client_credentials` at Task 2)
 
-**Type:** human-verify
+**Symptom:** The operator followed Task 2's steps, reached the GitHub consent screen, authorized,
+and GitHub's own token-exchange step rejected the callback with:
+
+```
+OAuth Error
+Token exchange with identity provider failed: incorrect_client_credentials: The client_id and/or
+client_secret passed are incorrect.
+```
+
+**Investigation performed (in order):**
+
+1. **Checked `infra/cloud_run.json` wiring** -- `vinn-oauth-spike.github_oauth_client_id` =
+   `Ov23liZxoNqeO6vIwjJ3`, `secret_prefix` = `vinn-spike`. Consistent with 14-05's summary (spike's
+   OAuth App has this client ID). No cross-wiring between the spike and idx-data entries.
+2. **Traced `scripts/deploy_cloud_run.py`** -- `secrets_flag()` builds
+   `IDX_GITHUB_OAUTH_CLIENT_SECRET={prefix}-github-oauth-client-secret:latest`, i.e.
+   `vinn-spike-github-oauth-client-secret:latest` for the spike. This exactly matches the secret
+   name plan 14-05 created. No wiring bug.
+3. **Traced `mcp_servers/idx_data/auth.py`** -- reads `IDX_GITHUB_OAUTH_CLIENT_SECRET` (line 65)
+   into `github_oauth_client_secret`, then passes `.get_secret_value()` as `client_secret` to
+   `GitHubProvider` (line 141). Env var name matches the deploy script's mapping exactly. No
+   naming-mismatch bug.
+4. **Checked the deployed revision's actual secret reference** -- confirmed via
+   `gcloud run services describe` (already captured in Task 1's evidence) that the revision uses
+   `--set-secrets` with `vinn-spike-github-oauth-client-secret:latest`, matching (3).
+5. **Inspected the actual byte content of the two GitHub OAuth client secrets in Secret Manager**
+   (read-only `gcloud secrets versions access` + `xxd`, no value printed to logs):
+
+   ```
+   $ gcloud secrets versions access latest --secret=vinn-spike-github-oauth-client-secret \
+       --project=vinn-idx | xxd | tail -8
+   ...
+   00000030: 7669 6e6e 2d69 6478 202d 2d72 6570 6c69  vinn-idx --repli
+   00000040: 6361 7469 6f6e 2d70 6f6c 6963 793d 6175  cation-policy=au
+   00000050: 746f 6d61 7469 6320 2d2d 6461 7461 2d66  tomatic --data-f
+   00000060: 696c 653d 2d20 2626 2070 6263 6f70 7920  ile=- && pbcopy
+   00000070: 3c20 2f64 6576 2f6e 756c 6c              < /dev/null
+   ```
+
+   The secret's stored value is **not a GitHub client secret at all** -- it is the literal text of
+   the shell command line the operator was instructed to run in plan 14-05 Task 2
+   (`pbpaste | gcloud secrets create vinn-spike-github-oauth-client-secret --project=vinn-idx
+   --replication-policy=automatic --data-file=- && pbcopy < /dev/null`). Same check against
+   `vinn-idx-data-github-oauth-client-secret` found the identical pattern (that secret's tail
+   bytes are the equivalent command text for the idx-data secret name). Both secret versions are
+   `enabled`, version `1`, created `2026-09-27` (14-05 Task 2's run) -- there is no later version
+   that could have overwritten a correct value.
+
+**Root cause:** at the moment the operator ran `pbpaste | gcloud secrets create ...` in plan
+14-05 Task 2, their clipboard held the **command text itself** (or a fragment of it), not the
+GitHub-issued client secret. `pbpaste` faithfully piped whatever was on the clipboard into
+`gcloud secrets create --data-file=-`, and gcloud accepted it without any content validation
+(there is no format check a plaintext secret value satisfies or fails). The result: both of the
+project's GitHub OAuth Apps have a **provably wrong client secret** stored in Secret Manager, so
+**every** OAuth token exchange against either app -- spike or the real idx-data service -- will
+fail identically with `incorrect_client_credentials`. This is a real, reproducible bug in stored
+data, not a flake and not something a retry fixes.
+
+**Why this could not be fixed by the executor:** GitHub shows an OAuth App's client secret exactly
+once, at creation/regeneration time, in the browser. The executor has no way to see or reconstruct
+that value, and fabricating one would just produce a different wrong secret. This requires the
+operator to go back to GitHub, obtain the actual current secret (regenerating it if the original
+value was never successfully captured anywhere), and this time verify the clipboard contents
+*before* piping into `gcloud secrets create`.
+
+**No code, wiring, or infra bug was found anywhere in this plan's or prior plans' scripts** --
+`deploy_cloud_run.py`, `infra/cloud_run.json`, and `auth.py` all plumb the secret reference
+correctly end-to-end. The bug is entirely in the stored secret *data*, introduced during 14-05's
+manual operator step.
+
+**Cost implications:** none. No new GCP resources, secrets, or billing surface were touched;
+`vinn-oauth-spike` remains a scale-to-zero service. Well within the CLAUDE.md $50/month cap.
+
+## CHECKPOINT REACHED (Task 2 -- blocked on operator action, new)
+
+**Type:** human-action
 **Plan:** 14-06
-**Progress:** 1/2 tasks complete
+**Progress:** 1/2 tasks complete (Task 2 cannot proceed until the underlying secret is fixed)
 
 ### Completed Tasks
 
@@ -124,30 +199,78 @@ No repo-tracked files were created or modified by Task 1 (per the plan's `files_
 ### Current Task
 
 **Task 2:** Operator connects Claude to the spike and calls its tools (D-06 direction 2)
-**Status:** awaiting verification (genuine human-only step -- requires a browser-based GitHub OAuth consent flow only the operator can complete)
-**Blocked by:** Claude custom-connector setup + GitHub OAuth consent must happen in the operator's own Claude client / browser session; this cannot be scripted or simulated by the executor.
+**Status:** blocked -- the operator's first attempt failed with `incorrect_client_credentials`,
+root-caused above to a corrupted secret value in Secret Manager (not an OAuth flow / connector
+bug). Retrying the connector flow with today's Secret Manager content will fail identically.
+**Blocked by:** the operator must recreate `vinn-spike-github-oauth-client-secret` (and, before
+`idx-data` is deployed in a later plan, `vinn-idx-data-github-oauth-client-secret` too) with the
+*actual* GitHub-issued client secret.
 
-### Checkpoint Details
+### What automation was attempted
 
-**What's built:** `vinn-oauth-spike` is live at:
-- Deterministic URL (use this one for the connector): `https://vinn-oauth-spike-323878773208.us-west1.run.app/mcp`
-- (Actual assigned URL, should answer identically: `https://vinn-oauth-spike-ep4hgyotxa-uw.a.run.app/mcp`)
+The executor traced the entire plumbing path (`infra/cloud_run.json` -> `deploy_cloud_run.py`
+`--set-secrets` -> the deployed Cloud Run revision's env -> `auth.py`'s env var read) and confirmed
+every link is correct. The executor then read (but did not print) both stored secret values via
+`gcloud secrets versions access` piped through `xxd`, which is how the corruption was found. The
+executor cannot generate or supply a replacement secret value -- only GitHub, via the operator's
+browser session, can produce that.
 
-It is gated by FastMCP's `GitHubProvider` plus the numeric-GitHub-id allowlist (`278754547`), with OAuth state persisted in the Neon table `mcp_oauth_kv_spike`. The scripted proof of the application-layer 401 gate and the no-plaintext-secrets check both already PASS (see Task 1 evidence above).
+### Single manual step needed
 
-**How to verify (operator steps, from the plan):**
-1. In Claude desktop (or claude.ai in a browser): Settings -> Connectors -> "Add custom connector". Name: `VINN spike`. URL: `https://vinn-oauth-spike-323878773208.us-west1.run.app/mcp`. Leave the advanced OAuth client fields empty (the server supports dynamic registration). Click Add, then Connect.
-2. A FastMCP consent page appears; approve it. You are redirected to GitHub, which asks you to authorize "VINN oauth-spike" for "Read user profile data" (`read:user` only). **If GitHub asks for any broader scope, STOP and report it exactly** -- do not authorize. Otherwise authorize.
-3. You land back in Claude with the connector showing Connected.
-4. In a NEW chat with the VINN spike connector enabled, ask: "Use the whoami tool and show me its raw output." Expected: `{"login": "vegant-enzy", "sub": "278754547"}` (or your own login/id).
-5. Ask: "Call the ping tool." Expected: `pong`.
-6. If the connector shows Connected but Claude reports no tools available, or a tool call errors, do not retry repeatedly -- report the exact wording verbatim (RESEARCH.md Pitfall 4 documents two known external failure modes: "Connected but no tools" and "no Authorization header after token issued"). The executor will read the Cloud Run request logs to help diagnose.
+1. Go to `https://github.com/settings/developers`, open the **"VINN oauth-spike"** OAuth App
+   (client ID `Ov23liZxoNqeO6vIwjJ3`, confirm this matches).
+2. Under "Client secrets", click **"Generate a new client secret"** (the old one -- whatever it
+   was -- should be treated as compromised/unusable since it was never correctly captured;
+   deleting/regenerating is the clean path rather than trying to find where the original went).
+3. **Copy the newly generated secret value immediately** (GitHub shows it once). Do not click
+   anything else, do not switch windows, until it is piped into Secret Manager.
+4. Add a new version to the existing secret (do NOT `secrets create` again -- the secret resource
+   already exists; `deploy_cloud_run.py` always reads `:latest`):
+   ```
+   pbpaste | gcloud secrets versions add vinn-spike-github-oauth-client-secret \
+     --project=vinn-idx --data-file=-
+   ```
+   Before running this, operator should verify with `pbpaste | wc -c` (a GitHub OAuth client
+   secret is a fixed-length token, not a shell command -- if the byte count looks like a full
+   sentence/command, stop and re-copy).
+5. Repeat steps 1-4 for `vinn-idx-data-github-oauth-client-secret` (client ID
+   `Ov23liNWdKArU2O7o15Y`, "VINN idx-data (production)" app) now, while already in this workflow,
+   since it has the identical corruption and would otherwise surface as the same failure whenever
+   plan 14-08+ deploys the real `idx-data` service.
+6. No redeploy of `vinn-oauth-spike` is needed for a secret *version* add -- Cloud Run resolves
+   `:latest` at request time via the Secret Manager mount, but to be safe (and because Cloud Run's
+   secret volume/env mounts are fetched at container start, not per-request, for `--set-secrets`
+   env-var style references used here), the executor will force a new revision rollout
+   (`gcloud run services update vinn-oauth-spike --region=us-west1 --project=vinn-idx
+   --update-secrets=IDX_GITHUB_OAUTH_CLIENT_SECRET=vinn-spike-github-oauth-client-secret:latest`
+   or an equivalent no-op redeploy) once the operator confirms the new secret version exists, then
+   re-run `verify_oauth_gate.py` before asking the operator to retry the connector flow.
+
+### Verification command (for the executor, once the operator confirms step 4/5 are done)
+
+```
+uv run python scripts/verify_oauth_gate.py https://vinn-oauth-spike-323878773208.us-west1.run.app
+```
+(This only re-proves the 401/resource_metadata gate, which was never broken -- it does not prove
+the secret is now correct. Proving the secret is correct requires the operator to redo the
+browser-based connector OAuth flow from Task 2's original steps, which is the actual
+resume-signal below.)
 
 ### Awaiting
 
-Reply `approved` with the whoami output pasted verbatim, or describe exactly what Claude showed (including any error wording) if it did not work as expected, or report if GitHub requested a broader scope than `read:user`.
+The operator to:
+1. Regenerate and re-store both GitHub OAuth App client secrets per the steps above, confirming
+   the byte length looks like a real token (not a shell-command-length string) before storing.
+2. Reply once done so the executor can force a Cloud Run revision refresh and re-run
+   `verify_oauth_gate.py`.
+3. Then retry the original Task 2 connector flow (Settings -> Connectors -> Add custom connector
+   -> `https://vinn-oauth-spike-323878773208.us-west1.run.app/mcp` -> Connect -> GitHub consent
+   for `read:user` only -> whoami/ping) and report the verbatim result, exactly as Task 2's
+   original `<how-to-verify>` steps specify.
 
-Once the operator provides this, resume execution: the continuation agent should verify the automated log check in the plan (`gcloud logging read ... AND httpRequest.status=200 ...` for `/mcp` after the operator's connect time), append the operator's verbatim evidence plus the log excerpt to this SUMMARY, mark Task 2 complete, and finalize the SUMMARY.
+**Do not blindly retry the connector flow before completing step 1-2 above** -- it will fail with
+the identical `incorrect_client_credentials` error every time, because the stored secret is
+provably wrong, not because of any transient issue.
 
 ## Threat Flags
 
@@ -161,22 +284,42 @@ None found -- this plan deploys the throwaway spike using the identical, already
 
 ## User Setup Required
 
-**Task 2 requires the operator to complete a browser-based GitHub OAuth consent flow.** See "Checkpoint Details" above for the exact steps. This cannot be automated or scripted -- it is a genuine human-only action (Claude Desktop/claude.ai UI interaction plus a GitHub consent screen).
+**Task 2 is blocked on a genuine operator-only action, escalated from a `human-verify` to a
+`human-action` checkpoint by this debugging pass:** both GitHub OAuth Apps' client secrets stored
+in Secret Manager are corrupted (contain shell-command text, not the real secret -- see "Root
+Cause Investigation" above). The operator must regenerate and re-store both secrets per the exact
+steps in "Single manual step needed" before retrying the original Task 2 browser-based OAuth
+connector flow. This cannot be automated or scripted -- only GitHub, via the operator's own
+browser session, can produce a valid client secret.
 
 ## Next Phase Readiness
 
-- Task 1's scripted proofs (D-06 direction 1, CLOUD-06) are both PASS and committed as evidence in this SUMMARY.
-- Task 2 (D-06 direction 2) is the sole remaining item before this plan is complete and before plan 14-07 (spike teardown) can run.
-- No blockers beyond the operator's own availability to complete the browser-based OAuth consent step.
+- Task 1's scripted proofs (D-06 direction 1, CLOUD-06) are both PASS and committed as evidence in this SUMMARY. These remain valid and unaffected by this bug (the 401/resource_metadata gate does not depend on the client secret being correct).
+- Task 2 (D-06 direction 2) is now blocked on the operator fixing the secret data, not merely on their availability to click through a UI flow as originally expected.
+- Plan 14-07 (spike teardown) should not run until Task 2 actually passes -- do not let the presence of this SUMMARY imply readiness.
 
-## Self-Check: PARTIAL (Task 1 only)
+## Deviations from Plan
+
+### Not auto-fixed -- requires operator action (Rule 4 boundary: the fix requires a value only GitHub/the operator can produce)
+
+**1. Corrupted GitHub OAuth client secrets in Secret Manager (both `vinn-spike-` and `vinn-idx-data-github-oauth-client-secret`)**
+- **Found during:** debugging the operator's Task 2 `incorrect_client_credentials` OAuth error
+- **Issue:** both secrets' stored `latest` version contains the literal shell-command text from plan 14-05 Task 2's `pbpaste | gcloud secrets create ...` instructions, not a real GitHub client secret -- confirmed via byte-level `xxd` inspection of both secrets
+- **Why not auto-fixed:** this is data only the operator's GitHub browser session can regenerate; fabricating a value would not fix anything and risks masking the real problem
+- **Action required:** see "Single manual step needed" above
+- **Files modified:** none (no code/config bug found; `deploy_cloud_run.py` and `auth.py` wiring both verified correct)
+- **Commit:** none (documentation-only changes to this SUMMARY and `deferred-items.md`)
+
+## Self-Check: PARTIAL (Task 1 only; Task 2 blocked on operator action)
 
 - `vinn-oauth-spike` Cloud Run service exists and is serving: confirmed via `gcloud run services describe` (used for the maxScale/IAM checks above) and via `verify_oauth_gate.py`'s live HTTP calls against it.
 - `verify_oauth_gate.py` PASS output reproduced above: confirmed (pasted verbatim from this run).
 - `verify_no_plaintext_secrets.py` PASS output reproduced above: confirmed (pasted verbatim from this run).
 - No repo files were created/modified by Task 1, so there is no commit hash to verify for it (consistent with the plan's `files_modified: []`).
-- Task 2 not yet attempted -- self-check for it is deferred to the continuation agent once the operator responds.
+- Root cause of the Task 2 OAuth failure confirmed via direct byte-level inspection of both stored secrets (not speculation) -- both contain shell-command text instead of a GitHub client secret.
+- `deploy_cloud_run.py`'s `secrets_flag()` and `auth.py`'s env var read both traced and confirmed correct -- no code fix needed.
+- Task 2 still not complete -- blocked on the operator regenerating both secrets and redoing the browser OAuth flow.
 
 ---
 *Phase: 14-idx-data-to-cloud-run-read-only*
-*Status: PAUSED at Task 2 checkpoint:human-verify -- awaiting operator's browser-based OAuth consent and whoami/ping evidence*
+*Status: BLOCKED at Task 2 checkpoint:human-action -- root cause found (corrupted GitHub OAuth client secrets in Secret Manager), awaiting operator to regenerate both secrets and redo the browser-based OAuth consent flow*

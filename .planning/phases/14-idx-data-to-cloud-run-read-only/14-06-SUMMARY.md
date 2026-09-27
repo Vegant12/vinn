@@ -3,7 +3,7 @@ phase: 14-idx-data-to-cloud-run-read-only
 plan: 06
 subsystem: infra
 tags: [gcp, cloud-run, oauth, github-provider, fastmcp, spike]
-status: blocked — paused at checkpoint (Task 2); operator's first re-store attempt (secret version 2) reproduced the identical Secret Manager corruption from 14-05
+status: blocked — paused at checkpoint (Task 2); version 3 of both secrets now shape-verified as plausible real GitHub client secrets and vinn-oauth-spike restarted onto them (revision 00002-hn6); awaiting operator's browser connector retry
 
 # Dependency graph
 requires:
@@ -453,5 +453,137 @@ sequence above.
 - No changes to STATE.md or ROADMAP.md (per this pass's explicit instructions).
 
 ---
+
+## Continuation: Third Verification Pass (2026-09-27, after operator confirmed pbpaste byte-length checks)
+
+The operator reported regenerating both GitHub OAuth App client secrets a second time, this time
+confirming `pbpaste | wc -c` = 40 bytes for each **before** piping into
+`gcloud secrets versions add` (version 3 of both secrets). This pass independently verified that
+claim, then forced the live service to pick up the new secret and re-proved the scripted gate.
+
+### What was checked
+
+1. **New secret versions exist.** Version `3` confirmed present for both
+   `vinn-spike-github-oauth-client-secret` and `vinn-idx-data-github-oauth-client-secret` via
+   `gcloud secrets versions access 3 --secret=... --project=vinn-idx`, redirected straight to a
+   scratch file under the session scratchpad (never printed to the transcript, never logged).
+
+2. **Shape/content check of version 3 (byte count + character class only -- raw value never
+   printed).** Result for both secrets:
+   - **40 bytes** exactly (`wc -c` on the raw fetched bytes, no trailing-newline surprise --
+     Python's `bytes.rstrip(b"\n")` confirmed the stripped length is also 40, i.e. `gcloud secrets
+     versions access` did not append a newline this time).
+   - **All-alphanumeric, and specifically all-hexadecimal** (`[0-9a-f]{40}`) for both secrets --
+     confirmed via `str.isalnum()` and an explicit hex-charset membership check in Python, not
+     visual inspection.
+   - **Zero occurrences** of the substrings `gcloud` or `--data-file` in either secret's bytes
+     (grepped directly against the raw fetched file).
+   - Scratch files were deleted immediately after the check (`rm -f`) -- no secret material was
+     left on disk past the single verification command.
+
+   **Conclusion: both v3 secrets are shaped exactly like real GitHub OAuth App client secrets**
+   (GitHub issues these as 40-character lowercase-hex tokens) and show none of the shell-command
+   corruption signature found in versions 1 and 2. This is the first pass where the stored secret
+   data itself passes a structural sanity check.
+
+3. **Cloud Run request logs inspected before taking any action**, to understand the service's
+   recent history. This surfaced something worth recording precisely: **the operator's most recent
+   connector retries (04:16:07, 04:29:40, 04:29:44) still failed with the identical
+   `incorrect_client_credentials` IdP token-exchange error** -- but these all happened *before* this
+   pass's restart, against the still-running **revision `vinn-oauth-spike-00001-92k`**, which
+   resolved `IDX_GITHUB_OAUTH_CLIENT_SECRET` at container start and had not yet picked up version 3
+   (Cloud Run's `--set-secrets` env-var mounts are fetched once per container start, not
+   per-request -- exactly the mechanism the plan's own Task 2 guidance anticipated). In other
+   words: **these specific failures do not indicate v3 is wrong** -- they indicate the old
+   revision was still serving the old (already-superseded) secret content at the time. This
+   distinction matters because it means the operator's browser flow was tested against stale
+   config, not against the newly-verified v3 secret.
+
+4. **Forced a new Cloud Run revision** via
+   `uv run python scripts/deploy_cloud_run.py restart vinn-oauth-spike` (the `restart` subcommand
+   exists exactly as the prior pass anticipated -- it bumps a throwaway `IDX_RESTART_NONCE` env var
+   to force a fresh container start without touching any other config). New revision
+   `vinn-oauth-spike-00002-hn6` deployed and now serves 100% of traffic; its container start
+   re-resolved `IDX_GITHUB_OAUTH_CLIENT_SECRET` against `vinn-spike-github-oauth-client-secret:latest`,
+   which is now version 3. Startup logs for the new revision are clean (uvicorn up, no traceback).
+
+5. **`verify_oauth_gate.py` re-run against the deployed service post-restart:**
+   ```
+   [no-auth] POST https://vinn-oauth-spike-323878773208.us-west1.run.app/mcp -> 401
+   [resource_metadata] https://vinn-oauth-spike-323878773208.us-west1.run.app/.well-known/oauth-protected-resource/mcp
+   [invalid-bearer] POST https://vinn-oauth-spike-323878773208.us-west1.run.app/mcp -> 401
+   PASS
+   ```
+   As before, this PASS proves the application-layer 401/resource_metadata gate and does **not**
+   by itself prove the client secret is correct -- that check runs before any GitHub token
+   exchange and is insensitive to the secret's content. It confirms the new revision is healthy
+   and serving correctly after the restart.
+
+6. **`idx-data` (production) was not touched.** Per this pass's explicit instructions, its secret
+   (`vinn-idx-data-github-oauth-client-secret`, also now at version 3 and shape-verified above) was
+   checked but no Cloud Run action was taken against it -- `idx-data` is not deployed yet (plan
+   14-08). No deploy, restart, or config command was run for that service name.
+
+7. **No automated way to test the actual GitHub token exchange exists**, unchanged from the prior
+   pass -- proving the secret is *functionally* correct (not just structurally plausible) still
+   requires the operator completing the real browser-based connector OAuth flow.
+
+### Why this pass is more confident than the prior two
+
+Unlike versions 1 and 2 (both provably corrupted, containing literal shell-command text), version
+3 of both secrets is **byte-for-byte the shape GitHub actually issues**: 40 lowercase hex
+characters, no embedded command syntax. Combined with the finding in step 3 above -- that the
+operator's most recent failures were against a stale revision that had not yet loaded v3 -- there
+is a concrete, previously-missing reason to expect the retry to succeed this time, rather than
+just hoping the pattern breaks.
+
+### Updated CHECKPOINT
+
+**Type:** human-action (awaiting the operator's browser-based connector retry)
+**Plan:** 14-06
+**Progress:** 1/2 tasks complete (Task 2 still requires the operator's browser; this pass could not
+complete it by design -- no automated path to the GitHub token exchange exists)
+
+**Current Task:** Task 2 -- Operator connects Claude to the spike and calls its tools
+**Status:** unblocked for retry -- both secrets shape-verified as plausible real tokens, new
+revision (`vinn-oauth-spike-00002-hn6`) deployed and serving with v3, scripted gate re-confirmed
+PASS. The prior failures are explained by stale-revision timing, not by a still-wrong secret.
+
+### Awaiting
+
+The operator to redo the browser connector flow now:
+
+1. Settings -> Connectors -> Add custom connector.
+2. URL: `https://vinn-oauth-spike-323878773208.us-west1.run.app/mcp`. Click Add, then Connect.
+3. Approve the FastMCP consent page.
+4. Approve GitHub's consent screen for **`read:user` only** -- STOP and report immediately if
+   GitHub requests any broader scope.
+5. In a **NEW** chat with the VINN spike connector enabled:
+   - Ask "Use the whoami tool" -- expect `{"login": "...", "sub": "278754547"}`.
+   - Ask "Call the ping tool" -- expect `pong`.
+6. Report the verbatim result (success or the exact error text) back.
+
+## Self-Check: Third pass (verification + one forced restart, no repo changes)
+
+- Version 3 exists for both secrets: confirmed via `gcloud secrets versions access 3 ...`.
+- Version 3 content is 40 bytes, all-hex, contains none of the shell-command corruption
+  signature: confirmed via direct byte inspection (`wc -c`, Python `isalnum()`/hex-charset check,
+  substring grep for `gcloud`/`--data-file`), not speculation. Raw secret value never printed to
+  the transcript or committed anywhere; scratch files deleted immediately after the check.
+- New Cloud Run revision `vinn-oauth-spike-00002-hn6` deployed via
+  `scripts/deploy_cloud_run.py restart vinn-oauth-spike`, now serving 100% of traffic: confirmed
+  via the deploy command's own output.
+- `verify_oauth_gate.py` PASSes against the restarted service: confirmed, pasted verbatim above.
+- `idx-data` (production) was not deployed, restarted, or otherwise touched: confirmed -- no gcloud
+  command in this pass referenced that service name.
+- No changes to STATE.md or ROADMAP.md (per this pass's explicit instructions).
+- No fabricated OAuth-token-exchange proof: explicitly confirmed no automated path exists for this
+  step; it still requires the operator's browser.
+
+---
 *Phase: 14-idx-data-to-cloud-run-read-only*
-*Status: STILL BLOCKED at Task 2 checkpoint:human-action -- second verification pass confirms both regenerated secrets (version 2) are again corrupted with shell-command text, not real GitHub client secrets. Awaiting operator to redo the secret-storage step with a clipboard-length check before piping into gcloud.*
+*Status: STILL BLOCKED at Task 2 checkpoint:human-action, but unblocked for retry -- third
+verification pass confirms both regenerated secrets (version 3) are shaped like real GitHub OAuth
+client secrets (40-char hex, no shell-command corruption), and a forced Cloud Run restart
+(`vinn-oauth-spike-00002-hn6`) now serves that version. Awaiting the operator's browser-based
+connector retry and its verbatim result.*

@@ -779,3 +779,157 @@ sub 135119143) during the browser consent flow, not the allowlisted `vegant-enzy
 out of the `tools/list` response. Awaiting the operator's decision on which identity to use going
 forward, then either a browser-side retry (same account) or an executor-side allowlist update
 (new account) before Task 2 can close.*
+
+---
+
+## Continuation: Fifth Pass -- Operator's Explicit Decision to Switch Allowlisted Identity to Vegant12
+
+The operator made an explicit, deliberate decision (not something the executor inferred or
+recommended): **switch the allowlisted GitHub identity from `vegant-enzy` (id `278754547`) to
+`Vegant12` (id `135119143`) going forward, for both `vinn-oauth-spike` and `idx-data`.** This is
+the account the operator's browser was actually signed into throughout the fourth pass's
+investigation -- rather than fighting that reality (logging out of `Vegant12`, using a private
+window, etc. every time), the operator chose to make `Vegant12` the project's canonical OAuth
+allowlist identity. This pass implements that decision; it does not re-litigate it.
+
+### What was changed and why
+
+1. **`infra/cloud_run.json`** -- `allowed_github_ids` changed from `"278754547"` to
+   `"135119143"` for **both** `vinn-oauth-spike` and `idx-data` entries. The schema holds a
+   single string value per service (not a list), and the operator's instruction was explicit --
+   "switch to Vegant12" means *replace*, not add both ids to an allowlist. `idx-data` was updated
+   even though it is not deployed yet (plan 14-08's job), so that whenever it does deploy, it
+   picks up the correct identity from day one rather than reproducing this exact identity-mismatch
+   incident again.
+
+2. **Traced the actual source-of-truth chain for this value**, per the plan's explicit ask,
+   before assuming `infra/cloud_run.json` alone was sufficient:
+   - `scripts/deploy_cloud_run.py`'s `build_env()` reads `service_cfg["allowed_github_ids"]`
+     (with an optional CLI override, unused here) and writes it into the env-vars file as
+     `IDX_MCP_ALLOWED_GITHUB_IDS`, one of the fixed 7 non-secret keys `deploy_argv` passes via
+     `--env-vars-file`.
+   - `mcp_servers/idx_data/auth.py`'s `build_auth`/`build_middleware` read
+     `Settings.mcp_allowed_github_ids` (from `engine/config.py`, populated from the
+     `IDX_MCP_ALLOWED_GITHUB_IDS` env var by pydantic-settings), parse it via
+     `parse_allowed_github_ids`, and pass the resulting frozenset into `operator_only()`, the
+     actual authorization check `AuthMiddleware` runs per tool.
+   - **Critical finding: `infra/cloud_run.json` is the only source of truth, but it only
+     propagates to a running Cloud Run revision on `deploy`, NOT on `restart`.** The `restart`
+     subcommand (`_run_restart`/`restart_argv`) only bumps a throwaway `IDX_RESTART_NONCE` env var
+     to force a fresh container start that re-resolves `:latest` secret references -- it does
+     **not** rebuild the env-vars file from `infra/cloud_run.json`, so it would NOT have picked up
+     the new `allowed_github_ids` value. A full `deploy` (which calls `build_env` fresh from the
+     current config) was required, not a `restart`. This was verified directly rather than assumed
+     -- see below.
+
+3. **No other file sources this value.** There is no `.env` file for Cloud Run deploys (Cloud Run
+   env vars are injected via `--env-vars-file`/`--set-secrets` at deploy time, not read from a
+   local `.env`), and no other script or config duplicates the allowlist. `infra/cloud_run.json`
+   is confirmed as the single, correct place to make this change.
+
+### Redeploy and verification performed
+
+1. Ran `uv run python scripts/deploy_cloud_run.py deploy vinn-oauth-spike` (a full redeploy, not a
+   restart, precisely because of the finding in step 2 above). Cloud Build succeeded; new revision
+   `vinn-oauth-spike-00003-dtz` deployed and serving 100% of traffic.
+2. Confirmed the deployed revision's actual env var value directly (not inferred from the config
+   file):
+   ```
+   $ gcloud run services describe vinn-oauth-spike --region=us-west1 --project=vinn-idx \
+       --format="value(spec.template.spec.containers[0].env)" | grep -i ALLOWED
+   {'name': 'IDX_MCP_ALLOWED_GITHUB_IDS', 'value': '135119143'}
+   ```
+   This is the load-bearing check -- it proves the new identity is live in the running container,
+   not just written to the repo file.
+3. Re-ran `verify_oauth_gate.py` against the deployed service:
+   ```
+   [no-auth] POST https://vinn-oauth-spike-323878773208.us-west1.run.app/mcp -> 401
+   [resource_metadata] https://vinn-oauth-spike-323878773208.us-west1.run.app/.well-known/oauth-protected-resource/mcp
+   [invalid-bearer] POST https://vinn-oauth-spike-323878773208.us-west1.run.app/mcp -> 401
+   PASS
+   ```
+   As in every prior pass, this PASS proves the application-layer 401/resource_metadata gate is
+   healthy after the redeploy -- it is insensitive to which GitHub id is on the allowlist (the
+   allowlist only matters after a valid token is presented, at `tools/list`/tool-call time).
+4. Re-ran `verify_no_plaintext_secrets.py --service vinn-oauth-spike --region us-west1 --project vinn-idx`:
+   `OK: vinn-oauth-spike has no plaintext secret-like env vars and all 4 required secrets are
+   Secret Manager references`. The redeploy did not introduce any plaintext secret regression.
+5. Read startup logs for the new revision (`gcloud run services logs read vinn-oauth-spike
+   --region=us-west1 --project=vinn-idx --limit=20`): clean uvicorn startup, no traceback.
+6. Confirmed `idx-data` was **not** deployed or otherwise touched this pass:
+   `gcloud run services list --region=us-west1 --project=vinn-idx` returns only
+   `vinn-oauth-spike`. Its `infra/cloud_run.json` entry was updated (so plan 14-08 will read the
+   correct id when it eventually deploys), but no `gcloud` command referencing `idx-data` was run.
+
+### Cost implications
+
+None. This was a redeploy of the existing scale-to-zero `vinn-oauth-spike` service (same
+`--min-instances=0`/`--max-instances=1` scale settings, same Cloud Build -> Cloud Run pipeline
+already used four times in this plan) -- no new GCP resources, no new secrets, no new IAM
+bindings, no billing surface added. Well within the CLAUDE.md $50/month cap.
+
+### Updated CHECKPOINT
+
+**Type:** human-verify (browser-based connector retry)
+**Plan:** 14-06
+**Progress:** 1/2 tasks complete (Task 2's OAuth mechanics and the identity-allowlist mismatch are
+now both resolved; only the operator's browser confirmation remains)
+
+**Current Task:** Task 2 -- Operator connects Claude to the spike and calls its tools
+**Status:** unblocked for retry -- the allowlist now matches the account the operator's browser is
+actually signed into (`Vegant12`, `135119143`), confirmed live in the deployed container's env,
+scripted gate re-confirmed PASS post-redeploy.
+
+### Awaiting
+
+The operator to redo (or simply retry, in a fresh chat) the browser connector flow now, as
+`Vegant12`:
+
+1. Settings -> Connectors. If "VINN spike" already shows as a connector from a prior attempt,
+   remove/disconnect it first so a fresh `/authorize` round-trip actually re-prompts GitHub rather
+   than reusing a cached grant; then re-add it. Otherwise, just retry Connect on the existing
+   entry.
+2. URL: `https://vinn-oauth-spike-323878773208.us-west1.run.app/mcp`. Click Add (if re-adding),
+   then Connect.
+3. Approve the FastMCP consent page.
+4. Approve GitHub's consent screen for **`read:user` only**, as `Vegant12` -- STOP and report
+   immediately if GitHub requests any broader scope.
+5. In a **NEW** chat with the VINN spike connector enabled:
+   - Ask "Use the whoami tool" -- expect `{"login": "Vegant12", "sub": "135119143"}`.
+   - Ask "Call the ping tool" -- expect `pong`.
+6. Report the verbatim result (success or the exact error text) back.
+
+## Self-Check: Fifth pass (operator-directed config change + redeploy + verification)
+
+- `infra/cloud_run.json` updated for both `vinn-oauth-spike` and `idx-data` to
+  `allowed_github_ids: "135119143"`: confirmed by re-reading the file after the edit.
+- Actual source-of-truth chain (`infra/cloud_run.json` -> `build_env()` ->
+  `--env-vars-file` -> deployed container's `IDX_MCP_ALLOWED_GITHUB_IDS` ->
+  `Settings.mcp_allowed_github_ids` -> `operator_only()`) traced through
+  `scripts/deploy_cloud_run.py` and `mcp_servers/idx_data/auth.py` source, not assumed: confirmed.
+- Correctly identified that `restart` (unlike `deploy`) would NOT have propagated this change, and
+  used `deploy` instead: confirmed by reading `restart_argv`'s implementation before choosing the
+  redeploy path.
+- New revision `vinn-oauth-spike-00003-dtz` deployed and serving 100% of traffic: confirmed via the
+  deploy command's own output.
+- Deployed container's `IDX_MCP_ALLOWED_GITHUB_IDS` value verified directly via `gcloud run
+  services describe`, not inferred from the config file: confirmed, `135119143` present.
+- `verify_oauth_gate.py` PASSes against the redeployed service: confirmed, pasted verbatim above.
+- `verify_no_plaintext_secrets.py` PASSes against the redeployed service: confirmed, pasted
+  verbatim above.
+- Startup logs for the new revision are clean (no traceback): confirmed.
+- `idx-data` (production) was not deployed, restarted, or otherwise touched -- only its
+  `infra/cloud_run.json` entry was updated for a later plan to pick up: confirmed, `gcloud run
+  services list` shows only `vinn-oauth-spike` exists.
+- No changes to STATE.md or ROADMAP.md (per this pass's explicit instructions).
+
+---
+*Phase: 14-idx-data-to-cloud-run-read-only*
+*Status: The operator made an explicit decision to switch the project's allowlisted GitHub
+identity from `vegant-enzy` (278754547) to `Vegant12` (135119143) for both `vinn-oauth-spike` and
+`idx-data`. `infra/cloud_run.json` updated accordingly; `vinn-oauth-spike` redeployed (not merely
+restarted -- `restart` would not have propagated this change) and independently verified to be
+serving the new allowlist value; scripted gate and secrets checks both re-confirmed PASS.
+`idx-data` was left undeployed per instructions, with its config now correct for plan 14-08.
+Awaiting the operator's browser-based connector retry as `Vegant12` to close Task 2 (D-06
+direction 2) and this plan.*

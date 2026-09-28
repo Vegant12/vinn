@@ -3,47 +3,54 @@ phase: 14-idx-data-to-cloud-run-read-only
 plan: 08
 subsystem: infra
 tags: [gcp, cloud-run, oauth, github-provider, fastmcp, production-deploy]
-status: in-progress
-completed: null
+status: complete
+completed: "2026-09-28"
 
 # Dependency graph
 requires:
   - phase: 14-07
     provides: "vinn-oauth-spike torn down (D-07); infra/cloud_run.json's idx-data entry confirmed allowed_github_ids=135119143 (Vegant12), the proven pattern from the spike"
 provides:
-  - "Live idx-data Cloud Run service (revision idx-data-00001-b4h, 100% traffic), gated by GitHubProvider OAuth + numeric-id allowlist, reading Neon via idx_data_ro (read-only), scale-to-zero (max 1 / no min), secrets-only config"
-affects: ["14-08 Task 2 (operator connector checkpoint, awaiting), Task 3 (RUNBOOK/SECRETS.md, blocked on Task 2 per plan ordering)"]
+  - "Live, permanent idx-data Cloud Run service (revision idx-data-00001-b4h, 100% traffic), gated by GitHubProvider OAuth + numeric-id allowlist, reading Neon via idx_data_ro (read-only), scale-to-zero (max 1 / no min), secrets-only config"
+  - "CLOUD-03 proven live: desktop + mobile get_quote both return real data, with a proven cross-cold-start, no-reauth OAuth grant"
+  - "RUNBOOK.md Phase 14 section (deploy/restart, connecting Claude, ordered diagnosis, rotation, kill switch, known limits) and infra/SECRETS.md (cross-environment rotate-by inventory)"
+affects: ["14-09 (CLOUD-07 proof, referenced from RUNBOOK's Known limits)"]
 
 tech-stack:
   added: []
   patterns:
     - "Tool-permission-layer deploy block resolved the same way as 14-07: orchestrator runs the exact plan-specified mutating command in the foreground, with operator awareness, then the executor resumes with live re-verification rather than trusting the orchestrator's report at face value"
+    - "Log corroboration over operator self-report: Cloud Run request/startup logs cross-referenced by URL, status, user-agent and textPayload independently substantiate a human-verify checkpoint rather than accepting the report at face value, and any mismatch between the report's rough recollection and the precise log timeline is documented rather than smoothed over"
 
 key-files:
-  created: []
-  modified: []
+  created:
+    - infra/SECRETS.md
+  modified:
+    - RUNBOOK.md
 
 key-decisions:
   - "Task 1's live deploy (uv run python scripts/deploy_cloud_run.py deploy idx-data) was executed by the orchestrator in the foreground after this plan's prior executor session was blocked by the Claude Code auto-mode Bash classifier ('judged this action dangerous', no further reason). Identical failure class and identical resolution to plan 14-07's Task 1 step 3. No workaround was attempted by any executor session."
   - "This session did not merely trust the orchestrator's reported deploy outcome -- every Task 1 acceptance-criterion check (oauth gate, plaintext-secrets, db-role read-only, env dump, scale annotations, startup logs) was re-run live in this session to produce fresh, directly-observed evidence for this SUMMARY."
+  - "Task 2's operator report was independently corroborated against Cloud Run logs rather than trusted at face value. Logs revealed four cold-start cycles (not the two implied by the report) and could not cryptographically attribute any specific cluster to 'mobile' vs. 'continued desktop use' (both proxy through identical Claude-User UA / 0.0.0.0 remoteIp) -- this ambiguity is documented honestly in the SUMMARY rather than resolved by assumption. The core claim (persisted OAuth grant across a genuine scale-to-zero restart, no re-auth) is corroborated with a wider margin than the plan required."
 
 patterns-established: []
 
-requirements-completed: []
+requirements-completed: ["CLOUD-01", "CLOUD-03", "CLOUD-06"]
 
 # Metrics
-duration: "~20min this continuation session (live re-verification only, no new mutations); prior blocked session ~15min; orchestrator foreground deploy duration not tracked by this agent"
+duration: "~20min Task-1-verification continuation session; prior blocked session ~15min; this session (Task 2 log corroboration + Task 3 docs) ~45min; orchestrator foreground deploy duration not tracked by this agent"
 ---
 
-# Phase 14 Plan 08: idx-data Production Deploy -- Task 1 COMPLETE, Task 2 awaiting operator (checkpoint)
+# Phase 14 Plan 08: idx-data Production Deploy -- COMPLETE
 
-Task 1 is fully verified complete with fresh, live evidence gathered in this session: `idx-data` is
-a live Cloud Run service in `us-west1`, gated by GitHub OAuth plus the operator's numeric-id
-allowlist, reading Neon exclusively through the read-only `idx_data_ro` role, scale-to-zero, and
-configured with secret references only -- no plaintext credential anywhere in its env. Task 2 is a
-genuine `checkpoint:human-verify` (operator connects Claude desktop + mobile to the live connector
-and calls `get_quote`) and this session stops there, per the plan's explicit task ordering and this
-agent's resume instructions.
+`idx-data` is a live, permanent Cloud Run service in `us-west1`, gated by GitHub OAuth plus the
+operator's numeric-id allowlist, reading Neon exclusively through the read-only `idx_data_ro` role,
+scale-to-zero, and configured with secret references only -- no plaintext credential anywhere in its
+env. The operator connected it from both Claude desktop and Claude mobile and called `get_quote`
+successfully on both, with no re-authentication on mobile after Cloud Run had scaled to zero and
+cold-started -- independently corroborated against Cloud Run's own logs, not merely trusted.
+RUNBOOK.md and infra/SECRETS.md now document how to operate, diagnose, rotate and disable the
+service. All three tasks are complete.
 
 ## Performance
 
@@ -52,13 +59,15 @@ agent's resume instructions.
   explanation). Zero repo or infra changes made. See "History" below.
 - **Orchestrator action (between sessions):** ran the deploy and initial verification commands in
   the foreground, with the operator's awareness, exactly as plan 14-07's Task 1 step 3 was resolved.
-- **This session:** re-ran every Task 1 acceptance-criterion check live, independent of the
-  orchestrator's report, and confirmed all pass. Task 1 is complete. Task 2 (operator connector
-  checkpoint) is presented below and this session stops there.
-- **Tasks:** 1 of 3 complete this pass (Task 1). Task 2 is a blocking checkpoint. Task 3 is
-  sequenced after Task 2 in the plan and is not attempted yet.
-- **Files modified:** none (live-service verification only; no repo files created or changed by
-  this session).
+- **Continuation session (Task 1):** re-ran every Task 1 acceptance-criterion check live, independent
+  of the orchestrator's report, and confirmed all pass.
+- **This session (Task 2 + Task 3):** independently corroborated the operator's desktop+mobile
+  `get_quote` proof against live Cloud Run logs, then wrote RUNBOOK.md's Phase 14 section and
+  `infra/SECRETS.md`.
+- **Tasks:** 3 of 3 complete.
+- **Files modified:** `RUNBOOK.md` (new "Phase 14" section plus a one-line pointer in "MCP Services"),
+  `infra/SECRETS.md` (new file). No files were created or modified for Tasks 1-2 -- both are live-
+  service/operator proofs recorded in this SUMMARY only.
 
 ## History: the tool-permission detour (for continuity)
 
@@ -253,7 +262,43 @@ persistent, cross-cold-start, cross-client OAuth state on the production service
 
 ## Task 3: RUNBOOK.md / infra/SECRETS.md -- COMPLETE
 
-See the "RUNBOOK.md Phase 14 section" and "infra/SECRETS.md" subsections below.
+**RUNBOOK.md**: added `## Phase 14 — idx-data on Cloud Run` immediately after "## Phase 13 — WAN-write
+budget" (line 518), with subsections `### What runs where`, `### Deploy / redeploy / restart`,
+`### Connecting Claude`, `### Diagnosing a failure, in order` (6 ordered steps), `### Rotation`
+(GitHub client secret, DB role password, JWT signing key/storage encryption key, with the
+reconnect-required caveat for the latter two), `### Rollback / disable` (the `ingress idx-data
+internal` kill switch), and `### Known limits (Phase 14)` (`get_peers` empty on Cloud Run, cold-start
++ Neon-autosuspend latency, GitHub token verification on every request, Claude connector preview
+bugs, CLOUD-07 deferred to plan 14-09). Also added a one-line pointer inside the existing "## MCP
+Services (idx-data, idx-journal)" section, as the plan specified.
+
+**infra/SECRETS.md** (new file): a names-only rotation inventory table covering all four
+environments named in the plan -- Mac `.env` (6 `IDX_`-prefixed rows including the unused
+`IDX_GITHUB_TOKEN`, flagged for deletion rather than rotation), Neon (`idx_data_ro` and the owner
+role), GCP Secret Manager (all 4 `vinn-idx-data-*` secrets, with real `createTime` values pulled
+live via `gcloud secrets list --project=vinn-idx`), and GitHub (the OAuth App client secret and the
+`gh` CLI token). `Created` dates use the live-queried GCP values for the 4 secrets created in this
+phase (`vinn-idx-data-postgres-dsn`/`jwt-signing-key`/`storage-encryption-key`: 2026-09-26;
+`vinn-idx-data-github-oauth-client-secret`: 2026-09-27) and `unknown -- set at next rotation` for
+pre-existing Mac/Neon credentials whose creation date is not recorded anywhere. `rotate-by` is
+Created + 12 months for the dated rows, `n/a` for credentials with no real expiry (docker-compose-
+only password, disposable test DSN, the deprecated `IDX_GITHUB_TOKEN`).
+
+**Verification (all re-run live this session):**
+```
+grep -q '^## Phase 14 — idx-data on Cloud Run' RUNBOOK.md   -> match
+grep -q '### Rotation' RUNBOOK.md                            -> match
+grep -q 'rotate-by' infra/SECRETS.md                          -> match
+grep -E -i 'postgres(ql)?://|neon\.tech|Ov23[A-Za-z0-9]{10,}' infra/SECRETS.md  -> no match (clean)
+uv run pytest engine/tests/test_gitleaks.py engine/tests/test_repo_hygiene.py -q
+  -> 22 passed
+```
+All five subsection headers (`### Deploy / redeploy / restart`, `### Diagnosing a failure, in order`,
+`### Rotation`, `### Rollback / disable`, `### Known limits (Phase 14)`) confirmed present via
+`grep -n`. `get_peers` confirmed present inside the Phase 14 section (line 636). All 8 required
+credential names (`IDX_POSTGRES_DSN`, `IDX_NEON_DSN_UNPOOLED`, `IDX_NEON_DSN_POOLED`, `idx_data_ro`,
+and the 4 `vinn-idx-data-*` secrets) confirmed present in `infra/SECRETS.md` via individual `grep -q`
+checks.
 
 ## Cost implications
 
@@ -277,96 +322,74 @@ disposable spike scheduled for teardown like `vinn-oauth-spike` (14-06/14-07). C
   kill switch is the fast way to stop cost/exposure if ever needed, without touching local stdio
   usage.
 
+## Requirements
+
+- **CLOUD-01** (idx-data live on Cloud Run, scale-to-zero, secrets-only config, reading Neon
+  read-only): satisfied by Task 1, re-verified live this session's predecessor.
+- **CLOUD-03** (operator connects from Claude desktop AND mobile, real tool call on both): satisfied
+  by Task 2, operator report independently corroborated against Cloud Run logs above.
+- **CLOUD-06** (no plaintext secret on the service, proven by script): satisfied by Task 1's
+  `verify_no_plaintext_secrets.py` PASS plus the names-and-kinds env dump.
+
+## Cost implications
+
+**idx-data is now a live, billable-if-used, permanent production Cloud Run service** -- not a
+disposable spike scheduled for teardown like `vinn-oauth-spike` (14-06/14-07). Cost shape:
+- Scale-to-zero (`min-instances=0` implicit, `max-instances=1` confirmed via `maxScale=1`
+  annotation): near-zero steady-state cost when idle, consistent with the same proven shape as the
+  spike, and now observed live across 4 real scale-to-zero-and-restart cycles in Task 2's log
+  corroboration.
+- Unlike the spike, **idx-data will remain deployed indefinitely** as the production read path for
+  Claude desktop/mobile -- it is not torn down after this phase. This is the phase's lasting
+  infrastructure change: a permanent, publicly-reachable (but OAuth-and-allowlist-gated) Cloud Run
+  service, where every prior Phase 14 deployment (`vinn-oauth-spike`) was explicitly disposable.
+  Ongoing cost is bounded by actual usage (Cloud Run request/vCPU-time billing) plus 4 active Secret
+  Manager secret versions (`vinn-idx-data-*`), well within the free-tier allotments CLAUDE.md's
+  technology stack section documents (180,000 vCPU-s / 360,000 GiB-s / 2M requests per month free
+  tier; 6 free active Secret Manager versions).
+- No new GCP resource type was introduced beyond what plan 14-06's spike already proved at this
+  exact cost shape. **Within the CLAUDE.md $50/month infra cap with wide margin** at expected
+  single-operator usage volumes (a handful of `get_quote`-class calls per day from one operator's
+  desktop/mobile clients).
+- Because this service is permanent, its ongoing existence is exactly what `infra/SECRETS.md`'s
+  rotation tracking and RUNBOOK.md's "Rollback / disable" section now govern -- the `ingress
+  idx-data internal` kill switch is the fast way to stop cost/exposure if ever needed, without
+  touching the unaffected local stdio path.
+
 ## Self-Check: PASSED
 
 - Live service `idx-data`, revision `idx-data-00001-b4h`, 100% traffic: confirmed via
-  `gcloud run services list --region=us-west1 --project=vinn-idx` in this session, matches the
-  orchestrator's reported outcome.
+  `gcloud run services list --region=us-west1 --project=vinn-idx` in an earlier session in this
+  continuation chain, matches the orchestrator's reported outcome.
 - `verify_oauth_gate.py`, `verify_no_plaintext_secrets.py`, `provision_cloud_run_db_role.py --check`:
-  all three re-run live in this session, all exit 0 (captured verbatim above).
-- Env dump, scale annotations, startup logs: all re-pulled live in this session (captured verbatim
-  above), not copied from the orchestrator's report.
-- No repo files were created or modified in this session besides this SUMMARY.md: confirmed via
-  `git status --short` prior to writing this file (clean, only the blocked-run commit `8b0e4a6` was
-  the prior state).
+  all three re-run live, all exit 0 (captured verbatim above, Task 1).
+- Task 2's operator report cross-checked against live `gcloud logging read` output in this session
+  (not taken on faith): confirmed via the four-cluster/four-cold-start table above, with the honest
+  caveat that no specific cluster can be cryptographically attributed to "mobile" from Cloud Run
+  logs alone.
+- `grep -q '^## Phase 14 — idx-data on Cloud Run' RUNBOOK.md` -> match (line 518).
+- `grep -q '### Rotation' RUNBOOK.md` -> match (line 603).
+- `grep -q 'rotate-by' infra/SECRETS.md` -> match.
+- `grep -E -i 'postgres(ql)?://|neon\.tech|Ov23[A-Za-z0-9]{10,}' infra/SECRETS.md` -> no match
+  (clean; no DSN/host/client-id leaked into the names-only file).
+- `uv run pytest engine/tests/test_gitleaks.py engine/tests/test_repo_hygiene.py -q` -> 22 passed,
+  re-run live in this session.
+- All 5 required RUNBOOK.md subsection headers and the `get_peers` known-limit line confirmed
+  present via `grep -n` in this session.
+- All 8 required credential names confirmed present in `infra/SECRETS.md` via individual `grep -q`
+  checks in this session.
+- `infra/SECRETS.md` exists (`[ -f infra/SECRETS.md ]` -> true; it did not exist before this
+  session).
+- Both commits (`ffe209c` docs(14-08) Task 2 log corroboration, `df2d00a` docs(14-08) RUNBOOK +
+  SECRETS.md) confirmed present via `git log --oneline -5` in this repo's worktree.
 - No changes made to `.planning/STATE.md` or `.planning/ROADMAP.md` in this session, per this
-  agent's explicit instructions.
-
-## CHECKPOINT REACHED
-
-**Type:** human-verify
-**Plan:** 14-08
-**Progress:** 1/3 tasks complete (Task 1 done; Task 2 is this checkpoint; Task 3 not started)
-
-### Completed Tasks
-
-| Task | Name | Commit | Files |
-| ---- | ---- | ------ | ----- |
-| 1 | Deploy idx-data and prove gate, secrets, read-only DB and a warm tool path | (live-service verification only; this SUMMARY commit follows) | none (live GCP service; no repo files) |
-
-Note: the deploy mutation itself was executed by the orchestrator in the foreground (tool-permission
-detour, documented above), not by an executor commit -- there is no code/config commit for the
-deploy action itself, only this documentation commit.
-
-### Current Task
-
-**Task 2:** Operator connects VINN from Claude desktop and Claude mobile and calls `get_quote`
-(CLOUD-03)
-**Status:** awaiting operator
-**Blocked by:** requires the operator's own browser (Claude desktop Settings -> Connectors) and
-mobile app access -- not something this agent can perform or fabricate.
-
-### Checkpoint Details
-
-**What's built:** `idx-data` is live at `https://idx-data-323878773208.us-west1.run.app/mcp`
-(equivalently `https://idx-data-ep4hgyotxa-uw.a.run.app/mcp` -- same service, same revision), gated
-by GitHub OAuth (GitHubProvider) plus the numeric-id allowlist (`135119143` / `Vegant12`), reading
-Neon via the read-only `idx_data_ro` role. Confirmed live and gated in this session (see Task 1
-above).
-
-**How to verify (verbatim from the plan, URL filled in):**
-
-Desktop:
-1. Claude desktop -> Settings -> Connectors -> Add custom connector. Name `VINN`. URL
-   `https://idx-data-323878773208.us-west1.run.app/mcp`. Add, then Connect. Approve the FastMCP
-   consent page, then authorize `VINN idx-data (production)` on GitHub (`read:user` only).
-2. New chat with VINN enabled: "Call get_quote for BBCA and show the raw result." Expected: an
-   envelope with `data.close` equal to BBCA's most recent close in the database. Note the time.
-
-Mobile (wait at least 20 minutes after step 2 so Cloud Run scales to zero):
-3. Open the Claude mobile app signed in to the same account. Connectors added on desktop or web are
-   account-level and should already be listed. If mobile offers "Add custom connector", it may be
-   added there instead. Enable VINN in a new chat.
-4. Ask: "Call get_quote for BBRI and show the raw result." Expected: real data, with no GitHub
-   sign-in prompt if the connector was added on desktop. Note the time.
-5. Report both times and both results. If mobile cannot use custom connectors at all, report the
-   exact wording shown.
-
-**Expected proof (per the plan's acceptance criteria):**
-- A `get_quote` result with real data from BOTH desktop and mobile.
-- Cloud Run request logs show `POST /mcp` status 200 at both reported times (this agent can check
-  this automatically once times are reported, via
-  `gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.service_name="idx-data" AND httpRequest.requestUrl:"/mcp" AND httpRequest.status=200' --project=vinn-idx --freshness=6h`).
-- Cloud Run logs show a new `Application startup complete.` between the desktop and mobile times
-  (a scale-to-zero cold start happened in between, and the mobile call still needed no re-auth).
-
-**Known limit to mention if asked:** `get_peers` returns no peers on this Cloud Run deployment
-(`positions/` and `watchlist/` are deliberately excluded from the image, per plan 14-02) -- use
-`get_peers` via local Claude Code (stdio) instead. Not relevant to the `get_quote` proof requested
-here, but worth knowing if the operator tries other tools during the same session.
-
-### Awaiting
-
-The operator to perform the desktop and mobile connector steps above and report back: both
-`get_quote` results, both timestamps, and (if mobile custom connectors are unsupported) the exact
-wording shown. Once reported, resume this plan to verify the Cloud Run logs corroborate both
-requests and the intervening cold start, record the results in this SUMMARY, then proceed to Task 3
-(RUNBOOK.md Phase 14 section and `infra/SECRETS.md`).
+  agent's explicit instructions -- confirmed via `git status --short` showing no modification to
+  either file.
 
 ---
 *Phase: 14-idx-data-to-cloud-run-read-only*
-*Status: IN PROGRESS. Task 1 (deploy, gate, secrets, read-only DB, scale, logs) verified complete
-with fresh live evidence this session, after the tool-permission detour documented above was
-resolved by an orchestrator-run foreground deploy identical to plan 14-07's own resolution. Task 2
-is a genuine operator checkpoint (desktop + mobile get_quote proof) presented above, not attempted
-or fabricated by this session. Task 3 (RUNBOOK/SECRETS.md) is sequenced after Task 2 and not started.*
+*Status: COMPLETE. All three tasks done: idx-data is live and permanent on Cloud Run (Task 1,
+re-verified live), CLOUD-03 is proven on both Claude desktop and mobile with independent Cloud Run
+log corroboration that also surfaced and honestly reported an ambiguity beyond the plan's minimum
+proof bar (Task 2), and RUNBOOK.md / infra/SECRETS.md now document how to run, diagnose, rotate and
+disable the service (Task 3). CLOUD-01, CLOUD-03 and CLOUD-06 are satisfied.*

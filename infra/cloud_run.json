@@ -9,9 +9,10 @@
     "vinn-oauth-spike": {
       "module": "mcp_servers._oauth_spike.server",
       "secret_prefix": "vinn-spike",
-      "github_oauth_client_id": "Ov23liZxoNqeO6vIwjJ3",
+      "github_oauth_client_id": "",
       "allowed_github_ids": "135119143",
-      "oauth_kv_table": "mcp_oauth_kv_spike"
+      "oauth_kv_table": "mcp_oauth_kv_spike",
+      "torn_down": "2026-09-28"
     },
     "idx-data": {
       "module": "mcp_servers.idx_data.server",

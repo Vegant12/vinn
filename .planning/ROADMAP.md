@@ -31,7 +31,7 @@
 ### v2.0 Cloud, Technical Depth & Idea Generation (Phases 13-27)
 
 - [x] **Phase 13: Cloud Foundation — Sizing & CAS Spike** - Neon is sized and proven with a real pg_dump/pg_restore round trip, and the GraphQL journal-write redesign is proven or explicitly abandoned before anything depends on it (completed 2026-09-15)
-- [ ] **Phase 14: idx-data to Cloud Run (read-only)** - The read-only MCP server is reachable from Claude mobile/desktop over OAuth, de-risking the deployment story before a write-capable server follows
+- [x] **Phase 14: idx-data to Cloud Run (read-only)** - The read-only MCP server is reachable from Claude mobile/desktop over OAuth, de-risking the deployment story before a write-capable server follows (completed 2026-09-28)
 - [ ] **Phase 15: Mac Split-Brain Fix** - The Mac's own commit paths move onto the same CAS discipline idx-journal uses, closing the split-brain gap before a second, remote writer exists
 - [ ] **Phase 16: idx-journal to Cloud Run (GraphQLBackend cutover)** - The write-capable journal server moves to Cloud Run via the proven (or the Mac keeps writes if the spike failed) CAS design
 - [ ] **Phase 17: Concentration Cap Removal** - The single-position, sector and top-5 caps and their grandfathering machinery retire, with the policy rewrite and calibration re-check landing in the same change
@@ -88,7 +88,7 @@ Plans:
 - [x] 14-06-PLAN.md — deploy vinn-oauth-spike; scripted 401 gate + real Claude OAuth round trip (D-06)
 - [x] 14-07-PLAN.md — spike cold-start persistence + wrong-allowlist denial proof; teardown (D-07)
 - [x] 14-08-PLAN.md — deploy real idx-data; desktop + mobile connectors; RUNBOOK + infra/SECRETS.md
-- [ ] 14-09-PLAN.md — CLOUD-07 induced-outage proof across a real launchd window
+- [x] 14-09-PLAN.md — CLOUD-07 induced-outage proof across a real launchd window
 
 ### Phase 15: Mac Split-Brain Fix
 **Goal**: The Mac's own commit paths (`daily_engine.py`, `record_override.py`) move onto the same CAS-checked write discipline `idx-journal` uses, so a second remote writer cannot silently diverge the Mac's local history from `origin/main`.
@@ -244,7 +244,7 @@ Plans:
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 13. Cloud Foundation — Sizing & CAS Spike | 6/6 | Complete   | 2026-09-15 |
-| 14. idx-data to Cloud Run (read-only) | 8/9 | In Progress|  |
+| 14. idx-data to Cloud Run (read-only) | 9/9 | Complete   | 2026-09-28 |
 | 15. Mac Split-Brain Fix | 0/TBD | Not started | - |
 | 16. idx-journal to Cloud Run (GraphQLBackend cutover) | 0/TBD | Not started | - |
 | 17. Concentration Cap Removal | 0/TBD | Not started | - |

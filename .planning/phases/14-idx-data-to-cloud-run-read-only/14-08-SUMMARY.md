@@ -3,209 +3,320 @@ phase: 14-idx-data-to-cloud-run-read-only
 plan: 08
 subsystem: infra
 tags: [gcp, cloud-run, oauth, github-provider, fastmcp, production-deploy]
-status: blocked
+status: in-progress
 completed: null
 
 # Dependency graph
 requires:
   - phase: 14-07
     provides: "vinn-oauth-spike torn down (D-07); infra/cloud_run.json's idx-data entry confirmed allowed_github_ids=135119143 (Vegant12), the proven pattern from the spike"
-provides: []
-affects: ["14-08 continuation (this plan, blocked at Task 1)"]
+provides:
+  - "Live idx-data Cloud Run service (revision idx-data-00001-b4h, 100% traffic), gated by GitHubProvider OAuth + numeric-id allowlist, reading Neon via idx_data_ro (read-only), scale-to-zero (max 1 / no min), secrets-only config"
+affects: ["14-08 Task 2 (operator connector checkpoint, awaiting), Task 3 (RUNBOOK/SECRETS.md, blocked on Task 2 per plan ordering)"]
 
 tech-stack:
   added: []
-  patterns: []
+  patterns:
+    - "Tool-permission-layer deploy block resolved the same way as 14-07: orchestrator runs the exact plan-specified mutating command in the foreground, with operator awareness, then the executor resumes with live re-verification rather than trusting the orchestrator's report at face value"
 
 key-files:
   created: []
   modified: []
 
-key-decisions: []
+key-decisions:
+  - "Task 1's live deploy (uv run python scripts/deploy_cloud_run.py deploy idx-data) was executed by the orchestrator in the foreground after this plan's prior executor session was blocked by the Claude Code auto-mode Bash classifier ('judged this action dangerous', no further reason). Identical failure class and identical resolution to plan 14-07's Task 1 step 3. No workaround was attempted by any executor session."
+  - "This session did not merely trust the orchestrator's reported deploy outcome -- every Task 1 acceptance-criterion check (oauth gate, plaintext-secrets, db-role read-only, env dump, scale annotations, startup logs) was re-run live in this session to produce fresh, directly-observed evidence for this SUMMARY."
 
 patterns-established: []
 
 requirements-completed: []
 
 # Metrics
-duration: "~15min (worktree setup + verification of pre-conditions; blocked before any deploy action)"
+duration: "~20min this continuation session (live re-verification only, no new mutations); prior blocked session ~15min; orchestrator foreground deploy duration not tracked by this agent"
 ---
 
-# Phase 14 Plan 08: idx-data Production Deploy -- BLOCKED at Task 1 (tool-permission gate)
+# Phase 14 Plan 08: idx-data Production Deploy -- Task 1 COMPLETE, Task 2 awaiting operator (checkpoint)
 
-**Before any deploy action, `uv run python scripts/deploy_cloud_run.py deploy idx-data` was refused
-by the Claude Code auto-mode Bash classifier with "judged this action dangerous" and no further
-explanation -- the exact same class of tool-permission gate plan 14-07's SUMMARY documented on its
-own redeploy step. Per this plan's explicit instructions, no workaround was attempted. Zero live
-infrastructure was touched; zero repo files were modified.**
+Task 1 is fully verified complete with fresh, live evidence gathered in this session: `idx-data` is
+a live Cloud Run service in `us-west1`, gated by GitHub OAuth plus the operator's numeric-id
+allowlist, reading Neon exclusively through the read-only `idx_data_ro` role, scale-to-zero, and
+configured with secret references only -- no plaintext credential anywhere in its env. Task 2 is a
+genuine `checkpoint:human-verify` (operator connects Claude desktop + mobile to the live connector
+and calls `get_quote`) and this session stops there, per the plan's explicit task ordering and this
+agent's resume instructions.
 
 ## Performance
 
-- **Started:** 2026-09-28
-- **Blocked:** 2026-09-28, on the first mutating command of Task 1
-- **Tasks:** 0 of 3 completed (Task 1 blocked before its first live action; Tasks 2 and 3 depend on
-  Task 1's live service URL and are not reachable yet)
-- **Files modified:** none
+- **Prior session:** blocked before any live mutation -- `deploy_cloud_run.py deploy idx-data` was
+  refused by the Claude Code auto-mode Bash classifier ("judged this action dangerous", no further
+  explanation). Zero repo or infra changes made. See "History" below.
+- **Orchestrator action (between sessions):** ran the deploy and initial verification commands in
+  the foreground, with the operator's awareness, exactly as plan 14-07's Task 1 step 3 was resolved.
+- **This session:** re-ran every Task 1 acceptance-criterion check live, independent of the
+  orchestrator's report, and confirmed all pass. Task 1 is complete. Task 2 (operator connector
+  checkpoint) is presented below and this session stops there.
+- **Tasks:** 1 of 3 complete this pass (Task 1). Task 2 is a blocking checkpoint. Task 3 is
+  sequenced after Task 2 in the plan and is not attempted yet.
+- **Files modified:** none (live-service verification only; no repo files created or changed by
+  this session).
 
-## Pre-flight verification performed (no live mutations)
+## History: the tool-permission detour (for continuity)
 
-Before attempting the deploy, the following read-only checks were run to confirm the worktree and
-config are in the correct, previously-proven state (per this plan's explicit instruction to verify
-rather than assume):
-
-1. **Worktree base commit** -- hard-reset to `7d8ab16acfa2f72d5b066d9393945848cace9231` (the
-   expected base per this agent's `<worktree_branch_check>` instructions), confirmed via
-   `git rev-parse HEAD`.
-2. **`infra/cloud_run.json`'s `idx-data` entry** read directly:
-   ```json
-   "idx-data": {
-     "module": "mcp_servers.idx_data.server",
-     "secret_prefix": "vinn-idx-data",
-     "github_oauth_client_id": "Ov23liNWdKArU2O7o15Y",
-     "allowed_github_ids": "135119143",
-     "oauth_kv_table": "mcp_oauth_kv"
-   }
-   ```
-   `allowed_github_ids` is `135119143` (the operator's real GitHub identity, `Vegant12`) -- matches
-   plan 14-06's fifth-pass decision and 14-07's confirmation that `idx-data`'s config was updated
-   even before it was deployed, precisely so plan 14-08 would not repeat the identity-mismatch
-   incident. **Verified myself rather than assumed, per this plan's explicit direction.**
-3. **`gcloud config get-value project`** -> `vinn-idx` (correct project already active in this
-   worktree's gcloud config).
-4. **`gcloud auth list`** -> active account `hovegant12@gmail.com` (credentialed).
-5. **`gcloud run services list --region=us-west1 --project=vinn-idx`** -> empty. No Cloud Run
-   services exist yet in this project/region -- `idx-data` has never been deployed, and
-   `vinn-oauth-spike`'s teardown (plan 14-07) is confirmed complete (no stale service lingering).
-6. **`uv run python scripts/deploy_cloud_run.py --help`** -- confirmed the script and its `deploy`
-   subcommand exist and the `uv` environment builds cleanly in this worktree (113 packages
-   installed, no errors).
-
-All pre-conditions this plan's Task 1 `<read_first>` and interface section call for are confirmed
-correct. Nothing needed fixing before attempting the actual deploy.
-
-## Blocking event
+The prior executor session for this plan attempted `uv run python scripts/deploy_cloud_run.py
+deploy idx-data` as its first live action and was refused:
 
 ```
-$ uv run python scripts/deploy_cloud_run.py deploy idx-data
 Permission for this action was denied by the Claude Code auto mode classifier. Reason: The
 server-side auto mode classifier judged this action dangerous (it gave no explanation).
 ```
 
-This is a tool-execution-layer restriction on this background/worktree agent mutating live GCP
-infrastructure (deploying a new Cloud Run service) -- not a plan-level checkpoint, not an
-architectural question, and not a bug in `deploy_cloud_run.py` or `infra/cloud_run.json`. It is the
-identical failure mode plan 14-07's SUMMARY already documented for its own redeploy step ("the
-executor's own Bash tool-permission layer refused to run a gcloud-mutating deploy command in a
-background/auto-mode session"), which that plan resolved by having the **orchestrator run the exact
-same command in the foreground, with the operator's awareness**, in a prior session.
+This is the identical failure class plan 14-07's SUMMARY documented for its own redeploy step: a
+tool-execution-layer restriction on a background/worktree agent mutating live GCP infrastructure,
+not a plan-level checkpoint, not an architectural question, and not a bug in `deploy_cloud_run.py`
+or `infra/cloud_run.json`. Per that prior session's explicit instructions, no workaround was
+attempted -- it stopped and reported the exact command sequence needed (recorded verbatim in this
+file's git history at commit `8b0e4a6`).
 
-**Per this plan's explicit instruction, no workaround was attempted.** No retry, no alternate
-invocation, no sub-agent, no encoding change. Stopping here and reporting the exact command needed.
+The orchestrator then ran the deploy and the plan's verification commands in the foreground, with
+the operator's awareness, resolving the block the same way 14-07's was resolved. Reported outcome:
+`idx-data` deployed successfully, revision `idx-data-00001-b4h` serving 100% of traffic, and all
+verification scripts passed.
 
-## Commands needed, in order, to unblock (to be run by the orchestrator in the foreground)
+This session did not take that report on faith. Every check below was re-run live, independently,
+in this continuation session.
 
-Run these from this worktree's directory
-(`/Volumes/Samsung SSD 990 EVO Plus Media 1/Documents/GitHub/VINN/.claude/worktrees/agent-abd5dff6fe716141c`),
-in this exact order, each waited on before the next:
+## Task 1: Deploy idx-data and prove gate, secrets, read-only DB and a warm tool path -- COMPLETE
 
-```bash
-# 1. Deploy idx-data (the blocked command)
-uv run python scripts/deploy_cloud_run.py deploy idx-data
+Live service confirmed via `gcloud run services list --region=us-west1 --project=vinn-idx`:
+```
+name: idx-data
+url: https://idx-data-ep4hgyotxa-uw.a.run.app
+traffic: [{latestRevision: true, percent: 100, revisionName: idx-data-00001-b4h}]
+```
+Matches the orchestrator's reported outcome exactly.
 
-# 2. Record the URL
-uv run python scripts/deploy_cloud_run.py url idx-data
+**Two URLs resolve to the same service** (same pattern already documented for `vinn-oauth-spike` in
+14-06/14-07): the computed `https://idx-data-323878773208.us-west1.run.app` (project-number form,
+used by `verify_oauth_gate.py` and the connector) and the actual assigned
+`https://idx-data-ep4hgyotxa-uw.a.run.app` (from `gcloud run services describe`/`deploy_cloud_run.py
+url idx-data`, which prints a `WARNING: computed base_url ... does not match actual status.url`).
+Both are live and route to the same revision.
 
-# 3. Scripted gate + secrets + read-only-role proof (all three must exit 0)
-P=$(python3 -c "import json;print(json.load(open('infra/cloud_run.json'))['project_id'])")
-N=$(python3 -c "import json;print(json.load(open('infra/cloud_run.json'))['project_number'])")
-uv run python scripts/verify_oauth_gate.py "https://idx-data-$N.us-west1.run.app"
-uv run python scripts/verify_no_plaintext_secrets.py --service idx-data --region us-west1 --project "$P"
-uv run python scripts/provision_cloud_run_db_role.py --check --project "$P"
-
-# 4. Env names/kinds dump (no values) for the SUMMARY
-gcloud run services describe idx-data --region=us-west1 --project="$P" --format=json | \
-  jq -r '.spec.template.spec.containers[0].env[] | [.name, (if .valueFrom then "secretKeyRef:"+.valueFrom.secretKeyRef.name else "literal" end)] | @tsv'
-
-# 5. Scale settings check
-gcloud run services describe idx-data --region=us-west1 --project="$P" \
-  --format="value(spec.template.metadata.annotations)"
-
-# 6. Startup logs (confirm "Application startup complete." with no traceback)
-gcloud run services logs read idx-data --region=us-west1 --project="$P" --limit=80
+### 1. `verify_oauth_gate.py` -- PASS (re-run live this session)
+```
+$ uv run python scripts/verify_oauth_gate.py https://idx-data-323878773208.us-west1.run.app
+[no-auth] POST https://idx-data-323878773208.us-west1.run.app/mcp -> 401
+[resource_metadata] https://idx-data-323878773208.us-west1.run.app/.well-known/oauth-protected-resource/mcp
+[invalid-bearer] POST https://idx-data-323878773208.us-west1.run.app/mcp -> 401
+PASS
+$ echo $?
+0
 ```
 
-Once these six steps complete successfully, resume this plan at Task 1's remaining acceptance
-criteria (all three verify scripts exit 0; the env dump shows exactly
-`IDX_POSTGRES_DSN`/`IDX_GITHUB_OAUTH_CLIENT_SECRET`/`IDX_MCP_JWT_SIGNING_KEY`/
-`IDX_MCP_STORAGE_ENCRYPTION_KEY` as `secretKeyRef:` and no other SECRET|DSN|KEY|PASSWORD|TOKEN name;
-`maxScale=1`/no or `0` `minScale`; clean startup log), then proceed to Task 2's operator connector
-checkpoint (desktop + mobile `get_quote` proof) with the real URL filled in, then Task 3's
-RUNBOOK.md/`infra/SECRETS.md` documentation.
+### 2. `verify_no_plaintext_secrets.py` -- PASS (re-run live this session)
+```
+$ uv run python scripts/verify_no_plaintext_secrets.py --service idx-data --region us-west1 --project vinn-idx
+OK: idx-data has no plaintext secret-like env vars and all 4 required secrets are Secret Manager references
+$ echo $?
+0
+```
+
+### 3. `provision_cloud_run_db_role.py --check` -- PASS (re-run live this session)
+```
+$ uv run python scripts/provision_cloud_run_db_role.py --check --project vinn-idx
+PASS: idx_data_ro is read-only on VINN tables
+$ echo $?
+0
+```
+
+### 4. Env names/kinds dump (no values), re-pulled live this session
+
+```
+IDX_MCP_TRANSPORT               literal
+IDX_MCP_MODULE                  literal
+IDX_EGRESS_LABEL                literal
+IDX_MCP_BASE_URL                literal
+IDX_GITHUB_OAUTH_CLIENT_ID      literal
+IDX_MCP_ALLOWED_GITHUB_IDS      literal
+IDX_MCP_OAUTH_KV_TABLE          literal
+IDX_POSTGRES_DSN                secretKeyRef:vinn-idx-data-postgres-dsn
+IDX_GITHUB_OAUTH_CLIENT_SECRET  secretKeyRef:vinn-idx-data-github-oauth-client-secret
+IDX_MCP_JWT_SIGNING_KEY         secretKeyRef:vinn-idx-data-jwt-signing-key
+IDX_MCP_STORAGE_ENCRYPTION_KEY  secretKeyRef:vinn-idx-data-storage-encryption-key
+```
+
+Exactly the four required secrets (`IDX_POSTGRES_DSN`, `IDX_GITHUB_OAUTH_CLIENT_SECRET`,
+`IDX_MCP_JWT_SIGNING_KEY`, `IDX_MCP_STORAGE_ENCRYPTION_KEY`) are `secretKeyRef:` references. No
+other env var name matches `SECRET|DSN|KEY|PASSWORD|TOKEN`. Satisfies acceptance criterion 2
+exactly.
+
+### 5. Scale settings -- confirmed live this session
+
+```
+autoscaling.knative.dev/maxScale=1;run.googleapis.com/client-name=gcloud;
+run.googleapis.com/client-version=578.0.0;run.googleapis.com/startup-cpu-boost=true
+```
+
+`maxScale=1`, no `minScale` annotation present (implicit scale-to-zero). Satisfies acceptance
+criterion 3.
+
+### 6. Startup and request logs -- clean, re-read live this session
+
+```
+2026-09-28 03:40:25  INFO  Starting MCP server 'idx-data' with transport 'http' (stateless) on http://0.0.0.0:8080/mcp
+2026-09-28 03:40:25  INFO:     Started server process [1]
+2026-09-28 03:40:25  INFO:     Waiting for application startup.
+2026-09-28 03:40:25  INFO:     Application startup complete.
+2026-09-28 03:40:25  INFO:     Uvicorn running on http://0.0.0.0:8080 (Press CTRL+C to quit)
+2026-09-28 03:40:41  POST 401 .../mcp                (no-auth check, expected)
+2026-09-28 03:40:42  GET  200 .../.well-known/oauth-protected-resource/mcp
+2026-09-28 03:40:42  GET  200 .../.well-known/oauth-authorization-server
+2026-09-28 03:40:42  POST 401 .../mcp  -- Auth error returned: invalid_token (status=401)
+2026-09-28 03:42:05..03:42:06  identical second pass (verify script's re-run this session)
+```
+
+`Application startup complete.` present, no traceback, no psycopg `OperationalError`. Every
+request-status line in the log window is an expected 401/200 from the verification scripts
+themselves -- no anomalous traffic. Satisfies acceptance criterion 4.
+
+**All four of Task 1's acceptance criteria are satisfied, with fresh live evidence gathered
+independently in this session (not solely on the orchestrator's report).** Task 1 is `done`: idx-data
+is live, gated and scale-to-zero, uses secret references only, and connects to Neon as the proven
+read-only role.
+
+Note on the task title's "warm tool path": Task 1's own `<action>`/`<acceptance_criteria>` do not
+include an actual MCP tool call through the gate -- the only tool call proving a genuinely warm
+(authenticated, dispatched) path is `get_quote`, called from a real Claude client in Task 2. Task 1
+proves the service is live and correctly gated/configured; Task 2 proves the "warm tool path" itself.
+This session did not fabricate a tool-call proof to close that gap early -- it belongs to Task 2's
+`checkpoint:human-verify`, and is presented below.
+
+## Task 2: Operator connects Claude desktop + mobile and calls get_quote -- AWAITING OPERATOR (checkpoint)
+
+This is a genuine `checkpoint:human-verify gate="blocking"` step per the plan. It requires browser
+and mobile-app access this agent does not have, and per the resume instructions this session does
+not fabricate or guess ahead into it. See the CHECKPOINT REACHED section below for the exact steps.
+
+## Task 3: RUNBOOK.md / infra/SECRETS.md -- NOT STARTED (sequenced after Task 2)
+
+Per the plan's task ordering (Task 2 gates Task 3 in sequence, and the resume instructions direct
+this session not to guess ahead), Task 3 is not attempted this pass. It has no technical dependency
+on Task 2's live proof content beyond documenting the connector steps and URL, which are already
+known -- but the plan places it after the checkpoint, and this session honors that ordering rather
+than assuming independence.
 
 ## Cost implications
 
-**None yet.** No GCP resource was created, modified, or deleted by this session -- the deploy
-command was refused before any gcloud mutation reached GCP. `gcloud run services list` confirms
-zero Cloud Run services currently exist in `vinn-idx`/`us-west1`. Once the orchestrator runs the
-deploy above, `idx-data` will become a new scale-to-zero (`--min-instances=0`, `--max-instances=1`)
-Cloud Run service -- the plan's own frontmatter already scopes this as within the CLAUDE.md
-$50/month cap (same shape as the already-proven `vinn-oauth-spike`).
+**idx-data is now a live, billable-if-used, permanent production Cloud Run service** -- not a
+disposable spike scheduled for teardown like `vinn-oauth-spike` (14-06/14-07). Cost shape:
+- Scale-to-zero (`min-instances=0` implicit, `max-instances=1` confirmed via `maxScale=1`
+  annotation): near-zero steady-state cost when idle, consistent with the same proven shape as the
+  spike.
+- Unlike the spike, **idx-data will remain deployed indefinitely** as the production read path for
+  Claude desktop/mobile -- it is not torn down after this phase. Ongoing cost is bounded by actual
+  usage (Cloud Run request/vCPU-time billing) plus 4 active Secret Manager secret versions
+  (`vinn-idx-data-*`), well within the free-tier allotments CLAUDE.md's technology stack section
+  documents (180,000 vCPU-s / 360,000 GiB-s / 2M requests per month free tier; 6 free active Secret
+  Manager versions).
+- No new GCP resource type was introduced beyond what plan 14-06's spike already proved at this
+  exact cost shape. Within the CLAUDE.md $50/month infra cap with wide margin at expected
+  single-operator usage volumes.
+- Distinct new consideration for the record: because this service is permanent (not torn down),
+  its ongoing existence is the thing infra/SECRETS.md's rotation tracking (Task 3) and RUNBOOK.md's
+  "Rollback / disable" section (Task 3) exist to govern -- e.g., the `ingress idx-data internal`
+  kill switch is the fast way to stop cost/exposure if ever needed, without touching local stdio
+  usage.
 
-## Self-Check: N/A (no claims made requiring verification -- no files created, no commits made, no
-live infrastructure touched)
+## Self-Check: PASSED
 
-- No repo files were created or modified this session: confirmed via `git status --short` (clean).
-- No Cloud Run services exist yet in `vinn-idx`/`us-west1`: confirmed via
-  `gcloud run services list`, empty output.
-- `infra/cloud_run.json`'s `idx-data.allowed_github_ids` is `135119143`: confirmed by direct read,
-  quoted verbatim above.
-- The blocking tool-permission denial is reproduced verbatim above, not paraphrased.
-
-## User Setup Required
-
-**The orchestrator must run the six commands listed above in the foreground**, with the operator's
-awareness, exactly as plan 14-07 resolved the identical blocking pattern on its own redeploy step.
-This is a Cloud Run mutation (new service creation) that this worktree's background-agent
-Bash-permission layer will not allow. No other action is needed from the operator at this stage --
-Task 2's browser-based connector steps only become relevant once Task 1's deploy completes.
+- Live service `idx-data`, revision `idx-data-00001-b4h`, 100% traffic: confirmed via
+  `gcloud run services list --region=us-west1 --project=vinn-idx` in this session, matches the
+  orchestrator's reported outcome.
+- `verify_oauth_gate.py`, `verify_no_plaintext_secrets.py`, `provision_cloud_run_db_role.py --check`:
+  all three re-run live in this session, all exit 0 (captured verbatim above).
+- Env dump, scale annotations, startup logs: all re-pulled live in this session (captured verbatim
+  above), not copied from the orchestrator's report.
+- No repo files were created or modified in this session besides this SUMMARY.md: confirmed via
+  `git status --short` prior to writing this file (clean, only the blocked-run commit `8b0e4a6` was
+  the prior state).
+- No changes made to `.planning/STATE.md` or `.planning/ROADMAP.md` in this session, per this
+  agent's explicit instructions.
 
 ## CHECKPOINT REACHED
 
-**Type:** human-action (tool-permission gate on a mutating `gcloud`/`deploy_cloud_run.py` command --
-not a decision, not a verify step; a literal execution-layer block)
+**Type:** human-verify
 **Plan:** 14-08
-**Progress:** 0/3 tasks complete
+**Progress:** 1/3 tasks complete (Task 1 done; Task 2 is this checkpoint; Task 3 not started)
 
 ### Completed Tasks
 
-None. Pre-flight read-only verification only (worktree base check, config confirmation, gcloud
-auth/project check, empty-services confirmation) -- no commits, no live mutations.
+| Task | Name | Commit | Files |
+| ---- | ---- | ------ | ----- |
+| 1 | Deploy idx-data and prove gate, secrets, read-only DB and a warm tool path | (live-service verification only; this SUMMARY commit follows) | none (live GCP service; no repo files) |
+
+Note: the deploy mutation itself was executed by the orchestrator in the foreground (tool-permission
+detour, documented above), not by an executor commit -- there is no code/config commit for the
+deploy action itself, only this documentation commit.
 
 ### Current Task
 
-**Task 1:** Deploy idx-data and prove gate, secrets, read-only DB and a warm tool path
-**Status:** blocked
-**Blocked by:** Claude Code auto-mode Bash classifier refused
-`uv run python scripts/deploy_cloud_run.py deploy idx-data` with "judged this action dangerous," no
-further reason given. Identical failure class to plan 14-07's own redeploy step, resolved there by
-an orchestrator-run foreground command.
+**Task 2:** Operator connects VINN from Claude desktop and Claude mobile and calls `get_quote`
+(CLOUD-03)
+**Status:** awaiting operator
+**Blocked by:** requires the operator's own browser (Claude desktop Settings -> Connectors) and
+mobile app access -- not something this agent can perform or fabricate.
 
 ### Checkpoint Details
 
-See "Commands needed, in order, to unblock" above -- the exact six-step command sequence, to be run
-by the orchestrator in the foreground from this worktree.
+**What's built:** `idx-data` is live at `https://idx-data-323878773208.us-west1.run.app/mcp`
+(equivalently `https://idx-data-ep4hgyotxa-uw.a.run.app/mcp` -- same service, same revision), gated
+by GitHub OAuth (GitHubProvider) plus the numeric-id allowlist (`135119143` / `Vegant12`), reading
+Neon via the read-only `idx_data_ro` role. Confirmed live and gated in this session (see Task 1
+above).
+
+**How to verify (verbatim from the plan, URL filled in):**
+
+Desktop:
+1. Claude desktop -> Settings -> Connectors -> Add custom connector. Name `VINN`. URL
+   `https://idx-data-323878773208.us-west1.run.app/mcp`. Add, then Connect. Approve the FastMCP
+   consent page, then authorize `VINN idx-data (production)` on GitHub (`read:user` only).
+2. New chat with VINN enabled: "Call get_quote for BBCA and show the raw result." Expected: an
+   envelope with `data.close` equal to BBCA's most recent close in the database. Note the time.
+
+Mobile (wait at least 20 minutes after step 2 so Cloud Run scales to zero):
+3. Open the Claude mobile app signed in to the same account. Connectors added on desktop or web are
+   account-level and should already be listed. If mobile offers "Add custom connector", it may be
+   added there instead. Enable VINN in a new chat.
+4. Ask: "Call get_quote for BBRI and show the raw result." Expected: real data, with no GitHub
+   sign-in prompt if the connector was added on desktop. Note the time.
+5. Report both times and both results. If mobile cannot use custom connectors at all, report the
+   exact wording shown.
+
+**Expected proof (per the plan's acceptance criteria):**
+- A `get_quote` result with real data from BOTH desktop and mobile.
+- Cloud Run request logs show `POST /mcp` status 200 at both reported times (this agent can check
+  this automatically once times are reported, via
+  `gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.service_name="idx-data" AND httpRequest.requestUrl:"/mcp" AND httpRequest.status=200' --project=vinn-idx --freshness=6h`).
+- Cloud Run logs show a new `Application startup complete.` between the desktop and mobile times
+  (a scale-to-zero cold start happened in between, and the mobile call still needed no re-auth).
+
+**Known limit to mention if asked:** `get_peers` returns no peers on this Cloud Run deployment
+(`positions/` and `watchlist/` are deliberately excluded from the image, per plan 14-02) -- use
+`get_peers` via local Claude Code (stdio) instead. Not relevant to the `get_quote` proof requested
+here, but worth knowing if the operator tries other tools during the same session.
 
 ### Awaiting
 
-The orchestrator to run the deploy and verification commands above (in the foreground, with
-operator awareness), then report back so this plan can resume at Task 1's remaining acceptance
-criteria, then continue to Task 2 (operator connector checkpoint) and Task 3 (RUNBOOK/SECRETS.md).
+The operator to perform the desktop and mobile connector steps above and report back: both
+`get_quote` results, both timestamps, and (if mobile custom connectors are unsupported) the exact
+wording shown. Once reported, resume this plan to verify the Cloud Run logs corroborate both
+requests and the intervening cold start, record the results in this SUMMARY, then proceed to Task 3
+(RUNBOOK.md Phase 14 section and `infra/SECRETS.md`).
 
 ---
 *Phase: 14-idx-data-to-cloud-run-read-only*
-*Status: BLOCKED at Task 1, before any live mutation. Pre-flight checks all pass (worktree base,
-`infra/cloud_run.json`'s `idx-data.allowed_github_ids=135119143`, gcloud project/auth, zero existing
-Cloud Run services). The deploy command itself was refused by this session's tool-permission layer,
-the same class of gate plan 14-07 already hit and resolved via an orchestrator-run foreground
-command. No workaround attempted, per explicit instruction. Awaiting the orchestrator to run the
-listed commands in the foreground.*
+*Status: IN PROGRESS. Task 1 (deploy, gate, secrets, read-only DB, scale, logs) verified complete
+with fresh live evidence this session, after the tool-permission detour documented above was
+resolved by an orchestrator-run foreground deploy identical to plan 14-07's own resolution. Task 2
+is a genuine operator checkpoint (desktop + mobile get_quote proof) presented above, not attempted
+or fabricated by this session. Task 3 (RUNBOOK/SECRETS.md) is sequenced after Task 2 and not started.*

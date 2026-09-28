@@ -11,7 +11,7 @@
 
 - [x] **CLOUD-01**: `idx-data` runs on Cloud Run over streamable HTTP with `min-instances=0`
 - [x] **CLOUD-02**: Cloud Run ingress is `--allow-unauthenticated` and FastMCP's `GitHubProvider` OAuth is the sole application-layer gate — validated by a throwaway deploy before the real one, because Google's own tutorial defaults to IAM-gated ingress that Claude's connector cannot satisfy
-- [ ] **CLOUD-03**: Operator can add VINN as a custom connector in both Claude mobile and Claude desktop and successfully call a read tool
+- [x] **CLOUD-03**: Operator can add VINN as a custom connector in both Claude mobile and Claude desktop and successfully call a read tool
 - [x] **CLOUD-04**: PostgreSQL runs on Neon, and the Mac's ETL and daily engine complete their writes over WAN within a measured, agreed wall-clock budget — not "it completed once"
 - [x] **CLOUD-05**: Neon cutover is proven by a `pg_dump`/`pg_restore` round trip with per-table row counts reconciled against the 26 MB local baseline
 - [x] **CLOUD-06**: Secrets are managed across both environments without the database password appearing in any cloud-environment variable visible to a routine

@@ -515,6 +515,138 @@ attempt hit the unrelated calendar-staleness SKIP described below, before reachi
 write). Whoever next sees the nightly job fire successfully should confirm its `duration_s` against
 the 900.0 s ceiling and update `13-WAN-BUDGET.md` if it does not hold.
 
+## Phase 14 — idx-data on Cloud Run
+
+`idx-data` is now ALSO a live, permanent, publicly-reachable Cloud Run service, in addition to the
+local stdio path both MCP servers already use (see "MCP Services (idx-data, idx-journal)" below).
+This section covers only the Cloud Run half; the stdio half is unchanged.
+
+### What runs where
+
+- `idx-data` runs on **Cloud Run** in `us-west1`, `min-instances` absent (implicit scale-to-zero),
+  `maxScale=1`, ingress `all` with `--allow-unauthenticated`. Ingress is intentionally open at the
+  network layer — **GitHubProvider OAuth plus a numeric-GitHub-id allowlist is the actual gate**,
+  not network ACLs.
+- It reads Neon exclusively as `idx_data_ro`, a role proven SELECT-only by
+  `scripts/provision_cloud_run_db_role.py --check`.
+- **Local Claude Code is unaffected.** It still talks to `idx-data`/`idx-journal` over stdio via
+  `.mcp.json`, spawned per session — see "MCP Services (idx-data, idx-journal)" below. The Cloud Run
+  deployment is a second, additive access path (for Claude desktop/mobile), not a replacement.
+- The Mac's ETL and the daily engine talk to Neon **directly**, never through Cloud Run. Cloud Run's
+  only job is serving read tools to Claude clients that cannot reach the Mac.
+
+### Deploy / redeploy / restart
+
+```bash
+uv run python scripts/deploy_cloud_run.py deploy idx-data      # full (re)deploy
+uv run python scripts/deploy_cloud_run.py restart idx-data     # new revision, same image/config
+uv run python scripts/deploy_cloud_run.py url idx-data         # print both URL forms
+```
+
+**A `restart` is required after every secret rotation.** Secret Manager references resolve
+`:latest` at container-instance start, not continuously — an already-running instance keeps using
+whatever value it read at boot, and a scale-to-zero-then-cold-start eventually picks up the new
+version on its own, but do not rely on that timing. Restart explicitly.
+
+After every deploy or restart, run all three verify commands before trusting the service:
+
+```bash
+P=$(python3 -c "import json;print(json.load(open('infra/cloud_run.json'))['project_id'])")
+N=$(python3 -c "import json;print(json.load(open('infra/cloud_run.json'))['project_number'])")
+uv run python scripts/verify_oauth_gate.py "https://idx-data-$N.us-west1.run.app"
+uv run python scripts/verify_no_plaintext_secrets.py --service idx-data --region us-west1 --project "$P"
+uv run python scripts/provision_cloud_run_db_role.py --check --project "$P"
+```
+
+All three must exit 0. If `deploy_cloud_run.py url idx-data` prints a `WARNING: computed base_url
+... does not match actual status.url`, both URLs are live and route to the same service — this is
+a known, harmless quirk of the two URL-forming conventions (project-number form vs. the
+Cloud-Run-assigned form), not a deploy failure.
+
+### Connecting Claude
+
+Connector name: `VINN`. URL: `https://idx-data-<N>.us-west1.run.app/mcp` (get `<N>` from
+`deploy_cloud_run.py url idx-data`, or `infra/cloud_run.json`'s `project_number`).
+
+Desktop: Settings -> Connectors -> Add custom connector -> enter name and URL -> Add -> Connect ->
+approve the FastMCP consent page -> authorize `VINN idx-data (production)` on GitHub (`read:user`
+scope only).
+
+Mobile: connectors added on desktop/web are account-level and should already be listed in the
+Claude mobile app; enable `VINN` in a new chat. No separate GitHub sign-in is expected if the
+connector was already authorized on desktop — the OAuth grant persists in Neon-backed
+`client_storage`, not in Cloud Run process memory, and survives a scale-to-zero cold start (proven
+live in plan 14-08's Task 2; see `14-08-SUMMARY.md`).
+
+### Diagnosing a failure, in order
+
+1. `uv run python scripts/verify_oauth_gate.py https://idx-data-<N>.us-west1.run.app` — a FAIL here
+   means a server or deploy problem (not a client-side issue). Fix before going further.
+2. `gcloud run services logs read idx-data --region=us-west1 --project=<P> --limit=100` — look for
+   `Application startup complete.` with no traceback. A `psycopg.OperationalError` here means a bad
+   DSN or a Neon-side problem (wrong role, autosuspend, network).
+3. Request statuses:
+   ```bash
+   gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.service_name="idx-data" AND httpRequest.requestUrl:"/mcp"' --project=<P> --freshness=6h --format=json
+   ```
+   Distinguish expected 401s (no-auth/invalid-bearer probes) from unexpected 5xx.
+4. `uv run python scripts/provision_cloud_run_db_role.py --check --project <P>` — a FAIL means the
+   `idx_data_ro` role's grants have drifted (e.g. an accidental `GRANT INSERT`); this is a Neon-side
+   fix, not a Cloud Run redeploy.
+5. If everything above passes but Claude shows "Connected, no tools" — check the open Claude
+   connector preview issues (`14-RESEARCH.md` Pitfall 4) before changing any server code. This has
+   been observed as a client-side bug, not a server fault.
+6. An `idx-data authz denied` line in the Cloud Run logs means the authenticated GitHub id is not
+   present in `infra/cloud_run.json`'s `idx-data.allowed_github_ids` — this is the allowlist working
+   as designed, not a bug.
+
+### Rotation
+
+- **GitHub OAuth client secret**: generate a new one on the GitHub OAuth App page (`VINN idx-data
+  (production)`), then:
+  ```bash
+  pbpaste | gcloud secrets versions add vinn-idx-data-github-oauth-client-secret --project=<P> --data-file=-
+  pbcopy < /dev/null
+  ```
+  then `restart idx-data`.
+- **DB role password** (`idx_data_ro`): re-run `uv run python scripts/provision_cloud_run_db_role.py
+  --project <P>` (no `--check`), which rotates the password and updates the Secret Manager DSN
+  secret, then `restart idx-data`.
+- **JWT signing key / storage encryption key**: rotating either one invalidates **every issued
+  connector token and all stored OAuth state**, so the operator must reconnect the `VINN` connector
+  (desktop and mobile both) afterward. For a single-operator system this is an acceptable, if
+  slightly annoying, cost — do not treat it as an outage.
+
+### Rollback / disable
+
+```bash
+uv run python scripts/deploy_cloud_run.py ingress idx-data internal
+```
+
+Blocks the public internet from reaching `idx-data` within seconds — the fast kill switch if the
+service ever needs to come down (compromised credential, unexpected cost spike, etc.). Local stdio
+usage is completely unaffected, since it never goes through this ingress path. Re-enable with:
+
+```bash
+uv run python scripts/deploy_cloud_run.py ingress idx-data all
+```
+
+### Known limits (Phase 14)
+
+- **`get_peers` returns no peers on Cloud Run.** `positions/` and `watchlist/` are deliberately
+  excluded from the deployed image (plan 14-02) so the cloud service never holds a stale copy of
+  the thesis corpus. Use `get_peers` via local Claude Code (stdio) instead.
+- **The first call after idle pays a Cloud Run cold start, plus a possible Neon autosuspend wake**
+  (Neon Free autosuspends after 5 minutes idle) — the combined latency on a cold call can be several
+  seconds. Not a bug; expected scale-to-zero behavior.
+- **GitHub token verification calls `api.github.com` on every request** — FastMCP's verification
+  cache is off by default for this deployment. A GitHub API outage or rate-limit would surface as
+  auth failures even with a valid, previously-working token.
+- **Claude connector preview bugs exist** — see `14-RESEARCH.md` Pitfall 4 for the known class of
+  client-side "Connected, no tools" issues, which are not server-side problems.
+- **The CLOUD-07 proof (whatever that phase's continuous-monitoring/alerting requirement covers) is
+  recorded in plan 14-09**, not here.
+
 ## Phase 11 — closing the historical gap (one-time, operator-run)
 
 Run this ONCE, before letting the newly-wired daily job take over. It is deliberately not
@@ -1010,6 +1142,8 @@ Check the current acknowledgement rate monthly with `uv run python scripts/ack_c
 | `git push` from an unattended `launchd`-triggered run relies on the same cached HTTPS credential (`osxkeychain`) as an interactive session — this has been unit/integration-tested (a real push against a scratch remote) but **not yet observed from an actual unattended `launchd` firing on this machine**, since the market-data staleness gap (07-OPS-RECORD.md) has so far prevented a real run from reaching the push step | 07-REVIEW.md CR-01's fix is new; the market-data gap and the push-from-launchd path haven't yet overlapped in a single observed run | If the keychain credential is ever inaccessible from the `launchd` GUI session context (untested), the run would commit locally but never push — indistinguishable from OPS-04's "no run" alert until `git log` vs. `git ls-remote origin main` is checked by hand (see the alert-response table above) | The first real trading-day run once the data gap closes; if it fails to push, switch to an SSH deploy key (`IDX_SSH_KEY_PATH` already exists in `engine/config.py` for exactly this) rather than debugging keychain access from a background session |
 
 ## MCP Services (idx-data, idx-journal)
+
+> Phase 14: idx-data is ALSO deployed remotely on Cloud Run for Claude mobile/desktop -- see "Phase 14 — idx-data on Cloud Run". The stdio path below is unchanged.
 
 Two FastMCP servers, both stdio subprocesses Claude Code spawns per session from `.mcp.json`
 (D-05) — never long-running containers, never a second write path into the journal.

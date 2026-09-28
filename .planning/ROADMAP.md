@@ -86,7 +86,7 @@ Plans:
 - [x] 14-04-PLAN.md — idx-data server.py transport/auth wiring + _oauth_spike stub + local HTTP 401/allowlist proofs
 - [x] 14-05-PLAN.md — GCP project, IAM, budget, Neon role, seven secrets, two GitHub OAuth Apps (checkpoints)
 - [x] 14-06-PLAN.md — deploy vinn-oauth-spike; scripted 401 gate + real Claude OAuth round trip (D-06)
-- [ ] 14-07-PLAN.md — spike cold-start persistence + wrong-allowlist denial proof; teardown (D-07)
+- [x] 14-07-PLAN.md — spike cold-start persistence + wrong-allowlist denial proof; teardown (D-07)
 - [ ] 14-08-PLAN.md — deploy real idx-data; desktop + mobile connectors; RUNBOOK + infra/SECRETS.md
 - [ ] 14-09-PLAN.md — CLOUD-07 induced-outage proof across a real launchd window
 
@@ -244,7 +244,7 @@ Plans:
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 13. Cloud Foundation — Sizing & CAS Spike | 6/6 | Complete   | 2026-09-15 |
-| 14. idx-data to Cloud Run (read-only) | 6/9 | In Progress|  |
+| 14. idx-data to Cloud Run (read-only) | 7/9 | In Progress|  |
 | 15. Mac Split-Brain Fix | 0/TBD | Not started | - |
 | 16. idx-journal to Cloud Run (GraphQLBackend cutover) | 0/TBD | Not started | - |
 | 17. Concentration Cap Removal | 0/TBD | Not started | - |

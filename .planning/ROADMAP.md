@@ -96,7 +96,7 @@ Plans:
 **Depends on**: Phase 13 (JournalBackend contract informed by the CAS spike's findings)
 **Requirements**: JRNL-08, JRNL-09
 **Success Criteria** (what must be TRUE):
-  1. A `JournalBackend` protocol exists, with `LocalCloneBackend` and `GraphQLBackend` implementations satisfying one shared contract
+  1. A `JournalBackend` protocol exists, with a `LocalCloneBackend` implementation satisfying it (the `GraphQLBackend` implementation of the same contract is Phase 16's JRNL-11, not this phase's)
   2. `daily_engine.py`'s `_commit_brief`, `_persist_run_log`, `_write_graded`, and `record_override.py` all commit through `JournalBackend` with a fetch-and-fast-forward check against `origin/main` immediately before every commit
   3. A push failure now produces a hard stop that leaves the commit un-landed and retried next run, not a local commit that stands and silently diverges from `origin/main`
   4. A deliberately reproduced concurrent-write scenario against a shared file (e.g. `ledger/predictions.jsonl`) from two Mac-side callers is correctly serialized under the new discipline, not just under the old advisory flock
@@ -113,7 +113,7 @@ Plans:
 **Depends on**: Phase 13 (spike outcome known), Phase 14 (idx-data deployment precedent proven), Phase 15 (Mac split-brain fix landed first)
 **Requirements**: JRNL-11, JRNL-12
 **Success Criteria** (what must be TRUE):
-  1. `idx-journal`'s four write tools (`update_position`, `append_event`, `commit_decision`, `write_analysis_artifact`) run on Cloud Run via `GraphQLBackend` with no local disk and no local clone
+  1. A `GraphQLBackend` implementation of Phase 15's `JournalBackend` contract exists, and `idx-journal`'s four write tools (`update_position`, `append_event`, `commit_decision`, `write_analysis_artifact`) run on Cloud Run via it with no local disk and no local clone
   2. Every journal commit carries a caller-generated idempotency token in its message, so a retry after an ambiguous outcome is distinguishable from a genuine conflict
   3. A multi-file logical transaction (thesis + event row + prediction row) commits as one GraphQL mutation or none — never split across sequential calls
   4. If Phase 13's spike was declared failed, this phase instead ships the documented fallback (write path stays local on the Mac via `LocalCloneBackend`; only reads and `idx-data` move to Cloud Run) as a deliberate, recorded decision, not a silent workaround

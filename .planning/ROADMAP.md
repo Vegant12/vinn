@@ -77,7 +77,7 @@ Plans:
   3. Operator adds VINN as a custom connector in both Claude mobile and Claude desktop and successfully calls a read tool
   4. No secret (the database password in particular) appears in any cloud-environment variable visible to a routine
   5. The daily pipeline on the Mac still runs to completion, proven live, on a day when Cloud Run is unavailable
-**Plans**: 9 plans
+**Plans**: 10 plans
 
 Plans:
 - [x] 14-01-PLAN.md — fastmcp 4.x upgrade + auth.py (GitHubProvider, numeric-id allowlist) + Neon-backed encrypted client_storage
@@ -89,6 +89,7 @@ Plans:
 - [x] 14-07-PLAN.md — spike cold-start persistence + wrong-allowlist denial proof; teardown (D-07)
 - [x] 14-08-PLAN.md — deploy real idx-data; desktop + mobile connectors; RUNBOOK + infra/SECRETS.md
 - [x] 14-09-PLAN.md — CLOUD-07 induced-outage proof across a real launchd window
+- [ ] 14-10-PLAN.md — CLOUD-07 gap closure: execution-time baseline gate (G0-G4), then induced-outage proof + RUNBOOK live proof
 
 ### Phase 15: Mac Split-Brain Fix
 **Goal**: The Mac's own commit paths (`daily_engine.py`, `record_override.py`) move onto the same CAS-checked write discipline `idx-journal` uses, so a second remote writer cannot silently diverge the Mac's local history from `origin/main`.

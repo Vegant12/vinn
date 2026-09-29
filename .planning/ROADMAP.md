@@ -100,7 +100,13 @@ Plans:
   2. `daily_engine.py`'s `_commit_brief`, `_persist_run_log`, `_write_graded`, and `record_override.py` all commit through `JournalBackend` with a fetch-and-fast-forward check against `origin/main` immediately before every commit
   3. A push failure now produces a hard stop that leaves the commit un-landed and retried next run, not a local commit that stands and silently diverges from `origin/main`
   4. A deliberately reproduced concurrent-write scenario against a shared file (e.g. `ledger/predictions.jsonl`) from two Mac-side callers is correctly serialized under the new discipline, not just under the old advisory flock
-**Plans**: TBD
+**Plans**: 5 plans
+Plans:
+- [ ] 15-01-PLAN.md — JournalBackend Protocol + LocalCloneBackend (fetch-and-fast-forward CAS, D-01 rollback) with real-git contract tests
+- [ ] 15-02-PLAN.md — Pure ledger parse/render cores (parse_predictions, render_graded_fields) for HEAD-based grading
+- [ ] 15-03-PLAN.md — daily_engine `_commit_brief` / `_persist_run_log` / `_write_graded` onto JournalBackend; fixtures wired to real origins
+- [ ] 15-04-PLAN.md — record_override `commit_entry` onto JournalBackend with operator failure messages
+- [ ] 15-05-PLAN.md — Real-process concurrent-write, split-brain race, and D-01 push-rejection tests (success criteria 3-4)
 
 ### Phase 16: idx-journal to Cloud Run (GraphQLBackend cutover)
 **Goal**: The write-capable journal server moves to Cloud Run using the CAS design Phase 13 proved — or, if that spike failed, this phase implements and documents the named fallback instead of proceeding unsafely.

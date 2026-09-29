@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v2.0
 milestone_name: Cloud, Technical Depth & Idea Generation
-status: executing
-stopped_at: Phase 14 gap closure (14-10) blocked -- launchd job not loaded
-last_updated: "2026-09-29T04:24:00Z"
-last_activity: 2026-09-29 -- 14-10 gate failed at G0/G2/G3 (see below); CLOUD-07 still open
+status: 4/5 requirements satisfied (CLOUD-01/02/03/06); CLOUD-07 blocked
+stopped_at: Phase 15 context gathered
+last_updated: "2026-09-29T06:32:25.643Z"
+last_activity: 2026-09-29 -- 14-10 gap-closure plan executed; gate correctly refused to induce the outage
 progress:
   total_phases: 15
-  completed_phases: 1
-  total_plans: 15
-  completed_plans: 6
-  percent: 40
+  completed_phases: 2
+  total_plans: 16
+  completed_plans: 16
+  percent: 100
 ---
 
 # Project State
@@ -155,9 +155,9 @@ Items acknowledged and deferred at v1.0 milestone close on 2026-09-12 (see `.pla
 
 ## Session Continuity
 
-Last session: 2026-09-29T04:24:00Z
-Stopped at: Phase 14 gap closure (14-10) blocked on launchd job not loaded
-Resume file: .planning/phases/14-idx-data-to-cloud-run-read-only/14-10-SUMMARY.md
+Last session: 2026-09-29T06:32:25.638Z
+Stopped at: Phase 15 context gathered
+Resume file: .planning/phases/15-mac-split-brain-fix/15-CONTEXT.md
 
 Next action: on the Mac, diagnose/re-register `com.idxresearch.dailyengine` (RUNBOOK Phase 7 alert
 steps), let it fire unattended, confirm a weekday OK row lands in ledger/run_log.jsonl dated on or

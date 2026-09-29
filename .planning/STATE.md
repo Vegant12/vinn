@@ -3,9 +3,9 @@ gsd_state_version: 1.0
 milestone: v2.0
 milestone_name: Cloud, Technical Depth & Idea Generation
 status: executing
-stopped_at: Phase 14 context gathered
-last_updated: "2026-09-26T05:51:18.023Z"
-last_activity: 2026-09-26 -- Phase 14 execution started
+stopped_at: Phase 14 gap closure (14-10) blocked -- launchd job not loaded
+last_updated: "2026-09-29T04:24:00Z"
+last_activity: 2026-09-29 -- 14-10 gate failed at G0/G2/G3 (see below); CLOUD-07 still open
 progress:
   total_phases: 15
   completed_phases: 1
@@ -25,12 +25,18 @@ See: .planning/PROJECT.md (updated 2026-08-05)
 
 ## Current Position
 
-Phase: 14 (idx-data-to-cloud-run-read-only) — EXECUTING
-Plan: 1 of 9
-Status: Executing Phase 14
-Last activity: 2026-09-26 -- Phase 14 execution started
+Phase: 14 (idx-data-to-cloud-run-read-only) — 9/10 plans complete, CLOUD-07 (14-10) open
+Plan: 14-10 attempted, stopped at Task 1's precondition gate (G0/G2/G3 failed, zero side effects)
+Status: 4/5 requirements satisfied (CLOUD-01/02/03/06); CLOUD-07 blocked
+Last activity: 2026-09-29 -- 14-10 gap-closure plan executed; gate correctly refused to induce the outage
 
-Progress: [████████░░] 83%
+Blocker for CLOUD-07 (new finding, supersedes 14-09's "baseline unhealthy" framing): the ihsg
+debug session was resolved by developer decision, but `launchctl print gui/$(id -u)/com.idxresearch.dailyengine`
+reports the job is not loaded at all under this account, and no matching plist exists anywhere on
+the Mac. This explains why ledger/run_log.jsonl has had zero rows since 2026-09-22 -- the pipeline
+isn't firing, not merely failing. Needs launchd re-registration/diagnosis before 14-10 can be retried.
+
+Progress: [████████░░] 90%
 
 ## Performance Metrics
 
@@ -149,6 +155,10 @@ Items acknowledged and deferred at v1.0 milestone close on 2026-09-12 (see `.pla
 
 ## Session Continuity
 
-Last session: 2026-09-26T03:33:52.152Z
-Stopped at: Phase 14 context gathered
-Resume file: .planning/phases/14-idx-data-to-cloud-run-read-only/14-CONTEXT.md
+Last session: 2026-09-29T04:24:00Z
+Stopped at: Phase 14 gap closure (14-10) blocked on launchd job not loaded
+Resume file: .planning/phases/14-idx-data-to-cloud-run-read-only/14-10-SUMMARY.md
+
+Next action: on the Mac, diagnose/re-register `com.idxresearch.dailyengine` (RUNBOOK Phase 7 alert
+steps), let it fire unattended, confirm a weekday OK row lands in ledger/run_log.jsonl dated on or
+after 2026-09-24, then resume 14-10 at Task 1.

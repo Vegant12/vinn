@@ -21,7 +21,9 @@ from engine.ledger.store import (
     graded_count,
     load_conviction_scale,
     open_predictions,
+    parse_predictions,
     read_predictions,
+    render_graded_fields,
     write_graded_fields,
 )
 from engine.schema.prediction import PredictionRow
@@ -408,3 +410,75 @@ def test_graded_fields_constant_is_exactly_six_fields() -> None:
 
 def test_prediction_columns_matches_model_fields() -> None:
     assert tuple(PredictionRow.model_fields) == PREDICTION_COLUMNS
+
+
+# ---------------------------------------------------------------------------
+# parse_predictions / render_graded_fields -- pure text cores (Phase 15 / JRNL-09)
+# ---------------------------------------------------------------------------
+
+_PATCH = {
+    "graded_at": dt.date(2026, 12, 19),
+    "outcome_px": 9000.0,
+    "raw_return": 0.118,
+    "bench_return": 0.05,
+    "alpha": 0.068,
+    "hit": True,
+}
+
+
+def test_parse_predictions_empty_text_is_empty_ledger() -> None:
+    assert parse_predictions("", source="x") == ()
+
+
+def test_parse_predictions_matches_read_predictions_on_real_ledger() -> None:
+    text = REAL_LEDGER.read_text(encoding="utf-8")
+    assert parse_predictions(text, source=str(REAL_LEDGER)) == read_predictions(REAL_LEDGER)
+
+
+def test_parse_predictions_error_names_source() -> None:
+    with pytest.raises(LedgerFormatError) as excinfo:
+        parse_predictions("a\n\n", source="HEAD:ledger/predictions.jsonl")
+    assert str(excinfo.value).startswith("HEAD:ledger/predictions.jsonl: ")
+
+
+def test_parse_predictions_no_trailing_newline_raises() -> None:
+    with pytest.raises(LedgerFormatError, match="exactly one trailing newline"):
+        parse_predictions('{"a": 1}', source="x")
+
+
+def test_render_graded_fields_matches_write_graded_fields_bytes(tmp_path: Path) -> None:
+    path = _copy_ledger(tmp_path)
+    text = path.read_text(encoding="utf-8")
+    new_text, changed = render_graded_fields(text, {BBCA_ID: _PATCH}, source=str(path))
+    assert changed == 1
+    assert write_graded_fields(path, {BBCA_ID: _PATCH}) == 1
+    assert path.read_text(encoding="utf-8") == new_text
+
+
+def test_render_graded_fields_rejects_non_graded_key() -> None:
+    text = REAL_LEDGER.read_text(encoding="utf-8")
+    with pytest.raises(ValueError, match="ref_price"):
+        render_graded_fields(text, {BBCA_ID: {"ref_price": 1.0}}, source="s")
+
+
+def test_render_graded_fields_unknown_id_raises_keyerror_naming_source() -> None:
+    text = REAL_LEDGER.read_text(encoding="utf-8")
+    unknown_id = UUID("00000000-0000-0000-0000-000000000000")
+    with pytest.raises(KeyError) as excinfo:
+        render_graded_fields(text, {unknown_id: _PATCH}, source="HEAD:ledger/predictions.jsonl")
+    assert f"no prediction with id {unknown_id} in HEAD:ledger/predictions.jsonl" in str(
+        excinfo.value
+    )
+
+
+def test_render_graded_fields_already_graded_raises() -> None:
+    text = REAL_LEDGER.read_text(encoding="utf-8")
+    graded_text, _ = render_graded_fields(text, {BBCA_ID: _PATCH}, source="s")
+    with pytest.raises(ValueError, match="already graded"):
+        render_graded_fields(graded_text, {BBCA_ID: {"outcome_px": 9500.0}}, source="s")
+
+
+def test_render_graded_fields_never_touches_filesystem(tmp_path: Path) -> None:
+    text = REAL_LEDGER.read_text(encoding="utf-8")
+    render_graded_fields(text, {BBCA_ID: _PATCH}, source=str(tmp_path / "predictions.jsonl"))
+    assert list(tmp_path.iterdir()) == []

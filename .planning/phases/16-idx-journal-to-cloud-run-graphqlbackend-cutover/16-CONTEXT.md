@@ -47,12 +47,38 @@ read-only mobile allowlist (Phase 26, DELIV-08).
   deploy (D-05/D-06/D-07 of Phase 14), then replace rather than run alongside.
 
 ### Coexistence with the local Mac path
-- **D-08:** Keep `.mcp.json`'s local **stdio** `idx-journal` for Claude Code unchanged. The Cloud Run server is an
+- **D-08 (amended 2026-09-30 by D-10):** Keep `.mcp.json`'s local **stdio** `idx-journal` entry for Claude Code unchanged (same spawn command, same tool surface); its *internals* move onto the shared render layer per D-10. The Cloud Run server is an
   ADDITIONAL remote path (mobile/desktop connectors, routines). Two writers exist (`LocalCloneBackend` on the Mac,
   `GraphQLBackend` on Cloud Run); this is accepted because both are CAS-guarded against `origin/main`
   (Phase 15's fetch-and-fast-forward; this phase's `expectedHeadOid`).
 - **D-09:** The Mac's clone must keep fast-forwarding after Cloud Run commits land (already true: `LocalCloneBackend`
   fetches before every write). Planning must confirm no Mac-side path assumes it is the only writer.
+
+### Operator amendments (planning session, 2026-09-30)
+These override D-08 and the "no Postgres dependency" wording in code_context where they conflict.
+- **D-10:** Stdio path UNIFIES on one render layer. `tools/writes.py` and `tools/reads.py` become
+  backend-agnostic; the Mac stdio server writes through `LocalCloneBackend` (push-strict: a push failure
+  un-lands the commit and surfaces as a `ToolError`, Phase 15 D-01) and reads at HEAD instead of the working
+  tree. Deliberate behavior change: uncommitted working-tree files are invisible to stdio reads, and
+  `get_position` under stdio fetches origin (via `read_head`) so the CAS tokens it hands back are commit-able.
+  The `backend.py` docstring line "writes.py keeps its push-tolerant contract until Phase 16 (D-02)" is
+  rewritten to record this. `_push_tolerantly` and the `pushed: false` / "committed locally but NOT pushed"
+  outcome are retired.
+- **D-11:** idx-journal's OAuth client/token bookkeeping persists in Neon (new KV table
+  `mcp_oauth_kv_journal`, Fernet-encrypted, Phase 14 `client_storage` pattern). The server.py invariant is
+  amended from "holds NO database connection" to "**no journal data lives in Postgres**" (OAuth bookkeeping
+  only; journal reads/writes never touch Postgres and keep working when Neon is down, only new logins and
+  token refresh degrade).
+- **Credential (discretion resolved):** fine-grained PAT, Contents read/write + Metadata read on
+  `Vegant12/vinn` only, in Secret Manager as `vinn-idx-journal-github-token`, injected as `IDX_GITHUB_TOKEN`.
+  A second fine-grained PAT scoped to the private scratch repo `Vegant12/vinn-journal-contract` drives the
+  live contract test (`vinn-journal-contract-github-token`).
+- **Deploy sequence (discretion resolved, honors D-07):** no separate throwaway service (the auth code is a
+  move of Phase 14's deployed module). The new items (OAuth App, KV table, service) are first validated on the
+  `idx-journal` service itself in a deny-all allowlist configuration, then replaced by the real-allowlist
+  revision. Cutover proof is a reversible `append_event` REVIEW row; rollback is `ingress internal`.
+- **SC #4:** moot. Phase 13's spike PASSED (`13-CAS-SPIKE-RESULT.md`), so the local-only fallback is not
+  shipped; this is recorded in RUNBOOK and the final plan SUMMARY as a deliberate decision.
 
 ### Claude's Discretion
 Not discussed; operator chose to leave to research/planning:
@@ -112,7 +138,7 @@ Not discussed; operator chose to leave to research/planning:
 ### Integration Points
 - `reads.py` `REPO_ROOT`, `read_cas_token`, `git log`, `_iter_md_files`, `_safe_path` (path-traversal guard must survive the move to API reads).
 - `server.py` `mcp.run()` needs the env-driven stdio-vs-HTTP+auth branch, as in `idx_data`.
-- The idx-journal docstring's "no database connection" invariant should stay true: still no Postgres dependency.
+- The idx-journal docstring's "no database connection" invariant is amended by D-11 to "no journal data lives in Postgres" (OAuth bookkeeping only).
 </code_context>
 
 <specifics>
@@ -127,7 +153,7 @@ Not discussed; operator chose to leave to research/planning:
 ## Deferred Ideas
 
 - Read-only mobile connector via written tool allowlist: Phase 26 (DELIV-08), not this phase.
-- Making the Mac's stdio journal server use `GraphQLBackend`/push-strict: not needed; both writers are CAS-guarded.
+- Making the Mac's stdio journal server use `GraphQLBackend`: not needed; both writers are CAS-guarded. (Push-strict for stdio is no longer deferred: adopted by D-10.)
 - Switching Claude Code to the remote server: considered and declined for this phase.
 </deferred>
 

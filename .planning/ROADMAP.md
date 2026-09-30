@@ -117,7 +117,21 @@ Plans:
   2. Every journal commit carries a caller-generated idempotency token in its message, so a retry after an ambiguous outcome is distinguishable from a genuine conflict
   3. A multi-file logical transaction (thesis + event row + prediction row) commits as one GraphQL mutation or none — never split across sequential calls
   4. If Phase 13's spike was declared failed, this phase instead ships the documented fallback (write path stays local on the Mac via `LocalCloneBackend`; only reads and `idx-data` move to Cloud Run) as a deliberate, recorded decision, not a silent workaround
-**Plans**: TBD
+**Plans**: 13 plans in 9 waves
+Plans:
+- [ ] 16-01-PLAN.md — Wave 0 live probes (A1-A9) against a private scratch repo; operator creates the two fine-grained PATs into Secret Manager [wave 1]
+- [ ] 16-02-PLAN.md — Pure cores: path validator, git blob hash, idempotency-token message builder, bytes-level thesis/ledger renderers [wave 1]
+- [ ] 16-03-PLAN.md — Move the Phase 14 OAuth + allowlist layer to mcp_servers/_common (service_label), with journal auth tests [wave 1]
+- [ ] 16-04-PLAN.md — Deploy tooling: idx-journal in cloud_run.json, per-service extra_secrets (PAT), KV table mcp_oauth_kv_journal, SECRETS.md rows [wave 1]
+- [ ] 16-05-PLAN.md — JournalBackend Protocol read extension (head, read_files, list_dir, last_commit_date) + LocalCloneBackend implementation [wave 2]
+- [ ] 16-06-PLAN.md — GraphQLBackend (lifted and hardened from the spike) + in-memory FakeGitHub + unit tests [wave 3]
+- [ ] 16-07-PLAN.md — backends.py factory, server.py stdio/http+auth branch (fail closed), backend-aware journal_health (D-04) [wave 4]
+- [ ] 16-08-PLAN.md — Live contract test (`live` marker): local/fake/graphql params, real-API race, lost response, blob parity [wave 4]
+- [ ] 16-09-PLAN.md — reads.py onto the backend (read-at-HEAD, D-10) + no-disk read proofs [wave 5]
+- [ ] 16-10-PLAN.md — update_position/append_event/commit_decision render-then-commit; commit_decision as ONE mutation (JRNL-12) [wave 6]
+- [ ] 16-11-PLAN.md — write_analysis_artifact onto the backend, dead local machinery removed, SC #1 end-to-end, RUNBOOK Phase 16 [wave 7]
+- [ ] 16-12-PLAN.md — Deploy idx-journal to Cloud Run in deny-all mode; OAuth App; prove gates and allowlist denial (D-07) [wave 8]
+- [ ] 16-13-PLAN.md — Real allowlist; reversible live write pair from a remote connector; Mac fast-forward; rollback drill; SC #4 recorded as not triggered [wave 9]
 
 ### Phase 17: Concentration Cap Removal
 **Goal**: The single-position, sector and top-5 concentration caps and their grandfathering machinery retire, with the reasoning for removal preserved on the record rather than deleted, and every downstream consumer of the removed checks' output verified to degrade gracefully.

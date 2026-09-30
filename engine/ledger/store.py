@@ -6,6 +6,10 @@ graded fields may ever change on an existing row, and only once. Every other fie
 through unchanged, in the original line order, with the original key order -- so a grading run
 produces one added value per line and nothing else in the git diff.
 
+`parse_predictions` / `render_graded_fields` are the pure text-in/text-out cores behind
+`read_predictions` / `write_graded_fields`; scripts/daily_engine.py's `_write_graded` uses them via
+JournalBackend to render from the content at HEAD (Phase 15 / JRNL-09).
+
 D-13 (revised 2026-08-22): policy/conviction-scale.yml is the SINGLE canonical source of the
 UNCALIBRATED threshold and the conviction->probability mapping. Nothing in this codebase may
 hardcode either number or declare a second copy in policy/IPS.md -- that is exactly the drift
@@ -39,6 +43,41 @@ class LedgerFormatError(ValueError):
     """The ledger file violates ledger/README.md's JSONL format contract."""
 
 
+def parse_predictions(text: str, *, source: str) -> tuple[PredictionRow, ...]:
+    """Pure core of read_predictions: parse and validate ledger `text` (e.g. a git blob at HEAD).
+    `source` names the origin in every LedgerFormatError message. Empty text is an empty ledger,
+    mirroring a not-yet-created file."""
+    raw = text
+    lines = raw.split("\n")
+    # A well-formed file ends with exactly one trailing newline: split("\n") on "a\nb\n" yields
+    # ["a", "b", ""] -- the trailing empty string is expected and stripped here.
+    if lines and lines[-1] == "":
+        content_lines = lines[:-1]
+    else:
+        raise LedgerFormatError(f"{source}: file must end with exactly one trailing newline")
+
+    if raw.endswith("\n\n"):
+        raise LedgerFormatError(f"{source}: file must end with exactly one trailing newline")
+
+    rows: list[PredictionRow] = []
+    for lineno, line in enumerate(content_lines, start=1):
+        if line.strip() == "":
+            raise LedgerFormatError(f"{source}: line {lineno}: blank line not allowed")
+        try:
+            obj = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise LedgerFormatError(f"{source}: line {lineno}: invalid JSON: {exc}") from exc
+        try:
+            row = PredictionRow.model_validate(obj)
+        except ValidationError as exc:
+            raise LedgerFormatError(
+                f"{source}: line {lineno}: schema validation failed: {exc}"
+            ) from exc
+        rows.append(row)
+
+    return tuple(rows)
+
+
 def read_predictions(path: Path = LEDGER_PATH) -> tuple[PredictionRow, ...]:
     """Read and validate every row of `path`. A not-yet-created ledger is not an error -- it
     returns an empty tuple, mirroring engine/checks/validate_ledger.py's "no ledger file yet"
@@ -47,44 +86,17 @@ def read_predictions(path: Path = LEDGER_PATH) -> tuple[PredictionRow, ...]:
     line number."""
     if not path.exists():
         return ()
-
-    raw = path.read_text(encoding="utf-8")
-    lines = raw.split("\n")
-    # A well-formed file ends with exactly one trailing newline: split("\n") on "a\nb\n" yields
-    # ["a", "b", ""] -- the trailing empty string is expected and stripped here.
-    if lines and lines[-1] == "":
-        content_lines = lines[:-1]
-    else:
-        raise LedgerFormatError(f"{path}: file must end with exactly one trailing newline")
-
-    if raw.endswith("\n\n"):
-        raise LedgerFormatError(f"{path}: file must end with exactly one trailing newline")
-
-    rows: list[PredictionRow] = []
-    for lineno, line in enumerate(content_lines, start=1):
-        if line.strip() == "":
-            raise LedgerFormatError(f"{path}: line {lineno}: blank line not allowed")
-        try:
-            obj = json.loads(line)
-        except json.JSONDecodeError as exc:
-            raise LedgerFormatError(f"{path}: line {lineno}: invalid JSON: {exc}") from exc
-        try:
-            row = PredictionRow.model_validate(obj)
-        except ValidationError as exc:
-            raise LedgerFormatError(
-                f"{path}: line {lineno}: schema validation failed: {exc}"
-            ) from exc
-        rows.append(row)
-
-    return tuple(rows)
+    return parse_predictions(path.read_text(encoding="utf-8"), source=str(path))
 
 
-def write_graded_fields(path: Path, updates: Mapping[UUID, Mapping[str, object]]) -> int:
-    """Rewrite `path` applying `updates`, a mapping of prediction id -> a patch of graded
-    fields only. Validates every update FIRST, writes SECOND -- the whole new file content is
-    built in memory and only written if every update is valid, so a rejected update leaves the
-    file byte-identical. Returns the number of rows changed."""
-    rows = read_predictions(path)
+def render_graded_fields(
+    text: str, updates: Mapping[UUID, Mapping[str, object]], *, source: str
+) -> tuple[str, int]:
+    """Pure core of write_graded_fields: apply `updates` (prediction id -> patch of graded
+    fields only) to ledger `text` and return `(new_text, rows_changed)`. Validates every update
+    FIRST and touches no file. Used by scripts/daily_engine.py's `_write_graded` via
+    JournalBackend to render from the content at HEAD (Phase 15 / JRNL-09)."""
+    rows = parse_predictions(text, source=source)
     by_id: dict[UUID, PredictionRow] = {row.id: row for row in rows}
 
     for row_id, patch in updates.items():
@@ -96,7 +108,7 @@ def write_graded_fields(path: Path, updates: Mapping[UUID, Mapping[str, object]]
             )
         row = by_id.get(row_id)
         if row is None:
-            raise KeyError(f"no prediction with id {row_id} in {path}")
+            raise KeyError(f"no prediction with id {row_id} in {source}")
         if row.graded_at is not None:
             raise ValueError(
                 f"prediction {row_id} is already graded ({row.graded_at}); regrading would "
@@ -116,7 +128,18 @@ def write_graded_fields(path: Path, updates: Mapping[UUID, Mapping[str, object]]
     lines = [row.model_dump_json() for row in new_rows]
     content = "\n".join(lines) + "\n" if lines else ""
 
-    assert len(new_rows) == len(rows), "write_graded_fields must not change the row count"
+    assert len(new_rows) == len(rows), "render_graded_fields must not change the row count"
+
+    return content, changed
+
+
+def write_graded_fields(path: Path, updates: Mapping[UUID, Mapping[str, object]]) -> int:
+    """Rewrite `path` applying `updates`, a mapping of prediction id -> a patch of graded
+    fields only. Validates every update FIRST, writes SECOND -- the whole new file content is
+    built in memory (render_graded_fields) and only written if every update is valid, so a
+    rejected update leaves the file byte-identical. Returns the number of rows changed."""
+    text = path.read_text(encoding="utf-8") if path.exists() else ""
+    content, changed = render_graded_fields(text, updates, source=str(path))
 
     with open(path, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(content)

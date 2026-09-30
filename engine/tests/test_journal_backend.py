@@ -162,10 +162,9 @@ def test_c8_bad_paths_rejected_before_lock(
     backend, _ = backend_factory
     head, _blob = backend.read_head("a.txt")
     monkeypatch.setattr("engine.journal.cas.get_settings", lambda: _FastLockSettings())
-    with journal_lock(backend.repo_root, timeout=5.0):
-        # lock is held: only a pre-lock ValueError (not JournalLockUnavailable) is acceptable
-        with pytest.raises(ValueError):
-            backend.commit([FileChange(bad, b"x")], expected_head=head, message="m")
+    # lock is held: only a pre-lock ValueError (not JournalLockUnavailable) is acceptable
+    with journal_lock(backend.repo_root, timeout=5.0), pytest.raises(ValueError):
+        backend.commit([FileChange(bad, b"x")], expected_head=head, message="m")
 
 
 # --- LocalCloneBackend-specific ---

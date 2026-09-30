@@ -4,8 +4,8 @@ milestone: v2.0
 milestone_name: Cloud, Technical Depth & Idea Generation
 status: executing
 stopped_at: Phase 15 context gathered
-last_updated: "2026-09-29T07:59:38.084Z"
-last_activity: 2026-09-29 -- Phase 15 planning complete
+last_updated: "2026-09-30T02:30:24.910Z"
+last_activity: 2026-09-30 -- Phase 15 execution started
 progress:
   total_phases: 15
   completed_phases: 2
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-08-05)
 
 **Core value:** Never lose a thesis or the reasoning behind it — every position has a written, falsifiable rationale in git, and every rated call is logged so decision quality becomes measurable rather than remembered.
-**Current focus:** Phase 14 — idx-data-to-cloud-run-read-only
+**Current focus:** Phase 15 — mac-split-brain-fix
 
 ## Current Position
 
-Phase: 14 (idx-data-to-cloud-run-read-only) — 9/10 plans complete, CLOUD-07 (14-10) open
-Plan: 14-10 attempted, stopped at Task 1's precondition gate (G0/G2/G3 failed, zero side effects)
-Status: Ready to execute
-Last activity: 2026-09-29 -- Phase 15 planning complete
+Phase: 15 (mac-split-brain-fix) — EXECUTING
+Plan: 1 of 5
+Status: Executing Phase 15
+Last activity: 2026-09-30 -- Phase 15 execution started
 
 Blocker for CLOUD-07 (new finding, supersedes 14-09's "baseline unhealthy" framing): the ihsg
 debug session was resolved by developer decision, but `launchctl print gui/$(id -u)/com.idxresearch.dailyengine`

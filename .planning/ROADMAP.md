@@ -102,8 +102,8 @@ Plans:
   4. A deliberately reproduced concurrent-write scenario against a shared file (e.g. `ledger/predictions.jsonl`) from two Mac-side callers is correctly serialized under the new discipline, not just under the old advisory flock
 **Plans**: 5 plans
 Plans:
-- [ ] 15-01-PLAN.md — JournalBackend Protocol + LocalCloneBackend (fetch-and-fast-forward CAS, D-01 rollback) with real-git contract tests
-- [ ] 15-02-PLAN.md — Pure ledger parse/render cores (parse_predictions, render_graded_fields) for HEAD-based grading
+- [x] 15-01-PLAN.md — JournalBackend Protocol + LocalCloneBackend (fetch-and-fast-forward CAS, D-01 rollback) with real-git contract tests
+- [x] 15-02-PLAN.md — Pure ledger parse/render cores (parse_predictions, render_graded_fields) for HEAD-based grading
 - [ ] 15-03-PLAN.md — daily_engine `_commit_brief` / `_persist_run_log` / `_write_graded` onto JournalBackend; fixtures wired to real origins
 - [ ] 15-04-PLAN.md — record_override `commit_entry` onto JournalBackend with operator failure messages
 - [ ] 15-05-PLAN.md — Real-process concurrent-write, split-brain race, and D-01 push-rejection tests (success criteria 3-4)
@@ -252,7 +252,7 @@ Plans:
 |-------|----------------|--------|-----------|
 | 13. Cloud Foundation — Sizing & CAS Spike | 6/6 | Complete   | 2026-09-15 |
 | 14. idx-data to Cloud Run (read-only) | 9/9 | Complete   | 2026-09-28 |
-| 15. Mac Split-Brain Fix | 0/TBD | Not started | - |
+| 15. Mac Split-Brain Fix | 2/5 | In Progress|  |
 | 16. idx-journal to Cloud Run (GraphQLBackend cutover) | 0/TBD | Not started | - |
 | 17. Concentration Cap Removal | 0/TBD | Not started | - |
 | 18. Reflection & Lessons Agent | 0/TBD | Not started | - |

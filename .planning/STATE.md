@@ -3,8 +3,8 @@ gsd_state_version: 1.0
 milestone: v2.0
 milestone_name: Cloud, Technical Depth & Idea Generation
 status: executing
-stopped_at: Phase 15 context gathered
-last_updated: "2026-09-30T03:39:16.819Z"
+stopped_at: Phase 16 context gathered
+last_updated: "2026-09-30T03:47:58.650Z"
 last_activity: 2026-09-30
 progress:
   total_phases: 15
@@ -156,9 +156,9 @@ Items acknowledged and deferred at v1.0 milestone close on 2026-09-12 (see `.pla
 
 ## Session Continuity
 
-Last session: 2026-09-29T06:32:25.638Z
-Stopped at: Phase 15 context gathered
-Resume file: .planning/phases/15-mac-split-brain-fix/15-CONTEXT.md
+Last session: 2026-09-30T03:47:58.645Z
+Stopped at: Phase 16 context gathered
+Resume file: .planning/phases/16-idx-journal-to-cloud-run-graphqlbackend-cutover/16-CONTEXT.md
 
 Next action: on the Mac, diagnose/re-register `com.idxresearch.dailyengine` (RUNBOOK Phase 7 alert
 steps), let it fire unattended, confirm a weekday OK row lands in ledger/run_log.jsonl dated on or

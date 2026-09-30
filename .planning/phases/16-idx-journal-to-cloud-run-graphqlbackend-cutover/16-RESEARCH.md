@@ -319,20 +319,25 @@ query($owner:String!,$name:String!,$expr:String!,$ref:String!){
 | A8 | `%cs` (git log) and GraphQL `committedDate` yield the same date for `_policy_as_of` | Pattern 5 | Off-by-one `as_of` date near midnight UTC vs Jakarta; pin with a test or use the Jakarta conversion consistently |
 | A9 | GitHub API commits are GitHub-signed/verified as the token owner | Pitfall 9 | Only matters if a signature ruleset exists |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **Does the stdio (Mac) idx-journal move onto the refactored `writes.py` with `LocalCloneBackend`, or keep the legacy `write_with_cas` + `_push_tolerantly` path?**
+   - RESOLVED: CONTEXT D-10 (unify on one render layer; stdio via LocalCloneBackend, read-at-HEAD).
    - Known: `writes.py`/`reads.py` are shared by both transports. `backend.py`'s docstring says push-tolerant behavior stays "until Phase 16 (D-02)". CONTEXT "Deferred" says making the Mac stdio server push-strict/GraphQL is "not needed"; D-08 says the stdio server stays unchanged.
    - Unclear: whether "unchanged" forbids switching stdio writes to `LocalCloneBackend` (which un-lands a commit on push failure, D-01 of Phase 15) and reads to `git show HEAD:` semantics.
    - Recommendation: one render layer, two backends (the ARCHITECTURE "one abstraction, not two divergent code paths" rule, and SC #2 requires the idempotency token on "every journal commit"). For stdio, choose `LocalCloneBackend` for writes. If the operator wants push-tolerant behavior kept, add a small stdio-only adapter that catches `PushRolledBack` and reports `pushed:false`... but that contradicts D-01 (un-landed commit) so it is not free. Planner should ask the operator (or default to unified + `LocalCloneBackend` and record it as a decision).
 
 2. **OAuth KV persistence vs. "no database connection".** Recommend Neon KV (Pitfall 6) and amend the invariant wording; needs operator acknowledgement (the journal service then holds the Neon DSN secret, even though journal data never touches Postgres).
+   - RESOLVED: CONTEXT D-11 (Neon KV mcp_oauth_kv_journal; invariant = no journal data lives in Postgres).
 
 3. **PAT expiry policy and rotate-by date.** Fine-grained PATs are created with an expiry the operator picks (assumed up to 1 year `[ASSUMED]`). Recommend 90-day or 1-year expiry with a `rotate-by` row in `infra/SECRETS.md` and a `journal_health` reason when `GitHub-Authentication-Token-Expiration` (returned as a response header on REST/GraphQL for fine-grained PATs `[ASSUMED]`) is within N days; cheap and prevents silent expiry.
+   - RESOLVED: rotate-by rows in infra/SECRETS.md (plans 16-04/12/13) and 14-day expiry warning in journal_health (16-07).
 
 4. **Live cutover proof and rollback.** Recommend: stub deploy first (D-07) only for anything new in auth — the OAuth/allowlist code is a reuse of deployed code, so a full stub may be skipped; still, run `verify_oauth_gate.py` and a denied-user negative test. Prove writes on the real repo with a **reversible** operation (`append_event` of a `REVIEW` row on a real ticker, then confirm on the Mac clone that fetch fast-forwards and `git log` shows the `[idem:...]` token). Rollback = delete/`ingress none` the Cloud Run service (`deploy_cloud_run.py delete|ingress`); the Mac stdio path is untouched, and an accidental bad commit is corrected by a forward-fix commit (never force-push, GOV-04).
+   - RESOLVED: plans 16-12 (deny-all deploy) and 16-13 (reversible proof, ingress rollback drill).
 
 5. **Does the operator want the live GraphQL contract test in CI or as a manual pre-cutover gate?** It needs a PAT and a disposable private repo; secrets in GitHub Actions on a private repo are fine, but the project's evidence style is "live-observed". Recommend a marker-gated test (`@pytest.mark.live`-style via the existing `--run-integration` pattern, new marker registered because `--strict-markers` is on) that self-skips without `SPIKE_GITHUB_PAT`-style env and creates/deletes its own scratch repo like `scripts/spike_graphql_cas.py`.
+   - RESOLVED: plan 16-08 (live-marker gated contract test, manual pre-cutover gate).
 
 ## Environment Availability
 

@@ -120,9 +120,9 @@ def test_cas_module_exports_the_lock_and_cas_primitives() -> None:
 
 
 def test_every_journal_writer_imports_the_lock_from_cas_py() -> None:
-    """record_override.py calls `journal_lock` directly; writes.py reaches the same lock
-    indirectly through `write_with_cas`; daily_engine.py (Phase 15) reaches it through
-    engine.journal.backend, which itself imports journal_lock from cas.py -- any of these
+    """writes.py reaches the lock indirectly through `write_with_cas`; daily_engine.py and
+    record_override.py (Phase 15) reach it through engine.journal.backend, which itself
+    imports journal_lock from cas.py -- any of these
     proves the caller goes through this one module, never a second lock implementation."""
     callers = [
         REPO_ROOT / "scripts" / "daily_engine.py",
@@ -131,7 +131,7 @@ def test_every_journal_writer_imports_the_lock_from_cas_py() -> None:
     ]
     for path in callers:
         text = path.read_text(encoding="utf-8")
-        if path.name == "daily_engine.py":
+        if path.name in {"daily_engine.py", "record_override.py"}:
             assert "from engine.journal.backend import" in text, (
                 f"{path} does not reach the lock through engine.journal.backend"
             )

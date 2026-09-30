@@ -27,6 +27,7 @@ from engine.journal.cas import JournalLockUnavailable, journal_lock
 from engine.ledger.store import LEDGER_PATH, read_predictions
 from engine.schema.override import OverrideEntryAdapter
 from engine.tests.conftest import git as scratch_git
+from engine.tests.conftest import wire_origin
 from engine.tests.test_daily_engine import (  # noqa: F401 -- fixture reuse
     DAY,
     _prediction_row,
@@ -137,6 +138,7 @@ def test_record_override_commit_takes_the_lock(
     store.write_text('{"seed": true}\n', encoding="utf-8", newline="\n")
     scratch_git(scratch_repo, "add", "ledger/overrides.jsonl")
     scratch_git(scratch_repo, "commit", "-qm", "seed overrides store")
+    wire_origin(scratch_repo)
 
     entry = _override_entry()
     before = _commit_count(scratch_repo)
@@ -185,7 +187,8 @@ def test_all_three_writers_use_one_lock_path() -> None:
     assert "LocalCloneBackend" in de_source
     assert "journal_lock(" in backend_source
     assert "FileLock(" not in backend_source
-    assert "journal_lock(" in rov_source
+    assert "LocalCloneBackend" in rov_source
+    assert '"git", "commit"' not in rov_source
     assert "FileLock(" not in de_source
     assert "FileLock(" not in rov_source
 

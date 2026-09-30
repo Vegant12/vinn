@@ -74,7 +74,8 @@ from engine.etl import (
     ticker_flags,
 )
 from engine.etl.announcements import JAKARTA_TZ
-from engine.journal.cas import JournalLockUnavailable, journal_lock
+from engine.journal.backend import FileChange, JournalBackend, LocalCloneBackend
+from engine.journal.cas import JournalLockUnavailable
 from engine.ledger import grading, store
 from engine.ledger.run_log_store import RUN_LOG_PATH, read_run_log, upsert_run_row
 from engine.ops.heartbeat import STATUS_PATH, render_status_markdown
@@ -343,6 +344,31 @@ def _exc_detail(exc: BaseException) -> str:
     return str(exc)
 
 
+def _journal_backend(repo_root: Path) -> JournalBackend:
+    """Phase 15 / JRNL-09: the ONE place daily_engine obtains its journal writer. A module-level
+    seam (not a constructor call inline at each site) so tests can inject a backend without
+    mocking git. The Mac's clone is a cache of origin/main that re-validates before every write."""
+    return LocalCloneBackend(repo_root)
+
+
+def _file_changes(repo_root: Path, rel_paths: Sequence[str]) -> list[FileChange]:
+    """Bytes as they stand on disk right now -- callers write their files first (a refused commit
+    must still leave the run recorded on disk), then hand the same bytes to the backend."""
+    return [FileChange(p, (repo_root / p).read_bytes()) for p in rel_paths]
+
+
+def _ledger_rows_at_head(backend: JournalBackend) -> tuple[Any, ...]:
+    """Phase 15 / D-01: grade from COMMITTED truth, not the working tree. After a rolled-back
+    grading commit the working tree still holds graded rows; grading from it would skip them and
+    they would never be committed. Grading from HEAD regrades them and supersedes the stale
+    working-tree bytes rather than double-applying."""
+    rel = store.LEDGER_PATH.as_posix()
+    raw = backend.read_file(rel, at="HEAD")
+    if raw is None:
+        return ()
+    return store.parse_predictions(raw.decode("utf-8"), source=f"HEAD:{rel}")
+
+
 def _push(repo_root: Path, *, branch: str = "main") -> None:
     """CR-01: `.github/workflows/daily-watchdog.yml` checks out the REMOTE repo -- it can only
     ever see commits that have actually reached `origin`. Without this, a healthy local run and
@@ -350,7 +376,12 @@ def _push(repo_root: Path, *, branch: str = "main") -> None:
     `ledger/run_log.jsonl` unchanged. Failure-tolerant by design (the caller wraps this in
     `step()`) -- a push failure must not cost the day its local brief/commits, but it IS
     operationally equivalent to the run never having happened from OPS-04's point of view, so it
-    must still surface loudly rather than being swallowed."""
+    must still surface loudly rather than being swallowed.
+
+    Since Phase 15 every daily_engine commit pushes itself through LocalCloneBackend (and rolls
+    back if it cannot); this trailing push is now a catch-all that carries any commits other
+    writers left unpushed -- idx-journal's push-tolerant writes.py commits keep that behaviour
+    until Phase 16 (D-02)."""
     subprocess.run(
         ["git", "push", "origin", branch],
         cwd=repo_root, check=True, capture_output=True, text=True,
@@ -481,31 +512,21 @@ def _persist_run_log(
         return
 
     add_paths = [str(run_log_path.relative_to(repo_root)), str(status_path.relative_to(repo_root))]
-    # Phase 8 / JRNL-02 (plan 08-10): this is daily_engine's SECOND git-committing path, and
-    # plan 08-05's retrofit missed it -- it committed with no lock at all. `git commit` with no
-    # pathspec commits the ENTIRE staged index, so an unlocked commit here could sweep a
-    # concurrent commit_decision()'s staged positions/<T>.md + ledger/predictions.jsonl into an
-    # `ops(OPS-02)` commit, under the wrong message and with no CAS re-validation. Same shared
-    # advisory lock as _commit_brief() and record_override.py::commit_entry -- one lock path
-    # (engine/journal/cas.py), never a second FileLock. The file writes above stay OUTSIDE it:
-    # a refused commit must still leave the run recorded on disk for the next run to pick up,
-    # or OPS-04's watchdog loses the signal. No push happens here, so nothing network-bound
-    # holds the lock.
+    # Phase 15 / JRNL-09: the backend holds the shared journal lock for the CAS re-check + commit,
+    # commits only these two paths (pathspec -- it can no longer sweep another writer's staged
+    # file), and fetches/pushes outside the lock. On push failure it rolls the commit back (D-01),
+    # leaving both files modified-but-unstaged -- exactly the self-heal state the OPS-03
+    # suppression comment above documents; `_committed_run_row` (HEAD-anchored) then sees no row
+    # for the date, so the next run commits rather than suppressing. The file writes above stay
+    # OUTSIDE the lock: a refused commit must still leave the run recorded on disk.
+    backend = _journal_backend(repo_root)
     try:
-        with journal_lock(repo_root):
-            subprocess.run(
-                ["git", "add", *add_paths], cwd=repo_root, check=True,
-                capture_output=True, text=True,
-            )
-            diff_check = subprocess.run(
-                ["git", "diff", "--cached", "--quiet"], cwd=repo_root, capture_output=True
-            )
-            if diff_check.returncode != 0:
-                subprocess.run(
-                    ["git", "commit", "-m",
-                     f"ops(OPS-02): {row.date.isoformat()} run {row.status}"],
-                    cwd=repo_root, check=True, capture_output=True, text=True,
-                )
+        head, _ = backend.read_head(add_paths[0])
+        backend.commit(
+            _file_changes(repo_root, add_paths),
+            expected_head=head,
+            message=f"ops(OPS-02): {row.date.isoformat()} run {row.status}",
+        )
     except JournalLockUnavailable as exc:
         # OPS-05, mirroring _commit_brief: re-raise with the date attached so step()'s recorded
         # message names which day's run-log commit was refused. On the trading-day path this
@@ -890,34 +911,46 @@ def run_date(
         lambda: evaluate_risk(conn, day=day) if dry_run else write_risk(conn, day=day),
     )
 
-    ledger_path = repo_root / store.LEDGER_PATH
-
     def _write_graded(updates: dict[Any, Any]) -> int:
-        """Phase 12 / JRNL-02: the THIRD writer of ledger/predictions.jsonl, and plan 08-10's
-        retrofit closed only the other two (_commit_brief, _persist_run_log).
-        store.write_graded_fields does its own read_predictions() -> compute -> full-file rewrite
-        internally (engine/ledger/store.py:87, :106-124), so unlocked it can overwrite a
-        concurrent, already-committed commit_decision() append with a stale snapshot -- silently
-        reverting it in the working tree, where _commit_brief's own (locked) commit then stages
-        the reverted state. Same shared advisory lock as every other writer
-        (engine/journal/cas.py), never a second FileLock.
+        """Phase 15 / JRNL-09: grading is its own commit through the backend. The CAS token is
+        HEAD at read_head; content is rendered from HEAD's blob, never the working-tree file, so a
+        concurrent commit_decision append that already landed is inside `base` and cannot be
+        reverted; a commit_decision that lands after read_head moves HEAD and this commit refuses
+        with CASConflict -> graded next run.
 
-        Lock scope is deliberately exactly this call and no wider: the earlier
-        store.read_predictions() above stays OUTSIDE the lock (a concurrent append landing between
-        that read and this write is simply graded next run -- a delay, not data loss), and the
-        whole run_date() body stays outside it (widening would block an interactive
-        commit_decision() MCP call for the LLM-analysis step's full duration).
+        restore_on_rollback=True here only: the graded bytes are a pure derivation of HEAD, so
+        after a rolled-back push they are discarded rather than left unstaged -- otherwise a
+        later origin change to the same file would make every future fast-forward refuse.
         """
+        backend = _journal_backend(repo_root)
+        rel = store.LEDGER_PATH.as_posix()
         try:
-            with journal_lock(repo_root):
-                return store.write_graded_fields(ledger_path, updates)
+            head, _ = backend.read_head(rel)
+            base = backend.read_file(rel, at=head)
+            content, changed = store.render_graded_fields(
+                "" if base is None else base.decode("utf-8"), updates, source=f"{head[:7]}:{rel}"
+            )
+            backend.commit(
+                [FileChange(rel, content.encode("utf-8"))],
+                expected_head=head,
+                message=(
+                    f"ledger(LEDGER-04): {day.isoformat()} graded {changed} "
+                    "matured prediction(s)"
+                ),
+                restore_on_rollback=True,
+            )
+            return changed
         except JournalLockUnavailable as exc:
             raise JournalLockUnavailable(
                 f"{day.isoformat()} ledger grading write could not acquire the journal lock: "
                 f"{exc}"
             ) from exc
 
-    ledger_rows = store.read_predictions()
+    ledger_rows = (
+        store.read_predictions()
+        if dry_run
+        else _ledger_rows_at_head(_journal_backend(repo_root))
+    )
     grading_outcome = step(
         "grading", lambda: grading.grade_matured(conn, ledger_rows, today=day)
     )
@@ -928,7 +961,8 @@ def run_date(
                 {g.prediction.id: g.patch() for g in grading_outcome.graded}
             ),
         )
-        ledger_rows = store.read_predictions()  # re-read so this run's scorecard sees the grades
+        # re-read so this run's scorecard sees the grades
+        ledger_rows = _ledger_rows_at_head(_journal_backend(repo_root))
 
     rule_results = trigger_outcome.results if trigger_outcome is not None else None
 
@@ -1017,44 +1051,24 @@ def run_date(
     add_paths = [str(brief_path.relative_to(repo_root))]
     if scorecard_md and scorecard_path.exists():
         add_paths.append(str(scorecard_path.relative_to(repo_root)))
-    if ledger_path.exists():
-        add_paths.append(str(ledger_path.relative_to(repo_root)))
+    # The grading commit (_write_graded) is now the Mac's only committer of
+    # ledger/predictions.jsonl; sweeping the working-tree ledger into the brief commit would be a
+    # second, CAS-less writer of that file.
 
     def _commit_brief() -> tuple[bool, str | None]:
-        # Phase 8 / D-02/D-03: idx-journal writes to THIS working tree. Both writers stage
-        # ledger/predictions.jsonl, so an interleaved `git add` here and in commit_decision() would
-        # let one process's staged content land in the other's commit. The advisory lock in
-        # engine/journal/cas.py is shared by every writer of this tree. Push stays outside it --
-        # network I/O must not hold a lock an interactive tool call is waiting on.
+        # Phase 15 / JRNL-09: the backend does lock + CAS + fetch-and-fast-forward check +
+        # path-limited commit + push-outside-lock. PushRolledBack/CASConflict/JournalDiverged
+        # propagate to step("commit", ...), which records them via _exc_detail and the run
+        # continues; committed/commit_sha are then False/None, so the run-log row honestly
+        # reports an un-landed brief.
+        backend = _journal_backend(repo_root)
         try:
-            with journal_lock(repo_root):
-                subprocess.run(
-                    ["git", "add", *add_paths], cwd=repo_root, check=True,
-                    capture_output=True, text=True,
-                )
-
-                diff_check = subprocess.run(
-                    ["git", "diff", "--cached", "--quiet"], cwd=repo_root, capture_output=True
-                )
-                if diff_check.returncode == 0:
-                    return False, None
-
-                subject = _commit_subject(day, quiet=quiet, decisions=decisions)
-                subprocess.run(
-                    ["git", "commit", "-m", subject],
-                    cwd=repo_root,
-                    check=True,
-                    capture_output=True,
-                    text=True,
-                )
-                sha = subprocess.run(
-                    ["git", "rev-parse", "--short", "HEAD"],
-                    cwd=repo_root,
-                    check=True,
-                    capture_output=True,
-                    text=True,
-                ).stdout.strip()
-                return True, sha
+            head, _ = backend.read_head(add_paths[0])
+            sha = backend.commit(
+                _file_changes(repo_root, add_paths),
+                expected_head=head,
+                message=_commit_subject(day, quiet=quiet, decisions=decisions),
+            )
         except JournalLockUnavailable as exc:
             # A partial run is surfaced as loudly as a failed one (OPS-05): re-raise with the
             # date attached so `step()`'s recorded message names which day's commit was refused,
@@ -1062,6 +1076,7 @@ def run_date(
             raise JournalLockUnavailable(
                 f"{day.isoformat()} brief/ledger commit could not acquire the journal lock: {exc}"
             ) from exc
+        return (sha is not None), sha
 
     commit_result = step("commit", _commit_brief)
     committed, commit_sha = commit_result if commit_result is not None else (False, None)

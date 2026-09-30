@@ -46,6 +46,7 @@ from engine.schema.trigger import (
     TriggerRunRow,
 )
 from engine.tests.conftest import git as scratch_git
+from engine.tests.conftest import wire_origin
 from engine.triggers.engine import TriggerRunOutcome
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "daily_engine.py"
@@ -310,12 +311,12 @@ def daily_repo(
     # desktop notification's Acknowledge button -- confirmed by hanging the full suite. This
     # file tests the brief/ledger pipeline, not DELIV-01..04 (that's test_notify_daily.py's job).
     monkeypatch.setattr(de.notify_daily, "main", lambda argv: 0)
-    # CR-01: scratch_repo has no configured remote, so a real _push would always fail here --
-    # not a bug, just irrelevant to what this file tests (brief/ledger content, not push
-    # semantics). test_push_reaches_remote in test_daily_engine_idempotent.py exercises the
-    # real push against scratch_remote.
+    # Phase 15: origin is now a real bare repo (LocalCloneBackend fetches and pushes every commit
+    # itself); the trailing catch-all _push stays stubbed because this file tests brief/ledger
+    # content.
     monkeypatch.setattr(de, "_push", lambda repo_root: None)
 
+    wire_origin(scratch_repo)
     monkeypatch.chdir(scratch_repo)
     return scratch_repo
 

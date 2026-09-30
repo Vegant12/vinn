@@ -28,6 +28,7 @@ from engine.ledger.grading import GradingOutcome
 from engine.ledger.run_log_store import RUN_LOG_PATH, read_run_log, upsert_run_row, write_ack
 from engine.schema.run_log import RunLogRow, RunStatus
 from engine.tests.conftest import git as scratch_git
+from engine.tests.conftest import wire_origin
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "daily_engine.py"
 _spec = importlib.util.spec_from_file_location("daily_engine_idempotent", SCRIPT)
@@ -119,6 +120,7 @@ def patched(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.fixture
 def repo(scratch_repo: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     (scratch_repo / "ledger").mkdir()
+    wire_origin(scratch_repo)
     monkeypatch.chdir(scratch_repo)
     return scratch_repo
 
@@ -254,19 +256,19 @@ _REAL_PUSH = de._push
 
 
 def test_push_reaches_remote(
-    repo: Path, scratch_remote: Path, monkeypatch: pytest.MonkeyPatch, patched: None
+    repo: Path, monkeypatch: pytest.MonkeyPatch, patched: None
 ) -> None:
     """The OPS-04 watchdog reads ledger/run_log.jsonl from a REMOTE checkout
     (.github/workflows/daily-watchdog.yml's actions/checkout) -- if this run's commits never
     reach `origin`, a healthy local run and a Mac that never woke up look identical to it."""
-    scratch_git(repo, "remote", "add", "origin", str(scratch_remote))
+    bare = Path(scratch_git(repo, "remote", "get-url", "origin").strip())
     monkeypatch.setattr(de, "_push", _REAL_PUSH)
 
     outcome = de.run_date(object(), day=DAY, repo_root=repo)
 
     assert outcome.committed is True
     assert not any("push" in e for e in outcome.errors)
-    assert scratch_git(scratch_remote, "log", "--format=%H", "main") == scratch_git(
+    assert scratch_git(bare, "log", "--format=%H", "main") == scratch_git(
         repo, "log", "--format=%H"
     )
 
@@ -285,6 +287,8 @@ def test_push_failure_is_recorded_not_fatal(
 
     outcome = de.run_date(object(), day=DAY, repo_root=repo)
 
+    # committed stays True: the backend's own push succeeds against the real origin; only the
+    # stubbed trailing _push raises.
     assert outcome.committed is True
     assert any("push" in e for e in outcome.errors)
 

@@ -147,15 +147,19 @@ def test_record_override_commit_takes_the_lock(
     assert _commit_count(scratch_repo) == before
 
 
-# --- 4. _push is textually outside the `with journal_lock(` block in daily_engine.py ---
+# --- 4. daily_engine has no lock blocks; backend.py keeps network I/O outside its locks ---
+
+BACKEND = Path(__file__).resolve().parents[2] / "engine" / "journal" / "backend.py"
 
 
-def test_push_is_outside_the_lock() -> None:
+def test_daily_engine_has_no_lock_blocks_and_backend_keeps_network_outside_lock() -> None:
     """Network I/O must never hold a lock an interactive commit_decision() is waiting on.
-    Checks EVERY locked block, not just the first -- daily_engine.py now has two."""
-    lines = SCRIPT_DE.read_text(encoding="utf-8").splitlines()
+    Since Phase 15 daily_engine holds no lock itself; every locked block lives in backend.py."""
+    assert "with journal_lock(" not in SCRIPT_DE.read_text(encoding="utf-8")
+
+    lines = BACKEND.read_text(encoding="utf-8").splitlines()
     starts = [i for i, line in enumerate(lines) if "with journal_lock(" in line]
-    assert len(starts) >= 2, "expected both _persist_run_log and _commit_brief to lock"
+    assert len(starts) >= 3, "expected read_head, commit and rollback to lock"
     for start in starts:
         indent = len(lines[start]) - len(lines[start].lstrip())
         end = len(lines)
@@ -166,7 +170,8 @@ def test_push_is_outside_the_lock() -> None:
                 end = i
                 break
         block = "\n".join(lines[start:end])
-        assert "_push(" not in block, f"_push is inside the lock block at line {start + 1}"
+        for needle in ("_push(", "_fetch(", '"push"', '"fetch"'):
+            assert needle not in block, f"{needle} is inside the lock block at line {start + 1}"
 
 
 # --- 5. exactly one lock path is used -- neither script constructs its own FileLock ---
@@ -175,8 +180,11 @@ def test_push_is_outside_the_lock() -> None:
 def test_all_three_writers_use_one_lock_path() -> None:
     de_source = SCRIPT_DE.read_text(encoding="utf-8")
     rov_source = SCRIPT_ROV.read_text(encoding="utf-8")
+    backend_source = BACKEND.read_text(encoding="utf-8")
 
-    assert "journal_lock(" in de_source
+    assert "LocalCloneBackend" in de_source
+    assert "journal_lock(" in backend_source
+    assert "FileLock(" not in backend_source
     assert "journal_lock(" in rov_source
     assert "FileLock(" not in de_source
     assert "FileLock(" not in rov_source

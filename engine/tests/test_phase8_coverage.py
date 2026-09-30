@@ -120,10 +120,10 @@ def test_cas_module_exports_the_lock_and_cas_primitives() -> None:
 
 
 def test_every_journal_writer_imports_the_lock_from_cas_py() -> None:
-    """daily_engine.py and record_override.py call `journal_lock` directly; writes.py reaches
-    the same lock indirectly through `write_with_cas` (which itself acquires `journal_lock`
-    inside its own critical section, per engine/journal/cas.py) -- either import proves the
-    caller goes through this one module, never a second lock implementation."""
+    """record_override.py calls `journal_lock` directly; writes.py reaches the same lock
+    indirectly through `write_with_cas`; daily_engine.py (Phase 15) reaches it through
+    engine.journal.backend, which itself imports journal_lock from cas.py -- any of these
+    proves the caller goes through this one module, never a second lock implementation."""
     callers = [
         REPO_ROOT / "scripts" / "daily_engine.py",
         REPO_ROOT / "scripts" / "record_override.py",
@@ -131,6 +131,11 @@ def test_every_journal_writer_imports_the_lock_from_cas_py() -> None:
     ]
     for path in callers:
         text = path.read_text(encoding="utf-8")
+        if path.name == "daily_engine.py":
+            assert "from engine.journal.backend import" in text, (
+                f"{path} does not reach the lock through engine.journal.backend"
+            )
+            continue
         assert "from engine.journal.cas import" in text, (
             f"{path} does not import engine.journal.cas"
         )
@@ -140,15 +145,13 @@ def test_every_journal_writer_imports_the_lock_from_cas_py() -> None:
 
 
 def test_daily_engine_has_no_unlocked_git_commit() -> None:
-    """JRNL-02 / 08-VERIFICATION.md gap, extended by Phase 12: daily_engine.py has TWO
-    git-committing paths (_commit_brief, _persist_run_log) but THREE journal_lock blocks as of
-    Phase 12 -- the grading write (`_write_graded` -> store.write_graded_fields) locks a plain
-    file rewrite without itself calling `git commit`; that file's commit happens later, inside
-    _commit_brief's own lock scope. The two counts were only ever coincidentally equal, so they
-    are asserted independently now. A fourth, unlocked commit path added later still fails here."""
+    """JRNL-02 / JRNL-09: since Phase 15 all three write sites (_write_graded, _commit_brief,
+    _persist_run_log) commit through JournalBackend -- no raw `git commit` and no lock block of
+    daily_engine's own remain. A fourth raw commit path added later still fails here."""
     text = (REPO_ROOT / "scripts" / "daily_engine.py").read_text(encoding="utf-8")
-    assert text.count('"commit", "-m"') == 2
-    assert text.count("with journal_lock(repo_root):") == 3
+    assert text.count('"commit", "-m"') == 0
+    assert text.count("with journal_lock(") == 0
+    assert text.count("backend.commit(") == 3
     assert "FileLock(" not in text
 
 

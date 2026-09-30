@@ -171,7 +171,14 @@ class LocalCloneBackend:
             ["git", "show", f"{at}:{path}"], cwd=self.repo_root, capture_output=True
         )
         if proc.returncode != 0:
-            return None
+            stderr = proc.stderr.decode("utf-8", "replace")
+            # Only "path absent at this rev" means None; a bad rev, corrupt object or missing
+            # git must surface rather than masquerade as an empty file.
+            if "does not exist in" in stderr or "exists on disk, but not in" in stderr:
+                return None
+            raise subprocess.CalledProcessError(
+                proc.returncode, proc.args, output=proc.stdout, stderr=stderr
+            )
         return proc.stdout
 
     def commit(

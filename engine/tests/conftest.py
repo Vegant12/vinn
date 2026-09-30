@@ -16,6 +16,26 @@ def git(repo: Path, *args: str) -> str:
     ).stdout
 
 
+def wire_origin(repo: Path) -> Path:
+    """Phase 15: LocalCloneBackend fetches origin/main before every read_head/commit, so any
+    scratch repo that commits through it needs a real bare `origin`. Created as a sibling
+    directory of `repo` (unique per test because tmp_path is), main pushed, upstream set."""
+    bare = repo.parent / f"{repo.name}-origin.git"
+    git(repo.parent, "init", "--bare", "-q", "-b", "main", str(bare))
+    git(repo, "remote", "add", "origin", str(bare))
+    git(repo, "push", "-q", "-u", "origin", "main")
+    return bare
+
+
+def second_clone(bare: Path, dest: Path) -> Path:
+    """A second working clone of `bare` -- stands in for another writer (e.g. the cloud)."""
+    git(bare.parent, "clone", "-q", str(bare), str(dest))
+    git(dest, "config", "user.email", "t2@example.invalid")
+    git(dest, "config", "user.name", "test2")
+    git(dest, "config", "commit.gpgsign", "false")
+    return dest
+
+
 @pytest.fixture
 def scratch_repo(tmp_path: Path) -> Path:
     git(tmp_path, "init", "-q", "-b", "main")

@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import datetime as dt
 import json
-import subprocess
 import sys
 import uuid
 from collections.abc import Callable
@@ -29,7 +28,15 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from engine.etl.announcements import JAKARTA_TZ
-from engine.journal.cas import JournalLockUnavailable, journal_lock, lock_path_for
+from engine.journal.backend import (
+    FileChange,
+    JournalBackend,
+    JournalDiverged,
+    LocalCloneBackend,
+    PushRolledBack,
+    RollbackRefused,
+)
+from engine.journal.cas import CASConflict, JournalLockUnavailable, lock_path_for
 from engine.schema.override import OverrideEntry, OverrideEntryAdapter
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -38,12 +45,6 @@ STORE_PATH = REPO_ROOT / "ledger" / "overrides.jsonl"
 # Deliberately hand-parsed rather than argparse -- argparse's --help/error paths call
 # sys.exit() directly, which would make main() unusable as a plain function under test.
 FLAG_TO_PREFILL_KEY = {"--date": "ts", "--ticker": "subject"}
-
-
-def git(*args: str, cwd: Path) -> str:
-    return subprocess.run(
-        ["git", *args], cwd=cwd, check=True, capture_output=True, text=True
-    ).stdout.strip()
 
 
 def prompt_entry(
@@ -151,23 +152,25 @@ def _commit_subject(entry: OverrideEntry) -> str:
     )
 
 
+def _journal_backend(repo_root: Path) -> JournalBackend:
+    """Phase 15 / JRNL-09: same seam as scripts/daily_engine.py::_journal_backend."""
+    return LocalCloneBackend(repo_root)
+
+
 def commit_entry(entry: OverrideEntry, *, repo_root: Path, store: Path) -> str:
-    rel_store = store.relative_to(repo_root)
-    # Phase 8 / D-03: shared with scripts/daily_engine.py and mcp_servers/idx_journal --
-    # every writer of this working tree stages behind the same advisory lock.
-    with journal_lock(repo_root):
-        subprocess.run(
-            ["git", "add", str(rel_store)], cwd=repo_root, check=True,
-            capture_output=True, text=True,
-        )
-        subprocess.run(
-            ["git", "commit", "-m", _commit_subject(entry)],
-            cwd=repo_root,
-            check=True,
-            capture_output=True,
-            text=True,
-        )
-        return git("rev-parse", "--short", "HEAD", cwd=repo_root)
+    rel_store = store.relative_to(repo_root).as_posix()
+    # Shared journal lock + CAS + fetch-and-fast-forward live inside the backend; the commit is
+    # path-limited, pushed outside the lock, and rolled back on push failure (D-01).
+    backend = _journal_backend(repo_root)
+    head, _ = backend.read_head(rel_store)
+    sha = backend.commit(
+        [FileChange(rel_store, store.read_bytes())],
+        expected_head=head,
+        message=_commit_subject(entry),
+    )
+    if sha is None:
+        raise RuntimeError(f"{rel_store} unchanged after append -- nothing to commit")
+    return sha
 
 
 def _parse_argv(argv: list[str]) -> dict[str, str]:
@@ -211,6 +214,26 @@ def main(argv: list[str], *, read: Callable[[str], str] | None = None) -> int:
             f"could not commit: {lock_path_for(REPO_ROOT)} is held by another writer ({exc}); "
             f"the override was recorded in {STORE_PATH.relative_to(REPO_ROOT)} but NOT committed"
             "; rerun after the other writer finishes, or commit it manually",
+            file=sys.stderr,
+        )
+        return 1
+    except PushRolledBack as exc:
+        # append_entry already wrote the line, so is_duplicate would refuse a rerun; the
+        # rolled-back line stays on disk for a manual commit, as the lock-held path documents.
+        print(
+            "could not commit: push to origin failed and the local commit was rolled back "
+            f"({exc}); "
+            f"the override was recorded in {STORE_PATH.relative_to(REPO_ROOT)} but NOT committed"
+            "; do NOT rerun (the duplicate guard will refuse) -- once origin is reachable, "
+            "commit it manually and push",
+            file=sys.stderr,
+        )
+        return 1
+    except (CASConflict, JournalDiverged, RollbackRefused) as exc:
+        print(
+            f"could not commit: the journal clone is not safely aligned with origin/main ({exc}); "
+            f"the override was recorded in {STORE_PATH.relative_to(REPO_ROOT)} but NOT committed"
+            "; resolve the clone (never force-push), then commit it manually",
             file=sys.stderr,
         )
         return 1

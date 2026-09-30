@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import subprocess
 import sys
 import uuid
 from collections.abc import Callable
@@ -234,6 +235,17 @@ def main(argv: list[str], *, read: Callable[[str], str] | None = None) -> int:
             f"could not commit: the journal clone is not safely aligned with origin/main ({exc}); "
             f"the override was recorded in {STORE_PATH.relative_to(REPO_ROOT)} but NOT committed"
             "; resolve the clone (never force-push), then commit it manually",
+            file=sys.stderr,
+        )
+        return 1
+    except subprocess.CalledProcessError as exc:
+        # e.g. origin unreachable during fetch, or a git merge/commit/rev-parse failure.
+        detail = exc.stderr.strip() if isinstance(exc.stderr, str) and exc.stderr else str(exc)
+        print(
+            f"could not commit: a git command failed ({detail}); "
+            f"the override was recorded in {STORE_PATH.relative_to(REPO_ROOT)} but NOT committed"
+            "; do NOT rerun (the duplicate guard will refuse) -- fix the git problem, "
+            "then commit it manually and push",
             file=sys.stderr,
         )
         return 1

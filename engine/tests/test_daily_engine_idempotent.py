@@ -103,7 +103,7 @@ def patched(monkeypatch: pytest.MonkeyPatch) -> None:
         lambda conn, *, day, generated_at, grading, rule_results, repo_root=None: _inputs(day),
     )
     monkeypatch.setattr(de, "render_brief", lambda inputs: "BRIEF\n")
-    monkeypatch.setattr(de.store, "load_conviction_scale", lambda: None)
+    monkeypatch.setattr(de.store, "load_conviction_scale", lambda *a, **k: None)
     monkeypatch.setattr(de, "compute_scorecard", lambda *, rows, scale: None)
     monkeypatch.setattr(de, "render_scorecard", lambda stats, *, generated_at: "SCORECARD\n")
     # 07-OPS-RECORD.md "Observed integrations": run_date calls the real notify_daily.main,

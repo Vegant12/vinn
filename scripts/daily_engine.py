@@ -946,11 +946,14 @@ def run_date(
                 f"{exc}"
             ) from exc
 
-    ledger_rows = (
-        store.read_predictions()
-        if dry_run
-        else _ledger_rows_at_head(_journal_backend(repo_root))
-    )
+    ledger_rows = step(
+        "ledger-read",
+        lambda: (
+            store.read_predictions(repo_root / store.LEDGER_PATH)
+            if dry_run
+            else _ledger_rows_at_head(_journal_backend(repo_root))
+        ),
+    ) or ()
     grading_outcome = step(
         "grading", lambda: grading.grade_matured(conn, ledger_rows, today=day)
     )
@@ -962,7 +965,10 @@ def run_date(
             ),
         )
         # re-read so this run's scorecard sees the grades
-        ledger_rows = _ledger_rows_at_head(_journal_backend(repo_root))
+        ledger_rows = step(
+            "ledger-reread",
+            lambda: _ledger_rows_at_head(_journal_backend(repo_root)),
+        ) or ledger_rows
 
     rule_results = trigger_outcome.results if trigger_outcome is not None else None
 
@@ -1010,7 +1016,7 @@ def run_date(
     scorecard_md = step(
         "scorecard",
         lambda: render_scorecard(
-            compute_scorecard(rows=ledger_rows, scale=store.load_conviction_scale()),
+            compute_scorecard(rows=ledger_rows, scale=store.load_conviction_scale(repo_root / store.CONVICTION_SCALE_PATH)),
             generated_at=resolved_generated_at,
         ),
     ) or ""

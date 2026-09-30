@@ -386,7 +386,7 @@ def de(monkeypatch: pytest.MonkeyPatch) -> types.ModuleType:
         lambda conn, *, day, generated_at, grading, rule_results: _inputs(day),
     )
     monkeypatch.setattr(mod, "render_brief", lambda inputs: "BRIEF\n")
-    monkeypatch.setattr(mod.store, "load_conviction_scale", lambda: None)
+    monkeypatch.setattr(mod.store, "load_conviction_scale", lambda *a, **k: None)
     monkeypatch.setattr(mod, "compute_scorecard", lambda *, rows, scale: None)
     monkeypatch.setattr(mod, "render_scorecard", lambda stats, *, generated_at: "SCORECARD\n")
     return mod

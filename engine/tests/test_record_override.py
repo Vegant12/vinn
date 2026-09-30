@@ -24,6 +24,7 @@ from engine.schema.override import (
     OverrideEntryAdapter,
 )
 from engine.tests.conftest import git as scratch_git
+from engine.tests.conftest import second_clone, wire_origin
 
 FIXED_DATE = dt.date(2026, 8, 20)
 FIXED_RECORDED = dt.date(2026, 8, 21)
@@ -342,6 +343,7 @@ def reader(answers: list[str]) -> Callable[[str], str]:
 
 def _prepare_store(scratch_repo: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     (scratch_repo / "ledger").mkdir()
+    wire_origin(scratch_repo)
     store = scratch_repo / "ledger" / "overrides.jsonl"
     monkeypatch.setattr(rov, "REPO_ROOT", scratch_repo)
     monkeypatch.setattr(rov, "STORE_PATH", store)
@@ -592,3 +594,77 @@ def test_prompt_entry_portfolio_wide_trigger_book_override_roundtrips() -> None:
     entry = rov.prompt_entry(reader(answers), now=now)
     assert entry.subject == "BOOK"
     assert entry.trigger_id == "T_MACRO"
+
+
+# ==========================================================================================
+# Phase 15 / JRNL-09 -- commit_entry through LocalCloneBackend
+# ==========================================================================================
+
+
+def _origin_of(scratch_repo: Path) -> Path:
+    return scratch_repo.parent / f"{scratch_repo.name}-origin.git"
+
+
+def test_main_success_reaches_origin(
+    scratch_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _prepare_store(scratch_repo, monkeypatch)
+
+    assert rov.main(["record_override.py"], read=reader(RISK_BLOCK_ANSWERS)) == 0
+
+    subject = scratch_git(_origin_of(scratch_repo), "log", "-1", "--format=%s", "main")
+    assert subject.strip().startswith("ovr(OVR-01): ")
+
+
+def test_main_push_failure_rolls_back_and_reports(
+    scratch_repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    store = _prepare_store(scratch_repo, monkeypatch)
+    hook = _origin_of(scratch_repo) / "hooks" / "pre-receive"
+    hook.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+    hook.chmod(0o755)
+    head_before = scratch_git(scratch_repo, "rev-parse", "HEAD").strip()
+
+    result = rov.main(["record_override.py"], read=reader(RISK_BLOCK_ANSWERS))
+
+    assert result == 1
+    err = capsys.readouterr().err
+    assert "push to origin failed" in err
+    assert "recorded in ledger/overrides.jsonl but NOT committed" in err
+    assert scratch_git(scratch_repo, "rev-parse", "HEAD").strip() == head_before
+    assert len(store.read_text(encoding="utf-8").splitlines()) == 1
+
+
+def test_main_diverged_clone_refuses_without_committing(
+    scratch_repo: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path_factory: pytest.TempPathFactory,
+) -> None:
+    _prepare_store(scratch_repo, monkeypatch)
+    other = second_clone(_origin_of(scratch_repo), tmp_path_factory.mktemp("other") / "clone")
+    scratch_git(other, "commit", "--allow-empty", "-qm", "remote writer")
+    scratch_git(other, "push", "-q", "origin", "main")
+    scratch_git(scratch_repo, "commit", "--allow-empty", "-qm", "unpushed local")
+    head_before = scratch_git(scratch_repo, "rev-parse", "HEAD").strip()
+
+    result = rov.main(["record_override.py"], read=reader(RISK_BLOCK_ANSWERS))
+
+    assert result == 1
+    err = capsys.readouterr().err
+    assert "diverged" in err
+    assert "but NOT committed" in err
+    assert scratch_git(scratch_repo, "rev-parse", "HEAD").strip() == head_before
+
+
+def test_commit_entry_returns_short_head_sha(
+    scratch_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = _prepare_store(scratch_repo, monkeypatch)
+    now = dt.datetime(2026, 8, 21, 0, 30, tzinfo=rov.JAKARTA_TZ)
+    entry = rov.prompt_entry(reader(RISK_BLOCK_ANSWERS), now=now)
+    rov.append_entry(entry, store)
+
+    sha = rov.commit_entry(entry, repo_root=scratch_repo, store=store)
+
+    assert sha == scratch_git(scratch_repo, "rev-parse", "--short", "HEAD").strip()

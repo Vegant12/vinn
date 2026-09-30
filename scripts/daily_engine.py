@@ -957,8 +957,9 @@ def run_date(
     grading_outcome = step(
         "grading", lambda: grading.grade_matured(conn, ledger_rows, today=day)
     )
+    graded_written: int | None = None
     if grading_outcome is not None and grading_outcome.graded and not dry_run:
-        step(
+        graded_written = step(
             "ledger-write",
             lambda: _write_graded(
                 {g.prediction.id: g.patch() for g in grading_outcome.graded}
@@ -1022,6 +1023,9 @@ def run_date(
     ) or ""
 
     graded_count = len(grading_outcome.graded) if grading_outcome is not None else 0
+    if not dry_run and graded_count and graded_written is None:
+        # WR-04: the ledger-write step failed/rolled back/refused -- those grades never landed.
+        graded_count = 0
     skipped_grades = len(grading_outcome.skipped) if grading_outcome is not None else 0
     quiet = inputs.is_quiet if inputs is not None else False
     decisions = (len(inputs.decisions_needed) + len(inputs.breaches)) if inputs is not None else 0

@@ -65,7 +65,7 @@ class FakeGitHub:
         # fault knobs
         self.drop_next_mutation_response = False
         self.fail_next_mutation_before_commit = False
-        self.fail_hook: Callable[[], None] | None = None  # runs when a pre-commit failure fires
+        self.fail_hook: Callable[[], object] | None = None  # runs when a pre-commit failure fires
         self.rate_limit_next = 0
         self.rate_limit_op: str | None = "JournalCommit"  # None = any GraphQL operation
         self.next_mutation_errors: list[dict[str, Any]] | None = None

@@ -123,7 +123,7 @@ Plans:
 - [x] 16-02-PLAN.md — Pure cores: path validator, git blob hash, idempotency-token message builder, bytes-level thesis/ledger renderers [wave 1]
 - [x] 16-03-PLAN.md — Move the Phase 14 OAuth + allowlist layer to mcp_servers/_common (service_label), with journal auth tests [wave 1]
 - [x] 16-04-PLAN.md — Deploy tooling: idx-journal in cloud_run.json, per-service extra_secrets (PAT), KV table mcp_oauth_kv_journal, SECRETS.md rows [wave 1]
-- [ ] 16-05-PLAN.md — JournalBackend Protocol read extension (head, read_files, list_dir, last_commit_date) + LocalCloneBackend implementation [wave 2]
+- [x] 16-05-PLAN.md — JournalBackend Protocol read extension (head, read_files, list_dir, last_commit_date) + LocalCloneBackend implementation [wave 2]
 - [ ] 16-06-PLAN.md — GraphQLBackend (lifted and hardened from the spike) + in-memory FakeGitHub + unit tests [wave 3]
 - [ ] 16-07-PLAN.md — backends.py factory, server.py stdio/http+auth branch (fail closed), backend-aware journal_health (D-04) [wave 4]
 - [ ] 16-08-PLAN.md — Live contract test (`live` marker): local/fake/graphql params, real-API race, lost response, blob parity [wave 4]
@@ -267,7 +267,7 @@ Plans:
 | 13. Cloud Foundation — Sizing & CAS Spike | 6/6 | Complete   | 2026-09-15 |
 | 14. idx-data to Cloud Run (read-only) | 9/9 | Complete   | 2026-09-28 |
 | 15. Mac Split-Brain Fix | 5/5 | Complete    | 2026-09-30 |
-| 16. idx-journal to Cloud Run (GraphQLBackend cutover) | 4/13 | In Progress|  |
+| 16. idx-journal to Cloud Run (GraphQLBackend cutover) | 5/13 | In Progress|  |
 | 17. Concentration Cap Removal | 0/TBD | Not started | - |
 | 18. Reflection & Lessons Agent | 0/TBD | Not started | - |
 | 19. Backlog Seeds — Manual Disclosure & Quarterly De-cumulation | 0/TBD | Not started | - |

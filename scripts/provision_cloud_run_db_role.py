@@ -3,7 +3,7 @@
 This is the enforcement of the roadmap goal's "read-only" cloud server: it creates or rotates
 the `idx_data_ro` login role on Neon. The role has SELECT on every public table (including
 future ones, via ALTER DEFAULT PRIVILEGES), and DML (SELECT/INSERT/UPDATE/DELETE) only on the
-FastMCP OAuth key-value tables `mcp_oauth_kv` and `mcp_oauth_kv_spike`, which this script
+FastMCP OAuth key-value tables `mcp_oauth_kv` and `mcp_oauth_kv_journal`, which this script
 pre-creates because the role itself has no CREATE privilege. A cloud-side bug or a leaked
 Cloud Run credential can therefore never corrupt VINN's market data or theses -- it can only
 read them, and can only ever write into its own OAuth state tables.
@@ -45,7 +45,9 @@ from engine.config import load_settings
 
 ROLE = "idx_data_ro"
 DEFAULT_SECRET_NAME = "vinn-idx-data-postgres-dsn"
-KV_TABLES: tuple[str, ...] = ("mcp_oauth_kv", "mcp_oauth_kv_spike")
+# The spike table was torn down 2026-09-28 (14-07), so re-provisioning must not recreate it.
+# `mcp_oauth_kv_journal` is Phase 16 D-11: OAuth bookkeeping only; no journal data in Postgres.
+KV_TABLES: tuple[str, ...] = ("mcp_oauth_kv", "mcp_oauth_kv_journal")
 SPIKE_KV_TABLE = "mcp_oauth_kv_spike"
 
 # The py-key-value-aio PostgreSQLStore DDL (must match byte-for-byte -- the store runs with

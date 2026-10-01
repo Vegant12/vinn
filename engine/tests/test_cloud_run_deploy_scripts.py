@@ -348,7 +348,7 @@ def test_provisioning_statements_order_and_content() -> None:
     statements = pdb.provisioning_statements(
         role="idx_data_ro",
         database="neondb",
-        kv_tables=("mcp_oauth_kv", "mcp_oauth_kv_spike"),
+        kv_tables=pdb.KV_TABLES,
         password="PW",
     )
     rendered = [
@@ -358,7 +358,12 @@ def test_provisioning_statements_order_and_content() -> None:
     assert 'GRANT CONNECT ON DATABASE "neondb" TO "idx_data_ro"' in rendered
     assert 'GRANT USAGE ON SCHEMA public TO "idx_data_ro"' in rendered
 
-    for kv in ("mcp_oauth_kv", "mcp_oauth_kv_spike"):
+    assert pdb.KV_TABLES == ("mcp_oauth_kv", "mcp_oauth_kv_journal")
+    assert any(
+        r == 'GRANT SELECT, INSERT, UPDATE, DELETE ON "mcp_oauth_kv_journal" TO "idx_data_ro"'
+        for r in rendered
+    )
+    for kv in pdb.KV_TABLES:
         create_idx = [
             r
             for r in rendered

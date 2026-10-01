@@ -426,8 +426,12 @@ def main() -> int:
         append_log(args.out, row, secret)
         summary.append(f"{result['id']}: {result['verdict']}")
 
-    head_row = {"id": "HEAD", "repo": args.repo,"mode": args.mode,
-                "head_oid": read_head(args.repo), "mutations": _STATE["mutations"]}
+    try:
+        head_oid: str | None = read_head(args.repo)
+    except (TypeError, KeyError):
+        head_oid = None  # repo not visible to this token; A6 evidence already logged
+    head_row = {"id": "HEAD", "repo": args.repo, "mode": args.mode,
+                "head_oid": head_oid, "mutations": _STATE["mutations"]}
     append_log(args.out, head_row, secret)
     print("\n".join(summary))
     print(f"mutations sent: {_STATE['mutations']}")

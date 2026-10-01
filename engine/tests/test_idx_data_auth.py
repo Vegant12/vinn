@@ -152,7 +152,7 @@ def test_build_auth_stdio_returns_none_without_settings(
         called = True
         raise AssertionError("get_settings() must never be called under stdio")
 
-    monkeypatch.setattr("mcp_servers.idx_data.auth.get_settings", _boom)
+    monkeypatch.setattr("mcp_servers._common.auth.get_settings", _boom)
     assert build_auth("stdio", settings=None) is None
     assert called is False
 

@@ -20,6 +20,16 @@
       "github_oauth_client_id": "Ov23liNWdKArU2O7o15Y",
       "allowed_github_ids": "135119143",
       "oauth_kv_table": "mcp_oauth_kv"
+    },
+    "idx-journal": {
+      "module": "mcp_servers.idx_journal.server",
+      "secret_prefix": "vinn-idx-journal",
+      "github_oauth_client_id": "",
+      "allowed_github_ids": "135119143",
+      "oauth_kv_table": "mcp_oauth_kv_journal",
+      "extra_secrets": {
+        "IDX_GITHUB_TOKEN": "vinn-idx-journal-github-token"
+      }
     }
   }
 }

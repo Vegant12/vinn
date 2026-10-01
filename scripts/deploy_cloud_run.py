@@ -8,7 +8,8 @@ script, so the gcloud flags cannot drift between invocations the way a hand-type
 repeated four times across the phase would.
 
 CLOUD-06 invariant: `build_env` returns a FIXED set of 7 non-secret keys. Every secret --
-the Neon DSN, the GitHub OAuth client secret, the JWT signing key, the storage encryption key --
+the Neon DSN, the GitHub OAuth client secret, the JWT signing key, the storage encryption key,
+plus a service's optional `extra_secrets` (Phase 16: idx-journal's `IDX_GITHUB_TOKEN`) --
 travels only as a `--set-secrets` reference (`NAME=secret-name:latest`), never as a literal
 `--set-env-vars` value. The service configuration a reviewer or an automated routine reads back
 via `gcloud run services describe` therefore never contains a plaintext secret -- only a
@@ -36,6 +37,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -63,6 +65,15 @@ _SERVICE_KEYS = (
     "github_oauth_client_id",
     "allowed_github_ids",
     "oauth_kv_table",
+)
+
+_EXTRA_SECRET_ENV_RE = re.compile(r"^IDX_[A-Z0-9_]+$")
+_SECRET_NAME_RE = re.compile(r"^[a-z0-9-]+$")
+_BASE_SECRET_ENV = (
+    "IDX_POSTGRES_DSN",
+    "IDX_GITHUB_OAUTH_CLIENT_SECRET",
+    "IDX_MCP_JWT_SIGNING_KEY",
+    "IDX_MCP_STORAGE_ENCRYPTION_KEY",
 )
 
 _VALID_INGRESS = ("all", "internal")
@@ -147,6 +158,22 @@ def secrets_flag(cfg: dict[str, Any], service: str) -> str:
         ("IDX_MCP_JWT_SIGNING_KEY", f"{prefix}-jwt-signing-key:latest"),
         ("IDX_MCP_STORAGE_ENCRYPTION_KEY", f"{prefix}-storage-encryption-key:latest"),
     ]
+    for env_name, secret in sorted(service_cfg.get("extra_secrets", {}).items()):
+        if not _EXTRA_SECRET_ENV_RE.match(env_name):
+            raise ValueError(
+                f"service {service!r} extra_secrets entry {env_name!r} is not a valid env name "
+                "(expected ^IDX_[A-Z0-9_]+$)"
+            )
+        if env_name in _BASE_SECRET_ENV:
+            raise ValueError(
+                f"service {service!r} extra_secrets entry {env_name!r} collides with a base secret"
+            )
+        if not isinstance(secret, str) or not _SECRET_NAME_RE.match(secret):
+            raise ValueError(
+                f"service {service!r} extra_secrets entry {env_name!r} has an invalid secret "
+                "name (expected ^[a-z0-9-]+$)"
+            )
+        pairs.append((env_name, f"{secret}:latest"))
     joined = ",".join(f"{name}={ref}" for name, ref in pairs)
     return f"--set-secrets={joined}"
 

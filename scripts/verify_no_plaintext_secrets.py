@@ -41,12 +41,21 @@ REQUIRED_SECRET_ENV = (
 )
 
 
+# Per-service additional required secrets (Phase 16: idx-journal's GraphQL PAT).
+REQUIRED_SECRET_ENV_BY_SERVICE: dict[str, tuple[str, ...]] = {
+    "idx-journal": ("IDX_GITHUB_TOKEN",),
+}
+
+
 def _containers(service: dict[str, Any]) -> list[dict[str, Any]]:
     return service.get("spec", {}).get("template", {}).get("spec", {}).get("containers", []) or []
 
 
-def find_violations(service: dict[str, Any]) -> list[str]:
+def find_violations(
+    service: dict[str, Any], *, extra_required: tuple[str, ...] = ()
+) -> list[str]:
     """Returns an empty list on PASS. Each string names an env var, never its literal value."""
+    required_all = REQUIRED_SECRET_ENV + tuple(extra_required)
     violations: list[str] = []
     seen_as_secret: set[str] = set()
     seen_as_plaintext: set[str] = set()
@@ -67,7 +76,7 @@ def find_violations(service: dict[str, Any]) -> list[str]:
                 seen_as_plaintext.add(name)
                 value = str(env_item["value"])
 
-                if name in REQUIRED_SECRET_ENV:
+                if name in required_all:
                     violations.append(
                         f"{name} is a required secret but is set as a plaintext value, not "
                         "valueFrom.secretKeyRef"
@@ -86,7 +95,7 @@ def find_violations(service: dict[str, Any]) -> list[str]:
                     )
                     continue
 
-    for required in REQUIRED_SECRET_ENV:
+    for required in required_all:
         if required not in seen_as_secret and required not in seen_as_plaintext:
             violations.append(f"{required} is missing entirely -- expected a secretKeyRef")
 
@@ -140,7 +149,8 @@ def main() -> int:
         service = _describe_service(args.service, args.region, args.project)
         service_label = args.service
 
-    violations = find_violations(service)
+    extra_required = REQUIRED_SECRET_ENV_BY_SERVICE.get(args.service or "", ())
+    violations = find_violations(service, extra_required=extra_required)
 
     if violations:
         print(
@@ -154,7 +164,8 @@ def main() -> int:
 
     print(
         f"OK: {service_label} has no plaintext secret-like env vars and all "
-        f"{len(REQUIRED_SECRET_ENV)} required secrets are Secret Manager references"
+        f"{len(REQUIRED_SECRET_ENV) + len(extra_required)} required secrets are Secret Manager "
+        "references"
     )
     return 0
 

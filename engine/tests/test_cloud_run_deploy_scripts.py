@@ -57,6 +57,14 @@ FIXTURE_CONFIG: dict[str, Any] = {
             "allowed_github_ids": "278754547",
             "oauth_kv_table": "mcp_oauth_kv",
         },
+        "idx-journal": {
+            "module": "mcp_servers.idx_journal.server",
+            "secret_prefix": "vinn-idx-journal",
+            "github_oauth_client_id": "Ov23journaltest",
+            "allowed_github_ids": "135119143",
+            "oauth_kv_table": "mcp_oauth_kv_journal",
+            "extra_secrets": {"IDX_GITHUB_TOKEN": "vinn-idx-journal-github-token"},
+        },
     },
 }
 
@@ -128,6 +136,72 @@ def test_secrets_flag() -> None:
         "IDX_MCP_JWT_SIGNING_KEY=vinn-spike-jwt-signing-key:latest,"
         "IDX_MCP_STORAGE_ENCRYPTION_KEY=vinn-spike-storage-encryption-key:latest"
     )
+
+
+def test_secrets_flag_idx_data_has_no_extra_pairs() -> None:
+    flag = dcr.secrets_flag(FIXTURE_CONFIG, "idx-data")
+    assert flag.count("=") == 5  # flag prefix + 4 pairs
+    assert "IDX_GITHUB_TOKEN" not in flag
+
+
+def test_secrets_flag_idx_journal_appends_github_token() -> None:
+    assert dcr.secrets_flag(FIXTURE_CONFIG, "idx-journal") == (
+        "--set-secrets=IDX_POSTGRES_DSN=vinn-idx-data-postgres-dsn:latest,"
+        "IDX_GITHUB_OAUTH_CLIENT_SECRET=vinn-idx-journal-github-oauth-client-secret:latest,"
+        "IDX_MCP_JWT_SIGNING_KEY=vinn-idx-journal-jwt-signing-key:latest,"
+        "IDX_MCP_STORAGE_ENCRYPTION_KEY=vinn-idx-journal-storage-encryption-key:latest,"
+        "IDX_GITHUB_TOKEN=vinn-idx-journal-github-token:latest"
+    )
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"github_token": "vinn-ok"},
+        {"IDX_GITHUB_TOKEN": "Bad_Secret"},
+        {"IDX_POSTGRES_DSN": "vinn-ok"},
+    ],
+)
+def test_secrets_flag_rejects_malformed_extra_secrets(extra: dict[str, str]) -> None:
+    cfg = json.loads(json.dumps(FIXTURE_CONFIG))
+    cfg["services"]["idx-journal"]["extra_secrets"] = extra
+    with pytest.raises(ValueError, match="extra_secrets"):
+        dcr.secrets_flag(cfg, "idx-journal")
+
+
+def test_build_env_idx_journal_refuses_empty_client_id() -> None:
+    cfg = json.loads(json.dumps(FIXTURE_CONFIG))
+    cfg["services"]["idx-journal"]["github_oauth_client_id"] = ""
+    with pytest.raises(ValueError, match="github_oauth_client_id"):
+        dcr.build_env(cfg, "idx-journal")
+
+
+def test_build_env_idx_journal() -> None:
+    env = dcr.build_env(FIXTURE_CONFIG, "idx-journal")
+    assert len(env) == 7
+    assert env["IDX_MCP_MODULE"] == "mcp_servers.idx_journal.server"
+    assert env["IDX_MCP_OAUTH_KV_TABLE"] == "mcp_oauth_kv_journal"
+    assert env["IDX_MCP_BASE_URL"] == "https://idx-journal-123456789012.us-west1.run.app"
+
+
+def test_deploy_argv_idx_journal(tmp_path: Path) -> None:
+    argv = dcr.deploy_argv(FIXTURE_CONFIG, "idx-journal", tmp_path / "env-vars.yaml")
+    for element in ("--max-instances=1", "--min-instances=0", "--allow-unauthenticated", "--timeout=300"):
+        assert element in argv
+    assert not any(e.startswith(("--set-env-vars", "--update-env-vars")) for e in argv)
+    assert any("IDX_GITHUB_TOKEN=vinn-idx-journal-github-token:latest" in e for e in argv)
+
+
+def test_delete_argv_refuses_idx_journal() -> None:
+    with pytest.raises(ValueError):
+        dcr.delete_argv(FIXTURE_CONFIG, "idx-journal")
+
+
+def test_real_config_declares_idx_journal() -> None:
+    cfg = dcr.load_config(Path(__file__).resolve().parents[2] / "infra" / "cloud_run.json")
+    svc = cfg["services"]["idx-journal"]
+    assert svc["oauth_kv_table"] == "mcp_oauth_kv_journal"
+    assert svc["extra_secrets"] == {"IDX_GITHUB_TOKEN": "vinn-idx-journal-github-token"}
 
 
 def test_deploy_argv_contains_required_flags_and_excludes_forbidden_ones(tmp_path: Path) -> None:

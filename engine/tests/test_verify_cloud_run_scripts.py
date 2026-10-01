@@ -274,6 +274,27 @@ def _required_secret_env_items() -> list[dict[str, Any]]:
     ]
 
 
+def test_find_violations_extra_required_missing() -> None:
+    service = _service(_required_secret_env_items())
+    assert secrets_mod.find_violations(service) == []
+    violations = secrets_mod.find_violations(service, extra_required=("IDX_GITHUB_TOKEN",))
+    assert any(
+        "IDX_GITHUB_TOKEN is missing entirely -- expected a secretKeyRef" in v for v in violations
+    )
+
+
+def test_find_violations_extra_required_plaintext() -> None:
+    service = _service(
+        _required_secret_env_items() + [{"name": "IDX_GITHUB_TOKEN", "value": "x"}]
+    )
+    violations = secrets_mod.find_violations(service, extra_required=("IDX_GITHUB_TOKEN",))
+    assert any("IDX_GITHUB_TOKEN is a required secret but is set as a plaintext value" in v for v in violations)
+
+
+def test_required_secret_env_by_service_idx_journal() -> None:
+    assert secrets_mod.REQUIRED_SECRET_ENV_BY_SERVICE["idx-journal"] == ("IDX_GITHUB_TOKEN",)
+
+
 def test_find_violations_dsn_literal_by_name() -> None:
     service = _service(
         [{"name": "IDX_POSTGRES_DSN", "value": "postgresql://u:p@h/db"}]

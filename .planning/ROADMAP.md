@@ -128,7 +128,7 @@ Plans:
 - [x] 16-07-PLAN.md — backends.py factory, server.py stdio/http+auth branch (fail closed), backend-aware journal_health (D-04) [wave 4]
 - [x] 16-08-PLAN.md — Live contract test (`live` marker): local/fake/graphql params, real-API race, lost response, blob parity [wave 4]
 - [x] 16-09-PLAN.md — reads.py onto the backend (read-at-HEAD, D-10) + no-disk read proofs [wave 5]
-- [ ] 16-10-PLAN.md — update_position/append_event/commit_decision render-then-commit; commit_decision as ONE mutation (JRNL-12) [wave 6]
+- [x] 16-10-PLAN.md — update_position/append_event/commit_decision render-then-commit; commit_decision as ONE mutation (JRNL-12) [wave 6]
 - [ ] 16-11-PLAN.md — write_analysis_artifact onto the backend, dead local machinery removed, SC #1 end-to-end, RUNBOOK Phase 16 [wave 7]
 - [ ] 16-12-PLAN.md — Deploy idx-journal to Cloud Run in deny-all mode; OAuth App; prove gates and allowlist denial (D-07) [wave 8]
 - [ ] 16-13-PLAN.md — Real allowlist; reversible live write pair from a remote connector; Mac fast-forward; rollback drill; SC #4 recorded as not triggered [wave 9]
@@ -267,7 +267,7 @@ Plans:
 | 13. Cloud Foundation — Sizing & CAS Spike | 6/6 | Complete   | 2026-09-15 |
 | 14. idx-data to Cloud Run (read-only) | 9/9 | Complete   | 2026-09-28 |
 | 15. Mac Split-Brain Fix | 5/5 | Complete    | 2026-09-30 |
-| 16. idx-journal to Cloud Run (GraphQLBackend cutover) | 9/13 | In Progress|  |
+| 16. idx-journal to Cloud Run (GraphQLBackend cutover) | 10/13 | In Progress|  |
 | 17. Concentration Cap Removal | 0/TBD | Not started | - |
 | 18. Reflection & Lessons Agent | 0/TBD | Not started | - |
 | 19. Backlog Seeds — Manual Disclosure & Quarterly De-cumulation | 0/TBD | Not started | - |

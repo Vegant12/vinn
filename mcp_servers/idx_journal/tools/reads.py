@@ -6,7 +6,7 @@ prior analysis artifacts, and the journal's own health.
 
 Phase 16 (D-01/D-03): every read goes through `JournalBackend` (`get_backend()`) at ONE head
 snapshot, so the same code path serves stdio (LocalCloneBackend) and Cloud Run (GraphQLBackend).
-There is no repo-root constant, no git subprocess and no filesystem path here. Stdio reads are
+There is no repo-root constant, no git process calls and no filesystem path here. Stdio reads are
 at HEAD (D-10): an uncommitted working-tree file is invisible by design. `get_position` uses
 `read_head` (fetch and fast-forward under stdio) so the CAS tokens it returns are commit-able.
 `read_policy` reads policy at HEAD through the backend and never the policy/ copy baked into

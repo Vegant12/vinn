@@ -15,9 +15,11 @@ equal payloads from both backends.
 from __future__ import annotations
 
 import datetime as dt
+import json
 import os
+import re
 import uuid
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +27,7 @@ import anyio
 import httpx
 import pytest
 from fastmcp import Client
+from fastmcp.exceptions import ToolError
 
 from engine.config import get_settings
 from engine.journal.cas import git
@@ -269,3 +272,219 @@ def test_local_and_graphql_payloads_match(local_journal: Path) -> None:
 
     assert remote == local
     assert fake.mutation_count == 0
+
+
+
+# ---------------------------------------------------------------------------
+# 16-10: commit_decision as ONE mutation (JRNL-12) and the idempotency token (JRNL-11)
+# ---------------------------------------------------------------------------
+
+MADE_AT = "2026-09-30"
+
+
+def _decision_params(head: str, blob: str, **overrides: object) -> dict[str, object]:
+    params: dict[str, object] = {
+        "ticker": "BBCA",
+        "rating": "SELL",
+        "conviction": 4,
+        "reason": "T_STOP breached, thesis broken on CASA erosion.",
+        "horizon_days": 180,
+        "ref_price": 8100.0,
+        "ref_price_source": "test",
+        "expected_head": head,
+        "expected_blob": blob,
+        "made_at": MADE_AT,
+    }
+    params.update(overrides)
+    return params
+
+
+def _install_fake(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    files: dict[str, bytes],
+) -> FakeGitHub:
+    fake = FakeGitHub("Vegant12/fake", files, token=TOKEN)
+    set_backend_factory(
+        lambda: GraphQLBackend(
+            token=TOKEN,
+            repo="Vegant12/fake",
+            client=httpx.Client(transport=fake.transport()),
+            sleep=lambda _s: None,
+            resolve_delay_seconds=0,
+        )
+    )
+    empty = tmp_path / "empty"
+    empty.mkdir(parents=True, exist_ok=True)
+    monkeypatch.chdir(empty)
+    monkeypatch.setattr(backends_module, "REPO_ROOT", tmp_path / "does-not-exist")
+    return fake
+
+
+@pytest.fixture
+def install_fake(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Generator[Callable[[dict[str, bytes]], FakeGitHub]]:
+    def _install(files: dict[str, bytes]) -> FakeGitHub:
+        return _install_fake(tmp_path, monkeypatch, files)
+
+    try:
+        yield _install
+    finally:
+        set_backend_factory(None)
+
+
+def _ledger_ids(fake: FakeGitHub) -> list[str]:
+    text = fake.commits[fake.branch_head].tree["ledger/predictions.jsonl"].decode("utf-8")
+    return [json.loads(line)["id"] for line in text.splitlines()]
+
+
+def test_commit_decision_single_mutation(
+    install_fake: Callable[[dict[str, bytes]], FakeGitHub],
+) -> None:
+    fake = install_fake(_seed())
+    parent = fake.branch_head
+    env = call_tool(
+        "commit_decision",
+        params=_decision_params(parent, git_blob_sha(BBCA_BYTES)),
+    )
+    data = env["data"]
+
+    assert fake.mutation_count == 1
+    new = fake.commits[fake.branch_head]
+    assert new.parent == parent
+    old_tree = fake.commits[parent].tree
+    changed = {p for p in set(new.tree) | set(old_tree) if new.tree.get(p) != old_tree.get(p)}
+    assert changed == {"positions/BBCA.md", "ledger/predictions.jsonl"}
+
+    ids = _ledger_ids(fake)
+    assert len(ids) == 3 and ids.count(data["prediction_id"]) == 1
+    thesis = new.tree["positions/BBCA.md"].decode("utf-8")
+    assert "| DECISION |" in thesis
+    assert "rating: SELL" in thesis and "conviction: 4" in thesis
+    assert re.search(r"\[idem:[0-9a-f-]{36}\]$", new.message.splitlines()[0])
+    assert "Journal-Tool: commit_decision" in new.message
+    assert data["new_cas_head"] == fake.branch_head
+    assert data["new_cas_blob"] == git_blob_sha(new.tree["positions/BBCA.md"])
+    assert data["pushed"] is True and data["note"] is None
+
+
+def _case_stale_blob(files: dict[str, bytes]) -> dict[str, object]:
+    return {"expected_blob": "b" * 40}
+
+
+def _case_not_holding(files: dict[str, bytes]) -> dict[str, object]:
+    files["positions/BBCA.md"] = BBCA_BYTES.replace(b"status: HOLDING", b"status: SOLD")
+    return {}
+
+
+def _case_invalid_merge(files: dict[str, bytes]) -> dict[str, object]:
+    return {"stop": 9000.0}  # fixture buy_zone is [8900, 9350]
+
+
+def _case_malformed_ledger(files: dict[str, bytes]) -> dict[str, object]:
+    files["ledger/predictions.jsonl"] = b"this is not json\n"
+    return {}
+
+
+def _case_no_event_log(files: dict[str, bytes]) -> dict[str, object]:
+    files["positions/BBCA.md"] = BBCA_BYTES.replace(b"## Event log", b"## Something Else")
+    return {}
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        _case_stale_blob,
+        _case_not_holding,
+        _case_invalid_merge,
+        _case_malformed_ledger,
+        _case_no_event_log,
+    ],
+    ids=lambda f: f.__name__.removeprefix("_case_"),
+)
+def test_commit_decision_failures_leave_zero_commits(
+    install_fake: Callable[[dict[str, bytes]], FakeGitHub],
+    case: Callable[[dict[str, bytes]], dict[str, object]],
+) -> None:
+    files = _seed()
+    overrides = case(files)
+    fake = install_fake(files)
+    head_before = fake.branch_head
+    blob = git_blob_sha(files["positions/BBCA.md"])
+    params = _decision_params(head_before, blob)
+    params.update(overrides)
+
+    with pytest.raises(ToolError):
+        call_tool("commit_decision", params=params)
+
+    assert fake.mutation_count == 0
+    assert fake.branch_head == head_before
+
+
+def test_commit_decision_lost_response_is_idempotent(
+    install_fake: Callable[[dict[str, bytes]], FakeGitHub],
+) -> None:
+    fake = install_fake(_seed())
+    fake.drop_next_mutation_response = True
+    env = call_tool(
+        "commit_decision",
+        params=_decision_params(fake.branch_head, git_blob_sha(BBCA_BYTES)),
+    )
+    data = env["data"]
+
+    assert data["committed"] is True
+    assert fake.mutation_count == 1
+    assert _ledger_ids(fake).count(data["prediction_id"]) == 1
+
+
+def test_update_position_and_append_event_chain_on_graphql(
+    install_fake: Callable[[dict[str, bytes]], FakeGitHub],
+) -> None:
+    fake = install_fake(_seed())
+    env = call_tool(
+        "update_position",
+        ticker="BBCA",
+        patch={"stop": 8300.0},
+        reason="Tightening stop.",
+        expected_head=fake.branch_head,
+        expected_blob=git_blob_sha(BBCA_BYTES),
+    )
+    data = env["data"]
+    assert data["committed"] is True and fake.mutation_count == 1
+    assert re.search(r"\[idem:[0-9a-f-]{36}\]$", fake.history_messages()[0].splitlines()[0])
+
+    env2 = call_tool(
+        "append_event",
+        ticker="BBCA",
+        date="2026-09-30",
+        event_type="REVIEW",
+        note="Chained from returned tokens.",
+        expected_head=data["new_cas_head"],
+        expected_blob=data["new_cas_blob"],
+    )
+    assert env2["data"]["committed"] is True and fake.mutation_count == 2
+
+
+def test_commit_decision_render_parity(
+    local_journal: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    head = git(local_journal, "rev-parse", "HEAD").strip()
+    call_tool("commit_decision", params=_decision_params(head, git_blob_sha(BBCA_BYTES)))
+    local_thesis = (local_journal / "positions" / "BBCA.md").read_bytes()
+    assert git(local_journal, "show", "--name-only", "--format=", "HEAD").split() == [
+        "ledger/predictions.jsonl",
+        "positions/BBCA.md",
+    ]
+
+    fake = _install_fake(tmp_path / "gql", monkeypatch, _seed())
+    try:
+        call_tool(
+            "commit_decision",
+            params=_decision_params(fake.branch_head, git_blob_sha(BBCA_BYTES)),
+        )
+    finally:
+        set_backend_factory(None)
+    assert fake.commits[fake.branch_head].tree["positions/BBCA.md"] == local_thesis

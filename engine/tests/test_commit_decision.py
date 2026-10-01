@@ -13,6 +13,7 @@ the uniform assertion for every refusal path reached through `call_tool` below.
 from __future__ import annotations
 
 import datetime as dt
+import re
 from collections.abc import Generator
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -25,9 +26,11 @@ from pydantic import ValidationError
 
 from engine.checks import event_log, ledger_coverage
 from engine.config import get_settings
+from engine.journal.backend import LocalCloneBackend
 from engine.journal.cas import git, read_cas_token
 from engine.ledger.store import append_prediction, open_predictions, read_predictions
 from engine.schema.prediction import PredictionRow
+from mcp_servers.idx_journal import backends as backends_module
 from mcp_servers.idx_journal.server import mcp
 from mcp_servers.idx_journal.tools import writes as writes_module
 from mcp_servers.idx_journal.tools.writes import CommitDecisionParams, _build_transaction
@@ -64,6 +67,7 @@ def journal_repo(
     git(scratch_repo, "push", "-q", "origin", "main")
 
     monkeypatch.setattr(writes_module, "REPO_ROOT", scratch_repo)
+    monkeypatch.setattr(backends_module, "REPO_ROOT", scratch_repo)
     yield scratch_repo
 
 
@@ -138,6 +142,10 @@ def _seed_open_prediction(repo: Path) -> PredictionRow:
         note=None,
     )
     append_prediction(repo / "ledger" / "predictions.jsonl", row)
+    # Tools read at HEAD, never the working tree: the seeded row must be committed to be seen.
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "seed open prediction")
+    git(repo, "push", "-q", "origin", "main")
     return row
 
 
@@ -196,21 +204,21 @@ def test_fv_method_without_fair_value_raises() -> None:
 def test_build_transaction_thesis_hash_is_pre_edit_head_and_blob(journal_repo: Path) -> None:
     head_before, blob_before = _tokens(journal_repo)
     params = CommitDecisionParams.model_validate(_decision_kwargs(journal_repo))
-    row, _merged, _event_row, _warnings = _build_transaction(journal_repo, params)
+    row = _build_transaction(LocalCloneBackend(journal_repo), params).row
     assert row.thesis_hash == blob_before
     assert row.thesis_hash_commit == head_before
 
 
 def test_build_transaction_matures_at_and_backdated_coherent(journal_repo: Path) -> None:
     params = CommitDecisionParams.model_validate(_decision_kwargs(journal_repo))
-    row, _merged, _event_row, _warnings = _build_transaction(journal_repo, params)
+    row = _build_transaction(LocalCloneBackend(journal_repo), params).row
     assert row.matures_at == row.made_at + dt.timedelta(days=params.horizon_days)
     assert row.backdated == (row.made_at < row.recorded_at)
 
 
 def test_build_transaction_made_at_defaults_to_today(journal_repo: Path) -> None:
     params = CommitDecisionParams.model_validate(_decision_kwargs(journal_repo))
-    row, _merged, _event_row, _warnings = _build_transaction(journal_repo, params)
+    row = _build_transaction(LocalCloneBackend(journal_repo), params).row
     assert row.made_at == row.recorded_at
     assert row.backdated is False
 
@@ -220,14 +228,14 @@ def test_build_transaction_past_made_at_sets_backdated_true(journal_repo: Path) 
     # last_reviewed-precedes-first_covered check refuses the merge -- a separate, correct rule.
     past = dt.date(2026, 1, 1)
     params = CommitDecisionParams.model_validate(_decision_kwargs(journal_repo, made_at=past))
-    row, _merged, _event_row, _warnings = _build_transaction(journal_repo, params)
+    row = _build_transaction(LocalCloneBackend(journal_repo), params).row
     assert row.made_at == past
     assert row.backdated is True
 
 
 def test_build_transaction_security_id_from_frontmatter(journal_repo: Path) -> None:
     params = CommitDecisionParams.model_validate(_decision_kwargs(journal_repo))
-    row, _merged, _event_row, _warnings = _build_transaction(journal_repo, params)
+    row = _build_transaction(LocalCloneBackend(journal_repo), params).row
     assert row.security_id == SECURITY_ID
 
 
@@ -235,7 +243,7 @@ def test_build_transaction_invalid_merge_raises_before_returning(journal_repo: P
     # Fixture's buy_zone is [8900, 9350]; a stop >= 8900 violates "stop below buy_zone[0]".
     params = CommitDecisionParams.model_validate(_decision_kwargs(journal_repo, stop=9000.0))
     with pytest.raises(ToolError):
-        _build_transaction(journal_repo, params)
+        _build_transaction(LocalCloneBackend(journal_repo), params)
 
 
 def test_build_transaction_stacked_open_prediction_warns_not_refuses(
@@ -243,7 +251,8 @@ def test_build_transaction_stacked_open_prediction_warns_not_refuses(
 ) -> None:
     existing = _seed_open_prediction(journal_repo)
     params = CommitDecisionParams.model_validate(_decision_kwargs(journal_repo))
-    row, _merged, _event_row, warnings = _build_transaction(journal_repo, params)
+    tx = _build_transaction(LocalCloneBackend(journal_repo), params)
+    row, warnings = tx.row, tx.warnings
     assert row is not None  # not refused
     assert any("open prediction" in w for w in warnings)
     assert any(str(existing.id) in w for w in warnings)
@@ -253,7 +262,7 @@ def test_build_transaction_unchanged_rating_conviction_warns(journal_repo: Path)
     params = CommitDecisionParams.model_validate(
         _decision_kwargs(journal_repo, rating="BUY", conviction=3)
     )
-    _row, _merged, _event_row, warnings = _build_transaction(journal_repo, params)
+    warnings = _build_transaction(LocalCloneBackend(journal_repo), params).warnings
     assert any("unchanged" in w for w in warnings)
 
 
@@ -266,7 +275,7 @@ def test_build_transaction_sold_position_refused(journal_repo: Path) -> None:
 
     params = CommitDecisionParams.model_validate(_decision_kwargs(journal_repo))
     with pytest.raises(ToolError) as excinfo:
-        _build_transaction(journal_repo, params)
+        _build_transaction(LocalCloneBackend(journal_repo), params)
     assert "HOLDING" in str(excinfo.value)
 
 
@@ -282,7 +291,7 @@ def test_build_transaction_missing_rating_field_raises_tool_error(journal_repo: 
 
     params = CommitDecisionParams.model_validate(_decision_kwargs(journal_repo))
     with pytest.raises(ToolError) as excinfo:
-        _build_transaction(journal_repo, params)
+        _build_transaction(LocalCloneBackend(journal_repo), params)
     assert "rating" in str(excinfo.value)
 
 
@@ -326,8 +335,8 @@ def test_one_commit_contains_both_files(journal_repo: Path) -> None:
 
 
 def test_atomic_or_nothing(journal_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """JRNL-04's atomicity proof: an injected ledger-append failure leaves both files
-    byte-identical and makes no commit."""
+    """JRNL-12's atomicity proof: an injected ledger-render failure happens before any commit, so
+    both files stay byte-identical and no commit is made."""
     pos_path = journal_repo / REL_PATH
     ledger_path = journal_repo / "ledger" / "predictions.jsonl"
     pos_before = pos_path.read_bytes()
@@ -337,7 +346,7 @@ def test_atomic_or_nothing(journal_repo: Path, monkeypatch: pytest.MonkeyPatch) 
     def _boom(*_args: object, **_kwargs: object) -> None:
         raise RuntimeError("simulated ledger append failure")
 
-    monkeypatch.setattr(writes_module, "append_prediction", _boom)
+    monkeypatch.setattr(writes_module, "render_appended_prediction", _boom)
 
     with pytest.raises(ToolError):
         call_tool("commit_decision", params=_decision_kwargs(journal_repo))
@@ -370,10 +379,11 @@ def test_atomic_on_invalid_frontmatter(journal_repo: Path) -> None:
 def test_commit_subject(journal_repo: Path) -> None:
     call_tool("commit_decision", params=_decision_kwargs(journal_repo))
     subject = git(journal_repo, "log", "-1", "--format=%s")
-    assert subject == (
+    assert subject.startswith(
         "journal(JRNL-04): BBCA BUY conv3 -> SELL conv4 -- "
-        "T_STOP breached, thesis broken on CASA erosion."
+        "T_STOP breached, thesis broken on CASA erosion. [idem:"
     )
+    assert re.search(r"^journal\(JRNL-04\): BBCA .* \[idem:[0-9a-f-]{36}\]$", subject)
 
 
 def test_commit_body_has_trailers(journal_repo: Path) -> None:
@@ -397,7 +407,7 @@ def test_commit_decision_thesis_hash_is_pre_edit(journal_repo: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Task 2: commit_decision -- INT-02, refusals, push tolerance, CI checks
+# Task 2: commit_decision -- INT-02, refusals, push-strict rollback, CI checks
 # ---------------------------------------------------------------------------
 
 
@@ -444,19 +454,46 @@ def test_unwritable_journal_raises_first(journal_repo: Path) -> None:
     assert "journal is not writable" in str(excinfo.value)
 
 
-def test_push_failure_keeps_commit(
-    scratch_repo: Path, monkeypatch: pytest.MonkeyPatch
+def test_push_rejected_is_rolled_back(
+    journal_repo: Path, scratch_remote: Path
 ) -> None:
-    _seed(scratch_repo)
-    git(scratch_repo, "remote", "add", "origin", "/nonexistent/does-not-exist.git")
-    monkeypatch.setattr(writes_module, "REPO_ROOT", scratch_repo)
+    """D-10: a rejected push un-lands the commit; both files restored, HEAD unchanged."""
+    hook = scratch_remote / "hooks" / "pre-receive"
+    hook.write_text("#!/bin/sh\necho rejected-by-test >&2\nexit 1\n", encoding="utf-8")
+    hook.chmod(0o755)
+    head_before = git(journal_repo, "rev-parse", "HEAD").strip()
+    kwargs = _decision_kwargs(journal_repo)
+    with pytest.raises(ToolError) as excinfo:
+        call_tool("commit_decision", params=kwargs)
+    assert "rolled back" in str(excinfo.value)
+    assert git(journal_repo, "rev-parse", "HEAD").strip() == head_before
+    assert git(journal_repo, "status", "--porcelain", "--", REL_PATH,
+               "ledger/predictions.jsonl").strip() == ""
 
-    env = call_tool("commit_decision", params=_decision_kwargs(scratch_repo))
+
+def test_local_commit_trailers_and_exactly_two_paths(journal_repo: Path) -> None:
+    env = call_tool("commit_decision", params=_decision_kwargs(journal_repo))
     data = env["data"]
     assert isinstance(data, dict)
-    assert data["committed"] is True
-    assert data["pushed"] is False
-    assert data["note"] is not None and "NOT pushed" in data["note"]
+    files = git(journal_repo, "show", "--name-only", "--pretty=format:", "HEAD").split()
+    assert sorted(files) == ["ledger/predictions.jsonl", "positions/BBCA.md"]
+    body = git(journal_repo, "log", "-1", "--format=%b")
+    for trailer in ("Prediction-Id:", "Thesis-Hash:", "Thesis-Hash-Commit:", "Matures-At:",
+                    "Journal-Tool: commit_decision"):
+        assert trailer in body
+    assert data["new_cas_head"] == git(journal_repo, "rev-parse", "HEAD").strip()
+    assert data["new_cas_blob"] == git(journal_repo, "rev-parse", f"HEAD:{REL_PATH}").strip()
+
+
+def test_dirty_thesis_refuses_decision(journal_repo: Path) -> None:
+    path = journal_repo / REL_PATH
+    path.write_text(path.read_text(encoding="utf-8") + "\nlocal edit\n", encoding="utf-8")
+    dirty = path.read_bytes()
+    kwargs = _decision_kwargs(journal_repo)
+    with pytest.raises(ToolError) as excinfo:
+        call_tool("commit_decision", params=kwargs)
+    assert "uncommitted local edits" in str(excinfo.value)
+    assert path.read_bytes() == dirty
 
 
 def test_event_log_check_passes(

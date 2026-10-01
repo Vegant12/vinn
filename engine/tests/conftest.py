@@ -66,17 +66,29 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         help="run tests marked `integration` against the live Postgres named by "
         "IDX_POSTGRES_TEST_DSN",
     )
+    parser.addoption(
+        "--run-live",
+        action="store_true",
+        default=False,
+        help="run tests marked `live` against the real GitHub API (scratch repo); needs "
+        "JOURNAL_CONTRACT_GITHUB_PAT",
+    )
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
-    if config.getoption("--run-integration"):
-        return
-    skip = pytest.mark.skip(
+    run_integration = config.getoption("--run-integration")
+    run_live = config.getoption("--run-live")
+    skip_integration = pytest.mark.skip(
         reason="needs --run-integration and a live Postgres (docker compose up -d postgres)"
     )
+    skip_live = pytest.mark.skip(
+        reason="needs --run-live and JOURNAL_CONTRACT_GITHUB_PAT (real GitHub API, scratch repo)"
+    )
     for item in items:
-        if "integration" in item.keywords:
-            item.add_marker(skip)
+        if not run_integration and "integration" in item.keywords:
+            item.add_marker(skip_integration)
+        if not run_live and "live" in item.keywords:
+            item.add_marker(skip_live)
 
 
 @pytest.fixture

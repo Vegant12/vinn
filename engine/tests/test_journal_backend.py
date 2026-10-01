@@ -10,6 +10,8 @@ return value -- the same "re-derive from real history" rule the CAS spike used.
 """
 from __future__ import annotations
 
+import datetime as dt
+import os
 import subprocess
 from collections.abc import Generator
 from pathlib import Path
@@ -342,3 +344,117 @@ def test_l12_restore_on_rollback_restores_worktree(
     assert (repo / "keep.txt").read_bytes() == b"k2-uncommitted\n"
     status = git(repo, "status", "--porcelain", "--untracked-files=no").splitlines()
     assert status == [" M keep.txt"]
+
+
+# --- Phase 16 read contract (R1-R8) ---
+
+
+def test_r1_head_does_not_fetch(
+    local: tuple[LocalCloneBackend, Path, Path], tmp_path: Path
+) -> None:
+    backend, repo, bare = local
+    before = backend.head()
+    new = _push_from_second(bare, tmp_path / "c2")
+    assert backend.head() == before == _head(repo)
+    assert len(before) == 40 and before == before.lower()
+    head, _ = backend.read_head("a.txt")  # fetch + ff
+    assert head == new
+    assert backend.head() == new
+
+
+def test_r2_reads_ignore_lock(local: tuple[LocalCloneBackend, Path, Path]) -> None:
+    backend, repo, _bare = local
+    head = backend.head()
+    with journal_lock(repo, timeout=0.1):
+        assert backend.head() == head
+        assert backend.list_dir("nope", at=head) is None
+        assert backend.read_file("a.txt", at=head) == b"v1\n"
+        assert backend.last_commit_date("a.txt", at=head) is not None
+
+
+def test_r3_read_files_batch(backend_factory: tuple[Any, Path]) -> None:
+    backend, _ = backend_factory
+    head = backend.head()
+    assert backend.read_files(["a.txt", "missing.txt"], at=head) == {
+        "a.txt": b"v1\n",
+        "missing.txt": None,
+    }
+
+
+def test_r4_list_dir_blobs_only(backend_factory: tuple[Any, Path]) -> None:
+    backend, _ = backend_factory
+    repo = backend.repo_root
+    (repo / "positions" / "sub").mkdir(parents=True)
+    (repo / "positions" / "BBCA.md").write_bytes(b"b\n")
+    (repo / "positions" / "AAAA.md").write_bytes(b"a\n")
+    (repo / "positions" / "sub" / "x.md").write_bytes(b"x\n")
+    git(repo, "add", "positions")
+    git(repo, "commit", "-qm", "positions")
+    head = backend.head()
+    assert backend.list_dir("positions", at=head) == ["AAAA.md", "BBCA.md"]
+    assert backend.list_dir("nope", at=head) is None
+    assert backend.list_dir("a.txt", at=head) is None  # a file, not a tree
+
+
+def test_r5_list_dir_committed_only(local: tuple[LocalCloneBackend, Path, Path]) -> None:
+    backend, repo, _bare = local
+    (repo / "positions").mkdir()
+    (repo / "positions" / "OLD.md").write_bytes(b"o\n")
+    git(repo, "add", "positions")
+    git(repo, "commit", "-qm", "old")
+    (repo / "positions" / "NEW.md").write_bytes(b"n\n")  # untracked: invisible (D-10)
+    assert backend.list_dir("positions", at=backend.head()) == ["OLD.md"]
+
+
+def test_r6_last_commit_date_jakarta(backend_factory: tuple[Any, Path]) -> None:
+    backend, _ = backend_factory
+    repo = backend.repo_root
+    (repo / "dated.txt").write_bytes(b"d\n")
+    git(repo, "add", "dated.txt")
+    env = {**os.environ, "GIT_COMMITTER_DATE": "2026-09-29T20:30:00+00:00"}
+    subprocess.run(["git", "commit", "-qm", "dated"], cwd=repo, env=env, check=True)
+    head = backend.head()
+    assert backend.last_commit_date("dated.txt", at=head) == dt.date(2026, 9, 30)
+    assert backend.last_commit_date("never-touched.txt", at=head) is None
+
+
+@pytest.mark.parametrize("bad", ["../x", "/abs", ".git/config"])
+def test_r7_read_paths_validated(backend_factory: tuple[Any, Path], bad: str) -> None:
+    backend, _ = backend_factory
+    head = backend.head()
+    with pytest.raises(ValueError, match="illegal journal path"):
+        backend.list_dir(bad, at=head)
+    with pytest.raises(ValueError, match="illegal journal path"):
+        backend.read_file(bad, at=head)
+    with pytest.raises(ValueError, match="illegal journal path"):
+        backend.read_files([bad], at=head)
+    with pytest.raises(ValueError, match="illegal journal path"):
+        backend.last_commit_date(bad, at=head)
+
+
+def test_r8_last_commit_oid(backend_factory: tuple[Any, Path]) -> None:
+    backend, bare = backend_factory
+    assert backend.last_commit_oid is None
+    head, _ = backend.read_head("a.txt")
+    assert backend.commit([FileChange("a.txt", b"v2\n")], expected_head=head, message="m")
+    assert backend.last_commit_oid == _origin_tip(bare)
+    assert backend.last_commit_oid is not None and len(backend.last_commit_oid) == 40
+    head, _ = backend.read_head("a.txt")
+    assert backend.commit([FileChange("a.txt", b"v2\n")], expected_head=head, message="m") is None
+    assert backend.last_commit_oid is None
+
+
+def test_l_dirty_paths(local: tuple[LocalCloneBackend, Path, Path]) -> None:
+    backend, repo, _bare = local
+    (repo / "positions").mkdir()
+    (repo / "positions" / "BBCA.md").write_bytes(b"b\n")
+    git(repo, "add", "positions")
+    git(repo, "commit", "-qm", "pos")
+    paths = ["positions/BBCA.md", "a.txt"]
+    assert backend.dirty_paths(paths) == []
+    (repo / "positions" / "BBCA.md").write_bytes(b"edited\n")
+    assert backend.dirty_paths(paths) == ["positions/BBCA.md"]
+    git(repo, "add", "positions/BBCA.md")  # staged still counts
+    assert backend.dirty_paths(paths) == ["positions/BBCA.md"]
+    (repo / "untracked.md").write_bytes(b"u\n")
+    assert backend.dirty_paths([*paths, "untracked.md"]) == ["positions/BBCA.md", "untracked.md"]

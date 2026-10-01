@@ -7,7 +7,8 @@ Postgres URL and Phase 8 adds an MCP token. Phase 3 has now added the Postgres U
 added no MCP token -- D-05/D-06 put both MCP servers on local stdio, where the process-spawn
 boundary is the authentication and there is no credential to hold; it added the two journal
 lock/CAS tuning fields below instead. Phase 14 adds the fields idx-data's http transport needs
-on Cloud Run (mcp_transport onward, below).
+on Cloud Run (mcp_transport onward, below). Phase 16 adds the journal repo/branch fields and
+repurposes github_token as idx-journal's GraphQLBackend PAT on Cloud Run.
 """
 from __future__ import annotations
 
@@ -46,8 +47,9 @@ class Settings(BaseSettings):
     pace_min_seconds: float = 2.0  # IDX_PACE_MIN_SECONDS
     pace_max_seconds: float = 5.0  # IDX_PACE_MAX_SECONDS
     ssh_key_path: Path | None = None  # IDX_SSH_KEY_PATH
-    # IDX_GITHUB_TOKEN -- unused since D-01 dropped the GraphQL journal path; kept so an
-    # existing .env does not fail extra="forbid"
+    # IDX_GITHUB_TOKEN -- fine-grained PAT (Contents RW on journal_github_repo) used by
+    # idx-journal's GraphQLBackend on Cloud Run (Phase 16); arrives via
+    # --set-secrets, never plaintext (CLOUD-06). Unused on the Mac.
     github_token: SecretStr | None = None
 
     # No default value on purpose -- an unset DSN must fail at the call site rather than
@@ -102,6 +104,10 @@ class Settings(BaseSettings):
     # IDX_MCP_ALLOWED_GITHUB_IDS: comma-separated numeric GitHub user ids
     mcp_allowed_github_ids: str | None = None
     mcp_oauth_kv_table: str = "mcp_oauth_kv"  # IDX_MCP_OAUTH_KV_TABLE
+
+    # Phase 16 / JRNL-11: repository and branch idx-journal's GraphQLBackend reads and commits to.
+    journal_github_repo: str = "Vegant12/vinn"  # IDX_JOURNAL_GITHUB_REPO
+    journal_github_branch: str = "main"  # IDX_JOURNAL_GITHUB_BRANCH
 
 
 def assert_env_file_permissions(path: Path) -> None:

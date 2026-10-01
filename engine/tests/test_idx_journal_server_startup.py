@@ -18,6 +18,7 @@ the pre-fix `mcp_servers/idx_journal/tools/reads.py`, which imported `REPO_ROOT`
 """
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -62,3 +63,25 @@ def test_dash_m_invocation_writes_nothing_to_stdout() -> None:
     )
 
     assert result.stdout == "", f"`-m` invocation wrote to stdout: {result.stdout!r}"
+
+
+def test_http_transport_fails_closed_without_pat(tmp_path: Path) -> None:
+    """D-06: under http the server must refuse to start without IDX_GITHUB_TOKEN (and, behind it,
+    the OAuth/allowlist settings). cwd is an empty tmp dir so no .env can supply them."""
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if not k.startswith(("IDX_GITHUB", "IDX_MCP", "IDX_JOURNAL"))
+    }
+    env.update({"IDX_MCP_TRANSPORT": "http", "IDX_EGRESS_LABEL": "test"})
+    env["PYTHONPATH"] = str(REPO_ROOT)
+    result = subprocess.run(
+        [sys.executable, "-c", "import mcp_servers.idx_journal.server"],
+        capture_output=True,
+        text=True,
+        cwd=tmp_path,
+        env=env,
+        timeout=60,
+    )
+    assert result.returncode != 0
+    assert "IDX_GITHUB_TOKEN" in result.stderr, result.stderr

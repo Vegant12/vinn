@@ -21,8 +21,10 @@ from engine.ledger.store import (
     graded_count,
     load_conviction_scale,
     open_predictions,
+    parse_conviction_scale,
     parse_predictions,
     read_predictions,
+    render_appended_prediction,
     render_graded_fields,
     write_graded_fields,
 )
@@ -482,3 +484,46 @@ def test_render_graded_fields_never_touches_filesystem(tmp_path: Path) -> None:
     text = REAL_LEDGER.read_text(encoding="utf-8")
     render_graded_fields(text, {BBCA_ID: _PATCH}, source=str(tmp_path / "predictions.jsonl"))
     assert list(tmp_path.iterdir()) == []
+
+
+# ---------------------------------------------------------------------------
+# render_appended_prediction / parse_conviction_scale -- pure cores (Phase 16 / JRNL-12)
+# ---------------------------------------------------------------------------
+
+
+def test_render_appended_prediction_empty_text() -> None:
+    row = _make_row()
+    assert render_appended_prediction("", row, source="x") == row.model_dump_json() + "\n"
+
+
+def test_render_appended_prediction_keeps_prefix_byte_identical() -> None:
+    text = REAL_LEDGER.read_text(encoding="utf-8")
+    row = _make_row()
+    out = render_appended_prediction(text, row, source="x")
+    assert out == text + row.model_dump_json() + "\n"
+
+
+def test_render_appended_prediction_duplicate_id_raises() -> None:
+    text = REAL_LEDGER.read_text(encoding="utf-8")
+    dup = _make_row()
+    dup.id = BBCA_ID
+    with pytest.raises(ValueError, match=f"prediction id {BBCA_ID} already exists in x"):
+        render_appended_prediction(text, dup, source="x")
+
+
+def test_render_appended_prediction_malformed_text_raises() -> None:
+    with pytest.raises(LedgerFormatError):
+        render_appended_prediction('{"a": 1}', _make_row(), source="x")
+
+
+def test_parse_conviction_scale_matches_load_on_real_file() -> None:
+    text = REAL_CONVICTION_SCALE.read_text(encoding="utf-8")
+    parsed = parse_conviction_scale(text, source="policy/conviction-scale.yml")
+    assert parsed == load_conviction_scale(REAL_CONVICTION_SCALE)
+
+
+def test_parse_conviction_scale_errors_name_source() -> None:
+    with pytest.raises(ValueError, match="s: empty or unparseable YAML"):
+        parse_conviction_scale("", source="s")
+    with pytest.raises(ValueError, match="s: missing required key 'uncalibrated_until_graded'"):
+        parse_conviction_scale("schema_version: 1\n", source="s")

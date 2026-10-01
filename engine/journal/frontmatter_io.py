@@ -48,18 +48,27 @@ class RuamelYAMLHandler(YAMLHandler):
 HANDLER = RuamelYAMLHandler()
 
 
+def parse_thesis_bytes(data: bytes) -> frontmatter.Post:
+    """In-memory twin of read_thesis_file (e.g. for a git blob). Same handler."""
+    return frontmatter.loads(data.decode("utf-8"), handler=HANDLER)
+
+
+def render_thesis_bytes(post: frontmatter.Post) -> bytes:
+    """The ONE serializer for thesis files; write_thesis_file and both journal backends use it."""
+    text = frontmatter.dumps(post, handler=HANDLER)
+    if not text.endswith("\n"):
+        text += "\n"                                   # CRITICAL: dumps() strips the final
+    return text.encode("utf-8")                        #   newline -> "\ No newline at end
+                                                       #   of file" + a spurious diff line
+
+
 def read_thesis_file(path: str | Path) -> frontmatter.Post:
     """Read positions/<T>.md or watchlist/<T>.md. Same handler, same guarantees."""
     return frontmatter.load(Path(path), handler=HANDLER)
 
 
 def write_thesis_file(post: frontmatter.Post, path: str | Path) -> None:
-    text = frontmatter.dumps(post, handler=HANDLER)
-    if not text.endswith("\n"):
-        text += "\n"                                   # CRITICAL: dumps() strips the final
-    Path(path).write_text(                             #   newline -> "\ No newline at end
-        text, encoding="utf-8", newline="\n"           #   of file" + a spurious diff line
-    )
+    Path(path).write_bytes(render_thesis_bytes(post))
 
 
 # Back-compat aliases. RESEARCH E.2 named these read_position/write_position before the

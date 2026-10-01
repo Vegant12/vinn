@@ -147,34 +147,41 @@ def write_graded_fields(path: Path, updates: Mapping[UUID, Mapping[str, object]]
     return changed
 
 
+def render_appended_prediction(text: str, row: PredictionRow, *, source: str) -> str:
+    """Pure core of append_prediction: validate ledger `text` and `row`, and return `text` with
+    one new line appended. The prefix is returned byte-identical. Touches no file; the path
+    wrapper reads and writes. `source` names the origin in error messages."""
+    existing = parse_predictions(text, source=source)  # raises LedgerFormatError if malformed
+
+    if any(r.id == row.id for r in existing):
+        raise ValueError(f"prediction id {row.id} already exists in {source}")
+
+    # Re-validate through the full schema: `row` is typed as PredictionRow, but nothing stops a
+    # caller from building one via `model_construct` (bypassing __init__ validation). An invalid
+    # row must never reach the ledger.
+    validated = PredictionRow.model_validate(row.model_dump(mode="json"))
+    return text + validated.model_dump_json() + "\n"
+
+
 def append_prediction(path: Path, row: PredictionRow) -> None:
     """Append one new prediction row. LEDGER-02 / JRNL-04 / INT-02.
 
-    Follows write_graded_fields' discipline in the same direction: validate everything FIRST,
-    write SECOND. The existing file is re-read and re-validated through read_predictions before
-    a byte is appended, so a malformed ledger is refused rather than extended -- and every
-    existing line is left byte-identical, because this opens in append mode and never rewrites.
+    Follows write_graded_fields' discipline: validate everything FIRST, write SECOND. The whole
+    new content is rendered in memory (render_appended_prediction), so a malformed ledger or an
+    invalid row is refused before a byte is written. Every existing line is left byte-identical
+    because the rendered text is the old text plus one line.
 
     Raises ValueError if `row.id` already exists: a duplicate id would make
     write_graded_fields' `by_id` lookup ambiguous and silently grade the wrong row.
     """
-    existing = read_predictions(path)  # raises LedgerFormatError on a malformed file
-
-    if any(r.id == row.id for r in existing):
-        raise ValueError(f"prediction id {row.id} already exists in {path}")
-
-    # Re-validate through the full schema before writing: `row` is typed as PredictionRow, but
-    # nothing stops a caller from building one via `model_construct` (bypassing __init__
-    # validation). This is the write path where an invalid row must never reach disk.
-    validated = PredictionRow.model_validate(row.model_dump(mode="json"))
-    line = validated.model_dump_json()
+    text = path.read_text(encoding="utf-8") if path.exists() else ""
+    new = render_appended_prediction(text, row, source=str(path))
 
     path.parent.mkdir(parents=True, exist_ok=True)
-    # Append mode + exactly one trailing "\n" per line preserves read_predictions' "file must
-    # end with exactly one trailing newline" invariant with no special-casing -- getting this
-    # wrong produces a LedgerFormatError on the very next read.
-    with open(path, "a", encoding="utf-8", newline="\n") as fh:
-        fh.write(line + "\n")
+    # Exactly one trailing "\n" per line preserves parse_predictions' "file must end with exactly
+    # one trailing newline" invariant -- getting this wrong breaks the very next read.
+    with open(path, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(new)
 
 
 def open_predictions(
@@ -199,31 +206,38 @@ def load_conviction_scale(path: Path = CONVICTION_SCALE_PATH) -> ConvictionScale
     """Load policy/conviction-scale.yml, the single canonical source of the UNCALIBRATED
     threshold and the conviction->probability mapping. A missing file raises FileNotFoundError
     -- this fails closed rather than substituting a default (D-13)."""
-    yaml = YAML(typ="safe")
     with open(path, encoding="utf-8") as fh:
-        raw: Any = yaml.load(fh)
+        text = fh.read()
+    return parse_conviction_scale(text, source=str(path))
+
+
+def parse_conviction_scale(text: str, *, source: str) -> ConvictionScale:
+    """Pure core of load_conviction_scale: parse conviction-scale YAML `text`. `source` names the
+    origin in every error message."""
+    yaml = YAML(typ="safe")
+    raw: Any = yaml.load(text)
 
     if raw is None:
-        raise ValueError(f"{path}: empty or unparseable YAML")
+        raise ValueError(f"{source}: empty or unparseable YAML")
 
     uncalibrated_until_graded = raw.get("uncalibrated_until_graded")
     if uncalibrated_until_graded is None:
-        raise ValueError(f"{path}: missing required key 'uncalibrated_until_graded'")
+        raise ValueError(f"{source}: missing required key 'uncalibrated_until_graded'")
 
     first_calibration_review_at = raw.get("first_calibration_review_at")
     if first_calibration_review_at is None:
-        raise ValueError(f"{path}: missing required key 'first_calibration_review_at'")
+        raise ValueError(f"{source}: missing required key 'first_calibration_review_at'")
 
     conviction_probability_raw = raw.get("conviction_probability")
     if conviction_probability_raw is None:
-        raise ValueError(f"{path}: missing required key 'conviction_probability'")
+        raise ValueError(f"{source}: missing required key 'conviction_probability'")
     conviction_probability = {
         int(key): float(value) for key, value in conviction_probability_raw.items()
     }
 
     schema_version = raw.get("schema_version")
     if schema_version is None:
-        raise ValueError(f"{path}: missing required key 'schema_version'")
+        raise ValueError(f"{source}: missing required key 'schema_version'")
 
     return ConvictionScale(
         schema_version=int(schema_version),

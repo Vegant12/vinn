@@ -647,6 +647,115 @@ uv run python scripts/deploy_cloud_run.py ingress idx-data all
 - **The CLOUD-07 proof (whatever that phase's continuous-monitoring/alerting requirement covers) is
   recorded in plan 14-09**, not here.
 
+## Phase 16 — idx-journal on Cloud Run
+
+`idx-journal` is now ALSO a Cloud Run service, in addition to the stdio path in `.mcp.json`. This
+section covers the Cloud Run half and what changed for stdio. It is modelled on "Phase 14 —
+idx-data on Cloud Run" above; read that first for the shared verify and rotation mechanics.
+
+### What runs where
+
+- `idx-journal` runs on **Cloud Run** in `us-west1`, `min-instances=0`, `max-instances=1`, ingress
+  `all` with `--allow-unauthenticated`. **GitHubProvider OAuth plus the numeric-GitHub-id allowlist
+  (135119143) is the actual gate**, not network ACLs.
+- It uses `GraphQLBackend`: **no git clone and no disk**. Reads are GraphQL queries at a head oid;
+  every write is ONE `createCommitOnBranch` mutation guarded by `expectedHeadOid`, carrying an
+  idempotency token (`[idem:<uuid>]`) in the commit message.
+- **Mac stdio is unchanged in `.mcp.json`** and is now push-strict and read-at-HEAD (D-10): a failed
+  push rolls the commit back, and uncommitted working-tree edits are invisible to the tools.
+- The two writers (Mac stdio via `LocalCloneBackend`, Cloud Run via `GraphQLBackend`) are both
+  CAS-guarded against `origin/main`.
+- OAuth bookkeeping lives only in the Neon table `mcp_oauth_kv_journal` (D-11). Journal DATA never
+  touches Postgres: theses stay authoritative in git.
+
+### Deploy / redeploy / restart
+
+```bash
+uv run python scripts/deploy_cloud_run.py deploy idx-journal
+uv run python scripts/deploy_cloud_run.py restart idx-journal
+uv run python scripts/deploy_cloud_run.py url idx-journal
+```
+
+After every deploy or restart run the three verify commands from the Phase 14 section with
+`--service idx-journal` (and the idx-journal URL for the OAuth gate check):
+
+```bash
+P=$(python3 -c "import json;print(json.load(open('infra/cloud_run.json'))['project_id'])")
+N=$(python3 -c "import json;print(json.load(open('infra/cloud_run.json'))['project_number'])")
+uv run python scripts/verify_oauth_gate.py "https://idx-journal-$N.us-west1.run.app"
+uv run python scripts/verify_no_plaintext_secrets.py --service idx-journal --region us-west1 --project "$P"
+uv run python scripts/provision_cloud_run_db_role.py --check --project "$P"
+```
+
+Re-running DB role provisioning rotates the `idx_data_ro` password, so it implies
+`restart idx-data` as well.
+
+### Connecting Claude
+
+Connector name: `VINN journal`. URL: `https://idx-journal-323878773208.us-west1.run.app/mcp`. GitHub
+OAuth App: `VINN idx-journal (production)`. Add it exactly as in Phase 14's "Connecting Claude".
+
+This connector can WRITE theses and the prediction ledger. Remove it from any routine that must not
+mutate state.
+
+### When a Cloud Run write is refused
+
+| Message contains | Meaning | Do this |
+|---|---|---|
+| `CASConflict ... tokens are head-wide` | `main` moved since your tokens were issued. Tokens are head-wide: ANY commit on main, including the Mac's daily brief, invalidates them | Re-read with `get_position` and retry with the new tokens. Expected, not a fault |
+| `journal backend unavailable` | GitHub unreachable, a 401 from the token, or the GraphQL rate budget is spent | Check GitHub status and token expiry; wait and retry. Nothing landed |
+| `commit outcome ambiguous -- inspect git log for the idem token` | The response was lost and a re-read could not confirm the commit | `git log --all --grep='idem:<token>'`. If the commit is there it landed; do not retry. If not, retry |
+| `GitHub rejected the commit` | GitHub returned an error for the mutation (permissions, path, size) | Read the quoted GitHub message; nothing landed |
+| `journal is not writable: ...` | `assert_journal_writable` found a reason (token, repo access, rate budget) | Read the listed reasons; each is actionable |
+
+### Replica lag
+
+A read right after a write may show the previous head. Safety holds regardless: the write-time CAS
+(`expectedHeadOid`) rejects stale tokens. Retry after a few seconds.
+
+### Rotation
+
+- **GitHub PAT** (`vinn-idx-journal-github-token`): create a new fine-grained PAT with the same
+  scope (`Vegant12/vinn` only), then
+  ```bash
+  pbpaste | gcloud secrets versions add vinn-idx-journal-github-token --project=<P> --data-file=-
+  pbcopy < /dev/null
+  ```
+  then `deploy_cloud_run.py restart idx-journal`, then revoke the old PAT on GitHub.
+- **OAuth client secret, JWT key, Fernet key**: as for idx-data (Phase 14 "Rotation") but restart
+  `idx-journal`. Rotating the JWT or Fernet key requires reconnecting `VINN journal`.
+
+### Rollback / disable
+
+```bash
+uv run python scripts/deploy_cloud_run.py ingress idx-journal internal
+```
+
+Mac stdio is unaffected. Re-enable with `... ingress idx-journal all`. A bad commit is fixed by a
+forward-fix commit, never a force-push (GOV-04).
+
+### Live contract test
+
+Runs the backend contract suite against the private scratch repo `Vegant12/vinn-journal-contract`:
+
+```bash
+JOURNAL_CONTRACT_GITHUB_PAT="$(gcloud secrets versions access latest --secret=vinn-journal-contract-github-token --project=vinn-idx)" \
+  uv run pytest engine/tests/test_journal_backend.py engine/tests/test_graphql_backend_live.py --run-live -q
+```
+
+### Known limits (Phase 16)
+
+- Head-wide CAS makes a spurious `stale_head` more frequent across MCP calls: any commit on main
+  invalidates every outstanding token.
+- The GitHub GraphQL rate budget is counted in points per hour; health probes cost points too.
+- Worst-case tool latency on an ambiguous commit outcome is about 5 s resolve delay plus one retry.
+- `policy/` baked into the image is never read; policy reads go to GitHub at head.
+
+### SC #4 (fallback) — not triggered
+
+Phase 13's spike PASSED (`13-CAS-SPIKE-RESULT.md`), so the named fallback (writes stay local) was
+deliberately NOT shipped. This is a recorded decision, not an omission.
+
 ## Phase 11 — closing the historical gap (one-time, operator-run)
 
 Run this ONCE, before letting the newly-wired daily job take over. It is deliberately not
@@ -1209,7 +1318,9 @@ this in CI, walking the AST of every file under `mcp_servers/` rather than trust
 | `CASConflict` / `changed` | The position file itself changed since you read it | Same — re-read; the content your decision was based on is stale |
 | `another writer holds .git/idx-journal.lock` | `daily_engine.py` or `record_override.py` is mid-commit | Wait a few seconds and retry. If it persists, check for a stuck process; the lock is `fcntl.flock(2)` and releases automatically when the holder dies, so a stale lock means a live process |
 | `journal is not writable` | `assert_journal_writable` found a problem | Read the listed reasons — each is actionable (not a git tree, malformed ledger, missing positions/) |
-| `committed locally but NOT pushed` | The write landed; `git push` failed (D-04) | Run `git push origin main` manually. Until you do, the daily watchdog cannot see the commit |
+| `push to origin failed; the commit was rolled back and nothing landed -- retry` | `git push` failed (D-10: stdio is push-strict, and the working tree is restored) | Nothing landed, so nothing to clean up. Fix connectivity or auth and retry the same call. The retired "committed locally but NOT pushed" outcome no longer exists |
+
+Stdio reads are at HEAD (D-10), so uncommitted edits to a thesis file are invisible to the journal tools, and a write refuses (`has uncommitted local edits`) rather than overwrite one. For the Cloud Run journal's refusal messages see "Phase 16 — idx-journal on Cloud Run" above.
 
 ### Blueprint §6 deviations
 
@@ -1222,7 +1333,7 @@ this in CI, walking the AST of every file under `mcp_servers/` rather than trust
 | `record_prediction` | `commit_decision` | PROJECT.md Key Decisions; a rating change and its prediction row must be one transaction |
 | `upsert_position` | `update_position` + `commit_decision` | JRNL-05/D-13: the rating-touching half is a separate tool so the type system enforces the rule |
 | — | `get_index(index_code, start, end)` added | IHSG is the benchmark every alpha figure is measured against and the trading-day oracle; INT-01 is not groundable without it |
-| journal writes via GitHub GraphQL `createCommitOnBranch` | local `git` CLI + `flock` + local CAS | D-01, reversing a PROJECT.md decision already flagged `⚠️ Revisit — unproven design`. Hosting settled as the operator's own Mac, so the race is local and so is the fix |
+| journal writes via GitHub GraphQL `createCommitOnBranch` | stdio: local `git` CLI + `.git/idx-journal.lock` flock + CAS; Cloud Run: `GraphQLBackend` (Phase 16) | Phase 16 ships GraphQLBackend on Cloud Run, so the Phase 8 D-01 "dropped" wording is superseded. Both writers are CAS-guarded against origin/main (`CASConflict` on a moved head) |
 
 ### Known limits (Phase 8)
 
@@ -1294,6 +1405,8 @@ this in CI, walking the AST of every file under `mcp_servers/` rather than trust
   them per the T-08-34 recovery steps above BEFORE the next `scripts/daily_engine.py` run.
   *Revisit trigger:* if T-08-34 is ever actually observed, or if a fourth writer of this working
   tree appears.
+- Phase 8's push-tolerant write behaviour (a local commit standing after a failed push) is retired
+  by Phase 16 D-10: stdio writes are push-strict and read at HEAD.
 - `get_ohlcv(adjusted=True)` returns raw prices with `adjusted: false` per bar when
   `adj_factor` is NULL. It never substitutes 1.0.
 - JRNL-07's caller-side half — an orchestrator that calls `journal_health()` before dispatching

@@ -182,7 +182,44 @@ def test_runbook_names_the_three_refusal_messages() -> None:
     section = _mcp_services_section()
     assert "CASConflict" in section
     assert ".git/idx-journal.lock" in section
-    assert "committed locally but NOT pushed" in section
+    assert "the commit was rolled back and nothing landed" in section
+
+
+def test_runbook_has_phase16_section() -> None:
+    text = _runbook_text()
+    heading = "## Phase 16 — idx-journal on Cloud Run"
+    assert text.count(heading) == 1
+    start = text.index(heading)
+    rest = text[start + len(heading) :]
+    next_heading = re.search(r"\n## [^#]", rest)
+    end = start + len(heading) + (next_heading.start() if next_heading else len(rest))
+    section = text[start:end]
+    for needle in (
+        "SC #4",
+        "mcp_oauth_kv_journal",
+        "ingress idx-journal internal",
+        "vinn-idx-journal-github-token",
+    ):
+        assert needle in section, f"Phase 16 RUNBOOK section missing {needle!r}"
+    assert "github_pat_" not in text and "ghp_" not in text
+
+
+def test_writes_module_has_no_local_only_machinery() -> None:
+    """16-11: every journal write goes through JournalBackend.commit; no path constant, no
+    subprocess, no lock, no push path survives in writes.py."""
+    text = (MCP_SERVERS_ROOT / "idx_journal" / "tools" / "writes.py").read_text(encoding="utf-8")
+    for forbidden in (
+        "REPO_ROOT",
+        "subprocess",
+        "journal_lock",
+        "_push_tolerantly",
+        "_safe_path",
+        "write_with_cas",
+        "read_cas_token",
+        "write_thesis_file",
+        "append_prediction(",
+    ):
+        assert forbidden not in text, f"writes.py still contains {forbidden!r}"
 
 
 def test_runbook_blueprint_deviations_table_has_all_eight_rows() -> None:

@@ -6,8 +6,8 @@ artifacts, and the journal's own health, all served through the idx-journal Fast
 Runs against a real scratch git repo (the `scratch_repo` fixture from conftest.py) -- there is
 no mocking of git or the filesystem.
 
-Path construction is proved by monkeypatching `REPO_ROOT` directly on the `reads` module
-(never via chdir), so these tests exercise the same path-building code the real process runs.
+Backend selection is proved by monkeypatching `REPO_ROOT` on the `backends` module (never via
+chdir). Phase 16 D-10: reads are at HEAD, so every seeded file is committed.
 idx-journal holds no database connection and no `lifespan`, so `fastmcp.Client(mcp)` can be
 used directly here with no Postgres fixture and no `integration` mark.
 """
@@ -18,17 +18,20 @@ import uuid
 from collections.abc import Generator
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import anyio
 import pytest
 from fastmcp import Client
 from fastmcp.exceptions import ToolError
 
+from engine.config import get_settings
 from engine.journal.cas import git
 from engine.schema.prediction import PredictionRow
+from engine.tests.conftest import wire_origin
+from mcp_servers.idx_journal import backends as backends_module
 from mcp_servers.idx_journal.server import REPO_ROOT as REAL_REPO_ROOT
 from mcp_servers.idx_journal.server import mcp
-from mcp_servers.idx_journal.tools import reads as reads_module
 
 IPS_TEXT = "# Investment Policy Statement\n\nMax position 15%.\n"
 
@@ -147,6 +150,16 @@ def _prediction_row(*, ticker: str, graded: bool, made_at: dt.date) -> Predictio
     return PredictionRow.model_validate(payload)
 
 
+@pytest.fixture(autouse=True)
+def _stub_settings_env(monkeypatch: pytest.MonkeyPatch) -> Generator[None]:
+    """read_head takes journal_lock, which reads Settings (egress_label is the one REQUIRED
+    field; there is no committed .env). Same stub as test_idx_journal_writes.py."""
+    monkeypatch.setenv("IDX_EGRESS_LABEL", "test")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
 @pytest.fixture
 def journal_repo(scratch_repo: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[Path]:
     """A scratch git repo seeded with two positions/*.md (HOLDING + SOLD), one schema-invalid
@@ -180,7 +193,8 @@ def journal_repo(scratch_repo: Path, monkeypatch: pytest.MonkeyPatch) -> Generat
     git(scratch_repo, "add", "-A")
     git(scratch_repo, "commit", "-qm", "seed positions, policy, ledger")
 
-    monkeypatch.setattr(reads_module, "REPO_ROOT", scratch_repo)
+    wire_origin(scratch_repo)
+    monkeypatch.setattr(backends_module, "REPO_ROOT", scratch_repo)
     yield scratch_repo
 
 
@@ -241,6 +255,60 @@ def test_get_position_returns_frontmatter_body_and_cas_tokens(journal_repo: Path
     expected_blob = git(journal_repo, "rev-parse", "HEAD:positions/BBCA.md").strip().lower()
     assert env["data"]["cas_head"] == expected_head
     assert env["data"]["cas_blob"] == expected_blob
+
+
+def test_get_position_uncommitted_file_is_invisible(journal_repo: Path) -> None:
+    """D-10: stdio reads are at HEAD, so a working-tree-only thesis file returns the gap."""
+    _write_thesis(journal_repo, "NEWW", _HOLDING_FM.replace("BBCA", "NEWW"))
+    env = call_tool("get_position", ticker="NEWW")
+
+    assert env["data"] is None
+
+
+def test_list_positions_ignores_uncommitted_file(journal_repo: Path) -> None:
+    _write_thesis(journal_repo, "NEWW", _HOLDING_FM.replace("BBCA", "NEWW"))
+    env = call_tool("list_positions")
+
+    assert {row["ticker"] for row in env["data"]} == {"BBCA", "CBDK", "ZBAD"}
+
+
+def test_read_policy_ips_as_of_is_last_commit_date(journal_repo: Path) -> None:
+    env = call_tool("read_policy", name="IPS")
+
+    out = git(journal_repo, "log", "-1", "--format=%cI", "--", "policy/IPS.md")
+    expected = dt.datetime.fromisoformat(out).astimezone(ZoneInfo("Asia/Jakarta")).date()
+    assert env["as_of"] == expected.isoformat()
+
+
+def test_read_analysis_artifacts_existing_directory_lists_committed_files(
+    journal_repo: Path,
+) -> None:
+    art = journal_repo / "analysis" / "BBCA" / "2026-08-20"
+    art.mkdir(parents=True)
+    (art / "a1.md").write_text("artifact one\n", encoding="utf-8", newline="\n")
+    git(journal_repo, "add", "-A")
+    git(journal_repo, "commit", "-qm", "artifact")
+
+    env = call_tool("read_analysis_artifacts", ticker="BBCA", date="2026-08-20")
+
+    assert env["data"]["directory_exists"] is True
+    assert [a["path"] for a in env["data"]["artifacts"]] == ["analysis/BBCA/2026-08-20/a1.md"]
+
+
+def test_backend_unavailable_surfaces_as_tool_error(
+    journal_repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from engine.journal.backend import BackendUnavailable
+
+    class _Down:
+        def head(self) -> str:
+            raise BackendUnavailable("boom")
+
+    monkeypatch.setattr(
+        "mcp_servers.idx_journal.tools.reads.get_backend", lambda: _Down()
+    )
+    with pytest.raises(ToolError, match="journal backend unavailable:"):
+        call_tool("list_positions")
 
 
 def test_get_position_missing_ticker_returns_gap_envelope(journal_repo: Path) -> None:

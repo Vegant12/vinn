@@ -4,37 +4,38 @@ Seven read tools over git-backed state: a holding's stored thesis (with the CAS 
 write must present, JRNL-02/03), the IPS limits and conviction scale by name, open predictions,
 prior analysis artifacts, and the journal's own health.
 
-Every path this module touches is built from `REPO_ROOT` (computed independently in this module,
-not imported from mcp_servers.idx_journal.server -- see the note above its definition below)
-plus either the `^[A-Z]{4}$`-constrained `Ticker` type or a literal directory name -- never a
-caller-supplied path fragment. `read_policy`'s `PolicyName`
-Literal maps through the fixed `_POLICY_PATHS` dict, so there is no traversal surface there at
-all, not even a sanitised one (T-08-20). Every other path is re-checked with
-`path.resolve().is_relative_to(REPO_ROOT.resolve())` as a second layer behind the `Ticker`
-pattern constraint (T-08-02).
+Phase 16 (D-01/D-03): every read goes through `JournalBackend` (`get_backend()`) at ONE head
+snapshot, so the same code path serves stdio (LocalCloneBackend) and Cloud Run (GraphQLBackend).
+There is no repo-root constant, no git subprocess and no filesystem path here. Stdio reads are
+at HEAD (D-10): an uncommitted working-tree file is invisible by design. `get_position` uses
+`read_head` (fetch and fast-forward under stdio) so the CAS tokens it returns are commit-able.
+`read_policy` reads policy at HEAD through the backend and never the policy/ copy baked into
+the image.
 
-This module calls `read_thesis_file` only -- never `write_thesis_file` -- and issues no
-`git add`/`commit`/`push` (T-08-14). Writes live in `tools/writes.py` (plans 08-07/08-08).
+Paths come from the `^[A-Z]{4}$`-constrained `Ticker` type or a literal directory name and are
+re-checked with `validate_repo_path` (T-08-02). `read_policy`'s `PolicyName` Literal maps
+through the fixed `_POLICY_PATHS` dict, so there is no traversal surface there at all (T-08-20).
+
+No write calls (T-08-14): writes live in `tools/writes.py`.
 """
 from __future__ import annotations
 
 import datetime as dt
-import subprocess
-from pathlib import Path
 from typing import Annotated, Literal
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from engine.journal.cas import CASConflict, read_cas_token
-from engine.journal.cas import git as git_log
-from engine.journal.frontmatter_io import read_thesis_file
+from engine.journal.backend import BackendUnavailable, JournalBackend, JournalDiverged
+from engine.journal.cas import CASConflict
+from engine.journal.frontmatter_io import parse_thesis_bytes
+from engine.journal.paths import validate_repo_path
 from engine.ledger.store import (
     LedgerFormatError,
-    load_conviction_scale,
     open_predictions,
-    read_predictions,
+    parse_conviction_scale,
+    parse_predictions,
 )
 from engine.schema.position import PositionAdapter
 from engine.schema.prediction import PredictionRow
@@ -48,21 +49,8 @@ from mcp_servers.envelope import (
     Envelope,
     Ticker,
 )
-from mcp_servers.idx_journal.health import JournalHealth, check_journal
-
-# Deliberately NOT `from mcp_servers.idx_journal.server import REPO_ROOT`: server.py's
-# _register_all() imports this module (reads.register(mcp)) as part of server.py's own
-# module-level execution. When the server is launched via `python -m
-# mcp_servers.idx_journal.server` (exactly how .mcp.json spawns it), runpy registers the running
-# module in sys.modules as `__main__`, not as `mcp_servers.idx_journal.server`. Importing
-# `REPO_ROOT` from that dotted path here then forces Python to import server.py a SECOND time
-# under its real name, which re-runs `_register_all()` re-entrantly and reaches
-# `reads.register(mcp)` before this module has finished defining `register` -- a genuine
-# circular-import AttributeError, not a hypothetical one, reproduced via
-# `uv run --no-sync python -m mcp_servers.idx_journal.server`. Computing REPO_ROOT independently
-# (identical value; same `Path(__file__).resolve()` trick already used in writes.py, same
-# directory depth) removes the dependency on server.py entirely.
-REPO_ROOT = Path(__file__).resolve().parents[3]
+from mcp_servers.idx_journal.backends import get_backend
+from mcp_servers.idx_journal.health import JournalHealth, check_journal_backend
 
 PositionStatus = Literal["HOLDING", "SOLD"]
 WatchlistStatus = Literal["WATCHLIST", "REJECTED"]
@@ -161,21 +149,20 @@ class ArtifactSet(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Path safety
+# Helpers
 # ---------------------------------------------------------------------------
 
 
-def _safe_path(rel_path: str) -> Path:
-    """Build REPO_ROOT / rel_path and assert it did not escape the repo root.
+def _rel(path: str) -> str:
+    """Validate a repo-relative path (T-08-02); keep the pre-Phase-16 error message."""
+    try:
+        return validate_repo_path(path)
+    except ValueError as exc:
+        raise ToolError(f"path escapes repository root: {path}") from exc
 
-    A second layer behind the `Ticker` pattern constraint (T-08-02) -- every caller-influenced
-    path (a ticker, a date) is re-checked here even though the type constraints should already
-    have made escape impossible.
-    """
-    path = REPO_ROOT / rel_path
-    if not path.resolve().is_relative_to(REPO_ROOT.resolve()):
-        raise ToolError(f"path escapes repository root: {rel_path}")
-    return path
+
+def _unavailable(exc: BackendUnavailable) -> ToolError:
+    return ToolError(f"journal backend unavailable: {exc}")
 
 
 def _opt_str(value: object) -> str | None:
@@ -194,22 +181,19 @@ def _opt_float(value: object) -> float | None:
     return None
 
 
-def _iter_md_files(dir_name: str) -> list[Path]:
-    dir_ = REPO_ROOT / dir_name
-    if not dir_.is_dir():
-        return []
-    return sorted(dir_.glob("*.md"))
-
-
-def _policy_as_of(path: Path, rel_path: str) -> dt.date:
-    """The file's last-commit date, falling back to its mtime date when untracked."""
-    try:
-        out = git_log(REPO_ROOT, "log", "-1", "--format=%cs", "--", rel_path)
-    except subprocess.CalledProcessError:
-        out = ""
-    if out:
-        return dt.date.fromisoformat(out)
-    return dt.date.fromtimestamp(path.stat().st_mtime)
+def _read_md_dir(backend: JournalBackend, dir_name: str) -> list[tuple[str, bytes]]:
+    """(name, bytes) for every *.md directly under `dir_name` at one head snapshot, name-sorted.
+    A missing directory yields []."""
+    head = backend.head()
+    names = backend.list_dir(_rel(dir_name), at=head) or []
+    md = sorted(n for n in names if n.endswith(".md"))
+    contents = backend.read_files([f"{dir_name}/{n}" for n in md], at=head)
+    out: list[tuple[str, bytes]] = []
+    for n in md:
+        raw = contents.get(f"{dir_name}/{n}")
+        if raw is not None:
+            out.append((n, raw))
+    return out
 
 
 def register(mcp: FastMCP) -> None:
@@ -217,16 +201,26 @@ def register(mcp: FastMCP) -> None:
     def get_position(ticker: Ticker) -> Envelope[PositionDoc]:
         """A holding's stored thesis -- frontmatter and body -- plus the CAS tokens (JRNL-02/
         JRNL-03) a later write must present unchanged. A ticker with no positions/<T>.md file
-        returns the explicit gap envelope, not an exception. A file whose frontmatter fails
-        `PositionAdapter` still returns the raw frontmatter with `schema_valid: false` and the
-        validation error text -- a broken thesis file must be readable so it can be fixed, not
-        invisible (T-08-22)."""
-        rel_path = f"positions/{ticker}.md"
-        path = _safe_path(rel_path)
-        if not path.exists():
+        at HEAD returns the explicit gap envelope, not an exception. A file whose frontmatter
+        fails `PositionAdapter` still returns the raw frontmatter with `schema_valid: false`
+        and the validation error text -- a broken thesis file must be readable so it can be
+        fixed, not invisible (T-08-22)."""
+        rel_path = _rel(f"positions/{ticker}.md")
+        try:
+            backend = get_backend()
+            try:
+                head, blob = backend.read_head(rel_path)
+            except (JournalDiverged, CASConflict) as exc:
+                raise ToolError(str(exc)) from exc
+            if blob is None:
+                return Envelope(as_of=None, source=SRC_FRONTMATTER, data=None)
+            data = backend.read_file(rel_path, at=head)
+        except BackendUnavailable as exc:
+            raise _unavailable(exc) from exc
+        if data is None:
             return Envelope(as_of=None, source=SRC_FRONTMATTER, data=None)
 
-        post = read_thesis_file(path)
+        post = parse_thesis_bytes(data)
         frontmatter = dict(post.metadata)
 
         schema_valid = True
@@ -236,11 +230,6 @@ def register(mcp: FastMCP) -> None:
         except ValidationError as exc:
             schema_valid = False
             schema_error = str(exc)
-
-        try:
-            cas_head, cas_blob = read_cas_token(REPO_ROOT, rel_path)
-        except CASConflict as exc:
-            raise ToolError(str(exc)) from exc
 
         last_reviewed = frontmatter.get("last_reviewed")
         as_of = last_reviewed if isinstance(last_reviewed, dt.date) else dt.date.today()
@@ -255,8 +244,8 @@ def register(mcp: FastMCP) -> None:
                 body=post.content,
                 schema_valid=schema_valid,
                 schema_error=schema_error,
-                cas_head=cas_head,
-                cas_blob=cas_blob,
+                cas_head=head,
+                cas_blob=blob,
             ),
         )
 
@@ -264,13 +253,19 @@ def register(mcp: FastMCP) -> None:
     def list_positions(
         status: PositionStatus | None = None,
     ) -> Envelope[list[PositionSummary]]:
-        """Every positions/*.md summary, optionally filtered to one `status`. An empty list
-        means the directory was read and held nothing. as_of is today's date because that is
-        when the emptiness was observed. data=None would mean the directory itself is missing,
-        which is a different fact."""
+        """Every positions/*.md summary at HEAD, optionally filtered to one `status`. An empty
+        list means the directory was read and held nothing. as_of is today's date because that
+        is when the emptiness was observed. data=None would mean the directory itself is
+        missing, which is a different fact."""
+        try:
+            backend = get_backend()
+            contents = _read_md_dir(backend, "positions")
+        except BackendUnavailable as exc:
+            raise _unavailable(exc) from exc
+
         summaries: list[PositionSummary] = []
-        for path in _iter_md_files("positions"):
-            post = read_thesis_file(path)
+        for name, raw in contents:
+            post = parse_thesis_bytes(raw)
             frontmatter = dict(post.metadata)
             file_status = frontmatter.get("status")
             if status is not None and file_status != status:
@@ -286,7 +281,7 @@ def register(mcp: FastMCP) -> None:
             weight = frontmatter.get("current_weight_pct")
             summaries.append(
                 PositionSummary(
-                    ticker=str(frontmatter.get("ticker", path.stem)),
+                    ticker=str(frontmatter.get("ticker", name[:-3])),
                     name=str(frontmatter.get("name", "")),
                     sector=str(frontmatter.get("sector", "")),
                     status=str(file_status or ""),
@@ -311,13 +306,19 @@ def register(mcp: FastMCP) -> None:
     def list_watchlist(
         status: WatchlistStatus | None = None,
     ) -> Envelope[list[WatchlistSummary]]:
-        """Every watchlist/*.md summary, optionally filtered to one `status`. An empty list
-        means the directory was read and held nothing. as_of is today's date because that is
-        when the emptiness was observed. data=None would mean the directory itself is missing,
-        which is a different fact."""
+        """Every watchlist/*.md summary at HEAD, optionally filtered to one `status`. An empty
+        list means the directory was read and held nothing. as_of is today's date because that
+        is when the emptiness was observed. data=None would mean the directory itself is
+        missing, which is a different fact."""
+        try:
+            backend = get_backend()
+            contents = _read_md_dir(backend, "watchlist")
+        except BackendUnavailable as exc:
+            raise _unavailable(exc) from exc
+
         summaries: list[WatchlistSummary] = []
-        for path in _iter_md_files("watchlist"):
-            post = read_thesis_file(path)
+        for name, raw in contents:
+            post = parse_thesis_bytes(raw)
             frontmatter = dict(post.metadata)
             file_status = frontmatter.get("status")
             if status is not None and file_status != status:
@@ -332,7 +333,7 @@ def register(mcp: FastMCP) -> None:
             last_reviewed = frontmatter.get("last_reviewed")
             summaries.append(
                 WatchlistSummary(
-                    ticker=str(frontmatter.get("ticker", path.stem)),
+                    ticker=str(frontmatter.get("ticker", name[:-3])),
                     name=str(frontmatter.get("name", "")),
                     sector=str(frontmatter.get("sector", "")),
                     status=str(file_status or ""),
@@ -353,29 +354,46 @@ def register(mcp: FastMCP) -> None:
 
     @mcp.tool
     def read_policy(name: PolicyName) -> Envelope[PolicyDoc]:
-        """The full text of a named policy document. `name` is an enumerated Literal mapped
-        through a fixed path dict -- the caller never supplies a path fragment, so there is no
-        traversal surface at all (T-08-20). `conviction-scale`/`conviction-scale-yml`
-        additionally return the parsed `uncalibrated_until_graded` threshold and the
-        conviction->probability map, read through
-        `engine.ledger.store.load_conviction_scale` -- the single canonical source (D-13),
-        never re-parsed here."""
-        rel_path = _POLICY_PATHS[name]
-        path = _safe_path(rel_path)
-        text = path.read_text(encoding="utf-8")
+        """The full text of a named policy document at HEAD, read through the journal backend
+        -- never the policy/ directory baked into the image (T-16-42). `name` is an enumerated
+        Literal mapped through a fixed path dict -- the caller never supplies a path fragment,
+        so there is no traversal surface at all (T-08-20). `conviction-scale`/
+        `conviction-scale-yml` additionally return the parsed `uncalibrated_until_graded`
+        threshold and the conviction->probability map, parsed by
+        `engine.ledger.store.parse_conviction_scale` -- the single canonical parser (D-13)."""
+        rel_path = _rel(_POLICY_PATHS[name])
+        try:
+            backend = get_backend()
+            head = backend.head()
+            data = backend.read_file(rel_path, at=head)
+            if data is None:
+                raise ToolError(f"{rel_path} does not exist at HEAD {head[:7]}")
+            text = data.decode("utf-8")
 
-        parsed: dict[str, object] | None = None
-        if name in _CONVICTION_SCALE_NAMES:
-            scale = load_conviction_scale(REPO_ROOT / "policy" / "conviction-scale.yml")
-            parsed = {
-                "schema_version": scale.schema_version,
-                "conviction_probability": dict(scale.conviction_probability),
-                "uncalibrated_until_graded": scale.uncalibrated_until_graded,
-                "first_calibration_review_at": scale.first_calibration_review_at,
-            }
+            parsed: dict[str, object] | None = None
+            if name in _CONVICTION_SCALE_NAMES:
+                scale_rel = "policy/conviction-scale.yml"
+                scale_data = (
+                    data if rel_path == scale_rel else backend.read_file(scale_rel, at=head)
+                )
+                if scale_data is None:
+                    raise ToolError(f"{scale_rel} does not exist at HEAD {head[:7]}")
+                scale = parse_conviction_scale(scale_data.decode("utf-8"), source=scale_rel)
+                parsed = {
+                    "schema_version": scale.schema_version,
+                    "conviction_probability": dict(scale.conviction_probability),
+                    "uncalibrated_until_graded": scale.uncalibrated_until_graded,
+                    "first_calibration_review_at": scale.first_calibration_review_at,
+                }
+
+            as_of = backend.last_commit_date(rel_path, at=head)
+        except BackendUnavailable as exc:
+            raise _unavailable(exc) from exc
+        if as_of is None:
+            raise ToolError(f"{rel_path} has no commit history reachable from HEAD")
 
         return Envelope(
-            as_of=_policy_as_of(path, rel_path),
+            as_of=as_of,
             source=SRC_POLICY,
             data=PolicyDoc(name=name, path=rel_path, text=text, parsed=parsed),
         )
@@ -387,9 +405,14 @@ def register(mcp: FastMCP) -> None:
         """Ungraded ledger rows (graded_at is null), newest made_at first, optionally
         restricted to one ticker. An empty result means the ledger was read and held no open
         row -- as_of is today's date, not a phantom observation."""
-        ledger_path = REPO_ROOT / "ledger" / "predictions.jsonl"
+        ledger_rel = "ledger/predictions.jsonl"
         try:
-            rows = read_predictions(ledger_path)
+            backend = get_backend()
+            data = backend.read_file(ledger_rel, at=backend.head())
+        except BackendUnavailable as exc:
+            raise _unavailable(exc) from exc
+        try:
+            rows = parse_predictions((data or b"").decode("utf-8"), source=ledger_rel)
         except LedgerFormatError as exc:
             raise ToolError(str(exc)) from exc
 
@@ -405,26 +428,34 @@ def register(mcp: FastMCP) -> None:
     ) -> Envelope[ArtifactSet]:
         """Prior analysis artifacts for `ticker` on `date`, optionally restricted to
         `agent_ids`. Against an empty/missing analysis/ directory this returns an empty
-        artifact list and `directory_exists: false` -- an honest empty, not an error. Nothing
-        writes to analysis/<T>/<date>/<agent>.md until Phase 9's PIPE-18; this reads whatever
-        is there today, which is nothing."""
-        rel_dir = f"analysis/{ticker}/{date.isoformat()}"
-        directory = _safe_path(rel_dir)
-        directory_exists = directory.is_dir()
-
+        artifact list and `directory_exists: false` -- an honest empty, not an error."""
+        rel_dir = _rel(f"analysis/{ticker}/{date.isoformat()}")
         artifacts: list[ArtifactDoc] = []
-        if directory_exists:
-            for path in sorted(directory.glob("*.md")):
-                agent_id = path.stem
-                if agent_ids is not None and agent_id not in agent_ids:
-                    continue
-                artifacts.append(
-                    ArtifactDoc(
-                        agent_id=agent_id,
-                        path=str(path.relative_to(REPO_ROOT)),
-                        text=path.read_text(encoding="utf-8"),
-                    )
+        try:
+            backend = get_backend()
+            head = backend.head()
+            names = backend.list_dir(rel_dir, at=head)
+            directory_exists = names is not None
+            if names is not None:
+                md = sorted(
+                    n
+                    for n in names
+                    if n.endswith(".md") and (agent_ids is None or n[:-3] in agent_ids)
                 )
+                contents = backend.read_files([f"{rel_dir}/{n}" for n in md], at=head)
+                for n in md:
+                    raw = contents.get(f"{rel_dir}/{n}")
+                    if raw is None:
+                        continue
+                    artifacts.append(
+                        ArtifactDoc(
+                            agent_id=n[:-3],
+                            path=f"{rel_dir}/{n}",
+                            text=raw.decode("utf-8"),
+                        )
+                    )
+        except BackendUnavailable as exc:
+            raise _unavailable(exc) from exc
 
         as_of = date if directory_exists else dt.date.today()
         return Envelope(
@@ -442,8 +473,8 @@ def register(mcp: FastMCP) -> None:
     @mcp.tool
     def journal_health() -> Envelope[JournalHealth]:
         """The journal's own writability report (JRNL-07) -- probes, never writes."""
-        return Envelope(
-            as_of=dt.date.today(),
-            source=SRC_HEALTH,
-            data=check_journal(REPO_ROOT),
-        )
+        try:
+            health = check_journal_backend(get_backend())
+        except BackendUnavailable as exc:
+            raise _unavailable(exc) from exc
+        return Envelope(as_of=dt.date.today(), source=SRC_HEALTH, data=health)

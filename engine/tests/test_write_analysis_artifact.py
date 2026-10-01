@@ -24,8 +24,8 @@ from pydantic import ValidationError
 from engine.checks import event_log
 from engine.config import get_settings
 from engine.journal.cas import git, read_cas_token
+from mcp_servers.idx_journal import backends as backends_module
 from mcp_servers.idx_journal.server import mcp
-from mcp_servers.idx_journal.tools import reads as reads_module
 from mcp_servers.idx_journal.tools import writes as writes_module
 from mcp_servers.idx_journal.tools.writes import ArtifactWriteResult, EventType
 
@@ -54,7 +54,7 @@ def artifact_repo(
     git(scratch_repo, "remote", "add", "origin", str(scratch_remote))
     git(scratch_repo, "push", "-q", "origin", "main")
     monkeypatch.setattr(writes_module, "REPO_ROOT", scratch_repo)
-    monkeypatch.setattr(reads_module, "REPO_ROOT", scratch_repo)
+    monkeypatch.setattr(backends_module, "REPO_ROOT", scratch_repo)
     yield scratch_repo
 
 

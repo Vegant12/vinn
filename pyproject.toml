@@ -67,6 +67,7 @@ testpaths = ["engine/tests"]
 addopts = "-q --strict-markers"
 markers = [
     "integration: requires a live PostgreSQL; run with --run-integration",
+    "live: hits the real GitHub API against the private scratch repo; run with --run-live and JOURNAL_CONTRACT_GITHUB_PAT set",
 ]
 
 [tool.ruff]

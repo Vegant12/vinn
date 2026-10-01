@@ -1,22 +1,28 @@
 """JRNL-08 -- JournalBackend contract + LocalCloneBackend split-brain behaviour.
 
-The contract tests (C1-C8) are backend-agnostic: they only touch the JournalBackend surface and
-read "what landed" from the origin view. Phase 16 adds a "graphql" param to `backend_factory`
-against a disposable GitHub repo (Phase 13's 13-CAS-SPIKE-RESULT.md precedent: real remote,
-never a mocked client). L1-L12 are LocalCloneBackend-only.
+The contract tests (C1-C8 and the backend-agnostic R-tests) only touch the JournalBackend surface
+and read "what landed" from an `OriginView`. They run on THREE params: `local` (bare repo),
+`fake` (in-memory FakeGitHub) and `graphql` (the real GitHub API against the private scratch repo,
+`--run-live`). The graphql param is the real-API proof (Phase 13's 13-CAS-SPIKE-RESULT.md precedent:
+real remote, never a mocked client) and it also pins FakeGitHub to reality: the same assertions pass
+on both. The L-tests are LocalCloneBackend-only.
 
-Every "origin contains X" assertion is read from the bare repo itself, never from the backend's
-return value -- the same "re-derive from real history" rule the CAS spike used.
+Every "origin contains X" assertion is read from the origin itself through `OriginView`, never from
+the backend's return value -- the same "re-derive from real history" rule the CAS spike used.
 """
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import os
 import subprocess
+import time
 from collections.abc import Generator
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
+from zoneinfo import ZoneInfo
 
+import httpx
 import pytest
 
 from engine.config import get_settings
@@ -28,9 +34,19 @@ from engine.journal.backend import (
     RollbackRefused,
 )
 from engine.journal.cas import CASConflict, JournalLockUnavailable, journal_lock
+from engine.journal.graphql_backend import GRAPHQL_URL, GraphQLBackend
+from engine.journal.message import build_message, new_idem_token
+from engine.journal.paths import git_blob_sha
 from engine.tests.conftest import git, second_clone, wire_origin
+from engine.tests.fake_github import FakeGitHub
 
 BACKEND_SRC = Path(__file__).resolve().parents[1] / "journal" / "backend.py"
+LIVE_REPO_DEFAULT = "Vegant12/vinn-journal-contract"
+LIVE_PAT_ENV = "JOURNAL_CONTRACT_GITHUB_PAT"
+LIVE_REPO_ENV = "JOURNAL_CONTRACT_REPO"
+MUTATION_PACE_SECONDS = 3.0  # spike MUTATION_PACE_SECONDS: secondary-rate-limit courtesy
+REPLICA_LAG_SECONDS = 5.0
+_JAKARTA = ZoneInfo("Asia/Jakarta")
 
 
 @pytest.fixture(autouse=True)
@@ -46,22 +62,244 @@ class _FastLockSettings:
     journal_cas_max_attempts = 3
 
 
-@pytest.fixture(params=["local"])
-def backend_factory(request: pytest.FixtureRequest, scratch_repo: Path) -> tuple[Any, Path]:
-    """(backend, origin_view): origin_view is the bare repo whose `main` log tests read."""
-    assert request.param == "local"
+def msg(subject: str = "m") -> tuple[str, str]:
+    """(message, idem token) with a fresh token -- GraphQLBackend refuses token-less messages."""
+    token = new_idem_token()
+    return build_message(subject, None, token), token
+
+
+# --- origin views: how a test reads "what landed" without going through the backend under test ---
+
+
+class OriginView(Protocol):
+    def tip(self) -> str: ...
+    def log(self) -> list[str]: ...  # "<oid> <headline>", newest first
+    def file(self, path: str) -> bytes | None: ...
+    def count_with(self, marker: str) -> int: ...
+    def push_external(self, path: str, content: bytes) -> str: ...  # another writer
+    def pace(self) -> None: ...  # call before every mutation
+    def pin_next_commit_date(self, monkeypatch: pytest.MonkeyPatch, iso_utc: str) -> bool: ...
+
+
+class LocalOriginView:
+    def __init__(self, bare: Path, tmp: Path) -> None:
+        self.bare = bare
+        self._tmp = tmp
+        self._n = 0
+
+    def tip(self) -> str:
+        return git(self.bare, "rev-parse", "main").strip()
+
+    def log(self) -> list[str]:
+        return git(self.bare, "log", "--format=%H %s", "main").splitlines()
+
+    def file(self, path: str) -> bytes | None:
+        proc = subprocess.run(
+            ["git", "show", f"main:{path}"], cwd=self.bare, capture_output=True, check=False
+        )
+        return proc.stdout if proc.returncode == 0 else None
+
+    def count_with(self, marker: str) -> int:
+        out = git(self.bare, "log", "--format=%B%x1e", "main")
+        return sum(1 for body in out.split("\x1e") if marker in body)
+
+    def push_external(self, path: str, content: bytes) -> str:
+        self._n += 1
+        clone = second_clone(self.bare, self._tmp / f"ext{self._n}")
+        (clone / path).parent.mkdir(parents=True, exist_ok=True)
+        (clone / path).write_bytes(content)
+        git(clone, "add", path)
+        git(clone, "commit", "-qm", f"external {self._n}")
+        git(clone, "push", "-q", "origin", "main")
+        return git(clone, "rev-parse", "HEAD").strip()
+
+    def pace(self) -> None:
+        return None
+
+    def pin_next_commit_date(self, monkeypatch: pytest.MonkeyPatch, iso_utc: str) -> bool:
+        monkeypatch.setenv("GIT_COMMITTER_DATE", iso_utc)
+        return True
+
+
+class FakeOriginView:
+    def __init__(self, fake: FakeGitHub) -> None:
+        self.fake = fake
+
+    def tip(self) -> str:
+        return self.fake.branch_head
+
+    def log(self) -> list[str]:
+        return [
+            f"{c.oid} {c.message.partition(chr(10))[0]}"
+            for c in self.fake._walk(self.fake.branch_head)
+        ]
+
+    def file(self, path: str) -> bytes | None:
+        return self.fake.commits[self.fake.branch_head].tree.get(path)
+
+    def count_with(self, marker: str) -> int:
+        return sum(1 for m in self.fake.history_messages() if marker in m)
+
+    def push_external(self, path: str, content: bytes) -> str:
+        return self.fake.push_external({path: content})
+
+    def pace(self) -> None:
+        return None
+
+    def pin_next_commit_date(self, monkeypatch: pytest.MonkeyPatch, iso_utc: str) -> bool:
+        self.fake.next_committed_date = iso_utc
+        return True
+
+
+_VIEW_LOG_QUERY = """
+query ViewLog($owner: String!, $name: String!, $ref: String!, $n: Int!) {
+  repository(owner: $owner, name: $name) {
+    ref(qualifiedName: $ref) {
+      target { oid ... on Commit { history(first: $n) { nodes { oid message } } } }
+    }
+  }
+}
+"""
+
+_VIEW_FILE_QUERY = """
+query ViewFile($owner: String!, $name: String!, $expr: String!) {
+  repository(owner: $owner, name: $name) {
+    object(expression: $expr) { ... on Blob { oid text isTruncated isBinary } }
+  }
+}
+"""
+
+
+class GitHubOriginView:
+    """Reads the real repo with its OWN httpx client and plain GraphQL, never through the backend
+    under test. Sleeps REPLICA_LAG_SECONDS before the first read after a write (replica lag)."""
+
+    def __init__(self, repo: str, token: str, branch: str = "main") -> None:
+        self.repo = repo
+        self._owner, _, self._name = repo.partition("/")
+        self._token = token
+        self._branch = branch
+        self._client = httpx.Client(timeout=httpx.Timeout(20.0))
+        self._dirty = False
+        self._external: GraphQLBackend | None = None
+
+    def _q(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
+        if self._dirty:
+            time.sleep(REPLICA_LAG_SECONDS)
+            self._dirty = False
+        resp = self._client.post(
+            GRAPHQL_URL,
+            json={
+                "query": query,
+                "variables": {"owner": self._owner, "name": self._name, **variables},
+            },
+            headers={"Authorization": f"Bearer {self._token}", "User-Agent": "vinn-contract-view"},
+        )
+        resp.raise_for_status()
+        payload = resp.json()
+        assert not payload.get("errors"), "GitHub GraphQL error in OriginView"
+        data: dict[str, Any] = payload["data"]
+        return data
+
+    def _history(self, n: int = 100) -> list[dict[str, str]]:
+        data = self._q(_VIEW_LOG_QUERY, {"ref": f"refs/heads/{self._branch}", "n": n})
+        nodes = data["repository"]["ref"]["target"]["history"]["nodes"]
+        return [{"oid": str(x["oid"]), "message": str(x["message"])} for x in nodes]
+
+    def tip(self) -> str:
+        data = self._q(_VIEW_LOG_QUERY, {"ref": f"refs/heads/{self._branch}", "n": 1})
+        return str(data["repository"]["ref"]["target"]["oid"])
+
+    def log(self) -> list[str]:
+        return [f"{n['oid']} {n['message'].partition(chr(10))[0]}" for n in self._history()]
+
+    def file(self, path: str) -> bytes | None:
+        data = self._q(_VIEW_FILE_QUERY, {"expr": f"refs/heads/{self._branch}:{path}"})
+        obj = data["repository"]["object"]
+        if not obj or "oid" not in obj:
+            return None
+        assert not obj["isTruncated"] and not obj["isBinary"]
+        raw = str(obj["text"]).encode("utf-8")
+        assert git_blob_sha(raw) == obj["oid"]
+        return raw
+
+    def count_with(self, marker: str) -> int:
+        return sum(1 for n in self._history() if marker in n["message"])
+
+    def push_external(self, path: str, content: bytes) -> str:
+        if self._external is None:
+            self._external = GraphQLBackend(
+                token=self._token, repo=self.repo, branch=self._branch, client=httpx.Client()
+            )
+        self.pace()
+        head = self._external.head()
+        message, _ = msg("external")
+        sha = self._external.commit(
+            [FileChange(path, content)], expected_head=head, message=message
+        )
+        assert sha is not None
+        self._dirty = True
+        return sha
+
+    def pace(self) -> None:
+        time.sleep(MUTATION_PACE_SECONDS)
+        self._dirty = True
+
+    def pin_next_commit_date(self, monkeypatch: pytest.MonkeyPatch, iso_utc: str) -> bool:
+        return False
+
+
+def live_credentials() -> tuple[str, str]:
+    token = os.environ.get(LIVE_PAT_ENV)
+    if not token:
+        pytest.skip(f"{LIVE_PAT_ENV} unset")
+    repo = os.environ.get(LIVE_REPO_ENV, LIVE_REPO_DEFAULT)
+    assert repo != "Vegant12/vinn", "live contract tests must never target the production repo"
+    return token, repo
+
+
+def _local_pair(scratch_repo: Path) -> tuple[LocalCloneBackend, LocalOriginView]:
     (scratch_repo / "a.txt").write_bytes(b"v1\n")
     git(scratch_repo, "add", "a.txt")
     git(scratch_repo, "commit", "-qm", "add a.txt")
     bare = wire_origin(scratch_repo)
-    return LocalCloneBackend(scratch_repo), bare
+    return LocalCloneBackend(scratch_repo), LocalOriginView(bare, scratch_repo.parent / "externals")
+
+
+@pytest.fixture(params=["local", "fake", pytest.param("graphql", marks=pytest.mark.live)])
+def backend_factory(
+    request: pytest.FixtureRequest, tmp_path: Path
+) -> tuple[Any, OriginView]:
+    """(backend, view): view reads what actually landed on the origin. a.txt is seeded to v1."""
+    if request.param == "local":
+        scratch: Path = request.getfixturevalue("scratch_repo")
+        return _local_pair(scratch)
+    if request.param == "fake":
+        fake = FakeGitHub(initial={"a.txt": b"v1\n"})
+        backend = GraphQLBackend(
+            token="test-token",
+            repo=fake.repo,
+            client=httpx.Client(transport=fake.transport()),
+            sleep=lambda _s: None,
+            resolve_delay_seconds=0.0,
+        )
+        return backend, FakeOriginView(fake)
+    token, repo = live_credentials()
+    live = GraphQLBackend(token=token, repo=repo, client=httpx.Client())
+    view = GitHubOriginView(repo, token)
+    head = live.head()
+    if live.read_file("a.txt", at=head) != b"v1\n":
+        view.pace()
+        message, _ = msg("seed a.txt")
+        live.commit([FileChange("a.txt", b"v1\n")], expected_head=head, message=message)
+    return live, view
 
 
 @pytest.fixture
-def local(backend_factory: tuple[Any, Path]) -> tuple[LocalCloneBackend, Path, Path]:
-    backend, bare = backend_factory
-    assert isinstance(backend, LocalCloneBackend)
-    return backend, backend.repo_root, bare
+def local(scratch_repo: Path) -> tuple[LocalCloneBackend, Path, Path]:
+    """LocalCloneBackend-only fixture (L-tests): independent of the fake/graphql params."""
+    backend, view = _local_pair(scratch_repo)
+    return backend, backend.repo_root, view.bare
 
 
 def _origin_tip(bare: Path) -> str:
@@ -96,61 +334,72 @@ def _install_reject_hook(bare: Path) -> Path:
     return hook
 
 
-# --- contract tests (backend-agnostic) ---
+# --- contract tests (backend-agnostic: local, fake, graphql) ---
 
 
-def test_c1_read_head_returns_head_and_blob(backend_factory: tuple[Any, Path]) -> None:
-    backend, _ = backend_factory
+def test_c1_read_head_returns_head_and_blob(backend_factory: tuple[Any, OriginView]) -> None:
+    backend, view = backend_factory
     head, blob = backend.read_head("a.txt")
-    assert head == git(backend.repo_root, "rev-parse", "HEAD").strip()
+    assert head == view.tip()
     assert len(head) == 40 and head == head.lower()
-    assert blob == git(backend.repo_root, "rev-parse", "HEAD:a.txt").strip()
+    assert blob == git_blob_sha(b"v1\n")
 
 
-def test_c2_read_head_absent_path_is_none(backend_factory: tuple[Any, Path]) -> None:
+def test_c2_read_head_absent_path_is_none(backend_factory: tuple[Any, OriginView]) -> None:
     backend, _ = backend_factory
     head, blob = backend.read_head("missing.txt")
     assert len(head) == 40
     assert blob is None
 
 
-def test_c3_commit_lands_on_origin(backend_factory: tuple[Any, Path]) -> None:
-    backend, bare = backend_factory
+def test_c3_commit_lands_on_origin(backend_factory: tuple[Any, OriginView]) -> None:
+    backend, view = backend_factory
     head, _ = backend.read_head("a.txt")
-    sha = backend.commit([FileChange("a.txt", b"v2\n")], expected_head=head, message="m")
+    message, token = msg()
+    view.pace()
+    sha = backend.commit([FileChange("a.txt", b"v2\n")], expected_head=head, message=message)
     assert sha
-    assert _origin_tip(bare) == _head(backend.repo_root)
-    assert git(backend.repo_root, "show", "HEAD:a.txt") == "v2\n"
-    assert any(line.endswith(" m") for line in _origin_log(bare))
+    assert view.tip().startswith(sha)
+    assert view.file("a.txt") == b"v2\n"
+    assert view.count_with(token) == 1
 
 
-def test_c4_identical_bytes_is_noop(backend_factory: tuple[Any, Path]) -> None:
-    backend, bare = backend_factory
+def test_c4_identical_bytes_is_noop(backend_factory: tuple[Any, OriginView]) -> None:
+    backend, view = backend_factory
     head, _ = backend.read_head("a.txt")
-    local_before, origin_before = _count(backend.repo_root), len(_origin_log(bare))
-    assert backend.commit([FileChange("a.txt", b"v1\n")], expected_head=head, message="m") is None
-    assert _count(backend.repo_root) == local_before
-    assert len(_origin_log(bare)) == origin_before
+    before = len(view.log())
+    message, token = msg()
+    assert (
+        backend.commit([FileChange("a.txt", b"v1\n")], expected_head=head, message=message) is None
+    )
+    assert len(view.log()) == before
+    assert view.count_with(token) == 0
 
 
-def test_c5_stale_expected_head_conflicts(backend_factory: tuple[Any, Path]) -> None:
-    backend, _ = backend_factory
+def test_c5_stale_expected_head_conflicts(backend_factory: tuple[Any, OriginView]) -> None:
+    backend, view = backend_factory
     head, _blob = backend.read_head("a.txt")
-    git(backend.repo_root, "commit", "-q", "--allow-empty", "-m", "sneaky")
+    view.push_external("sneaky.txt", b"s\n")
+    before = len(view.log())
+    message, token = msg()
+    view.pace()
     with pytest.raises(CASConflict):
-        backend.commit([FileChange("a.txt", b"v2\n")], expected_head=head, message="m")
-    assert (backend.repo_root / "a.txt").read_bytes() == b"v1\n"
+        backend.commit([FileChange("a.txt", b"v2\n")], expected_head=head, message=message)
+    assert view.file("a.txt") == b"v1\n"
+    assert view.count_with(token) == 0
+    assert len(view.log()) == before
 
 
-def test_c6_delete_via_none_content(backend_factory: tuple[Any, Path]) -> None:
-    backend, bare = backend_factory
+def test_c6_delete_via_none_content(backend_factory: tuple[Any, OriginView]) -> None:
+    backend, view = backend_factory
     head, _ = backend.read_head("a.txt")
-    assert backend.commit([FileChange("a.txt", None)], expected_head=head, message="rm")
-    assert git(backend.repo_root, "ls-tree", "--name-only", "HEAD").split().count("a.txt") == 0
-    assert git(bare, "ls-tree", "--name-only", "main").split().count("a.txt") == 0
+    message, _token = msg("rm")
+    view.pace()
+    assert backend.commit([FileChange("a.txt", None)], expected_head=head, message=message)
+    assert view.file("a.txt") is None
 
 
-def test_c7_read_file_exact_bytes_or_none(backend_factory: tuple[Any, Path]) -> None:
+def test_c7_read_file_exact_bytes_or_none(backend_factory: tuple[Any, OriginView]) -> None:
     backend, _ = backend_factory
     head, _blob = backend.read_head("a.txt")
     assert backend.read_file("a.txt", at=head) == b"v1\n"
@@ -159,14 +408,23 @@ def test_c7_read_file_exact_bytes_or_none(backend_factory: tuple[Any, Path]) -> 
 
 @pytest.mark.parametrize("bad", ["/abs/path.txt", "../escape.txt", "a/../../b.txt", ".git/config"])
 def test_c8_bad_paths_rejected_before_lock(
-    backend_factory: tuple[Any, Path], bad: str, monkeypatch: pytest.MonkeyPatch
+    backend_factory: tuple[Any, OriginView], bad: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    backend, _ = backend_factory
+    backend, view = backend_factory
     head, _blob = backend.read_head("a.txt")
-    monkeypatch.setattr("engine.journal.cas.get_settings", lambda: _FastLockSettings())
-    # lock is held: only a pre-lock ValueError (not JournalLockUnavailable) is acceptable
-    with journal_lock(backend.repo_root, timeout=5.0), pytest.raises(ValueError):
-        backend.commit([FileChange(bad, b"x")], expected_head=head, message="m")
+    before = len(view.log())
+    message, _token = msg()
+    if isinstance(backend, LocalCloneBackend):
+        monkeypatch.setattr("engine.journal.cas.get_settings", lambda: _FastLockSettings())
+        # lock is held: only a pre-lock ValueError (not JournalLockUnavailable) is acceptable
+        guard: contextlib.AbstractContextManager[object] = journal_lock(
+            backend.repo_root, timeout=5.0
+        )
+    else:
+        guard = contextlib.nullcontext()
+    with guard, pytest.raises(ValueError):
+        backend.commit([FileChange(bad, b"x")], expected_head=head, message=message)
+    assert len(view.log()) == before
 
 
 # --- LocalCloneBackend-specific ---
@@ -372,7 +630,7 @@ def test_r2_reads_ignore_lock(local: tuple[LocalCloneBackend, Path, Path]) -> No
         assert backend.last_commit_date("a.txt", at=head) is not None
 
 
-def test_r3_read_files_batch(backend_factory: tuple[Any, Path]) -> None:
+def test_r3_read_files_batch(backend_factory: tuple[Any, OriginView]) -> None:
     backend, _ = backend_factory
     head = backend.head()
     assert backend.read_files(["a.txt", "missing.txt"], at=head) == {
@@ -381,18 +639,23 @@ def test_r3_read_files_batch(backend_factory: tuple[Any, Path]) -> None:
     }
 
 
-def test_r4_list_dir_blobs_only(backend_factory: tuple[Any, Path]) -> None:
-    backend, _ = backend_factory
-    repo = backend.repo_root
-    (repo / "positions" / "sub").mkdir(parents=True)
-    (repo / "positions" / "BBCA.md").write_bytes(b"b\n")
-    (repo / "positions" / "AAAA.md").write_bytes(b"a\n")
-    (repo / "positions" / "sub" / "x.md").write_bytes(b"x\n")
-    git(repo, "add", "positions")
-    git(repo, "commit", "-qm", "positions")
+def test_r4_list_dir_blobs_only(backend_factory: tuple[Any, OriginView]) -> None:
+    backend, view = backend_factory
     head = backend.head()
-    assert backend.list_dir("positions", at=head) == ["AAAA.md", "BBCA.md"]
-    assert backend.list_dir("nope", at=head) is None
+    message, _token = msg("positions")
+    view.pace()
+    backend.commit(
+        [
+            FileChange("contract/r4/BBCA.md", b"b\n"),
+            FileChange("contract/r4/AAAA.md", b"a\n"),
+            FileChange("contract/r4/sub/x.md", b"x\n"),
+        ],
+        expected_head=head,
+        message=message,
+    )  # None on the second and later live runs (identical bytes): the tree is idempotent
+    head = backend.head()
+    assert backend.list_dir("contract/r4", at=head) == ["AAAA.md", "BBCA.md"]
+    assert backend.list_dir("contract/nope", at=head) is None
     assert backend.list_dir("a.txt", at=head) is None  # a file, not a tree
 
 
@@ -406,20 +669,32 @@ def test_r5_list_dir_committed_only(local: tuple[LocalCloneBackend, Path, Path])
     assert backend.list_dir("positions", at=backend.head()) == ["OLD.md"]
 
 
-def test_r6_last_commit_date_jakarta(backend_factory: tuple[Any, Path]) -> None:
-    backend, _ = backend_factory
-    repo = backend.repo_root
-    (repo / "dated.txt").write_bytes(b"d\n")
-    git(repo, "add", "dated.txt")
-    env = {**os.environ, "GIT_COMMITTER_DATE": "2026-09-29T20:30:00+00:00"}
-    subprocess.run(["git", "commit", "-qm", "dated"], cwd=repo, env=env, check=True)
+def test_r6_last_commit_date_jakarta(
+    backend_factory: tuple[Any, OriginView], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    backend, view = backend_factory
     head = backend.head()
-    assert backend.last_commit_date("dated.txt", at=head) == dt.date(2026, 9, 30)
+    pinned = view.pin_next_commit_date(monkeypatch, "2026-09-29T20:30:00+00:00")
+    message, _token = msg("dated")
+    view.pace()
+    lo = dt.datetime.now(_JAKARTA).date()
+    backend.commit(
+        [FileChange("contract/dated.txt", os.urandom(8).hex().encode() + b"\n")],
+        expected_head=head,
+        message=message,
+    )
+    hi = dt.datetime.now(_JAKARTA).date()
+    head = backend.head()
+    got = backend.last_commit_date("contract/dated.txt", at=head)
+    if pinned:
+        assert got == dt.date(2026, 9, 30)  # 20:30 UTC is 03:30 next day in Jakarta
+    else:
+        assert got in {lo, hi}
     assert backend.last_commit_date("never-touched.txt", at=head) is None
 
 
 @pytest.mark.parametrize("bad", ["../x", "/abs", ".git/config"])
-def test_r7_read_paths_validated(backend_factory: tuple[Any, Path], bad: str) -> None:
+def test_r7_read_paths_validated(backend_factory: tuple[Any, OriginView], bad: str) -> None:
     backend, _ = backend_factory
     head = backend.head()
     with pytest.raises(ValueError, match="illegal journal path"):
@@ -432,15 +707,19 @@ def test_r7_read_paths_validated(backend_factory: tuple[Any, Path], bad: str) ->
         backend.last_commit_date(bad, at=head)
 
 
-def test_r8_last_commit_oid(backend_factory: tuple[Any, Path]) -> None:
-    backend, bare = backend_factory
+def test_r8_last_commit_oid(backend_factory: tuple[Any, OriginView]) -> None:
+    backend, view = backend_factory
     assert backend.last_commit_oid is None
     head, _ = backend.read_head("a.txt")
-    assert backend.commit([FileChange("a.txt", b"v2\n")], expected_head=head, message="m")
-    assert backend.last_commit_oid == _origin_tip(bare)
+    message, _token = msg()
+    view.pace()
+    assert backend.commit([FileChange("a.txt", b"v2\n")], expected_head=head, message=message)
+    assert backend.last_commit_oid == view.tip()
     assert backend.last_commit_oid is not None and len(backend.last_commit_oid) == 40
     head, _ = backend.read_head("a.txt")
-    assert backend.commit([FileChange("a.txt", b"v2\n")], expected_head=head, message="m") is None
+    message, _token = msg()
+    again = backend.commit([FileChange("a.txt", b"v2\n")], expected_head=head, message=message)
+    assert again is None
     assert backend.last_commit_oid is None
 
 

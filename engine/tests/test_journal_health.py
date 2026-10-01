@@ -7,20 +7,28 @@ assert_journal_writable() raises rather than returning when the journal cannot p
 """
 from __future__ import annotations
 
+import dataclasses
+import datetime as dt
 import time
 from collections.abc import Generator
 from pathlib import Path
 
+import httpx
 import pytest
 
 from engine.config import get_settings
+from engine.journal.backend import LocalCloneBackend
 from engine.journal.cas import journal_lock, lock_path_for
+from engine.journal.graphql_backend import GraphQLBackend
 from engine.tests.conftest import git as scratch_git
+from engine.tests.fake_github import FakeGitHub
 from mcp_servers.idx_journal.health import (
     JournalHealth,
     JournalUnavailable,
     assert_journal_writable,
     check_journal,
+    check_journal_backend,
+    check_journal_graphql,
 )
 
 
@@ -192,3 +200,128 @@ def test_module_source_never_writes() -> None:
     assert '"commit"' not in source
     assert '"add"' not in source
     assert '"push"' not in source
+
+
+# --- 11. GraphQL backend health (Phase 16, D-04) ---
+
+def _graphql(
+    initial: dict[str, bytes] | None = None,
+) -> tuple[FakeGitHub, GraphQLBackend]:
+    fake = FakeGitHub(
+        initial=initial
+        if initial is not None
+        else {"positions/BBCA.md": b"---\nticker: BBCA\n---\n", "ledger/predictions.jsonl": b""}
+    )
+    client = httpx.Client(transport=fake.transport())
+    return fake, GraphQLBackend(token="test-token", repo=fake.repo, client=client)
+
+
+def test_graphql_healthy_probe() -> None:
+    fake, backend = _graphql()
+    health = check_journal_graphql(backend)
+    assert health.writable, health.reasons
+    assert health.backend == "graphql"
+    assert health.repo_root is None
+    assert health.lock_path is None
+    assert health.lock_free is None
+    assert health.head == fake.branch_head
+    assert health.branch == "main"
+    assert health.positions_dir_present
+    assert health.ledger_readable
+    assert health.ledger_rows == 0
+    assert health.viewer_login == "fake-user"
+    assert health.reasons == []
+    assert fake.mutation_count == 0
+
+
+def test_graphql_401_is_unwritable() -> None:
+    fake, backend = _graphql()
+    fake.status_for_all = 401
+    health = check_journal_graphql(backend)
+    assert not health.writable
+    assert any("GitHub API" in r and "401" in r for r in health.reasons)
+    assert fake.mutation_count == 0
+
+
+def _patched_probe(
+    backend: GraphQLBackend, monkeypatch: pytest.MonkeyPatch, **changes: object
+) -> None:
+    real = backend.probe()
+    patched = dataclasses.replace(real, **changes)  # type: ignore[arg-type]
+    monkeypatch.setattr(backend, "probe", lambda **_kw: patched)
+
+
+def test_graphql_read_only_permission_is_unwritable(monkeypatch: pytest.MonkeyPatch) -> None:
+    _fake, backend = _graphql()
+    _patched_probe(backend, monkeypatch, viewer_permission="READ")
+    health = check_journal_graphql(backend)
+    assert not health.writable
+    expected = f"token lacks write permission on {backend.repo} (viewerPermission=READ)"
+    assert expected in health.reasons
+
+
+def test_graphql_missing_permission_only_warns(monkeypatch: pytest.MonkeyPatch) -> None:
+    _fake, backend = _graphql()
+    _patched_probe(backend, monkeypatch, viewer_permission=None)
+    health = check_journal_graphql(backend)
+    assert health.writable
+    assert any(w.startswith("viewerPermission unavailable") for w in health.warnings)
+
+
+def test_graphql_missing_positions_dir() -> None:
+    _fake, backend = _graphql({"ledger/predictions.jsonl": b""})
+    health = check_journal_graphql(backend)
+    assert not health.writable
+    assert "positions/ is missing" in health.reasons
+
+
+def test_graphql_malformed_ledger() -> None:
+    _fake, backend = _graphql(
+        {"positions/BBCA.md": b"x", "ledger/predictions.jsonl": b"not json\n"}
+    )
+    health = check_journal_graphql(backend)
+    assert not health.writable
+    assert any(r.startswith("ledger/predictions.jsonl:") for r in health.reasons)
+    assert not health.ledger_readable
+
+
+def test_graphql_rate_budget_and_expiry(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake, backend = _graphql()
+    fake.rate_limit_remaining = 50
+    health = check_journal_graphql(backend)
+    assert not health.writable
+    assert any(r.startswith("GitHub GraphQL rate budget nearly exhausted") for r in health.reasons)
+
+    fake2, backend2 = _graphql()
+    soon = (dt.datetime.now(dt.UTC) + dt.timedelta(days=3)).strftime("%Y-%m-%d %H:%M:%S UTC")
+    _patched_probe(backend2, monkeypatch, token_expires_at=soon)
+    health2 = check_journal_graphql(backend2)
+    assert health2.writable
+    assert any(w.startswith("IDX_GITHUB_TOKEN expires") for w in health2.warnings)
+    assert fake2.mutation_count == 0
+
+
+def test_assert_writable_graphql_one_request_never_mutates() -> None:
+    fake, backend = _graphql()
+    assert_journal_writable(backend)
+    assert fake.query_log == ["JournalProbe"]
+    assert fake.mutation_count == 0
+
+
+def test_assert_writable_graphql_raises_with_reasons() -> None:
+    fake, backend = _graphql()
+    fake.status_for_all = 401
+    with pytest.raises(JournalUnavailable, match="journal is not writable: GitHub API"):
+        assert_journal_writable(backend)
+
+
+def test_local_backend_and_path_dispatch(scratch_repo: Path) -> None:
+    _seed_healthy_repo(scratch_repo)
+    assert_journal_writable(scratch_repo)
+    assert_journal_writable(LocalCloneBackend(scratch_repo))
+    assert check_journal_backend(LocalCloneBackend(scratch_repo)).backend == "local"
+
+
+def test_check_journal_backend_rejects_unknown() -> None:
+    with pytest.raises(TypeError):
+        check_journal_backend(object())  # type: ignore[arg-type]

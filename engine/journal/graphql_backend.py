@@ -339,6 +339,14 @@ class GraphQLBackend:
         self._token_expires_at: str | None = None
         self.last_commit_oid: str | None = None
 
+    @property
+    def branch(self) -> str:
+        return self._branch
+
+    @property
+    def repo(self) -> str:
+        return self._repo
+
     def __repr__(self) -> str:
         return f"GraphQLBackend(repo={self._repo!r}, branch={self._branch!r})"
 

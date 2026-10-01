@@ -119,7 +119,7 @@ Plans:
   4. If Phase 13's spike was declared failed, this phase instead ships the documented fallback (write path stays local on the Mac via `LocalCloneBackend`; only reads and `idx-data` move to Cloud Run) as a deliberate, recorded decision, not a silent workaround
 **Plans**: 13 plans in 9 waves
 Plans:
-- [ ] 16-01-PLAN.md — Wave 0 live probes (A1-A9) against a private scratch repo; operator creates the two fine-grained PATs into Secret Manager [wave 1]
+- [x] 16-01-PLAN.md — Wave 0 live probes (A1-A9) against a private scratch repo; operator creates the two fine-grained PATs into Secret Manager [wave 1]
 - [x] 16-02-PLAN.md — Pure cores: path validator, git blob hash, idempotency-token message builder, bytes-level thesis/ledger renderers [wave 1]
 - [x] 16-03-PLAN.md — Move the Phase 14 OAuth + allowlist layer to mcp_servers/_common (service_label), with journal auth tests [wave 1]
 - [x] 16-04-PLAN.md — Deploy tooling: idx-journal in cloud_run.json, per-service extra_secrets (PAT), KV table mcp_oauth_kv_journal, SECRETS.md rows [wave 1]
@@ -267,7 +267,7 @@ Plans:
 | 13. Cloud Foundation — Sizing & CAS Spike | 6/6 | Complete   | 2026-09-15 |
 | 14. idx-data to Cloud Run (read-only) | 9/9 | Complete   | 2026-09-28 |
 | 15. Mac Split-Brain Fix | 5/5 | Complete    | 2026-09-30 |
-| 16. idx-journal to Cloud Run (GraphQLBackend cutover) | 3/13 | In Progress|  |
+| 16. idx-journal to Cloud Run (GraphQLBackend cutover) | 4/13 | In Progress|  |
 | 17. Concentration Cap Removal | 0/TBD | Not started | - |
 | 18. Reflection & Lessons Agent | 0/TBD | Not started | - |
 | 19. Backlog Seeds — Manual Disclosure & Quarterly De-cumulation | 0/TBD | Not started | - |

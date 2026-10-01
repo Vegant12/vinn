@@ -7,21 +7,25 @@ type system, not a runtime branch"). commit_decision() in this same module (plan
 only tool that declares those two fields, which is what makes "no unlogged rated calls" a
 property of the API surface rather than of an if-statement someone could later delete.
 
-Every write in this module goes through engine.journal.cas.write_with_cas (lock, then CAS
-re-check inside the lock, then commit) and through engine.journal.frontmatter_io.write_thesis_file
-(the single sanctioned frontmatter writer, on which STATE-05's one-line-diff property depends).
-There is no second git path and no second frontmatter writer here.
+Every CAS-carrying write in this module (update_position, append_event, commit_decision) reads
+the file at the caller's CAS head, renders the new bytes in memory, and lands them through
+exactly ONE JournalBackend.commit: LocalCloneBackend over stdio, GraphQLBackend on Cloud Run
+(D-10). Each tool call generates ONE idempotency token (JRNL-11) that appears in the commit
+headline on both backends. The frontmatter single-writer rule now reads: render_thesis_bytes is
+the one serializer (STATE-05's one-line-diff property depends on it). write_analysis_artifact
+still uses the working-tree path until it migrates in 16-11.
 
 CRITICAL: never print() in this package -- stdout is the JSON-RPC protocol stream.
 """
 from __future__ import annotations
 
+import contextlib
 import datetime as dt
 import re
 import subprocess
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Literal, NamedTuple
 from uuid import UUID, uuid4
 
 from fastmcp import FastMCP
@@ -31,20 +35,33 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from engine.analysis.artifact_io import artifact_rel_path, parse_artifact, render_artifact
 from engine.analysis.citation_resolver import verify_synthesis
 from engine.etl.announcements import JAKARTA_TZ
-from engine.journal.cas import (
+from engine.journal.backend import (
+    BackendUnavailable,
     CASConflict,
+    FileChange,
+    JournalBackend,
+    JournalDiverged,
     JournalLockUnavailable,
-    git,
-    journal_lock,
-    read_cas_token,
-    write_with_cas,
+    LocalCloneBackend,
+    PushRolledBack,
+    RollbackRefused,
 )
-from engine.journal.frontmatter_io import read_thesis_file, write_thesis_file
-from engine.ledger.store import append_prediction, open_predictions, read_predictions
+from engine.journal.cas import git, journal_lock
+from engine.journal.frontmatter_io import parse_thesis_bytes, render_thesis_bytes
+from engine.journal.graphql_backend import AmbiguousCommitOutcome, GraphQLCommitError
+from engine.journal.message import build_message, new_idem_token
+from engine.journal.paths import git_blob_sha, validate_repo_path
+from engine.ledger.store import (
+    LedgerFormatError,
+    open_predictions,
+    parse_predictions,
+    render_appended_prediction,
+)
 from engine.schema.analysis_artifact import ANALYST_IDS, AnalysisArtifact
 from engine.schema.position import PositionAdapter, Price
 from engine.schema.prediction import PredictionRow, Rating
 from mcp_servers.envelope import SRC_COMMIT, Envelope, Ticker
+from mcp_servers.idx_journal.backends import get_backend
 from mcp_servers.idx_journal.health import assert_journal_writable
 
 # Deliberately NOT `from mcp_servers.idx_journal.server import REPO_ROOT`: server.py's
@@ -220,8 +237,83 @@ def _merge_error(ticker: str, exc: ValidationError) -> ToolError:
 def _cas_error_to_tool_error(exc: CASConflict) -> ToolError:
     return ToolError(
         f"CASConflict: {exc}; re-read with get_position and retry with the new "
-        "cas_head/cas_blob"
+        "cas_head/cas_blob; tokens are head-wide, so ANY commit on main (including the daily "
+        "brief) invalidates them"
     )
+
+
+@contextlib.contextmanager
+def _backend_errors() -> Iterator[None]:
+    """Map every backend exception to the ToolError a caller can act on (used for reads and the
+    commit alike). ToolErrors raised inside pass through untouched."""
+    try:
+        yield
+    except CASConflict as exc:
+        raise _cas_error_to_tool_error(exc) from exc
+    except JournalLockUnavailable as exc:
+        raise ToolError(f"journal lock unavailable: {exc}") from exc
+    except PushRolledBack as exc:
+        raise ToolError(
+            f"push to origin failed; the commit was rolled back and nothing landed -- retry: {exc}"
+        ) from exc
+    except (JournalDiverged, RollbackRefused) as exc:
+        raise ToolError(str(exc)) from exc
+    except BackendUnavailable as exc:
+        raise ToolError(f"journal backend unavailable: {exc}") from exc
+    except AmbiguousCommitOutcome as exc:
+        raise ToolError(
+            "commit outcome ambiguous -- inspect git log for the idem token before "
+            f"retrying: {exc}"
+        ) from exc
+    except GraphQLCommitError as exc:
+        raise ToolError(f"GitHub rejected the commit: {exc}") from exc
+    except subprocess.CalledProcessError as exc:
+        raise ToolError(f"git failed: {(exc.stderr or '').strip()[:300]}") from exc
+
+
+def _read_at_tokens(
+    backend: JournalBackend,
+    rel_path: str,
+    expected_head: str,
+    expected_blob: str,
+    *,
+    tool: str,
+) -> bytes:
+    """Verify the caller's CAS tokens against the backend and return the file bytes AT that head.
+
+    Never reads a working tree: every byte a write renders from comes from the verified head.
+    """
+    head, blob = backend.read_head(rel_path)
+    if blob is None:
+        raise ToolError(f"{rel_path} does not exist; {tool} does not create position files")
+    eh, eb = expected_head.lower(), expected_blob.lower()
+    if head != eh or blob != eb:
+        raise CASConflict(f"{rel_path}: HEAD/blob moved -- expected {eh}/{eb}, now {head}/{blob}")
+    data = backend.read_file(rel_path, at=eh)
+    if data is None:
+        raise ToolError(f"{rel_path} does not exist; {tool} does not create position files")
+    return data
+
+
+def _commit(
+    backend: JournalBackend,
+    changes: list[FileChange],
+    *,
+    expected_head: str,
+    message: str,
+) -> str | None:
+    """The ONE doorway to backend.commit for the CAS tools; maps backend errors to ToolError."""
+    if isinstance(backend, LocalCloneBackend):
+        dirty = backend.dirty_paths([c.path for c in changes])
+        if dirty:
+            raise ToolError(
+                f"{', '.join(dirty)} has uncommitted local edits; commit or stash them first "
+                "-- journal tools write from HEAD and would overwrite them (D-10)"
+            )
+    with _backend_errors():
+        return backend.commit(
+            changes, expected_head=expected_head, message=message, restore_on_rollback=True
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -363,40 +455,36 @@ class DecisionResult(BaseModel):
     new_cas_blob: str | None
 
 
-def _build_transaction(
-    repo: Path, params: CommitDecisionParams
-) -> tuple[PredictionRow, dict[str, object], str, list[str]]:
-    """Compute EVERYTHING before a single byte is written. JRNL-04's atomicity starts here.
+class _Transaction(NamedTuple):
+    row: PredictionRow
+    thesis_bytes: bytes
+    ledger_bytes: bytes
+    warnings: list[str]
+    old_rating: str
+    old_conviction: int
+    rel_path: str
 
-    Returns (prediction_row, merged_frontmatter, event_row_markdown, warnings).
-    Raises before returning if anything is invalid -- which is what makes "or neither" true:
-    write_with_cas is not even called until this has succeeded.
 
-    D-12: thesis_hash / thesis_hash_commit are read from HEAD here, BEFORE any edit. They record
+def _build_transaction(backend: JournalBackend, params: CommitDecisionParams) -> _Transaction:
+    """Compute EVERYTHING before a single byte is committed. JRNL-12's atomicity starts here.
+
+    Reads the thesis and the ledger AT the caller's CAS head (never a working tree), renders both
+    new files in memory, and returns them. Raises before returning if anything is invalid, which
+    is what makes "or neither" structural: backend.commit is not even called until this succeeds.
+
+    D-12: thesis_hash / thesis_hash_commit are the verified head/blob, BEFORE any edit. They record
     the thesis this decision was made AGAINST, not the thesis this decision produces.
     """
-    rel_path = f"positions/{params.ticker}.md"
-    abs_path = _safe_path(rel_path)
-    if not abs_path.exists():
-        raise ToolError(
-            f"{rel_path} does not exist; commit_decision does not create position files"
-        )
+    rel_path = validate_repo_path(f"positions/{params.ticker}.md")
+    base = _read_at_tokens(
+        backend, rel_path, params.expected_head, params.expected_blob, tool="commit_decision"
+    )
 
-    head_now, blob_now = read_cas_token(repo, rel_path)
-    expected_head = params.expected_head.lower()
-    expected_blob = params.expected_blob.lower()
-    if head_now != expected_head or blob_now != expected_blob:
-        # Fast-fail, before the lock is taken. The authoritative re-check still happens inside
-        # the lock via write_with_cas -- this is a speed optimisation, not the real guarantee.
-        raise CASConflict(
-            f"{rel_path}: HEAD/blob moved -- expected {expected_head}/{expected_blob}, "
-            f"now {head_now}/{blob_now}"
-        )
+    # D-12: the tokens were just verified equal to the backend's head/blob.
+    thesis_hash_commit = params.expected_head.lower()
+    thesis_hash = params.expected_blob.lower()
 
-    # D-12: captured BEFORE any edit -- the thesis this decision was made AGAINST.
-    thesis_hash_commit, thesis_hash = head_now, blob_now
-
-    post = read_thesis_file(abs_path)
+    post = parse_thesis_bytes(base)
     current = dict(post.metadata)
     for field in ("rating", "conviction", "security_id"):
         if field not in current:
@@ -465,9 +553,28 @@ def _build_transaction(
         made_at, "DECISION", params.event_note or params.reason, None
     )
 
+    for key, value in merged.items():
+        if post.metadata.get(key) != value:
+            post.metadata[key] = value
+    try:
+        post.content = _append_event_row(post.content, event_row)
+    except ValueError as exc:
+        raise ToolError(str(exc)) from exc
+    thesis_bytes = render_thesis_bytes(post)
+
+    ledger_path = "ledger/predictions.jsonl"
+    existing = (backend.read_file(ledger_path, at=params.expected_head.lower()) or b"").decode(
+        "utf-8"
+    )
     warnings: list[str] = []
-    ledger_path = repo / "ledger" / "predictions.jsonl"
-    existing_open = open_predictions(read_predictions(ledger_path), ticker=params.ticker)
+    try:
+        existing_rows = parse_predictions(existing, source=ledger_path)
+        ledger_bytes = render_appended_prediction(existing, row, source=ledger_path).encode(
+            "utf-8"
+        )
+    except (LedgerFormatError, ValueError) as exc:
+        raise ToolError(f"{ledger_path} cannot accept a new row: {exc}") from exc
+    existing_open = open_predictions(existing_rows, ticker=params.ticker)
     if existing_open:
         ids = ", ".join(str(p.id) for p in existing_open)
         warnings.append(
@@ -480,7 +587,15 @@ def _build_transaction(
             "an unchanged call"
         )
 
-    return row, merged, event_row, warnings
+    return _Transaction(
+        row=row,
+        thesis_bytes=thesis_bytes,
+        ledger_bytes=ledger_bytes,
+        warnings=warnings,
+        old_rating=old_rating,
+        old_conviction=old_conviction,
+        rel_path=rel_path,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -541,83 +656,62 @@ def register(mcp: FastMCP) -> None:
         """Patch a holding's frontmatter -- everything except rating/conviction (JRNL-05) --
         through one CAS-guarded doorway (JRNL-02/03). `expected_head`/`expected_blob` must be
         the tokens `get_position` returned for this ticker; a stale pair refuses rather than
-        silently overwriting a concurrent edit (T-08-03), and max_attempts=1 means the caller
-        must re-read and retry rather than have this tool blindly reapply a patch composed
-        against content that has since moved. Produces a one-line git diff per changed field
-        (STATE-05) and a narrative commit naming the ticker, what changed, and why (JRNL-06)."""
-        assert_journal_writable(REPO_ROOT)
+        silently overwriting a concurrent edit (T-08-03), and the caller must re-read and retry
+        rather than have this tool blindly reapply a patch composed against content that has
+        since moved. Renders from the content at the caller's head and lands ONE commit carrying
+        an idempotency token (JRNL-11). Produces a one-line git diff per changed field (STATE-05)
+        and a narrative commit naming the ticker, what changed, and why (JRNL-06)."""
+        idem = new_idem_token()
+        backend = get_backend()
+        assert_journal_writable(backend)
 
-        rel_path = f"positions/{ticker}.md"
-        abs_path = _safe_path(rel_path)
-        if not abs_path.exists():
-            raise ToolError(
-                f"{rel_path} does not exist; update_position does not create position files"
+        rel_path = validate_repo_path(f"positions/{ticker}.md")
+        with _backend_errors():
+            base = _read_at_tokens(
+                backend, rel_path, expected_head, expected_blob, tool="update_position"
             )
+        post = parse_thesis_bytes(base)
 
-        # Fast-fail gate: validate the merge against the file as currently read, BEFORE
-        # ever taking the lock, so a plainly invalid patch is rejected without contending
-        # for the write lock at all.
-        pre_post = read_thesis_file(abs_path)
-        pre_merged = dict(pre_post.metadata) | patch.set_fields()
+        # One gate: the CAS guarantee now lives in backend.commit's head check, so there is no
+        # working-tree lock window between a "fast-fail" and a "real" validation.
+        merged = dict(post.metadata) | patch.set_fields()
         try:
-            PositionAdapter.validate_python(pre_merged)
+            PositionAdapter.validate_python(merged)
         except ValidationError as exc:
             raise _merge_error(ticker, exc) from exc
+        for key, value in patch.set_fields().items():
+            post.metadata[key] = value
+        new = render_thesis_bytes(post)
 
         changed_fields = sorted(patch.set_fields())
-
-        def apply_write() -> None:
-            post = read_thesis_file(abs_path)
-            merged = dict(post.metadata) | patch.set_fields()
-            # Real gate: re-validated here, inside the lock, immediately before writing --
-            # the fast-fail gate above is for speed, this one is the actual guarantee.
-            try:
-                PositionAdapter.validate_python(merged)
-            except ValidationError as exc:
-                raise _merge_error(ticker, exc) from exc
-            for key, value in patch.set_fields().items():
-                post.metadata[key] = value
-            write_thesis_file(post, abs_path)
+        no_change = Envelope(
+            as_of=dt.date.today(),
+            source=SRC_COMMIT,
+            data=WriteResult(
+                ticker=ticker,
+                path=rel_path,
+                committed=False,
+                sha=None,
+                pushed=False,
+                changed_fields=changed_fields,
+                note="no_change: the patch resolved to the existing values",
+                new_cas_head=None,
+                new_cas_blob=None,
+            ),
+        )
+        if new == base:
+            return no_change
 
         subject = _update_subject(ticker, changed_fields, reason)
         body = f"{reason}\n\nJournal-Tool: update_position\n"
-
-        try:
-            sha = write_with_cas(
-                REPO_ROOT,
-                [rel_path],
-                cas_path=rel_path,
-                expected_head=expected_head,
-                expected_blob=expected_blob,
-                apply_write=apply_write,
-                commit_subject=subject,
-                commit_body=body,
-                max_attempts=1,
-            )
-        except CASConflict as exc:
-            raise _cas_error_to_tool_error(exc) from exc
-        except JournalLockUnavailable as exc:
-            raise ToolError(f"journal lock unavailable: {exc}") from exc
-
+        sha = _commit(
+            backend,
+            [FileChange(rel_path, new)],
+            expected_head=expected_head,
+            message=build_message(subject, body, idem),
+        )
         if sha is None:
-            return Envelope(
-                as_of=dt.date.today(),
-                source=SRC_COMMIT,
-                data=WriteResult(
-                    ticker=ticker,
-                    path=rel_path,
-                    committed=False,
-                    sha=None,
-                    pushed=False,
-                    changed_fields=changed_fields,
-                    note="no_change: the patch resolved to the existing values",
-                    new_cas_head=None,
-                    new_cas_blob=None,
-                ),
-            )
-
-        pushed, push_note = _push_tolerantly(REPO_ROOT)
-        new_head, new_blob = read_cas_token(REPO_ROOT, rel_path)
+            return no_change
 
         return Envelope(
             as_of=dt.date.today(),
@@ -627,11 +721,11 @@ def register(mcp: FastMCP) -> None:
                 path=rel_path,
                 committed=True,
                 sha=sha,
-                pushed=pushed,
+                pushed=True,
                 changed_fields=changed_fields,
-                note=push_note,
-                new_cas_head=new_head,
-                new_cas_blob=new_blob,
+                note=None,
+                new_cas_head=backend.last_commit_oid,
+                new_cas_blob=git_blob_sha(new),
             ),
         )
 
@@ -651,48 +745,31 @@ def register(mcp: FastMCP) -> None:
         dereferences it, and its pattern constrains it to a markdown path under reports/ so a
         caller-supplied string cannot escape into a traversal (T-08-02). Same CAS discipline as
         update_position: a stale read refuses rather than overwriting a concurrent edit."""
-        assert_journal_writable(REPO_ROOT)
+        idem = new_idem_token()
+        backend = get_backend()
+        assert_journal_writable(backend)
 
-        rel_path = f"positions/{ticker}.md"
-        abs_path = _safe_path(rel_path)
-        if not abs_path.exists():
-            raise ToolError(
-                f"{rel_path} does not exist; append_event does not create position files"
+        rel_path = validate_repo_path(f"positions/{ticker}.md")
+        with _backend_errors():
+            base = _read_at_tokens(
+                backend, rel_path, expected_head, expected_blob, tool="append_event"
             )
-
         row = _render_event_row(date, event_type, note, report_path)
-
-        pre_post = read_thesis_file(abs_path)
+        post = parse_thesis_bytes(base)
         try:
-            _append_event_row(pre_post.content, row)
+            post.content = _append_event_row(post.content, row)
         except ValueError as exc:
             raise ToolError(str(exc)) from exc
-
-        def apply_write() -> None:
-            post = read_thesis_file(abs_path)
-            post.content = _append_event_row(post.content, row)
-            write_thesis_file(post, abs_path)
+        new = render_thesis_bytes(post)
 
         subject = _event_subject(ticker, event_type, date, note)
         body = f"{note}\n\nJournal-Tool: append_event\n"
-
-        try:
-            sha = write_with_cas(
-                REPO_ROOT,
-                [rel_path],
-                cas_path=rel_path,
-                expected_head=expected_head,
-                expected_blob=expected_blob,
-                apply_write=apply_write,
-                commit_subject=subject,
-                commit_body=body,
-                max_attempts=1,
-            )
-        except CASConflict as exc:
-            raise _cas_error_to_tool_error(exc) from exc
-        except JournalLockUnavailable as exc:
-            raise ToolError(f"journal lock unavailable: {exc}") from exc
-
+        sha = _commit(
+            backend,
+            [FileChange(rel_path, new)],
+            expected_head=expected_head,
+            message=build_message(subject, body, idem),
+        )
         if sha is None:
             return Envelope(
                 as_of=dt.date.today(),
@@ -710,9 +787,6 @@ def register(mcp: FastMCP) -> None:
                 ),
             )
 
-        pushed, push_note = _push_tolerantly(REPO_ROOT)
-        new_head, new_blob = read_cas_token(REPO_ROOT, rel_path)
-
         return Envelope(
             as_of=dt.date.today(),
             source=SRC_COMMIT,
@@ -721,11 +795,11 @@ def register(mcp: FastMCP) -> None:
                 path=rel_path,
                 committed=True,
                 sha=sha,
-                pushed=pushed,
+                pushed=True,
                 changed_fields=["event_log"],
-                note=push_note,
-                new_cas_head=new_head,
-                new_cas_blob=new_blob,
+                note=None,
+                new_cas_head=backend.last_commit_oid,
+                new_cas_blob=git_blob_sha(new),
             ),
         )
 
@@ -849,93 +923,49 @@ def register(mcp: FastMCP) -> None:
     def commit_decision(params: CommitDecisionParams) -> Envelope[DecisionResult]:
         """The ONLY way a rating or conviction changes (JRNL-04/JRNL-05, INT-02).
 
-        Writes the thesis frontmatter, an event-log DECISION row and a prediction-ledger row in
-        ONE git commit, or writes none of them. "Or neither" is guaranteed two ways: everything
-        is built and validated in memory first (_build_transaction), and the on-disk write is
-        wrapped in a byte-snapshot restore so a failure partway through cannot leave one file
-        changed."""
-        assert_journal_writable(REPO_ROOT)
+        Writes the thesis frontmatter, an event-log DECISION row and a prediction-ledger row as
+        ONE JournalBackend.commit with both FileChanges (JRNL-12): one GraphQL mutation or one
+        git commit, or nothing. "Or neither" is structural: every byte is rendered in memory
+        from the content at the caller's CAS head (_build_transaction) before commit is called,
+        and no working tree is mutated beforehand, so there is nothing to restore on failure."""
+        idem = new_idem_token()
+        backend = get_backend()
+        assert_journal_writable(backend)
 
-        try:
-            row, merged, event_row, warnings = _build_transaction(REPO_ROOT, params)
-        except CASConflict as exc:
-            raise _cas_error_to_tool_error(exc) from exc
-
-        rel_path = f"positions/{params.ticker}.md"
-        pos_path = _safe_path(rel_path)
-        ledger_path = REPO_ROOT / "ledger" / "predictions.jsonl"
-
-        pre_post = read_thesis_file(pos_path)
-        old_rating = str(pre_post.metadata["rating"])
-        old_conviction = int(str(pre_post.metadata["conviction"]))
-
-        # Byte snapshots -- restored on failure by writing these exact bytes back, deliberately
-        # NOT by reverting the git working tree, which would also discard any unrelated
-        # uncommitted work already in the tree (daily_engine.py may legitimately have
-        # uncommitted output in progress).
-        pos_before = pos_path.read_bytes()
-        ledger_before = ledger_path.read_bytes() if ledger_path.exists() else None
-
-        def apply_write() -> None:
-            try:
-                post = read_thesis_file(pos_path)
-                for key, value in merged.items():
-                    if post.metadata.get(key) != value:
-                        post.metadata[key] = value
-                post.content = _append_event_row(post.content, event_row)
-                write_thesis_file(post, pos_path)
-                append_prediction(ledger_path, row)
-            except BaseException:
-                pos_path.write_bytes(pos_before)
-                if ledger_before is None:
-                    if ledger_path.exists():
-                        ledger_path.unlink()
-                else:
-                    ledger_path.write_bytes(ledger_before)
-                raise
+        with _backend_errors():
+            tx = _build_transaction(backend, params)
 
         subject = _decision_subject(
-            params.ticker, old_rating, old_conviction, params.rating, params.conviction,
+            params.ticker, tx.old_rating, tx.old_conviction, params.rating, params.conviction,
             params.reason,
         )
-        body = _decision_body(params, row)
-
-        try:
-            sha = write_with_cas(
-                REPO_ROOT,
-                [rel_path, "ledger/predictions.jsonl"],
-                cas_path=rel_path,
-                expected_head=params.expected_head,
-                expected_blob=params.expected_blob,
-                apply_write=apply_write,
-                commit_subject=subject,
-                commit_body=body,
-                max_attempts=1,
-            )
-        except CASConflict as exc:
-            raise _cas_error_to_tool_error(exc) from exc
-        except JournalLockUnavailable as exc:
-            raise ToolError(f"journal lock unavailable: {exc}") from exc
-
+        body = _decision_body(params, tx.row)
+        sha = _commit(
+            backend,
+            [
+                FileChange(tx.rel_path, tx.thesis_bytes),
+                FileChange("ledger/predictions.jsonl", tx.ledger_bytes),
+            ],
+            expected_head=params.expected_head,
+            message=build_message(subject, body, idem),
+        )
         if sha is None:
-            # Not a no-op: append_prediction always changes the ledger, so an empty staged
+            # Not a no-op: the ledger append always changes the ledger, so an empty staged
             # diff means the write silently did nothing. That is an anomaly, not a success.
             raise ToolError(
                 "commit_decision produced an empty staged diff -- the ledger append always "
                 "changes something, so this indicates the write silently did nothing"
             )
 
-        pushed, push_note = _push_tolerantly(REPO_ROOT)
-        new_head, new_blob = read_cas_token(REPO_ROOT, rel_path)
-
+        row = tx.row
         return Envelope(
             as_of=row.made_at,
             source=SRC_COMMIT,
             data=DecisionResult(
                 ticker=params.ticker,
                 prediction_id=row.id,
-                old_rating=old_rating,
-                old_conviction=old_conviction,
+                old_rating=tx.old_rating,
+                old_conviction=tx.old_conviction,
                 new_rating=params.rating,
                 new_conviction=params.conviction,
                 thesis_hash=row.thesis_hash,
@@ -943,10 +973,10 @@ def register(mcp: FastMCP) -> None:
                 matures_at=row.matures_at,
                 committed=True,
                 sha=sha,
-                pushed=pushed,
-                note=push_note,
-                warnings=warnings,
-                new_cas_head=new_head,
-                new_cas_blob=new_blob,
+                pushed=True,
+                note=None,
+                warnings=tx.warnings,
+                new_cas_head=backend.last_commit_oid,
+                new_cas_blob=git_blob_sha(tx.thesis_bytes),
             ),
         )

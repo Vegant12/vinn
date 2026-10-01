@@ -66,7 +66,6 @@ def journal_repo(
     git(scratch_repo, "remote", "add", "origin", str(scratch_remote))
     git(scratch_repo, "push", "-q", "origin", "main")
 
-    monkeypatch.setattr(writes_module, "REPO_ROOT", scratch_repo)
     monkeypatch.setattr(backends_module, "REPO_ROOT", scratch_repo)
     yield scratch_repo
 

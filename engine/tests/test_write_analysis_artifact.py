@@ -5,7 +5,7 @@ Covers 09-08-PLAN.md's two tasks: the `PENDING_DECISION` EventType value plus
 Follows engine/tests/test_idx_journal_writes.py's conventions exactly: a real scratch git repo
 (no mocked git, lock, or filesystem), `fastmcp.Client` calls so refusals surface as
 `fastmcp.exceptions.ToolError` regardless of which exception type the tool body actually raised,
-and `monkeypatch.setattr(writes_module, "REPO_ROOT", ...)` to point the module at the scratch
+and `monkeypatch.setattr(backends_module, "REPO_ROOT", ...)` to point the backend at the scratch
 repo. Fixture helpers are duplicated locally rather than imported from test_artifact_io.py,
 matching that module's own stated convention.
 """
@@ -53,7 +53,6 @@ def artifact_repo(
     (scratch_repo / "positions").mkdir(parents=True, exist_ok=True)
     git(scratch_repo, "remote", "add", "origin", str(scratch_remote))
     git(scratch_repo, "push", "-q", "origin", "main")
-    monkeypatch.setattr(writes_module, "REPO_ROOT", scratch_repo)
     monkeypatch.setattr(backends_module, "REPO_ROOT", scratch_repo)
     yield scratch_repo
 
@@ -435,6 +434,38 @@ def test_r3_citation_to_missing_sibling_is_unresolved(artifact_repo: Path) -> No
     assert "UNRESOLVED" in str(excinfo.value)
 
 
+def test_r3_ignores_uncommitted_working_tree_sibling(artifact_repo: Path) -> None:
+    """D-10: siblings are read at HEAD, so an uncommitted a2.md is invisible to R3."""
+    sibling = artifact_repo / "analysis/BBCA/2026-08-25/a2.md"
+    sibling.parent.mkdir(parents=True, exist_ok=True)
+    sibling.write_text("never committed\n", encoding="utf-8")
+    with pytest.raises(ToolError) as excinfo:
+        call_tool("write_analysis_artifact", artifact=_r3())
+    assert "UNRESOLVED" in str(excinfo.value)
+    assert "unparseable" not in str(excinfo.value)
+
+
+def test_commit_headline_carries_idem_token(artifact_repo: Path) -> None:
+    import re
+
+    call_tool("write_analysis_artifact", artifact=_a2())
+    headline = git(artifact_repo, "log", "-1", "--format=%s").strip()
+    assert re.fullmatch(
+        r"journal\(PIPE-18\): BBCA A2 analysis 2026-08-25 \[idem:[0-9a-f-]{36}\]", headline
+    )
+
+
+def test_stdio_rerun_refuses_uncommitted_local_edit_of_artifact(artifact_repo: Path) -> None:
+    call_tool("write_analysis_artifact", artifact=_a2())
+    path = artifact_repo / "analysis/BBCA/2026-08-25/a2.md"
+    path.write_text(path.read_text(encoding="utf-8") + "\nlocal edit\n", encoding="utf-8")
+    with pytest.raises(ToolError, match="uncommitted local edits"):
+        call_tool(
+            "write_analysis_artifact",
+            artifact=_a2(narrative="Close printed 8,050, unchanged from last week."),
+        )
+
+
 # ---------------------------------------------------------------------------
 # Task 2, Test 16 (PIPE-17): unwritable journal refuses before any file is created
 # ---------------------------------------------------------------------------
@@ -445,7 +476,7 @@ def test_unwritable_journal_refuses_before_write(
 ) -> None:
     from mcp_servers.idx_journal.health import JournalUnavailable
 
-    def _boom(_repo: Path) -> None:
+    def _boom(_target: object) -> None:
         raise JournalUnavailable("journal is not writable: simulated for PIPE-17")
 
     monkeypatch.setattr(writes_module, "assert_journal_writable", _boom)
@@ -461,16 +492,18 @@ def test_unwritable_journal_refuses_before_write(
 # ---------------------------------------------------------------------------
 
 
-def test_ticker_escape_is_impossible_and_safe_path_still_checked(
+def test_ticker_escape_is_impossible_and_validate_repo_path_still_checked(
     artifact_repo: Path,
 ) -> None:
     with pytest.raises(ToolError):
         call_tool("write_analysis_artifact", artifact=_a2(ticker="../ev"))
 
-    # Defense-in-depth (T-08-02): _safe_path itself independently refuses a traversal path,
+    # Defense-in-depth (T-08-02): validate_repo_path independently refuses a traversal path,
     # even though the Ticker pattern should already make one unreachable through the schema.
-    with pytest.raises(ToolError):
-        writes_module._safe_path("../../etc/passwd")
+    from engine.journal.paths import validate_repo_path
+
+    with pytest.raises(ValueError):
+        validate_repo_path("../../etc/passwd")
 
 
 # ---------------------------------------------------------------------------

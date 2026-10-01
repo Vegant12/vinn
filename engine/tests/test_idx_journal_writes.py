@@ -29,7 +29,6 @@ from engine.config import get_settings
 from engine.journal.cas import git, lock_path_for, read_cas_token
 from mcp_servers.idx_journal import backends as backends_module
 from mcp_servers.idx_journal.server import mcp
-from mcp_servers.idx_journal.tools import writes as writes_module
 
 FIXTURE = Path(__file__).parent / "fixtures" / "position_valid.md"
 REL_PATH = "positions/BBCA.md"
@@ -79,7 +78,6 @@ def journal_repo(
     git(scratch_repo, "remote", "add", "origin", str(scratch_remote))
     git(scratch_repo, "push", "-q", "origin", "main")
 
-    monkeypatch.setattr(writes_module, "REPO_ROOT", scratch_repo)
     monkeypatch.setattr(backends_module, "REPO_ROOT", scratch_repo)
     yield scratch_repo
 

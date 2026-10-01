@@ -36,6 +36,7 @@ from engine.journal.paths import git_blob_sha
 from engine.schema.prediction import PredictionRow
 from engine.tests.conftest import wire_origin
 from engine.tests.fake_github import FakeGitHub
+from engine.tests.test_write_analysis_artifact import _a2, _r3
 from mcp_servers.idx_journal import backends as backends_module
 from mcp_servers.idx_journal.backends import set_backend_factory
 from mcp_servers.idx_journal.server import mcp
@@ -488,3 +489,177 @@ def test_commit_decision_render_parity(
     finally:
         set_backend_factory(None)
     assert fake.commits[fake.branch_head].tree["positions/BBCA.md"] == local_thesis
+
+
+# ---------------------------------------------------------------------------
+# 16-11: write_analysis_artifact on the backend (CAS retry, exhaustion) and SC #1 for all
+# four write tools
+# ---------------------------------------------------------------------------
+
+IDEM_HEADLINE = re.compile(r"\[idem:([0-9a-f-]{36})\]$")
+
+
+class _ConflictingBackend(GraphQLBackend):
+    """A GraphQLBackend whose commit first lets another writer advance main `remaining_conflicts`
+    times, so the real head check rejects the attempt with a genuine CASConflict."""
+
+    remaining_conflicts = 0
+    fake: FakeGitHub
+
+    def commit(  # type: ignore[no-untyped-def]
+        self, changes, *, expected_head, message, restore_on_rollback=False
+    ):
+        cls = type(self)
+        if cls.remaining_conflicts > 0:
+            cls.remaining_conflicts -= 1
+            cls.fake.push_external({"unrelated/file.txt": b"x"}, "external writer")
+        return super().commit(
+            changes,
+            expected_head=expected_head,
+            message=message,
+            restore_on_rollback=restore_on_rollback,
+        )
+
+
+def _install_conflicting(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, conflicts: int
+) -> FakeGitHub:
+    fake = FakeGitHub("Vegant12/fake", _seed(), token=TOKEN)
+    _ConflictingBackend.remaining_conflicts = conflicts
+    _ConflictingBackend.fake = fake
+    set_backend_factory(
+        lambda: _ConflictingBackend(
+            token=TOKEN,
+            repo="Vegant12/fake",
+            client=httpx.Client(transport=fake.transport()),
+            sleep=lambda _s: None,
+            resolve_delay_seconds=0,
+        )
+    )
+    empty = tmp_path / "empty"
+    empty.mkdir(parents=True, exist_ok=True)
+    monkeypatch.chdir(empty)
+    monkeypatch.setattr(backends_module, "REPO_ROOT", tmp_path / "does-not-exist")
+    return fake
+
+
+def _mutation_attempts(fake: FakeGitHub) -> int:
+    return sum(
+        1 for body in fake.request_bodies if "createCommitOnBranch" in str(body.get("query"))
+    )
+
+
+def test_write_analysis_artifact_retries_cas_conflict_with_same_token(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = _install_conflicting(tmp_path, monkeypatch, conflicts=1)
+    try:
+        env = call_tool("write_analysis_artifact", artifact=_a2(date="2026-09-29"))
+    finally:
+        set_backend_factory(None)
+
+    assert env["data"]["committed"] is True
+    assert env["data"]["pushed"] is True
+    assert fake.mutation_count == 1
+    tokens = [
+        m.group(1)
+        for msg in fake.history_messages()
+        if (m := IDEM_HEADLINE.search(msg.splitlines()[0]))
+    ]
+    assert len(tokens) == 1  # the token appears in history exactly once
+    assert "analysis/BBCA/2026-09-29/a2.md" in fake.commits[fake.branch_head].tree
+
+
+def test_write_analysis_artifact_conflict_exhaustion(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = _install_conflicting(tmp_path, monkeypatch, conflicts=99)
+    try:
+        with pytest.raises(ToolError, match="CASConflict"):
+            call_tool("write_analysis_artifact", artifact=_a2(date="2026-09-29"))
+    finally:
+        set_backend_factory(None)
+
+    assert fake.mutation_count == 0
+    assert _ConflictingBackend.remaining_conflicts == 99 - get_settings().journal_cas_max_attempts
+    assert "analysis/BBCA/2026-09-29/a2.md" not in fake.commits[fake.branch_head].tree
+
+
+def test_write_analysis_artifact_graphql_semantics(
+    install_fake: Callable[[dict[str, bytes]], FakeGitHub],
+) -> None:
+    fake = install_fake(_seed())
+    art = _a2(date="2026-09-29")
+    data = call_tool("write_analysis_artifact", artifact=art)["data"]
+    assert data["committed"] is True and data["overwrote"] is False
+    assert data["citations_resolved"] == 0
+    assert re.fullmatch(
+        r"journal\(PIPE-18\): BBCA A2 analysis 2026-09-29 \[idem:[0-9a-f-]{36}\]",
+        fake.history_messages()[0].splitlines()[0],
+    )
+
+    again = call_tool("write_analysis_artifact", artifact=art)["data"]
+    assert again["committed"] is False
+    assert "no_change: the artifact is byte-identical to what is on disk" in again["note"]
+    assert fake.mutation_count == 1
+
+    changed = call_tool(
+        "write_analysis_artifact",
+        artifact=_a2(date="2026-09-29", narrative="Close printed 8,050, unchanged week on week."),
+    )["data"]
+    assert changed["committed"] is True and changed["overwrote"] is True
+    assert fake.mutation_count == 2
+
+
+def test_write_analysis_artifact_r3_rejects_unparseable_committed_sibling(
+    install_fake: Callable[[dict[str, bytes]], FakeGitHub],
+) -> None:
+    files = _seed()
+    files["analysis/BBCA/2026-09-30/a1.md"] = b"not an artifact\n"
+    fake = install_fake(files)
+    with pytest.raises(ToolError, match="sibling artifact a1.md is unparseable"):
+        call_tool("write_analysis_artifact", artifact=_r3(date="2026-09-30"))
+    assert fake.mutation_count == 0
+
+
+def test_all_write_tools_without_disk(
+    install_fake: Callable[[dict[str, bytes]], FakeGitHub],
+) -> None:
+    fake = install_fake(_seed())
+    assert os.listdir(".") == []
+
+    upd = call_tool(
+        "update_position",
+        ticker="BBCA",
+        patch={"stop": 8300.0},
+        reason="Tightening stop.",
+        expected_head=fake.branch_head,
+        expected_blob=git_blob_sha(BBCA_BYTES),
+    )["data"]
+    ev = call_tool(
+        "append_event",
+        ticker="BBCA",
+        date="2026-09-29",
+        event_type="REVIEW",
+        note="Chained from returned tokens.",
+        expected_head=upd["new_cas_head"],
+        expected_blob=upd["new_cas_blob"],
+    )["data"]
+    call_tool("commit_decision", params=_decision_params(ev["new_cas_head"], ev["new_cas_blob"]))
+    a2 = call_tool("write_analysis_artifact", artifact=_a2(date="2026-09-29"))["data"]
+    assert a2["committed"] is True
+    r3 = call_tool(
+        "write_analysis_artifact",
+        artifact=_r3(
+            date="2026-09-29",
+            sources=["analysis/BBCA/2026-09-29/a2.md"],
+            citations=[{"agent_id": "A2", "label": "close", "value": "8,050"}],
+        ),
+    )["data"]
+    assert r3["committed"] is True and r3["citations_resolved"] == 1
+
+    assert os.listdir(".") == []
+    assert fake.mutation_count == 5
+    headlines = [m.splitlines()[0] for m in fake.history_messages()[:5]]
+    tokens = {IDEM_HEADLINE.search(h).group(1) for h in headlines if IDEM_HEADLINE.search(h)}  # type: ignore[union-attr]
+    assert len(tokens) == 5

@@ -114,6 +114,9 @@ class JournalBackend(Protocol):
     ) -> str | None: ...
 
 
+# Alias so tool modules can map a failed git invocation without importing subprocess themselves.
+GitCommandError = subprocess.CalledProcessError
+
 _REF_LOCK_MARKERS = ("cannot lock ref", ".lock': File exists")
 
 
@@ -225,7 +228,11 @@ class LocalCloneBackend:
         proc = subprocess.run(cmd, cwd=self.repo_root, capture_output=True, text=True)
         if proc.returncode != 0:
             err = proc.stderr or ""
-            if "Not a valid object name" in err or "does not exist" in err:
+            if (
+                "Not a valid object name" in err
+                or "does not exist" in err
+                or "exists on disk, but not in" in err
+            ):
                 return None
             raise subprocess.CalledProcessError(proc.returncode, cmd, proc.stdout, err)
         if proc.stdout.strip() != "tree":

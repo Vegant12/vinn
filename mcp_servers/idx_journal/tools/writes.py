@@ -13,7 +13,8 @@ exactly ONE JournalBackend.commit: LocalCloneBackend over stdio, GraphQLBackend 
 (D-10). Each tool call generates ONE idempotency token (JRNL-11) that appears in the commit
 headline on both backends. The frontmatter single-writer rule now reads: render_thesis_bytes is
 the one serializer (STATE-05's one-line-diff property depends on it). write_analysis_artifact
-still uses the working-tree path until it migrates in 16-11.
+follows the same path: it reads siblings at HEAD through the backend and lands one commit,
+retrying only on CASConflict.
 
 CRITICAL: never print() in this package -- stdout is the JSON-RPC protocol stream.
 """
@@ -22,9 +23,7 @@ from __future__ import annotations
 import contextlib
 import datetime as dt
 import re
-import subprocess
 from collections.abc import Iterator, Sequence
-from pathlib import Path
 from typing import Annotated, Literal, NamedTuple
 from uuid import UUID, uuid4
 
@@ -34,11 +33,13 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 
 from engine.analysis.artifact_io import artifact_rel_path, parse_artifact, render_artifact
 from engine.analysis.citation_resolver import verify_synthesis
+from engine.config import get_settings
 from engine.etl.announcements import JAKARTA_TZ
 from engine.journal.backend import (
     BackendUnavailable,
     CASConflict,
     FileChange,
+    GitCommandError,
     JournalBackend,
     JournalDiverged,
     JournalLockUnavailable,
@@ -46,7 +47,6 @@ from engine.journal.backend import (
     PushRolledBack,
     RollbackRefused,
 )
-from engine.journal.cas import git, journal_lock
 from engine.journal.frontmatter_io import parse_thesis_bytes, render_thesis_bytes
 from engine.journal.graphql_backend import AmbiguousCommitOutcome, GraphQLCommitError
 from engine.journal.message import build_message, new_idem_token
@@ -64,32 +64,11 @@ from mcp_servers.envelope import SRC_COMMIT, Envelope, Ticker
 from mcp_servers.idx_journal.backends import get_backend
 from mcp_servers.idx_journal.health import assert_journal_writable
 
-# Deliberately NOT `from mcp_servers.idx_journal.server import REPO_ROOT`: server.py's
-# _register_all() imports this module (writes.register(mcp)) as part of server.py's own
-# module-level execution. engine/tests/test_update_position_schema.py -- JRNL-05's pure-Pydantic
-# proof -- imports UpdatePositionPatch from this module with ZERO server/MCP machinery involved,
-# and does so as its very first import of this package. That ordering makes `writes` the module
-# Python starts importing first; if this module then imported server.py, server.py's
-# _register_all() would try to import `writes` again while it is still mid-import (its own
-# `register` function not yet defined), a genuine circular-import AttributeError -- not a
-# hypothetical one, reproduced while building this module. Computing REPO_ROOT independently
-# (identical value; same `Path(__file__).resolve()` trick, one directory deeper here) removes
-# the dependency on server.py entirely.
-REPO_ROOT = Path(__file__).resolve().parents[3]
-
-# ---------------------------------------------------------------------------
-# Path safety -- mirrors mcp_servers.idx_journal.tools.reads._safe_path (T-08-02). Duplicated
-# rather than imported because that helper is module-private to reads.py; every write tool
-# still re-checks the path it built from a Ticker even though the Ticker pattern should
-# already make escape impossible.
-# ---------------------------------------------------------------------------
-
-
-def _safe_path(rel_path: str) -> Path:
-    path = REPO_ROOT / rel_path
-    if not path.resolve().is_relative_to(REPO_ROOT.resolve()):
-        raise ToolError(f"path escapes repository root: {rel_path}")
-    return path
+# Import-cycle rule: never import mcp_servers.idx_journal.server from this module. server.py's
+# _register_all() imports this module while it is itself mid-import, and
+# engine/tests/test_update_position_schema.py imports UpdatePositionPatch from here with no server
+# machinery at all, so a back-import is a genuine circular-import AttributeError. The backend
+# comes from backends.get_backend(), never from a module-level path constant.
 
 
 # ---------------------------------------------------------------------------
@@ -200,28 +179,6 @@ class ArtifactWriteResult(BaseModel):
     citations_resolved: int  # R3 only; 0 for A-tier, which carries no citations by schema
 
 
-def _push_tolerantly(repo: Path, *, branch: str = "main") -> tuple[bool, str | None]:
-    """D-04: the local commit stands even when the push fails.
-
-    Exactly scripts/daily_engine.py::_push's contract, restated for a tool-call context: a push
-    failure must not roll back a write the operator can see in `git log`, but it IS operationally
-    equivalent to the write never having left this machine, so it is reported rather than
-    swallowed. Runs OUTSIDE the journal lock -- network I/O must never hold a lock an
-    interactive call is waiting on.
-    """
-    try:
-        subprocess.run(
-            ["git", "push", "origin", branch],
-            cwd=repo, check=True, capture_output=True, text=True,
-        )
-        return True, None
-    except subprocess.CalledProcessError as exc:
-        return False, (
-            f"committed locally but NOT pushed to origin/{branch}: "
-            f"{(exc.stderr or '').strip()[:300]}"
-        )
-
-
 def _update_subject(ticker: str, fields: Sequence[str], reason: str) -> str:
     head = reason.strip().splitlines()[0][:100]
     # journal(STATE-02), not journal(JRNL-05): the artifact this commit changes is a position
@@ -243,7 +200,7 @@ def _cas_error_to_tool_error(exc: CASConflict) -> ToolError:
 
 
 @contextlib.contextmanager
-def _backend_errors() -> Iterator[None]:
+def _map_backend_errors() -> Iterator[None]:
     """Map every backend exception to the ToolError a caller can act on (used for reads and the
     commit alike). ToolErrors raised inside pass through untouched."""
     try:
@@ -267,7 +224,7 @@ def _backend_errors() -> Iterator[None]:
         ) from exc
     except GraphQLCommitError as exc:
         raise ToolError(f"GitHub rejected the commit: {exc}") from exc
-    except subprocess.CalledProcessError as exc:
+    except GitCommandError as exc:
         raise ToolError(f"git failed: {(exc.stderr or '').strip()[:300]}") from exc
 
 
@@ -295,6 +252,18 @@ def _read_at_tokens(
     return data
 
 
+def _refuse_dirty(backend: JournalBackend, paths: list[str]) -> None:
+    """D-10: a stdio write renders from HEAD, so it must never overwrite an uncommitted local
+    edit of the same file."""
+    if isinstance(backend, LocalCloneBackend):
+        dirty = backend.dirty_paths(paths)
+        if dirty:
+            raise ToolError(
+                f"{', '.join(dirty)} has uncommitted local edits; commit or stash them first "
+                "-- journal tools write from HEAD and would overwrite them (D-10)"
+            )
+
+
 def _commit(
     backend: JournalBackend,
     changes: list[FileChange],
@@ -303,14 +272,8 @@ def _commit(
     message: str,
 ) -> str | None:
     """The ONE doorway to backend.commit for the CAS tools; maps backend errors to ToolError."""
-    if isinstance(backend, LocalCloneBackend):
-        dirty = backend.dirty_paths([c.path for c in changes])
-        if dirty:
-            raise ToolError(
-                f"{', '.join(dirty)} has uncommitted local edits; commit or stash them first "
-                "-- journal tools write from HEAD and would overwrite them (D-10)"
-            )
-    with _backend_errors():
+    _refuse_dirty(backend, [c.path for c in changes])
+    with _map_backend_errors():
         return backend.commit(
             changes, expected_head=expected_head, message=message, restore_on_rollback=True
         )
@@ -666,7 +629,7 @@ def register(mcp: FastMCP) -> None:
         assert_journal_writable(backend)
 
         rel_path = validate_repo_path(f"positions/{ticker}.md")
-        with _backend_errors():
+        with _map_backend_errors():
             base = _read_at_tokens(
                 backend, rel_path, expected_head, expected_blob, tool="update_position"
             )
@@ -750,7 +713,7 @@ def register(mcp: FastMCP) -> None:
         assert_journal_writable(backend)
 
         rel_path = validate_repo_path(f"positions/{ticker}.md")
-        with _backend_errors():
+        with _map_backend_errors():
             base = _read_at_tokens(
                 backend, rel_path, expected_head, expected_blob, tool="append_event"
             )
@@ -821,102 +784,124 @@ def register(mcp: FastMCP) -> None:
         Unlike update_position/append_event/commit_decision this tool takes no CAS tokens. The
         path is fresh, date-stamped and agent-scoped, so there is no concurrent edit to protect
         and PIPE-18 explicitly wants overwrite-on-rerun rather than conflict-on-rerun
-        (09-RESEARCH.md Pattern 3). It still takes `journal_lock`, because a concurrent
-        commit_decision() or daily-brief commit shares this working tree's index.
+        (09-RESEARCH.md Pattern 3). It therefore retries on CASConflict (up to
+        `journal_cas_max_attempts`, same idempotency token): a fresh date-stamped path has no
+        content dependency on the head that moved. R3 citations resolve against sibling
+        artifacts read at the same head the commit is based on; uncommitted siblings are
+        invisible (D-10).
 
         No `report_path` or other free-form path parameter is accepted: the path is derived
         entirely from validated `AnalysisArtifact` fields, and there is no second, path-flexible
         write tool (`write_report`) -- RUNBOOK's Phase-8 known-limits list named both as Phase-9
         work, but the one other Phase-9 report (`reports/miscalibration/YYYY-MM.md`) is pure
-        Python aggregation through `journal_lock` directly (plan 09-05), with no LLM caller to
+        Python aggregation through the journal backend directly (plan 09-05), with no LLM caller to
         justify a second stdio surface.
         """
-        assert_journal_writable(REPO_ROOT)
+        idem = new_idem_token()
+        backend = get_backend()
+        assert_journal_writable(backend)
 
-        rel_path = artifact_rel_path(
-            ticker=artifact.ticker, date=artifact.date, agent_id=artifact.agent_id
+        rel_path = validate_repo_path(
+            artifact_rel_path(
+                ticker=artifact.ticker, date=artifact.date, agent_id=artifact.agent_id
+            )
         )
-        abs_path = _safe_path(rel_path)
+        rel_dir = rel_path.rsplit("/", 1)[0]
+        new = render_artifact(artifact).encode("utf-8")
+        attempts = get_settings().journal_cas_max_attempts
+        message = build_message(
+            _artifact_subject(artifact), "Journal-Tool: write_analysis_artifact\n", idem
+        )
 
-        citations_resolved = 0
-        if artifact.agent_id == "R3":
-            siblings: dict[str, AnalysisArtifact] = {}
-            if abs_path.parent.is_dir():
-                for sibling_path in sorted(abs_path.parent.glob("*.md")):
-                    if sibling_path.name == "r3.md":
-                        continue
-                    try:
-                        parsed = parse_artifact(
-                            sibling_path.read_text(encoding="utf-8")
-                        )
-                    except (ValueError, ValidationError) as exc:
-                        raise ToolError(
-                            f"sibling artifact {sibling_path.name} is unparseable and cannot "
-                            f"be cited against: {exc}"
-                        ) from exc
-                    siblings[parsed.agent_id] = parsed
+        def _result(
+            *, committed: bool, sha: str | None, overwrote: bool, note: str | None, cites: int
+        ) -> Envelope[ArtifactWriteResult]:
+            return Envelope(
+                as_of=artifact.date,
+                source=SRC_COMMIT,
+                data=ArtifactWriteResult(
+                    ticker=artifact.ticker,
+                    path=rel_path,
+                    agent_id=artifact.agent_id,
+                    committed=committed,
+                    sha=sha,
+                    pushed=committed,
+                    overwrote=overwrote,
+                    note=note,
+                    citations_resolved=cites,
+                ),
+            )
 
-            verdict = verify_synthesis(artifact, artifacts=siblings)
-            if not verdict.ok:
-                raise ToolError("synthesis refused -- " + "; ".join(verdict.problems))
-            citations_resolved = len(verdict.citation_report.results)
-        else:
-            assert artifact.agent_id in ANALYST_IDS  # schema-guaranteed; A-tier carries no
-            # citations at all (engine/schema/analysis_artifact.py forbids them on A-tier).
+        for attempt in range(1, attempts + 1):
+            with _map_backend_errors():
+                head, blob = backend.read_head(rel_path)
+                existing = backend.read_file(rel_path, at=head) if blob is not None else None
+                siblings: dict[str, AnalysisArtifact] = {}
+                if artifact.agent_id == "R3":
+                    names = backend.list_dir(rel_dir, at=head) or []
+                    sibling_paths = [
+                        f"{rel_dir}/{n}"
+                        for n in sorted(names)
+                        if n.endswith(".md") and n != "r3.md"
+                    ]
+                    contents = backend.read_files(sibling_paths, at=head) if sibling_paths else {}
+                    for sibling_path, raw in contents.items():
+                        if raw is None:
+                            continue
+                        try:
+                            parsed = parse_artifact(raw.decode("utf-8"))
+                        except (ValueError, ValidationError) as exc:
+                            raise ToolError(
+                                f"sibling artifact {sibling_path.rsplit('/', 1)[1]} is "
+                                f"unparseable and cannot be cited against: {exc}"
+                            ) from exc
+                        siblings[parsed.agent_id] = parsed
+
+            overwrote = existing is not None
             citations_resolved = 0
+            if artifact.agent_id == "R3":
+                verdict = verify_synthesis(artifact, artifacts=siblings)
+                if not verdict.ok:
+                    raise ToolError("synthesis refused -- " + "; ".join(verdict.problems))
+                citations_resolved = len(verdict.citation_report.results)
+            else:
+                assert artifact.agent_id in ANALYST_IDS  # schema-guaranteed; A-tier carries no
+                # citations at all (engine/schema/analysis_artifact.py forbids them on A-tier).
 
-        overwrote = abs_path.exists()
-
-        abs_path.parent.mkdir(parents=True, exist_ok=True)
-        abs_path.write_text(render_artifact(artifact), encoding="utf-8", newline="\n")
-
-        subject = _artifact_subject(artifact)
-        sha: str | None = None
-        try:
-            with journal_lock(REPO_ROOT):
-                git(REPO_ROOT, "add", rel_path)
-                diff_check = subprocess.run(
-                    ["git", "diff", "--cached", "--quiet"], cwd=REPO_ROOT, capture_output=True
-                )
-                if diff_check.returncode == 0:
-                    return Envelope(
-                        as_of=artifact.date,
-                        source=SRC_COMMIT,
-                        data=ArtifactWriteResult(
-                            ticker=artifact.ticker,
-                            path=rel_path,
-                            agent_id=artifact.agent_id,
-                            committed=False,
-                            sha=None,
-                            pushed=False,
-                            overwrote=overwrote,
-                            note="no_change: the artifact is byte-identical to what is on disk",
-                            citations_resolved=citations_resolved,
-                        ),
-                    )
-                git(REPO_ROOT, "commit", "-m", subject)
-                sha = git(REPO_ROOT, "rev-parse", "--short", "HEAD").strip()
-        except JournalLockUnavailable as exc:
-            raise ToolError(
-                f"journal lock unavailable while committing {rel_path}: {exc}"
-            ) from exc
-
-        pushed, push_note = _push_tolerantly(REPO_ROOT)
-
-        return Envelope(
-            as_of=artifact.date,
-            source=SRC_COMMIT,
-            data=ArtifactWriteResult(
-                ticker=artifact.ticker,
-                path=rel_path,
-                agent_id=artifact.agent_id,
-                committed=True,
-                sha=sha,
-                pushed=pushed,
+            no_change = _result(
+                committed=False,
+                sha=None,
                 overwrote=overwrote,
-                note=push_note,
-                citations_resolved=citations_resolved,
-            ),
+                note="no_change: the artifact is byte-identical to what is on disk",
+                cites=citations_resolved,
+            )
+            if existing == new:
+                return no_change
+
+            _refuse_dirty(backend, [rel_path])
+            try:
+                with _map_backend_errors():
+                    # restore_on_rollback: a failed stdio push must not leave the file written.
+                    sha = backend.commit(
+                        [FileChange(rel_path, new)],
+                        expected_head=head,
+                        message=message,
+                        restore_on_rollback=True,
+                    )
+            except ToolError as exc:
+                # A CASConflict means this attempt never landed, so a retry with the SAME idem
+                # token is safe: the path is fresh and date-stamped, so the content does not
+                # depend on the head that moved (16-RESEARCH Pattern 3).
+                if isinstance(exc.__cause__, CASConflict) and attempt < attempts:
+                    continue
+                raise
+            if sha is None:
+                return no_change
+            return _result(
+                committed=True, sha=sha, overwrote=overwrote, note=None, cites=citations_resolved
+            )
+        raise ToolError(  # pragma: no cover - the loop always returns or raises
+            f"CASConflict: {rel_path} could not be committed after {attempts} attempts"
         )
 
     @mcp.tool
@@ -932,7 +917,7 @@ def register(mcp: FastMCP) -> None:
         backend = get_backend()
         assert_journal_writable(backend)
 
-        with _backend_errors():
+        with _map_backend_errors():
             tx = _build_transaction(backend, params)
 
         subject = _decision_subject(

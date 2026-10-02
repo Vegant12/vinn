@@ -131,6 +131,15 @@ Validated in Phase 15: Mac Split-Brain Fix (2026-09-30, verification `human_need
 - Open: Postgres-dependent tests skip without `IDX_POSTGRES_TEST_DSN` (15-04's "no skipped tests" criterion unmet in the execution environment); 4 info-level review findings (IN-01..IN-04) left unfixed; `test_phase9_coverage.py` has two pre-existing failures (Phase 9 plan dir absent), unrelated to this phase
 - See `15-VERIFICATION.md` (4/4 must-haves), `15-REVIEW.md` and `15-REVIEW-FIX.md` (5 warnings fixed)
 
+Validated in Phase 16: idx-journal to Cloud Run — GraphQLBackend Cutover (2026-10-02):
+
+- [x] JRNL-11 — `GraphQLBackend` (`engine/journal/graphql_backend.py`) implements the `JournalBackend` contract over GitHub's `createCommitOnBranch`; every journal commit carries a caller-generated `[idem:<uuid4>]` token so a retry after an ambiguous outcome is distinguishable from a conflict. idx-journal serves from Cloud Run (us-west1) behind the OAuth allowlist (operator numeric GitHub id only)
+- [x] JRNL-12 — a multi-file logical transaction (`commit_decision`: thesis + ledger row) is one GraphQL mutation or none
+- Live proof: contract suite PASS on the local, fake and real GitHub backends (scratch repo); production write/revert on `positions/BBCA.md` landed as two commits with distinct idem tokens and a net-zero diff; stale CAS tokens refused; rollback drill (ingress internal → all) passed
+- Open: `16-REVIEW.md` lists 5 warnings (WR-01..WR-05, no criticals) on idempotency/CAS edge cases — WR-01 (headline text can spoof the idem token) and WR-03 (possible duplicate append after an ambiguous resend) are worth a hardening plan; 5 info items unfixed
+- Open: local `main` carries unpushed commits (planning history); `origin` has only the two cutover commits beyond Phase 15 — push decision pending with the operator
+- See `16-VERIFICATION.md` (4/4 success criteria), `16-REVIEW.md`, `16-LIVE-CONTRACT-RESULT.md`
+
 ### Active
 
 **Milestone v2.0 (started 2026-09-12)** — see `## Current Milestone` below for the goal and target features, and `.planning/REQUIREMENTS.md` for the scoped requirement list with REQ-IDs once defined. Seven feature groups: remote MCP on Cloud Run, pull-and-push mobile delivery, four tiers of technical analysis, the weekly digest plus screener, the reflection/lessons agent, concentration-cap removal, and SEED-002/SEED-003.
@@ -325,3 +334,5 @@ The full per-phase Validated entries and dated evolution log above (2026-08-05 t
 *Last updated: 2026-09-12 — v1.0 milestone closed after a re-audit confirmed all three defects the 2026-09-02 audit found (TRIG-06 gate, unscheduled ETL/compute layer, unlocked ledger write) are genuinely closed by Phases 10-12, independently verified this session by re-reading current source and re-running live tests rather than trusting phase summaries. Added missing Validated entries for Phases 3, 4, 5, 6, and 10 (never logged via `/gsd-transition` at the time). All M0-M3 Active requirements moved to Validated or explicitly named as accepted limitations (Phase 4/5 verification gap, DELIV-02/03, `build_ledger.py`'s unlocked write). Key Decisions outcomes reconciled against what was actually built — one decision (remote GraphQL journal writes) marked Superseded by the CAS-over-local-clone design Phase 8 actually shipped. See `.planning/v1.0-MILESTONE-AUDIT.md` and `.planning/MILESTONES.md` for full milestone evidence.
 
 *Last updated: 2026-09-30 — Phase 15 (Mac Split-Brain Fix) complete: JRNL-08/JRNL-09 validated. The Mac's own commit paths now share the CAS discipline `idx-journal` uses, closing the split-brain gap before a second remote writer exists. Verification returned `human_needed` (Postgres-dependent tests need a live DSN); five code-review warnings were fixed in-phase.*
+
+*Last updated: 2026-10-02 — Phase 16 (idx-journal to Cloud Run — GraphQLBackend Cutover) complete: JRNL-11/JRNL-12 validated. idx-journal now serves remote writes from Cloud Run via GraphQLBackend with idempotency tokens; the cutover was proven live on the production repo and the rollback was drilled. Code review (0 critical, 5 warnings) left as follow-up.*

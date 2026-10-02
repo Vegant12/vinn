@@ -21,6 +21,7 @@ from engine.etl import db
 from engine.journal.frontmatter_io import HANDLER
 from engine.risk import engine as risk_engine
 from engine.risk.portfolio import PortfolioValue
+from engine.schema.risk_verdict import CHECK_IDS
 
 TICKERS = ("AAAA", "BBBB", "CCCC")
 SECTORS = {"AAAA": "Energy", "BBBB": "Financials", "CCCC": "Industrials"}
@@ -388,3 +389,40 @@ def test_grandfathered_rows_persist_as_warn(
         row = stored[(check_id, subject)]
         assert row[2] == "WARN", f"{check_id}/{subject}: expected WARN, got {row[2]}"
         assert row[3] is True, f"{check_id}/{subject}: expected grandfathered=True"
+
+
+def test_write_date_delete_is_scoped_to_live_check_ids(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[str, dict[str, Any]]] = []
+
+    class FakeConn:
+        def execute(self, sql: str, params: dict[str, Any]) -> None:
+            calls.append((sql, params))
+
+    monkeypatch.setattr(risk_engine, "evaluate_date", lambda *a, **k: ())
+    monkeypatch.setattr(db, "upsert_many", lambda *a, **k: None)
+
+    risk_engine.write_date(FakeConn(), day=DAY)  # type: ignore[arg-type]
+
+    deletes = [(s, p) for s, p in calls if s.startswith("DELETE FROM risk_verdicts")]
+    assert len(deletes) == 1
+    assert "AND check_id = ANY(%(live)s::text[])" in deletes[0][0]
+    assert deletes[0][1]["live"] == list(CHECK_IDS)
+
+
+@pytest.mark.integration
+def test_write_date_spares_rows_outside_live_check_ids(
+    pg_conn: psycopg.Connection[Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    positions_dir, _ = _seed_full_book(pg_conn, tmp_path=tmp_path)
+    pg_conn.execute(
+        "INSERT INTO risk_verdicts (ts, check_id, subject, verdict, evidence, ruleset_ver, "
+        "source, as_of) VALUES (%(ts)s, 'ticker_flag', 'ZZZZ', 'PASS', '{}'::jsonb, 'test', "
+        "'COMPUTED', %(ts)s)",
+        {"ts": DAY},
+    )
+    monkeypatch.setattr(
+        risk_engine, "CHECK_IDS", tuple(c for c in CHECK_IDS if c != "ticker_flag")
+    )
+    _write_date(pg_conn, positions_dir)
+
+    assert ("ticker_flag", "ZZZZ") in {(r[0], r[1]) for r in _verdict_rows(pg_conn)}

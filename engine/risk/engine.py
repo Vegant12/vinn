@@ -33,7 +33,7 @@ from engine.risk.grandfather import load_grandfathered
 from engine.risk.portfolio import PortfolioValue, load_portfolio_value
 from engine.schema.grandfathered import GrandfatheredFile
 from engine.schema.position import PositionAdapter, PositionHolding
-from engine.schema.risk_verdict import RISK_VERDICT_COLUMNS, RiskVerdictRow
+from engine.schema.risk_verdict import CHECK_IDS, RISK_VERDICT_COLUMNS, RiskVerdictRow
 
 # STATE-04/TRIG-05 precedent (engine/checks/validate_positions.py::DEFAULT_GLOB): the risk
 # engine reads positions/*.md directly from a git checkout, never through the journal
@@ -227,8 +227,11 @@ def write_date(
     subject) pair via `unnest` over two parallel bound arrays, NOT independent `check_id =
     ANY(...) AND subject = ANY(...)` predicates -- the latter would incorrectly spare a
     stale row whose check_id and subject each individually appear somewhere in this run's
-    output but never together (e.g. a stale `(sector, 'BBCA')` row when this run produced
-    `(sector, 'Financials')` and `(single_position, 'BBCA')` separately)."""
+    output but never together (e.g. a stale `(liquidity, 'BBCA')` row when this run produced
+    `(liquidity, 'BBRI')` and `(ticker_flag, 'BBCA')` separately).
+
+    The DELETE is also scoped to `CHECK_IDS`, so rows for a check id retired from the live
+    set are retained history (D-05) and are never deleted by a rerun."""
     rows = evaluate_date(
         conn,
         day=day,
@@ -242,13 +245,19 @@ def write_date(
     keep_check_ids = [row.check_id for row in rows]
     keep_subjects = [row.subject for row in rows]
     conn.execute(
-        "DELETE FROM risk_verdicts WHERE ts = %(day)s AND NOT EXISTS ("
+        "DELETE FROM risk_verdicts WHERE ts = %(day)s "
+        "AND check_id = ANY(%(live)s::text[]) AND NOT EXISTS ("
         "SELECT 1 FROM unnest(%(keep_check_ids)s::text[], %(keep_subjects)s::text[]) "
         "AS keep(check_id, subject) "
         "WHERE keep.check_id = risk_verdicts.check_id "
         "AND keep.subject = risk_verdicts.subject"
         ")",
-        {"day": day, "keep_check_ids": keep_check_ids, "keep_subjects": keep_subjects},
+        {
+            "day": day,
+            "live": list(CHECK_IDS),
+            "keep_check_ids": keep_check_ids,
+            "keep_subjects": keep_subjects,
+        },
     )
 
     payload_rows: list[dict[str, object]] = []

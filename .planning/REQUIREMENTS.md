@@ -169,7 +169,7 @@ Blocked on ledger maturity, not engineering: 3 predictions, 0 graded, first matu
 | CLOUD-01, CLOUD-02, CLOUD-03, CLOUD-06, CLOUD-07 | Phase 14 | Pending |
 | JRNL-08, JRNL-09 | Phase 15 | Complete |
 | JRNL-11, JRNL-12 | Phase 16 | Complete |
-| RISK-07..12 | Phase 17 | Pending |
+| RISK-07..12 | Phase 17 | Complete |
 | REFL-01/02/05/06/07 | Phase 18 | Pending |
 | DATA-19, IND-08 | Phase 19 | Pending |
 | TA-01, TA-06, TA-23, TA-24 | Phase 20 (TA Foundation) | Pending |

@@ -530,3 +530,47 @@ def test_correlated_cluster_evidence_key_is_a_contributor_key() -> None:
     different evidence key than the renderer looks up."""
     row = check_correlated_cluster(_real_book(clusters=(("BBCA", "BBRI"),)))[0]
     assert set(row.evidence.keys()) & set(_CONTRIBUTOR_KEYS)
+
+
+# --- RISK-12 regression pin (Phase 17): captured BEFORE the cap removal ---
+
+_GOLDEN_LIVE_CHECK_IDS = ("liquidity", "ticker_flag", "correlated_cluster")
+
+
+def _live_rows_payload(book: BookSnapshot) -> list[dict[str, object]]:
+    return [
+        r.model_dump(mode="json", exclude={"ruleset_ver"})
+        for r in run_checks(book)
+        if r.check_id in _GOLDEN_LIVE_CHECK_IDS
+    ]
+
+
+def test_live_checks_golden(snapshot: Any) -> None:
+    """RISK-12: liquidity / ticker_flag / correlated_cluster rows are unchanged by the
+    concentration-cap removal. Captured on pre-removal code; plan 17-03 must pass this
+    WITHOUT --snapshot-update. ruleset_ver is excluded because 17-03 bumps it to 2.0.0
+    while the row content must not change."""
+    scenarios = {
+        "measured_cluster": _live_rows_payload(
+            _real_book(clusters=(("BBCA", "BBRI", "CBDK"),))
+        ),
+        "no_cluster": _live_rows_payload(_real_book(clusters=())),
+        "degraded": _live_rows_payload(
+            _book(
+                _ticker_risk(
+                    position=_position(ticker="BBCA", current_weight_pct=28.7),
+                    adtv20_idr=None,
+                ),
+                _ticker_risk(
+                    position=_position(ticker="BBRI", current_weight_pct=42.2),
+                    flags=_flags(uma=True),
+                ),
+                _ticker_risk(
+                    position=_position(ticker="CBDK", current_weight_pct=9.6),
+                    flags=None,
+                ),
+                clusters=None,
+            )
+        ),
+    }
+    assert scenarios == snapshot

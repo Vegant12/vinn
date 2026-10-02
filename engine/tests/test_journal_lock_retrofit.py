@@ -68,7 +68,7 @@ def _override_entry() -> Any:
             "ts": dt.date(2026, 8, 20),
             "category": "RISK_BLOCK",
             "subject": "BBRI",
-            "check_id": "single_position",
+            "check_id": "liquidity",
             "trigger_id": None,
             "blocked_field": None,
             "engine_verdict": "BLOCK",

@@ -50,7 +50,7 @@ def _base(**overrides: object) -> dict[str, object]:
         "ts": FIXED_DATE,
         "category": "RISK_BLOCK",
         "subject": "BBRI",
-        "check_id": "single_position",
+        "check_id": "liquidity",
         "trigger_id": None,
         "blocked_field": None,
         "engine_verdict": "BLOCK",
@@ -69,7 +69,7 @@ def _base(**overrides: object) -> dict[str, object]:
 def test_risk_block_entry_validates() -> None:
     entry = OverrideEntryAdapter.validate_python(_base())
     assert entry.subject == "BBRI"
-    assert entry.check_id == "single_position"
+    assert entry.check_id == "liquidity"
 
 
 # --- 2. MATERIALITY entry validates ---
@@ -157,28 +157,28 @@ def test_materiality_with_check_id_raises() -> None:
             _base(
                 category="MATERIALITY",
                 subject="CBDK",
-                check_id="single_position",
+                check_id="liquidity",
                 trigger_id="T_RSI",
             )
         )
 
 
-# --- 10. subject=BOOK with check_id=single_position raises ---
+# --- 10. subject=BOOK with check_id=liquidity raises ---
 
 
-def test_book_subject_with_single_position_check_raises() -> None:
+def test_book_subject_with_liquidity_check_raises() -> None:
     with pytest.raises(ValidationError):
         OverrideEntryAdapter.validate_python(
-            _base(subject="BOOK", check_id="single_position")
+            _base(subject="BOOK", check_id="liquidity")
         )
 
 
-# --- 11. subject=BOOK with check_id=top5_concentration validates ---
+# --- 11. subject=BOOK with check_id=correlated_cluster validates ---
 
 
-def test_book_subject_with_top5_concentration_validates() -> None:
+def test_book_subject_with_correlated_cluster_validates() -> None:
     entry = OverrideEntryAdapter.validate_python(
-        _base(subject="BOOK", check_id="top5_concentration")
+        _base(subject="BOOK", check_id="correlated_cluster")
     )
     assert entry.subject == "BOOK"
 
@@ -354,7 +354,7 @@ RISK_BLOCK_ANSWERS = [
     "2026-08-20",
     "RISK_BLOCK",
     "BBRI",
-    "single_position",
+    "liquidity",
     "BLOCK",
     "PROCEED",
     "Sizing agreed with broker, exiting over 3 sessions",
@@ -567,7 +567,7 @@ def test_prompt_entry_still_uppercases_the_book_sentinel() -> None:
         "2026-08-20",
         "RISK_BLOCK",
         "book",
-        "top5_concentration",
+        "correlated_cluster",
         "BLOCK",
         "PROCEED",
         "Concentration accepted this cycle, rebalancing next week",

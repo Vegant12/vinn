@@ -33,7 +33,7 @@
 - [x] **Phase 13: Cloud Foundation — Sizing & CAS Spike** - Neon is sized and proven with a real pg_dump/pg_restore round trip, and the GraphQL journal-write redesign is proven or explicitly abandoned before anything depends on it (completed 2026-09-15)
 - [x] **Phase 14: idx-data to Cloud Run (read-only)** - The read-only MCP server is reachable from Claude mobile/desktop over OAuth, de-risking the deployment story before a write-capable server follows (completed 2026-09-28)
 - [x] **Phase 15: Mac Split-Brain Fix** - The Mac's own commit paths move onto the same CAS discipline idx-journal uses, closing the split-brain gap before a second, remote writer exists (completed 2026-09-30)
-- [ ] **Phase 16: idx-journal to Cloud Run (GraphQLBackend cutover)** - The write-capable journal server moves to Cloud Run via the proven (or the Mac keeps writes if the spike failed) CAS design
+- [x] **Phase 16: idx-journal to Cloud Run (GraphQLBackend cutover)** - The write-capable journal server moves to Cloud Run via the proven (or the Mac keeps writes if the spike failed) CAS design (completed 2026-10-02)
 - [ ] **Phase 17: Concentration Cap Removal** - The single-position, sector and top-5 caps and their grandfathering machinery retire, with the policy rewrite and calibration re-check landing in the same change
 - [ ] **Phase 18: Reflection & Lessons Agent** - `policy/lessons.md` captures process-conformance lessons from thesis diffs, overrides and R3 artifacts, honestly bannered as ungraded
 - [ ] **Phase 19: Backlog Seeds — Manual Disclosure & Quarterly De-cumulation** - A general manual-disclosure entry path and discrete-quarter ratio de-cumulation close two named v1.0 follow-ups
@@ -131,7 +131,7 @@ Plans:
 - [x] 16-10-PLAN.md — update_position/append_event/commit_decision render-then-commit; commit_decision as ONE mutation (JRNL-12) [wave 6]
 - [x] 16-11-PLAN.md — write_analysis_artifact onto the backend, dead local machinery removed, SC #1 end-to-end, RUNBOOK Phase 16 [wave 7]
 - [x] 16-12-PLAN.md — Deploy idx-journal to Cloud Run in deny-all mode; OAuth App; prove gates and allowlist denial (D-07) [wave 8]
-- [ ] 16-13-PLAN.md — Real allowlist; reversible live write pair from a remote connector; Mac fast-forward; rollback drill; SC #4 recorded as not triggered [wave 9]
+- [x] 16-13-PLAN.md — Real allowlist; reversible live write pair from a remote connector; Mac fast-forward; rollback drill; SC #4 recorded as not triggered [wave 9]
 
 ### Phase 17: Concentration Cap Removal
 **Goal**: The single-position, sector and top-5 concentration caps and their grandfathering machinery retire, with the reasoning for removal preserved on the record rather than deleted, and every downstream consumer of the removed checks' output verified to degrade gracefully.
@@ -267,7 +267,7 @@ Plans:
 | 13. Cloud Foundation — Sizing & CAS Spike | 6/6 | Complete   | 2026-09-15 |
 | 14. idx-data to Cloud Run (read-only) | 9/9 | Complete   | 2026-09-28 |
 | 15. Mac Split-Brain Fix | 5/5 | Complete    | 2026-09-30 |
-| 16. idx-journal to Cloud Run (GraphQLBackend cutover) | 12/13 | In Progress|  |
+| 16. idx-journal to Cloud Run (GraphQLBackend cutover) | 13/13 | Complete   | 2026-10-02 |
 | 17. Concentration Cap Removal | 0/TBD | Not started | - |
 | 18. Reflection & Lessons Agent | 0/TBD | Not started | - |
 | 19. Backlog Seeds — Manual Disclosure & Quarterly De-cumulation | 0/TBD | Not started | - |

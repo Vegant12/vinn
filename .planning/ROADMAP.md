@@ -143,7 +143,12 @@ Plans:
   3. The 68.25% quiet-day rate is either re-measured against the post-removal risk-check configuration or explicitly annotated as pre-removal — landing in the same change as the code deletion, not staged after
   4. Every brief-rendering path that consumed the removed checks' output degrades gracefully (no blank section, no exception, no stale-data leak) against a stubbed absence of that output
   5. Liquidity, ticker-flag and correlated-cluster checks continue to run and render unchanged; tests for the three retired checks are archived rather than deleted, preserving the audit trail
-**Plans**: TBD
+**Plans**: 4 plans in 3 waves
+Plans:
+- [ ] 17-01-PLAN.md — Absence-first brief degradation tests, RISK-12 live-check golden, live-id fixture migration (wave 1)
+- [ ] 17-02-PLAN.md — History-safe scoping: load_risk_verdicts and write_date's stale-row DELETE keyed on live CHECK_IDS (wave 1)
+- [ ] 17-03-PLAN.md — Atomic removal commit: caps + grandfathering retired, CheckId narrowed, RISK_RULESET_VER 2.0.0, IPS rewrite, archive, 68.25% pre-removal annotation (wave 2)
+- [ ] 17-04-PLAN.md — Doc/docstring sweep and operator follow-ups recorded in STATE.md (wave 3)
 
 ### Phase 18: Reflection & Lessons Agent
 **Goal**: An R-tier reflection agent reads thesis diffs, the override log and stored R3 artifacts into `policy/lessons.md`, scoped to process-conformance only, honestly bannered against the ledger's current zero-graded state.

@@ -12,6 +12,8 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from engine.brief.contracts import (
     FOREIGN_NET_LABEL,
     BriefInputs,
@@ -78,7 +80,7 @@ def _trigger(
 
 
 def _risk(
-    check_id: str = "single_position",
+    check_id: str = "liquidity",
     subject: str = "BBCA",
     verdict: str = "PASS",
     limit_value: str | None = "15%",
@@ -298,7 +300,7 @@ def test_muted_trigger_renders_under_no_action() -> None:
 
 
 def test_risk_table_and_verbatim_values() -> None:
-    r1 = _risk(check_id="single_position", subject="BBCA", verdict="WARN",
+    r1 = _risk(check_id="liquidity", subject="BBCA", verdict="WARN",
                limit_value="15%", observed_value="28.7%")
     out = render_brief(_quiet_inputs(risk=(r1,)))
     assert "| Check | Subject | Verdict | Observed | Limit |" in out
@@ -320,7 +322,7 @@ def test_grandfathered_warn_suffix() -> None:
 
 def test_book_subject_breach_contributing_line() -> None:
     r1 = _risk(
-        check_id="top5_concentration", subject="BOOK", verdict="WARN",
+        check_id="correlated_cluster", subject="BOOK", verdict="WARN",
         evidence={"contributors": ["BBRI", "BBCA"]},
     )
     out = render_brief(_quiet_inputs(risk=(r1,)))
@@ -380,7 +382,7 @@ def test_empty_cluster_list_falls_through_to_not_recorded() -> None:
 
 def test_flat_contributor_list_still_renders() -> None:
     r1 = _risk(
-        check_id="top5_concentration", subject="BOOK", verdict="WARN",
+        check_id="correlated_cluster", subject="BOOK", verdict="WARN",
         evidence={"contributors": ["BBRI", "BBCA"]},
     )
     out = render_brief(_quiet_inputs(risk=(r1,)))
@@ -401,6 +403,70 @@ def test_pass_summary_line_always_renders_when_risk_rows_present() -> None:
 def test_pass_summary_line_absent_when_risk_empty() -> None:
     out = render_brief(_quiet_inputs())
     assert "checks." not in out
+
+
+# --- Phase 17 SC #4 / D-09: risk-section absence degradation (written BEFORE cap removal) ---
+
+_LIVE_PASS_ROWS = (
+    _risk(check_id="liquidity", subject="BBCA", verdict="PASS"),
+    _risk(check_id="ticker_flag", subject="BBCA", verdict="PASS"),
+    _risk(check_id="correlated_cluster", subject="BOOK", verdict="PASS",
+          evidence={"clusters": []}),
+)
+_LIVE_BREACH_ROWS = (
+    _risk(check_id="liquidity", subject="BBRI", verdict="BLOCK"),
+    _risk(check_id="ticker_flag", subject="BBCA", verdict="PASS"),
+    _risk(check_id="correlated_cluster", subject="BOOK", verdict="WARN",
+          evidence={"clusters": [["BBCA", "BBRI", "CBDK"]]}),
+)
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [(), _LIVE_PASS_ROWS, _LIVE_BREACH_ROWS],
+    ids=["absent", "live_pass", "live_breach"],
+)
+def test_risk_absence_section_never_blank(rows: tuple[RiskVerdictRow, ...]) -> None:
+    """The Risk section body is never blank, whatever risk rows exist.
+
+    Covers the D-11 consumers: render.py (_section_risk), contracts.py
+    (BriefInputs.is_quiet/breaches) and scripts/daily_engine.py's decisions formula.
+    envelope.py (constant only), triggers_risk.py (str-typed, data=None on no rows) and
+    notify_daily.py (consumes the int `decisions`; covered by
+    test_notify_daily::test_compose_quiet_ok_day_is_self_contained) need no new test.
+    """
+    inputs = _quiet_inputs(risk=rows)
+    out = render_brief(inputs)
+    lines = out.splitlines()
+    i = lines.index("## Risk")
+    body = next(line for line in lines[i + 1:] if line.strip())
+    assert body in (EMPTY_SECTION, "| Check | Subject | Verdict | Observed | Limit |")
+    assert "(grandfathered)" not in out
+    assert render_brief(inputs) == out
+
+
+def test_risk_absence_absent_risk_is_quiet() -> None:
+    inputs = _quiet_inputs(risk=())
+    assert inputs.is_quiet is True
+    assert inputs.breaches == ()
+    out = render_brief(inputs)
+    assert NO_CHANGE_HEADLINE in out
+    assert "PASS: " not in out
+
+
+def test_risk_absence_live_pass_only_is_quiet() -> None:
+    inputs = _quiet_inputs(risk=_LIVE_PASS_ROWS)
+    assert inputs.is_quiet is True
+    assert inputs.breaches == ()
+
+
+def test_risk_absence_live_breach_counts_as_decisions() -> None:
+    inputs = _quiet_inputs(risk=_LIVE_BREACH_ROWS)
+    assert inputs.breaches == tuple(
+        r for r in _LIVE_BREACH_ROWS if r.verdict in ("WARN", "BLOCK")
+    )
+    assert len(inputs.decisions_needed) + len(inputs.breaches) == 2
+    assert "  - Contributing: BBCA, BBRI, CBDK" in render_brief(inputs)
 
 
 def test_rendering_twice_is_byte_identical() -> None:
@@ -548,9 +614,9 @@ def test_action_day_golden(snapshot: Any) -> None:
         ticker="BBCA", trigger_id="T_RSI", trigger_class="Technical",
         always_escalates=False, muted=True, evidence={"rsi14": 78.2},
     )
-    r1 = _risk(check_id="single_position", subject="BBRI", verdict="BLOCK",
+    r1 = _risk(check_id="liquidity", subject="BBRI", verdict="BLOCK",
                limit_value="15%", observed_value="18.2%")
-    r2 = _risk(check_id="sector", subject="BBCA", verdict="PASS",
+    r2 = _risk(check_id="ticker_flag", subject="BBCA", verdict="PASS",
                limit_value="35%", observed_value="20%")
     ca = CorporateActionEntry(
         ticker="BBRI", action_type="RIGHTS", cum_date=dt.date(2026, 8, 28),

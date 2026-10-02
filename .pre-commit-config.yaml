@@ -6,6 +6,7 @@ repos:
         args: ["--maxkb=1024"]
       - id: end-of-file-fixer          # load-bearing for thesis_hash reproducibility
       - id: trailing-whitespace        # same -- a stray trailing space changes the blob SHA
+        exclude: '\.ambr$'            # syrupy snapshots are whitespace-significant and machine-generated
       - id: check-merge-conflict
       - id: mixed-line-ending
         args: ["--fix=lf"]

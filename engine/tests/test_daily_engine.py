@@ -3,7 +3,7 @@
 Unit tests (no database) cover the zero-token import proof and the CLI's argument handling.
 Integration tests (`@pytest.mark.integration`, `pg_conn`) seed a scratch git repo -- with the
 real repo's `policy/` and `universe/` config copied in, since `engine.ledger.store`,
-`engine.triggers.mutes`, `engine.risk.portfolio`, `engine.risk.grandfather` and
+`engine.triggers.mutes`, `engine.risk.portfolio` and
 `engine.schema.tracked_universe` all resolve their paths relative to the current working
 directory -- plus a minimal date's worth of `index_daily`/`ohlcv`/`ticker_flags` rows and a single
 HOLDING position, then call the real `run_date` end to end.
@@ -280,7 +280,7 @@ def _spy(return_value: Any = None) -> Any:
 def _copy_config(scratch_repo: Path) -> None:
     """policy/ and universe/ are static config read by module default paths relative to CWD
     (engine.ledger.store, engine.triggers.mutes, engine.risk.portfolio,
-    engine.risk.grandfather, engine.schema.tracked_universe) -- copy the real repo's copies
+    engine.schema.tracked_universe) -- copy the real repo's copies
     rather than reinventing a second, drifting set of fixtures."""
     for name in ("policy", "universe"):
         shutil.copytree(REAL_REPO_ROOT / name, scratch_repo / name)

@@ -38,7 +38,7 @@ def load_holdings(
     parallel track rather than a prerequisite (ROADMAP Success Criterion 5).
 
     `status: SOLD` entries are excluded: policy/IPS.md's Scope section is explicit that a SOLD
-    entry "contributes nothing to any concentration, sector or top-5 computation", and
+    entry "contributes nothing to any limit in this document", and
     blueprint 7.3 says triggers and risk checks treat it "exactly as if it were absent".
     `watchlist/*.md` is never read at all in v1.
 

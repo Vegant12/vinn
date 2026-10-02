@@ -4,8 +4,7 @@ absolute IDR size.
 No share-count field exists in `positions/*.md` by design (`engine/schema/position.py`), and
 every weight in `policy/IPS.md` is a *percent of the equity portfolio*, so the absolute IDR size
 of a position is uncomputable without an operator-maintained total. That total lives in
-`policy/IPS.md`'s `## Portfolio Value` section (a dated, hand-edited snapshot, mirroring
-`## Grandfathered Breaches`) and is parsed here.
+`policy/IPS.md`'s `## Portfolio Value` section (a dated, hand-edited snapshot) and is parsed here.
 
 This module fails closed: `load_portfolio_value` raises `PortfolioValueError` on any parse miss
 rather than defaulting to `0` or a hard-coded constant. An invented portfolio total would

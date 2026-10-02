@@ -65,10 +65,10 @@ two-directory design.
    both, and never neither once it has been added to the repo.
 
 2. **Every portfolio-level read of `positions/` MUST filter to `status == HOLDING`** -- risk checks
-   (RISK-01), trigger evaluation (TRIG-05), the daily brief, and every concentration computation.
+   (RISK-02, RISK-03, RISK-05), trigger evaluation (TRIG-05), the daily brief, and every weight-based computation.
    `positions/` is not a list of current holdings; it is a list of every company ever held, current
    or not. Code that iterates `positions/*.md` without this filter will silently count a sold
-   position's stale weight in a concentration or sector number.
+   position's stale weight in a liquidity or correlation computation.
 
 3. Promotion is `git mv watchlist/<T>.md positions/<T>.md` in **one** commit. `security_id` is
    carried forward unchanged; `date_added` becomes `first_covered`. The full recipe lives in

@@ -938,6 +938,8 @@ nothing" stays distinguishable from "never ran," which both OPS-03 and OPS-04 ne
 `risk_verdicts` row per `(check_id, subject)` per date — PASS rows included (RISK-06): a PASS is
 itself a written fact, not the absence of a row.
 
+The risk engine runs three checks: liquidity (RISK-02), ticker flags (RISK-03) and correlated cluster (RISK-05). Phase 17 (2026-10-02) retired the single-position, sector and top-5 caps and their grandfathering; historical `risk_verdicts` rows for those check ids are kept and are filtered out of the brief (see `docs/archive/phase-17-retired-caps/README.md`).
+
 **Muting a trigger (TRIG-07).** Add an entry to `policy/muted_triggers.yml` naming exactly one
 `ticker` and one `trigger_id`, with `added`, a mandatory future `expiry`, and a mandatory
 non-empty `reason`. Commit it; the engine picks it up on the next run with no restart —
@@ -963,7 +965,7 @@ are refreshed.
 
 After landing the change, re-run the TRIG-06 gate
 (`uv run pytest engine/tests/test_trigger_replay.py -q --run-integration`) and update
-`.planning/phases/05-trigger-risk-engine/05-CALIBRATION.md` with the new numbers — the record is
+`.planning/phases/05-trigger-risk-engine/05-CALIBRATION.md` with the new numbers (the file now lives in git history only; see `.planning/STATE.md` Phase 17 note) — the record is
 only useful if it stays current with what is actually deployed.
 
 **Recapturing the replay fixtures.**
@@ -984,9 +986,8 @@ rather than committing an oversized fixture file.
 | `T_COMMODITY` never evaluates | No coal/nickel price series is ingested anywhere in this phase (D-12) | One of seventeen rules contributes nothing on every evaluated date and shows up in `unevaluable_count` for every (ticker, date) pair | Commodity ingestion — a DATA-15-shaped backlog item, not Phase 5 scope |
 | The Level-class rules (`T_ZONE_IN`, `T_STOP`, `T_TARGET`) report NOT_APPLICABLE for all three current positions | `buy_zone`, `stop` and `targets` are null on BBCA/BBRI/CBDK by explicit operator choice (01-CONTEXT.md D-06) | `T_STOP`, an always-escalating rule, has no subject today — the escalation hard rule is documented but not currently exercised by any live position | The operator setting levels on a position |
 | The TRIG-06 quiet-day rate is a synthetic backtest | D-03: today's rules and today's position levels are held constant and projected backward over 252 real trading days | The measured rate is not a claim about historical behaviour — see `engine/tests/test_trigger_replay.py`'s module docstring and `format_report`'s own "synthetic backtest" wording | Only accumulating real forward coverage closes this; it cannot be closed by more tuning |
-| `position_cap_pct` has no automated coupling to `conviction` | JRNL-04 (Phase 8) has not landed | The risk checker flags a mismatch between the two but does not block on it | JRNL-04 |
+| `position_cap_pct` is still a required frontmatter field but no risk check reads it | The position-size caps were retired in Phase 17 (2026-10-02); removing the field is a wider schema change that was out of that phase's scope | Operators may see a cap value in `positions/*.md` that nothing enforces | Follow-up recorded in `.planning/STATE.md` |
 | `T_VALUE_DRY`'s multiple (blueprint §7.2) and RISK-02's liquidity multiple (`policy/IPS.md`) are deliberately different numbers | Both were implemented exactly as written in their respective source documents, with no attempt made to reconcile them | An operator reading both surfaces sees two different liquidity multiples for what looks like the same concept | Any harmonisation is an operator decision, recorded in `policy/IPS.md` if made |
-| `## Grandfathered Breaches`' `deepening_tolerance_pp` (5.0 percentage points) is a judgement call | How far a grandfathered breach may drift on price alone before it counts as a new breach is not derivable from any formula | A breach that deepens by price alone stays grandfathered (WARN) until it crosses this tolerance, then blocks like a new breach | Operator-tunable in one line of `policy/grandfathered_breaches.yml` |
 
 ## Known data gaps (Phases 3-4)
 

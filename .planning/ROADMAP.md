@@ -146,7 +146,7 @@ Plans:
 **Plans**: 4 plans in 3 waves
 Plans:
 - [x] 17-01-PLAN.md — Absence-first brief degradation tests, RISK-12 live-check golden, live-id fixture migration (wave 1)
-- [ ] 17-02-PLAN.md — History-safe scoping: load_risk_verdicts and write_date's stale-row DELETE keyed on live CHECK_IDS (wave 1)
+- [x] 17-02-PLAN.md — History-safe scoping: load_risk_verdicts and write_date's stale-row DELETE keyed on live CHECK_IDS (wave 1)
 - [ ] 17-03-PLAN.md — Atomic removal commit: caps + grandfathering retired, CheckId narrowed, RISK_RULESET_VER 2.0.0, IPS rewrite, archive, 68.25% pre-removal annotation (wave 2)
 - [ ] 17-04-PLAN.md — Doc/docstring sweep and operator follow-ups recorded in STATE.md (wave 3)
 
@@ -273,7 +273,7 @@ Plans:
 | 14. idx-data to Cloud Run (read-only) | 9/9 | Complete   | 2026-09-28 |
 | 15. Mac Split-Brain Fix | 5/5 | Complete    | 2026-09-30 |
 | 16. idx-journal to Cloud Run (GraphQLBackend cutover) | 13/13 | Complete    | 2026-10-02 |
-| 17. Concentration Cap Removal | 1/4 | In Progress|  |
+| 17. Concentration Cap Removal | 2/4 | In Progress|  |
 | 18. Reflection & Lessons Agent | 0/TBD | Not started | - |
 | 19. Backlog Seeds — Manual Disclosure & Quarterly De-cumulation | 0/TBD | Not started | - |
 | 20. TA Foundation — Confirmed Pivots, Timeframes & Test Harness | 0/TBD | Not started | - |

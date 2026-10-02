@@ -751,6 +751,25 @@ JOURNAL_CONTRACT_GITHUB_PAT="$(gcloud secrets versions access latest --secret=vi
 - Worst-case tool latency on an ambiguous commit outcome is about 5 s resolve delay plus one retry.
 - `policy/` baked into the image is never read; policy reads go to GitHub at head.
 
+### Live cutover evidence (2026-10-02)
+
+- Revisions: deny-all `idx-journal-00002-zj4` was replaced (D-07) by `idx-journal-00003-9h5`
+  with `IDX_MCP_ALLOWED_GITHUB_IDS=135119143`. verify_oauth_gate and verify_no_plaintext_secrets PASS.
+- Reversible write pair from the remote connector `VINN journal` onto Vegant12/vinn main
+  (pre-cutover head 2e03bba47a16):
+  - `58073e9` journal(STATE-02): BBCA update name -- Phase 16 cutover proof: remote write via Cloud Run GraphQLBackend (will be reverted in the next call [idem:1c75e03a-f212-453e-ba3e-c0b71231c4cf]
+  - `d013c19` journal(STATE-02): BBCA update name -- Phase 16 cutover proof: revert the probe name change [idem:62b78485-8282-472a-9329-7db1941de917]
+  - Each token appears exactly once in history; `git diff 2e03bba origin/main -- positions/BBCA.md` is empty (net-zero); author is the PAT owner Vegant12.
+- Stale-token refusal: operator confirmed refused; no third commit landed (verified from git). The refusal wording was not captured.
+- Mac clone: local main carried 146 unpushed planning commits, so it had diverged from origin/main and
+  LocalCloneBackend raised `JournalDiverged` (correct, refuses non-fast-forward). The operator merged
+  origin/main into local main (nothing pushed); afterwards `read_head` no longer refuses (prints local
+  HEAD 2afd537, which contains d013c19), BBCA content equals pre-cutover, and `check_journal` prints `True []`.
+- Rollback drill (UTC): ingress `internal` at 03:45:02, `verify_oauth_gate --expect-unreachable` PASS (404);
+  while disabled `check_journal` printed `True []` and `test_idx_journal_server_startup.py` passed;
+  ingress `all` restored at 03:45:43, normal `verify_oauth_gate` PASS (401), ingress confirmed `all` at 03:46:22.
+- Race and lost-response proofs: see 16-08's `16-LIVE-CONTRACT-RESULT.md`.
+
 ### SC #4 (fallback) — not triggered
 
 Phase 13's spike PASSED (`13-CAS-SPIKE-RESULT.md`), so the named fallback (writes stay local) was

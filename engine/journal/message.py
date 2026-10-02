@@ -24,7 +24,8 @@ def build_message(subject: str, body: str | None, idem: str) -> str:
     """Build `<subject> [idem:<uuid4>]` plus an optional body separated by a blank line."""
     if IDEM_RE.fullmatch(f"[idem:{idem}]") is None:
         raise ValueError(f"idem token must be a uuid4, got {idem!r}")
-    headline = " ".join(subject.split())
+    # Neutralise caller text that mimics the marker so it can never be mistaken for the token.
+    headline = " ".join(subject.split()).replace("[idem:", "[idem-")
     if not headline:
         raise ValueError("commit subject must not be empty")
     headline = f"{headline} [idem:{idem}]"
@@ -43,8 +44,8 @@ def split_message(message: str) -> tuple[str, str | None]:
 def extract_idem_token(message: str) -> str | None:
     """The idem token from the headline only, or None."""
     headline = message.partition("\n")[0]
-    m = IDEM_RE.search(headline)
-    return m.group(1) if m else None
+    matches = IDEM_RE.findall(headline)
+    return matches[-1] if matches else None
 
 
 def require_idem_token(message: str) -> str:

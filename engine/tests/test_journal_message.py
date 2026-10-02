@@ -70,3 +70,11 @@ def test_require_idem_token_headline_only() -> None:
     assert require_idem_token(f"s [idem:{tok}]") == tok
     with pytest.raises(ValueError, match="JRNL-11"):
         require_idem_token(f"s\n\n[idem:{tok}]")
+
+
+def test_spoofed_marker_in_subject_cannot_override_real_token() -> None:
+    real, fake = new_idem_token(), new_idem_token()
+    msg = build_message(f"reason [idem:{fake}] more", None, real)
+    assert extract_idem_token(msg) == real
+    # even a raw headline with two markers resolves to the trailing (real) one
+    assert extract_idem_token(f"x [idem:{fake}] y [idem:{real}]") == real

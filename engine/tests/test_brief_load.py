@@ -19,6 +19,7 @@ from engine.compute.grader import GradedResult
 from engine.etl import db
 from engine.ledger.grading import GradingOutcome, MaturedGrade, SkippedGrade
 from engine.schema.prediction import PredictionRow
+from engine.schema.risk_verdict import CHECK_IDS
 from engine.schema.trigger import TRIGGER_CLASS, TriggerRow, TriggerRunRow
 from engine.triggers.context import RuleResult
 
@@ -451,11 +452,40 @@ def test_load_trigger_run_distinguishes_never_ran_from_quiet(
 @pytest.mark.integration
 def test_load_risk_verdicts_includes_pass_rows(pg_conn: psycopg.Connection[Any]) -> None:
     _write_risk_verdict(pg_conn, check_id="liquidity", subject="BBCA", verdict="PASS")
-    _write_risk_verdict(pg_conn, check_id="single_position", subject="BBRI", verdict="WARN")
+    _write_risk_verdict(pg_conn, check_id="ticker_flag", subject="BBRI", verdict="WARN")
 
     loaded = load.load_risk_verdicts(pg_conn, day=DAY)
 
     assert {r.verdict for r in loaded} == {"PASS", "WARN"}
+
+
+def test_load_risk_verdicts_binds_live_ids_as_parameter(monkeypatch: pytest.MonkeyPatch) -> None:
+    captured: dict[str, Any] = {}
+
+    def fake_rows_as(conn: Any, **kwargs: Any) -> tuple[()]:
+        captured.update(kwargs)
+        return ()
+
+    monkeypatch.setattr(load, "_rows_as", fake_rows_as)
+    load.load_risk_verdicts(None, day=DAY)  # type: ignore[arg-type]
+
+    assert captured["where"] == (
+        "ts = %(day)s AND check_id = ANY(%(live)s::text[]) ORDER BY check_id, subject"
+    )
+    assert captured["params"]["live"] == list(CHECK_IDS)
+
+
+@pytest.mark.integration
+def test_load_risk_verdicts_scopes_to_live_check_ids(
+    pg_conn: psycopg.Connection[Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(load, "CHECK_IDS", ("liquidity",))
+    _write_risk_verdict(pg_conn, check_id="liquidity", subject="BBCA", verdict="PASS")
+    _write_risk_verdict(pg_conn, check_id="ticker_flag", subject="BBCA", verdict="BLOCK")
+
+    loaded = load.load_risk_verdicts(pg_conn, day=DAY)
+
+    assert [(r.check_id, r.subject) for r in loaded] == [("liquidity", "BBCA")]
 
 
 @pytest.mark.integration

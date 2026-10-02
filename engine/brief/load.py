@@ -41,6 +41,7 @@ from engine.etl import calendar
 from engine.ledger import store
 from engine.ledger.grading import GradingOutcome
 from engine.schema.risk_verdict import (
+    CHECK_IDS,
     RISK_VERDICT_COLUMNS,
     RiskVerdictRow,
     RiskVerdictRowAdapter,
@@ -354,13 +355,19 @@ def load_trigger_run(conn: psycopg.Connection[Any], *, day: dt.date) -> TriggerR
 def load_risk_verdicts(
     conn: psycopg.Connection[Any], *, day: dt.date
 ) -> tuple[RiskVerdictRow, ...]:
+    """Load the day's risk verdicts, restricted to the live check-id set.
+
+    Rows for check ids retired from the live set (17-03: single_position, sector,
+    top5_concentration) stay in the table as history (D-05) and are filtered here because
+    `RiskVerdictRow.check_id` only admits live ids. The list is a bound parameter, never
+    interpolated."""
     return _rows_as(
         conn,
         table="risk_verdicts",
         columns=RISK_VERDICT_COLUMNS,
         adapter=RiskVerdictRowAdapter,
-        where="ts = %(day)s ORDER BY check_id, subject",
-        params={"day": day},
+        where="ts = %(day)s AND check_id = ANY(%(live)s::text[]) ORDER BY check_id, subject",
+        params={"day": day, "live": list(CHECK_IDS)},
     )
 
 

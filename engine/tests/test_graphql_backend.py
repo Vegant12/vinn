@@ -306,6 +306,8 @@ def test_classify_outcome_cases() -> None:
     boom = {"errors": [{"type": "X", "message": "boom"}]}
     assert classify_outcome(None, _resp(200, boom)) == "error"
     assert classify_outcome(None, None) == "error"
+    unavailable = {"errors": [{"type": "SERVICE_UNAVAILABLE", "message": "Something went wrong"}]}
+    assert classify_outcome(None, _resp(200, unavailable)) == "ambiguous"
 
 
 def test_count_idem_uses_message_and_stop_at() -> None:
@@ -489,6 +491,18 @@ def test_ambiguous_never_lands_after_retry_raises_ambiguous_outcome() -> None:
         backend.commit(_two_files(), expected_head=fake.branch_head, message=message)
     assert fake.mutation_count == 0
     del original
+
+
+def test_http200_service_unavailable_resolves_via_idem() -> None:
+    backend, fake, _ = make()
+    fake.next_mutation_errors = [
+        {"type": "SERVICE_UNAVAILABLE", "message": "Something went wrong while executing your query"}
+    ]
+    message, idem = msg()
+    out = backend.commit(_two_files(), expected_head=fake.branch_head, message=message)
+    assert out == fake.branch_head[:7]
+    assert fake.query_log.count("JournalHistory") >= 2
+    assert sum(1 for m in fake.history_messages() if f"[idem:{idem}]" in m) == 1
 
 
 def test_duplicate_token_raises() -> None:

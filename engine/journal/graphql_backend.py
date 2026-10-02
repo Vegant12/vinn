@@ -73,6 +73,13 @@ _READ_FILES_CHUNK = 50
 _JAKARTA = ZoneInfo("Asia/Jakarta")
 
 _STALE_RE = re.compile(r"is at ([0-9a-f]{7,40}) but expected ([0-9a-f]{7,40})", re.IGNORECASE)
+_AMBIGUOUS_ERROR_MARKERS = (
+    "service_unavailable",
+    "timeout",
+    "timed out",
+    "something went wrong",
+    "internal",
+)
 _RATE_LIMIT_MARKERS = ("rate_limit", "rate limit", "secondary rate", "abuse detection")
 
 _HEAD_QUERY = """
@@ -256,6 +263,9 @@ def classify_outcome(
             return "rejected"
         if kind == "rate_limited":
             return "rate_limited"
+        combined = " ".join(f"{e.get('type', '')} {e.get('message', '')}" for e in errors).lower()
+        if any(marker in combined for marker in _AMBIGUOUS_ERROR_MARKERS):
+            return "ambiguous"  # server-side failure: the mutation may have been applied
     return "error"
 
 

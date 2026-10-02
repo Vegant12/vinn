@@ -267,7 +267,7 @@ Plans:
 | 13. Cloud Foundation — Sizing & CAS Spike | 6/6 | Complete   | 2026-09-15 |
 | 14. idx-data to Cloud Run (read-only) | 9/9 | Complete   | 2026-09-28 |
 | 15. Mac Split-Brain Fix | 5/5 | Complete    | 2026-09-30 |
-| 16. idx-journal to Cloud Run (GraphQLBackend cutover) | 13/13 | Complete   | 2026-10-02 |
+| 16. idx-journal to Cloud Run (GraphQLBackend cutover) | 13/13 | Complete    | 2026-10-02 |
 | 17. Concentration Cap Removal | 0/TBD | Not started | - |
 | 18. Reflection & Lessons Agent | 0/TBD | Not started | - |
 | 19. Backlog Seeds — Manual Disclosure & Quarterly De-cumulation | 0/TBD | Not started | - |

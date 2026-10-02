@@ -22,8 +22,8 @@
 - [x] **JRNL-08**: A `JournalBackend` protocol exists, with a `LocalCloneBackend` implementation satisfying it (Phase 15); `GraphQLBackend` is a separate implementation of the same contract, delivered in Phase 16 under JRNL-11
 - [x] **JRNL-09**: `daily_engine.py`'s `_commit_brief`, `_persist_run_log` and `_write_graded`, plus `record_override.py`, commit through `JournalBackend` with a fetch-and-fast-forward check against `origin/main` — closing the gap where they hold only the advisory flock and never call `write_with_cas`
 - [x] **JRNL-10**: The GraphQL CAS spike proves a deliberately injected lost-response scenario resolves correctly, verified by re-reading real git history on a scratch repo — not against a mocked client
-- [ ] **JRNL-11**: `idx-journal` ships a `GraphQLBackend` implementation of the `JournalBackend` contract (JRNL-08), and every journal commit carries a caller-generated idempotency token in its message, so a retry after an ambiguous outcome is distinguishable from a genuine conflict
-- [ ] **JRNL-12**: A multi-file logical transaction (thesis + event row + prediction row) commits as one GraphQL mutation or none
+- [x] **JRNL-11**: `idx-journal` ships a `GraphQLBackend` implementation of the `JournalBackend` contract (JRNL-08), and every journal commit carries a caller-generated idempotency token in its message, so a retry after an ambiguous outcome is distinguishable from a genuine conflict
+- [x] **JRNL-12**: A multi-file logical transaction (thesis + event row + prediction row) commits as one GraphQL mutation or none
 - [x] **JRNL-13**: A genuine two-writer race is rejected by `expectedHeadOid`, proven against the real API — the same test that validated the flock design
 
 ### Technical Analysis — Tier 1, Market Structure (TA)
@@ -168,7 +168,7 @@ Blocked on ledger maturity, not engineering: 3 predictions, 0 graded, first matu
 | JRNL-10, JRNL-13 | Phase 13 | Pending |
 | CLOUD-01, CLOUD-02, CLOUD-03, CLOUD-06, CLOUD-07 | Phase 14 | Pending |
 | JRNL-08, JRNL-09 | Phase 15 | Complete |
-| JRNL-11, JRNL-12 | Phase 16 | Pending |
+| JRNL-11, JRNL-12 | Phase 16 | Complete |
 | RISK-07..12 | Phase 17 | Pending |
 | REFL-01/02/05/06/07 | Phase 18 | Pending |
 | DATA-19, IND-08 | Phase 19 | Pending |

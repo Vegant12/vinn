@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v2.0
 milestone_name: Cloud, Technical Depth & Idea Generation
-status: executing
-stopped_at: Completed 17-03-PLAN.md
-last_updated: "2026-10-02T05:17:24.361Z"
+status: verifying
+stopped_at: Completed 17-04-PLAN.md
+last_updated: "2026-10-02T05:22:05.277Z"
 last_activity: 2026-10-02
 progress:
   total_phases: 15
-  completed_phases: 4
+  completed_phases: 5
   total_plans: 38
-  completed_plans: 37
-  percent: 97
+  completed_plans: 38
+  percent: 100
 ---
 
 # Project State
@@ -27,7 +27,7 @@ See: .planning/PROJECT.md (updated 2026-08-05)
 
 Phase: 17 (concentration-cap-removal) — EXECUTING
 Plan: 4 of 4
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-10-02
 
 Blocker for CLOUD-07 (new finding, supersedes 14-09's "baseline unhealthy" framing): the ihsg
@@ -119,7 +119,13 @@ Recent decisions affecting current work:
 
 [From .planning/todos/pending/ — ideas captured during sessions]
 
-None yet.
+**Phase 17 follow-ups (operator decision required; NOT done by Phase 17):**
+
+- Thesis bodies `positions/BBCA.md:77`, `positions/BBRI.md:74`, `positions/CBDK.md:78` still say the freeze is in effect under IPS.md's Grandfathered Breaches. They are operator-authored, git-authoritative theses, so editing them is a thesis change: either leave as historical text or add a dated operator line noting the 2026-10-02 removal.
+- `position_cap_pct` is now a dead required field (`engine/schema/position.py:55`, `engine/schema/watchlist.py`, `mcp_servers/idx_journal/tools/writes.py:117`, all positions, ~15 fixtures). Removing or making it optional is a schema change outside RISK-07..12.
+- Cloud Run `idx-data` and `idx-journal` still run pre-Phase-17 code until redeployed (`scripts/deploy_cloud_run.py`). Remote `read_policy` still advertises `grandfathered-breaches` and will fail to read the moved file; `get_risk_report` is unaffected (str-typed). Redeploy is an operator action.
+- `05-CALIBRATION.md` was not restored (removed in a1cdad7; content at 01a94b3). Restore under `.planning/milestones/v1.0-research/` only if the operator wants D-01's in-place annotation literally.
+- Brief-level quiet rate (`BriefInputs.is_quiet`) is expected to rise now the grandfathered WARNs no longer fire; the 68.25% figure is trigger-only. Measuring the brief-level rate is a new measurement, not requested by RISK-10.
 
 ### Blockers/Concerns
 
@@ -162,8 +168,8 @@ Items acknowledged and deferred at v1.0 milestone close on 2026-09-12 (see `.pla
 
 ## Session Continuity
 
-Last session: 2026-10-02T05:17:24.358Z
-Stopped at: Completed 17-03-PLAN.md
+Last session: 2026-10-02T05:22:05.275Z
+Stopped at: Completed 17-04-PLAN.md
 Resume file: None
 
 Next action: on the Mac, diagnose/re-register `com.idxresearch.dailyengine` (RUNBOOK Phase 7 alert

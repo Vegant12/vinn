@@ -33,9 +33,9 @@ logs/
 .raw_data/
 positions/
 watchlist/
-analysis/
+/analysis/
 reports/
-ledger/
+/ledger/
 launchd/
 engine/tests/
 docker-compose.yml

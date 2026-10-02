@@ -27,7 +27,7 @@ REQUIRED_IGNORE_ENTRIES = {
     ".planning/",
     "positions/",
     "watchlist/",
-    "ledger/",
+    "/ledger/",
     "secrets/",
     "*.key",
 }

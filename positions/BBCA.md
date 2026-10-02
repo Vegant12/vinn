@@ -1,7 +1,7 @@
 ---
 ticker: BBCA
 security_id: 6cde6ed1-9ad2-40b9-9bce-ff9a19fbace6
-name: Bank Central Asia Tbk
+name: N (Phase 16 cutover probe)
 sector: Financials
 status: HOLDING
 first_covered: 2025-12-19

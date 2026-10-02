@@ -697,6 +697,17 @@ class GraphQLBackend:
                     if found:
                         actual = found.group(1).lower()
                         break
+                if resent:
+                    # The first attempt may have landed late and moved the head under the resend.
+                    landed = self._resolve_ambiguous(idem, head)
+                    if len(landed) == 1:
+                        self.last_commit_oid = landed[0]
+                        return landed[0][:7]
+                    if len(landed) >= 2:
+                        raise AmbiguousCommitOutcome(
+                            f"idempotency invariant violated: token {idem} landed "
+                            f"{len(landed)} times"
+                        )
                 raise CASConflict(f"HEAD moved: expected {head}, now {actual}")
             if outcome == "rate_limited":
                 assert response is not None

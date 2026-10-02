@@ -454,6 +454,28 @@ def test_ambiguous_retry_after_head_moved_raises_cas_conflict() -> None:
     assert fake.mutation_count == 0
 
 
+def test_resend_rejected_but_first_attempt_landed_late_returns_success() -> None:
+    backend, fake, _ = make()
+    head = fake.branch_head
+    fake.fail_next_mutation_before_commit = True
+    message, idem = msg()
+    original = fake._op_JournalHistory
+    calls = {"n": 0}
+
+    def late_landing(request: httpx.Request, v: dict[str, Any]) -> httpx.Response:
+        calls["n"] += 1
+        response = original(request, v)
+        if calls["n"] == 2:  # after both resolve reads saw nothing, attempt 1 finally lands
+            fake.push_external({"late.md": b"1"}, message=f"late [idem:{idem}]")
+        return response
+
+    fake._op_JournalHistory = late_landing  # type: ignore[method-assign]
+    out = backend.commit(_two_files(), expected_head=head, message=message)
+    assert out == fake.branch_head[:7]
+    assert backend.last_commit_oid == fake.branch_head
+    assert sum(1 for m in fake.history_messages() if f"[idem:{idem}]" in m) == 1
+
+
 def test_ambiguous_never_lands_after_retry_raises_ambiguous_outcome() -> None:
     backend, fake, _ = make()
     original = fake._op_JournalCommit

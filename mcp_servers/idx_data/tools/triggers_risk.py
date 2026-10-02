@@ -12,6 +12,7 @@ import datetime as dt
 from fastmcp import Context, FastMCP
 from pydantic import BaseModel, ConfigDict
 
+from engine.schema.risk_verdict import CHECK_IDS
 from mcp_servers.envelope import SRC_RISK, SRC_TRIGGERS, Envelope, Ticker
 from mcp_servers.idx_data.db import fetch_all, fetch_one
 
@@ -138,8 +139,9 @@ def register(mcp: FastMCP) -> None:
         rows (RISK-06: a verdict is a written fact, not an opinion)."""
         ts_row = fetch_one(
             ctx,
-            "SELECT max(ts) FROM risk_verdicts WHERE (%(date)s::date IS NULL OR ts = %(date)s)",
-            {"date": date},
+            "SELECT max(ts) FROM risk_verdicts WHERE (%(date)s::date IS NULL OR ts = %(date)s) "
+            "AND check_id = ANY(%(live)s::text[])",
+            {"date": date, "live": list(CHECK_IDS)},
         )
         ts = ts_row[0] if ts_row is not None else None
         if ts is None:
@@ -149,8 +151,9 @@ def register(mcp: FastMCP) -> None:
             ctx,
             "SELECT check_id, subject, verdict, limit_value, observed_value, "
             "grandfathered, evidence, ruleset_ver, as_of FROM risk_verdicts "
-            "WHERE ts = %(ts)s ORDER BY check_id, subject",
-            {"ts": ts},
+            "WHERE ts = %(ts)s AND check_id = ANY(%(live)s::text[]) "
+            "ORDER BY check_id, subject",
+            {"ts": ts, "live": list(CHECK_IDS)},
         )
         if not rows:
             return Envelope(as_of=None, source=SRC_RISK, data=None)

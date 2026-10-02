@@ -1206,7 +1206,7 @@ def test_get_risk_report_returns_latest_verdicts_including_pass(
     mcp_server: Any, pg_conn: psycopg.Connection[Any]
 ) -> None:
     insert_risk_verdict(
-        pg_conn, ts=dt.date(2026, 8, 20), check_id="single_position", subject="BBCA",
+        pg_conn, ts=dt.date(2026, 8, 20), check_id="ticker_flag", subject="BBCA",
         verdict="PASS",
     )
     insert_risk_verdict(
@@ -1227,14 +1227,28 @@ def test_get_risk_report_returns_latest_verdicts_including_pass(
 def test_get_risk_report_explicit_date(
     mcp_server: Any, pg_conn: psycopg.Connection[Any]
 ) -> None:
-    insert_risk_verdict(pg_conn, ts=dt.date(2026, 8, 10), check_id="single_position",
+    insert_risk_verdict(pg_conn, ts=dt.date(2026, 8, 10), check_id="ticker_flag",
                          subject="BBCA", verdict="PASS")
-    insert_risk_verdict(pg_conn, ts=dt.date(2026, 8, 20), check_id="single_position",
+    insert_risk_verdict(pg_conn, ts=dt.date(2026, 8, 20), check_id="ticker_flag",
                          subject="BBCA", verdict="PASS")
 
     env = call_tool(mcp_server, "get_risk_report", date=dt.date(2026, 8, 10).isoformat())
 
     assert env["data"]["ts"] == dt.date(2026, 8, 10).isoformat()
+
+
+def test_get_risk_report_excludes_retired_check_ids(
+    mcp_server: Any, pg_conn: psycopg.Connection[Any]
+) -> None:
+    insert_risk_verdict(pg_conn, ts=dt.date(2026, 8, 20), check_id="liquidity",
+                         subject="BBCA", verdict="PASS")
+    insert_risk_verdict(pg_conn, ts=dt.date(2026, 8, 20), check_id="single_position",
+                         subject="BBRI", verdict="WARN")
+
+    env = call_tool(mcp_server, "get_risk_report")
+
+    assert [v["check_id"] for v in env["data"]["verdicts"]] == ["liquidity"]
+    assert env["data"]["warns"] == 0
 
 
 def test_get_risk_report_no_verdicts_returns_gap_envelope(mcp_server: Any) -> None:

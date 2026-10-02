@@ -24,7 +24,7 @@
     "idx-journal": {
       "module": "mcp_servers.idx_journal.server",
       "secret_prefix": "vinn-idx-journal",
-      "github_oauth_client_id": "",
+      "github_oauth_client_id": "Ov23liHoe3s6bCH3e0nV",
       "allowed_github_ids": "135119143",
       "oauth_kv_table": "mcp_oauth_kv_journal",
       "extra_secrets": {

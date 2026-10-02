@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v2.0
 milestone_name: Cloud, Technical Depth & Idea Generation
 status: executing
-stopped_at: Phase 17 context gathered
-last_updated: "2026-10-02T04:09:49.106Z"
+stopped_at: Completed 17-01-PLAN.md
+last_updated: "2026-10-02T04:52:24.305Z"
 last_activity: 2026-10-02
 progress:
   total_phases: 15
   completed_phases: 4
-  total_plans: 34
-  completed_plans: 34
-  percent: 100
+  total_plans: 38
+  completed_plans: 35
+  percent: 92
 ---
 
 # Project State
@@ -21,13 +21,13 @@ progress:
 See: .planning/PROJECT.md (updated 2026-08-05)
 
 **Core value:** Never lose a thesis or the reasoning behind it — every position has a written, falsifiable rationale in git, and every rated call is logged so decision quality becomes measurable rather than remembered.
-**Current focus:** Phase 16 — idx-journal-to-cloud-run-graphqlbackend-cutover
+**Current focus:** Phase 17 — concentration-cap-removal
 
 ## Current Position
 
-Phase: 17
-Plan: Not started
-Status: Executing Phase 16
+Phase: 17 (concentration-cap-removal) — EXECUTING
+Plan: 2 of 4
+Status: Ready to execute
 Last activity: 2026-10-02
 
 Blocker for CLOUD-07 (new finding, supersedes 14-09's "baseline unhealthy" framing): the ihsg
@@ -75,6 +75,7 @@ Progress: [████████░░] 90%
 | Phase 12 P04 | 25min | 3 tasks | 4 files |
 | Phase 13 P05 | 30min | 3 tasks | 5 files |
 | Phase 13 P06 | 55min | 3 tasks | 5 files |
+| Phase 17 P01 | 20min | 2 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -157,9 +158,9 @@ Items acknowledged and deferred at v1.0 milestone close on 2026-09-12 (see `.pla
 
 ## Session Continuity
 
-Last session: 2026-10-02T04:09:49.102Z
-Stopped at: Phase 17 context gathered
-Resume file: .planning/phases/17-concentration-cap-removal/17-CONTEXT.md
+Last session: 2026-10-02T04:52:24.303Z
+Stopped at: Completed 17-01-PLAN.md
+Resume file: None
 
 Next action: on the Mac, diagnose/re-register `com.idxresearch.dailyengine` (RUNBOOK Phase 7 alert
 steps), let it fire unattended, confirm a weekday OK row lands in ledger/run_log.jsonl dated on or

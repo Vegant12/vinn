@@ -81,7 +81,7 @@
 - [ ] **RISK-09**: `policy/IPS.md` is rewritten to state that no position-size limit applies, with the dated reasoning for the removal preserved on the record rather than deleted
 - [ ] **RISK-10**: The 68.25% quiet-day rate is either re-measured post-removal or annotated with a dated note marking it pre-removal — it does not silently go stale
 - [ ] **RISK-11**: Tests for the removed checks are archived rather than deleted, preserving the audit trail of why the caps existed
-- [ ] **RISK-12**: Liquidity (RISK-02), ticker-flag (RISK-03) and correlated-cluster (RISK-05) checks continue to run and render unchanged
+- [x] **RISK-12**: Liquidity (RISK-02), ticker-flag (RISK-03) and correlated-cluster (RISK-05) checks continue to run and render unchanged
 
 ### Reflection and Lessons (REFL)
 

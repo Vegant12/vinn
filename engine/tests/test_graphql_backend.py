@@ -454,7 +454,7 @@ def test_ambiguous_retry_after_head_moved_raises_cas_conflict() -> None:
     assert fake.mutation_count == 0
 
 
-def test_ambiguous_never_lands_after_retry_raises_unavailable() -> None:
+def test_ambiguous_never_lands_after_retry_raises_ambiguous_outcome() -> None:
     backend, fake, _ = make()
     original = fake._op_JournalCommit
 
@@ -462,8 +462,8 @@ def test_ambiguous_never_lands_after_retry_raises_unavailable() -> None:
         raise httpx.ReadTimeout("lost", request=request)
 
     fake._op_JournalCommit = always_fail  # type: ignore[method-assign]
-    message, _ = msg()
-    with pytest.raises(BackendUnavailable, match="nothing was written"):
+    message, idem = msg()
+    with pytest.raises(AmbiguousCommitOutcome, match=f"{idem}.*may still land"):
         backend.commit(_two_files(), expected_head=fake.branch_head, message=message)
     assert fake.mutation_count == 0
     del original

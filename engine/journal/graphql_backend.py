@@ -727,7 +727,8 @@ class GraphQLBackend:
                     f"idempotency invariant violated: token {idem} landed {len(landed)} times"
                 )
             if resent:
-                raise BackendUnavailable(
-                    "commit did not land after one retry; nothing was written"
+                raise AmbiguousCommitOutcome(
+                    f"commit {idem} unresolved after one resend; it may still land -- "
+                    "inspect history before retrying"
                 )
             resent = True

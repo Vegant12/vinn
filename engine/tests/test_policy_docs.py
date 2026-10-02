@@ -12,7 +12,6 @@ from pathlib import Path
 import pytest
 import ruamel.yaml
 
-from engine.risk.grandfather import load_grandfathered
 from engine.risk.portfolio import load_portfolio_value
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -24,8 +23,6 @@ LESSONS_PATH = REPO_ROOT / "policy" / "lessons.md"
 REPORT_CONVENTIONS_PATH = REPO_ROOT / "policy" / "report-conventions.md"
 RUBRICS_DIR = REPO_ROOT / "policy" / "rubrics"
 UNIVERSE_DIR = REPO_ROOT / "universe"
-GRANDFATHERED_YML_PATH = REPO_ROOT / "policy" / "grandfathered_breaches.yml"
-
 YAML_SAFE = ruamel.yaml.YAML(typ="safe")
 
 
@@ -39,16 +36,16 @@ def _read(path: Path) -> str:
 
 IPS_REQUIRED_HEADINGS = [
     "## Portfolio Value",
-    "## Position Sizing",
+    "## Position Sizing — removed",
     "## Liquidity",
     "## Exclusions",
     "## Turnover Ceiling",
     "## Minimum Holding Period",
     "## Monthly Token Budget",
-    "## Grandfathered Breaches",
+    "## Ticker Flags",
 ]
 
-IPS_REQUIRED_VALUES = ["30%", "15%", "50%", "90%", "$20/month", "Rp 523,049,803"]
+IPS_REQUIRED_VALUES = ["$20/month", "Rp 523,049,803"]
 
 IPS_REQUIRED_ITEMS = IPS_REQUIRED_HEADINGS + IPS_REQUIRED_VALUES
 
@@ -61,51 +58,49 @@ def test_ips_sections(item: str) -> None:
 
 
 # ---------------------------------------------------------------------------
-# POL-02
+# POL-02 (grandfathered-breach table retired in Phase 17, 2026-10-02; archived)
 # ---------------------------------------------------------------------------
 
-DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+ARCHIVE_DIR = REPO_ROOT / "docs" / "archive" / "phase-17-retired-caps"
 
 
-def _breach_table_rows(text: str) -> list[str]:
-    m = re.search(r"^## Grandfathered Breaches\s*$", text, re.MULTILINE)
-    assert m, "policy/IPS.md has no '## Grandfathered Breaches' section"
+def test_ips_states_no_position_size_limit() -> None:
+    text = _read(IPS_PATH)
+    m = re.search(r"^## Position Sizing — removed\s*$", text, re.MULTILINE)
+    assert m, "policy/IPS.md has no '## Position Sizing — removed' section"
     rest = text[m.end():]
     nxt = re.search(r"^## ", rest, re.MULTILINE)
     section = rest[: nxt.start()] if nxt else rest
-    rows = []
-    for line in section.splitlines():
-        s = line.strip()
-        if not s.startswith("|"):
-            continue
-        if re.fullmatch(r"\|[\s|:-]+\|", s):  # separator row
-            continue
-        if s.lower().startswith("| subject "):  # header row
-            continue
-        rows.append(s)
-    return rows
+    assert "No position-size limit applies" in section
+    assert "2026-10-02" in section
+    # Line-anchored: the removal section legitimately NAMES the retired heading in prose.
+    assert not re.search(r"^## Grandfathered Breaches", text, re.MULTILINE)
+    assert "| Single position |" not in text
+    assert "Block increase" not in text
 
 
-def test_ips_breach_table() -> None:
-    text = _read(IPS_PATH)
-    rows = _breach_table_rows(text)
-    assert len(rows) == 5, f"expected exactly 5 data rows in the breach table, got {len(rows)}"
+def test_grandfather_policy_file_retired() -> None:
+    assert not (REPO_ROOT / "policy" / "grandfathered_breaches.yml").exists()
+    assert (ARCHIVE_DIR / "policy" / "grandfathered_breaches.yml").exists()
 
-    m = re.search(r"^## Grandfathered Breaches\s*$", text, re.MULTILINE)
-    assert m is not None, "policy/IPS.md missing '## Grandfathered Breaches' heading"
-    rest = text[m.end():]
-    nxt = re.search(r"^## ", rest, re.MULTILINE)
-    section_text = rest[: nxt.start()] if nxt else rest
 
-    for subject in ("BBCA", "BBRI", "Financials"):
-        matching = [r for r in rows if subject in r]
-        assert matching, f"no breach row found for {subject}"
-        row = matching[0]
-        assert "BREACHED" in row, f"{subject} row does not contain BREACHED: {row}"
-        assert DATE_RE.search(row), f"{subject} row does not carry a YYYY-MM-DD date: {row}"
+def test_phase17_archive_present() -> None:
+    readme = ARCHIVE_DIR / "README.md"
+    assert readme.exists()
+    assert "2026-10-02" in _read(readme)
+    assert (ARCHIVE_DIR / "tests" / "test_grandfathered.py.txt").exists()
+    assert (ARCHIVE_DIR / "policy" / "IPS-retired-sections.md").exists()
 
-    assert "freeze only" in section_text.lower(), "resolution clause 'freeze only' not found"
-    assert "no new purchases" in section_text.lower(), "'no new purchases' phrase not found"
+
+@pytest.mark.parametrize(
+    "relpath", [".github/workflows/ci.yml", "engine/tests/test_trigger_replay.py"]
+)
+def test_quiet_rate_preremoval_annotation_present(relpath: str) -> None:
+    """RISK-10: the 68.25% quiet-day rate is annotated as a pre-removal figure."""
+    text = _read(REPO_ROOT / relpath)
+    assert "68.25%" in text
+    assert "2026-10-02" in text
+    assert "pre-removal" in text.lower()
 
 
 def test_ips_scopes_limits_to_holding() -> None:
@@ -127,86 +122,6 @@ def test_ips_scopes_limits_to_holding() -> None:
 # ---------------------------------------------------------------------------
 # D-10/D-11/D-13 -- Portfolio Value and grandfathered-breaches YAML/prose sync
 # ---------------------------------------------------------------------------
-
-
-def _cells(row: str) -> list[str]:
-    """Split a Markdown table row like '| a | b | c |' into ['a', 'b', 'c']."""
-    return [cell.strip() for cell in row.strip().strip("|").split("|")]
-
-
-def _pct_to_float(cell: str) -> float:
-    return float(cell.strip().rstrip("%"))
-
-
-def test_grandfathered_yaml_matches_the_ips_prose_table() -> None:
-    text = _read(IPS_PATH)
-    rows = _breach_table_rows(text)
-    breached_rows = [row for row in rows if "BREACHED" in row]
-    assert len(breached_rows) == 3, (
-        f"expected exactly 3 BREACHED rows in the IPS.md grandfather table, got "
-        f"{len(breached_rows)}"
-    )
-
-    parsed_rows = [_cells(row) for row in breached_rows]
-
-    grandfathered = load_grandfathered(GRANDFATHERED_YML_PATH)
-    for entry in grandfathered.breaches:
-        if entry.subject_type == "sector":
-            matches = [
-                cells for cells in parsed_rows
-                if cells[0].startswith(entry.subject)
-            ]
-        else:
-            matches = [cells for cells in parsed_rows if cells[0] == entry.subject]
-        assert matches, (
-            f"policy/IPS.md's Grandfathered Breaches table has no BREACHED row matching "
-            f"grandfathered_breaches.yml subject {entry.subject!r}"
-        )
-        cells = matches[0]
-        prose_weight = _pct_to_float(cells[1])
-        prose_cap = _pct_to_float(cells[2])
-        assert prose_weight == entry.weight_pct, (
-            f"policy/IPS.md's weight for {entry.subject!r} ({prose_weight}) does not match "
-            f"grandfathered_breaches.yml's weight_pct ({entry.weight_pct})"
-        )
-        assert prose_cap == entry.applicable_cap_pct, (
-            f"policy/IPS.md's applicable cap for {entry.subject!r} ({prose_cap}) does not match "
-            f"grandfathered_breaches.yml's applicable_cap_pct ({entry.applicable_cap_pct})"
-        )
-
-    yaml_subjects = {(e.subject_type, e.subject) for e in grandfathered.breaches}
-    for cells in parsed_rows:
-        subject_cell = cells[0]
-        matched = any(
-            subject_cell == subject
-            or (subject_type == "sector" and subject_cell.startswith(subject))
-            for subject_type, subject in yaml_subjects
-        )
-        assert matched, (
-            f"policy/IPS.md has a BREACHED row for {subject_cell!r} with no matching entry in "
-            "grandfathered_breaches.yml"
-        )
-
-
-def test_grandfathered_yaml_dated_matches_ips_dated() -> None:
-    text = _read(IPS_PATH)
-    m = re.search(r"^## Grandfathered Breaches\s*$", text, re.MULTILINE)
-    assert m, "policy/IPS.md has no '## Grandfathered Breaches' section"
-    rest = text[m.end():]
-    nxt = re.search(r"^## ", rest, re.MULTILINE)
-    section_text = rest[: nxt.start()] if nxt else rest
-
-    dated_match = re.search(r"Dated \*\*(\d{4}-\d{2}-\d{2})\*\*", section_text)
-    assert dated_match, (
-        "policy/IPS.md's '## Grandfathered Breaches' section has no 'Dated **YYYY-MM-DD**' line"
-    )
-    ips_dated = dated_match.group(1)
-
-    grandfathered = load_grandfathered(GRANDFATHERED_YML_PATH)
-    assert grandfathered.dated.isoformat() == ips_dated, (
-        f"grandfathered_breaches.yml's dated ({grandfathered.dated.isoformat()}) does not match "
-        f"policy/IPS.md's Grandfathered Breaches 'Dated' line ({ips_dated})"
-    )
 
 
 def test_ips_portfolio_value_parses() -> None:

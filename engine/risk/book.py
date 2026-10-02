@@ -1,5 +1,5 @@
-"""engine/risk/book.py -- RISK-01..06 input contract. `BookSnapshot`/`TickerRisk` are the
-shapes `engine/risk/checks.py`'s five pure functions operate over: the current, already
+"""engine/risk/book.py -- RISK-02..06 input contract. `BookSnapshot`/`TickerRisk` are the
+shapes `engine/risk/checks.py`'s pure functions operate over: the current, already
 committed book read from `positions/*.md` (05-RESEARCH Pitfall 5 -- this is a static
 snapshot, never a proposed-trade simulation).
 """
@@ -9,7 +9,6 @@ import datetime as dt
 from dataclasses import dataclass
 
 from engine.risk.portfolio import PortfolioValue
-from engine.schema.grandfathered import GrandfatheredFile
 from engine.schema.position import PositionHolding
 from engine.triggers.context import FlagsSnapshot
 
@@ -32,9 +31,8 @@ class BookSnapshot:
     as_of: dt.date
     portfolio: PortfolioValue
     tickers: tuple[TickerRisk, ...]  # HOLDING only -- see policy/IPS.md "## Scope"; a SOLD
-    #   position contributes nothing to any concentration, sector or top-5 computation, and
-    #   the caller building this snapshot is responsible for that filter.
-    grandfathered: GrandfatheredFile
+    #   position contributes nothing to any limit, and the caller building this snapshot
+    #   is responsible for that filter.
     clusters: tuple[tuple[str, ...], ...] | None = None
     # plan 05-08 (engine/risk/correlation.py) supplies this. None means the correlated-
     # cluster check was not run for this date -- run_checks() omits the correlated_cluster

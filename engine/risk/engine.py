@@ -1,5 +1,6 @@
-"""engine/risk/engine.py -- RISK-01..06 orchestrator. Turns a date into a complete,
-persisted `risk_verdicts` row set: `build_book` assembles the current committed book from
+"""engine/risk/engine.py -- RISK-02, RISK-03, RISK-05, RISK-06 orchestrator.
+Turns a date into a complete, persisted
+`risk_verdicts` row set: `build_book` assembles the current committed book from
 git (`positions/*.md`) plus the database (`indicators`, `ticker_flags`, and -- through
 `engine.risk.correlation` -- `ohlcv`), `evaluate_date` runs every check over that book, and
 `write_date` makes the result durable.
@@ -29,9 +30,7 @@ from engine.risk import limits
 from engine.risk.book import BookSnapshot, FlagsSnapshot, TickerRisk
 from engine.risk.checks import run_checks
 from engine.risk.correlation import correlated_clusters
-from engine.risk.grandfather import load_grandfathered
 from engine.risk.portfolio import PortfolioValue, load_portfolio_value
-from engine.schema.grandfathered import GrandfatheredFile
 from engine.schema.position import PositionAdapter, PositionHolding
 from engine.schema.risk_verdict import CHECK_IDS, RISK_VERDICT_COLUMNS, RiskVerdictRow
 
@@ -46,7 +45,7 @@ DEFAULT_HOLDINGS_GLOB = "positions/*.md"
 def load_holdings(glob: str = DEFAULT_HOLDINGS_GLOB) -> list[PositionHolding]:
     """Every `status: HOLDING` position under `glob`, sorted by path. A SOLD position is
     read and discarded here (not an error) -- policy/IPS.md's "## Scope": a SOLD position
-    contributes nothing to any concentration, sector or top-5 computation.
+    contributes nothing to any limit.
 
     `glob` may be relative (resolved against the current working directory, the normal
     case) or absolute (a test pointing at a `tmp_path` fixture repo, mirroring
@@ -121,12 +120,11 @@ def build_book(
     day: dt.date,
     holdings: Sequence[PositionHolding] | None = None,
     portfolio: PortfolioValue | None = None,
-    grandfathered: GrandfatheredFile | None = None,
     as_of: dt.date | None = None,
     measure_correlation: bool = True,
 ) -> BookSnapshot:
     """Assemble the current committed book for `day`: HOLDING positions from git, portfolio
-    size and grandfather policy from their operator-maintained files, per-ticker adtv20 and
+    size from its operator-maintained file, per-ticker adtv20 and
     flags from the database, and (when measured) correlated clusters over the adjusted price
     series.
 
@@ -140,9 +138,6 @@ def build_book(
     """
     resolved_holdings = list(holdings) if holdings is not None else load_holdings()
     resolved_portfolio = portfolio if portfolio is not None else load_portfolio_value()
-    resolved_grandfathered = (
-        grandfathered if grandfathered is not None else load_grandfathered()
-    )
     resolved_as_of = as_of if as_of is not None else day
 
     tickers: list[TickerRisk] = []
@@ -178,7 +173,6 @@ def build_book(
         as_of=resolved_as_of,
         portfolio=resolved_portfolio,
         tickers=tuple(tickers),
-        grandfathered=resolved_grandfathered,
         clusters=clusters,
     )
 
@@ -189,7 +183,6 @@ def evaluate_date(
     day: dt.date,
     holdings: Sequence[PositionHolding] | None = None,
     portfolio: PortfolioValue | None = None,
-    grandfathered: GrandfatheredFile | None = None,
     as_of: dt.date | None = None,
     measure_correlation: bool = True,
 ) -> tuple[RiskVerdictRow, ...]:
@@ -201,7 +194,6 @@ def evaluate_date(
         day=day,
         holdings=holdings,
         portfolio=portfolio,
-        grandfathered=grandfathered,
         as_of=as_of,
         measure_correlation=measure_correlation,
     )
@@ -214,7 +206,6 @@ def write_date(
     day: dt.date,
     holdings: Sequence[PositionHolding] | None = None,
     portfolio: PortfolioValue | None = None,
-    grandfathered: GrandfatheredFile | None = None,
     as_of: dt.date | None = None,
     measure_correlation: bool = True,
 ) -> tuple[RiskVerdictRow, ...]:
@@ -237,7 +228,6 @@ def write_date(
         day=day,
         holdings=holdings,
         portfolio=portfolio,
-        grandfathered=grandfathered,
         as_of=as_of,
         measure_correlation=measure_correlation,
     )
@@ -286,7 +276,8 @@ def write_date(
 def _parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="python -m engine.risk.engine",
-        description="RISK-01..06: evaluate the current committed book against "
+        description="RISK-02, RISK-03, RISK-05, RISK-06: evaluate the current committed book "
+        "against "
         "policy/IPS.md's limits and persist a complete risk_verdicts row set.",
     )
     parser.add_argument("--date", type=str, default=None, help="YYYY-MM-DD, a single date")

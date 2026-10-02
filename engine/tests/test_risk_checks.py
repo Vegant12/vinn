@@ -1,9 +1,10 @@
-"""engine/tests/test_risk_checks.py -- RISK-01..06. No database; pure functions over
-BookSnapshot builder helpers and the real policy/positions files.
+"""engine/tests/test_risk_checks.py -- RISK-02, RISK-03, RISK-05, RISK-06. No database; pure
+functions over BookSnapshot builder helpers and the real policy/positions files.
 """
 from __future__ import annotations
 
 import datetime as dt
+import importlib.util
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -13,25 +14,19 @@ import pytest
 from engine.brief.render import _CONTRIBUTOR_KEYS, _contributing_line
 from engine.risk.book import BookSnapshot, FlagsSnapshot, TickerRisk
 from engine.risk.checks import (
+    CHECK_ORDER,
     check_correlated_cluster,
     check_liquidity,
-    check_sector,
-    check_single_position,
     check_ticker_flag,
-    check_top5_concentration,
     run_checks,
 )
-from engine.risk.grandfather import load_grandfathered
 from engine.risk.portfolio import PortfolioValue, position_value_idr
 from engine.risk.version import RISK_RULESET_VER
-from engine.schema.grandfathered import GrandfatheredFile
 from engine.schema.indicator import ADTV20_SOURCE
 from engine.schema.position import PositionHolding
-from engine.schema.risk_verdict import BOOK_SUBJECT, RiskVerdictRowAdapter
+from engine.schema.risk_verdict import BOOK_SUBJECT, RETIRED_CHECK_IDS, RiskVerdictRowAdapter
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-GRANDFATHERED_PATH = REPO_ROOT / "policy" / "grandfathered_breaches.yml"
-
 # The real book (policy/IPS.md "## Grandfathered Breaches", positions/*.md), reused across
 # most of this file so tests exercise real policy data rather than invented numbers.
 REAL_PORTFOLIO = PortfolioValue(total_equity_idr=523_049_803, as_of=dt.date(2026, 8, 17))
@@ -89,17 +84,12 @@ def _ticker_risk(**overrides: Any) -> TickerRisk:
     return TickerRisk(**defaults)
 
 
-def _grandfathered() -> GrandfatheredFile:
-    return load_grandfathered(GRANDFATHERED_PATH)
-
-
 def _book(*ticker_risks: TickerRisk, **overrides: Any) -> BookSnapshot:
     defaults: dict[str, Any] = dict(
         day=DAY,
         as_of=DAY,
         portfolio=REAL_PORTFOLIO,
         tickers=tuple(ticker_risks),
-        grandfathered=_grandfathered(),
         clusters=None,
     )
     defaults.update(overrides)
@@ -139,144 +129,6 @@ def _real_book(**overrides: Any) -> BookSnapshot:
 
 
 # --- Task 1: check_single_position, check_sector ---------------------------------------
-
-
-def test_concentration() -> None:
-    """The real three-position book: BBCA and BBRI WARN+grandfathered, CBDK PASSes."""
-    rows = check_single_position(_real_book())
-    by_ticker = {r.subject: r for r in rows}
-    assert by_ticker["BBCA"].verdict == "WARN"
-    assert by_ticker["BBCA"].grandfathered is True
-    assert by_ticker["BBRI"].verdict == "WARN"
-    assert by_ticker["BBRI"].grandfathered is True
-    assert by_ticker["CBDK"].verdict == "PASS"
-    assert by_ticker["CBDK"].grandfathered is False
-
-
-def test_grandfather() -> None:
-    """A breach on a subject not named in grandfathered_breaches.yml BLOCKs; a named
-    breach BLOCKs once it deepens past tolerance; a named breach within tolerance WARNs."""
-    f = _grandfathered()
-
-    cbdk_over = _ticker_risk(
-        position=_position(ticker="CBDK", position_cap_pct=15.0, current_weight_pct=20.0)
-    )
-    row = check_single_position(_book(cbdk_over, grandfathered=f))[0]
-    assert row.verdict == "BLOCK"
-    assert row.grandfathered is False
-
-    bbca_far_over = _ticker_risk(
-        position=_position(ticker="BBCA", position_cap_pct=15.0, current_weight_pct=40.0)
-    )
-    row = check_single_position(_book(bbca_far_over, grandfathered=f))[0]
-    assert row.verdict == "BLOCK"
-    assert row.grandfathered is False
-
-    bbca_within_tolerance = _ticker_risk(
-        position=_position(ticker="BBCA", position_cap_pct=15.0, current_weight_pct=31.0)
-    )
-    row = check_single_position(_book(bbca_within_tolerance, grandfathered=f))[0]
-    assert row.verdict == "WARN"
-    assert row.grandfathered is True
-
-
-def test_check_single_position_emits_one_row_per_ticker() -> None:
-    rows = check_single_position(_real_book())
-    assert len(rows) == 3
-    assert {r.subject for r in rows} == {"BBCA", "BBRI", "CBDK"}
-
-
-def test_check_single_position_zero_weight_book_still_emits_pass_rows() -> None:
-    zero = _ticker_risk(
-        position=_position(ticker="TEST", position_cap_pct=15.0, current_weight_pct=0.0)
-    )
-    rows = check_single_position(_book(zero))
-    assert len(rows) == 1
-    assert rows[0].verdict == "PASS"
-
-
-def test_cap_coupling_ok_false_for_mismatched_conviction_cap() -> None:
-    """conviction=4 with a 15% cap does not match IPS.md's mapping -- flagged, not blocked;
-    the verdict is still driven only by weight vs. cap."""
-    mismatched = _ticker_risk(
-        position=_position(
-            ticker="TEST", conviction=4, position_cap_pct=15.0, current_weight_pct=5.0
-        )
-    )
-    row = check_single_position(_book(mismatched))[0]
-    assert row.evidence["cap_coupling_ok"] is False
-    assert row.evidence["cap_coupling_note"] is not None
-    assert row.verdict == "PASS"  # 5.0 <= 15.0 regardless of the coupling mismatch
-
-
-def test_cap_coupling_ok_true_for_matched_conviction_cap() -> None:
-    matched = _ticker_risk(
-        position=_position(
-            ticker="TEST", conviction=2, position_cap_pct=15.0, current_weight_pct=5.0
-        )
-    )
-    row = check_single_position(_book(matched))[0]
-    assert row.evidence["cap_coupling_ok"] is True
-    assert row.evidence["cap_coupling_note"] is None
-
-
-def test_check_single_position_grandfathered_evidence_has_grandfathered_weight() -> None:
-    row = {r.subject: r for r in check_single_position(_real_book())}["BBCA"]
-    assert row.evidence["grandfathered_weight_pct"] == 28.7
-
-
-def test_check_sector_real_book_financials_warns_grandfathered() -> None:
-    rows = check_sector(_real_book())
-    by_sector = {r.subject: r for r in rows}
-    financials = by_sector["Financials"]
-    assert financials.verdict == "WARN"
-    assert financials.grandfathered is True
-    assert financials.evidence["total_weight_pct"] == pytest.approx(70.9)
-    assert financials.evidence["members"] == ["BBCA", "BBRI"]
-
-
-def test_check_sector_non_financials_sector_passes() -> None:
-    rows = check_sector(_real_book())
-    by_sector = {r.subject: r for r in rows}
-    properties = by_sector["Properties & Real Estate"]
-    assert properties.verdict == "PASS"
-    assert properties.grandfathered is False
-
-
-def test_check_sector_synthetic_deepened_breach_blocks() -> None:
-    """Financials past 70.9 + 5.0 tolerance blocks rather than warns."""
-    f = _grandfathered()
-    bbca = _ticker_risk(
-        position=_position(ticker="BBCA", sector="Financials", current_weight_pct=50.0)
-    )
-    bbri = _ticker_risk(
-        position=_position(ticker="BBRI", sector="Financials", current_weight_pct=30.0)
-    )
-    rows = check_sector(_book(bbca, bbri, grandfathered=f))
-    assert rows[0].verdict == "BLOCK"
-    assert rows[0].grandfathered is False
-
-
-def test_check_sector_unnamed_sector_over_cap_blocks() -> None:
-    a = _ticker_risk(
-        position=_position(ticker="AAAA", sector="Energy", current_weight_pct=30.0)
-    )
-    b = _ticker_risk(
-        position=_position(ticker="BBBB", sector="Energy", current_weight_pct=30.0)
-    )
-    rows = check_sector(_book(a, b))
-    assert rows[0].subject == "Energy"
-    assert rows[0].verdict == "BLOCK"
-    assert rows[0].grandfathered is False
-
-
-def test_check_sector_zero_weight_book_still_emits_pass_row() -> None:
-    zero = _ticker_risk(
-        position=_position(ticker="TEST", sector="Energy", current_weight_pct=0.0)
-    )
-    rows = check_sector(_book(zero))
-    assert len(rows) == 1
-    assert rows[0].verdict == "PASS"
 
 
 # --- Task 2: check_top5_concentration, check_liquidity, check_ticker_flag --------------
@@ -341,42 +193,6 @@ def test_check_liquidity_emits_one_row_per_ticker() -> None:
     assert len(rows) == 3
 
 
-def test_top5_concentration_real_book_passes() -> None:
-    """28.7 + 42.2 + 9.6 = 80.5, the exact figure IPS.md's own table records."""
-    row = check_top5_concentration(_real_book())[0]
-    assert row.subject == BOOK_SUBJECT
-    assert row.verdict == "PASS"
-    assert row.evidence["total_weight_pct"] == pytest.approx(80.5)
-
-
-def test_top5_concentration_six_position_book_sums_five_largest() -> None:
-    weights = [20.0, 18.0, 16.0, 14.0, 12.0, 10.0]
-    tickers = [
-        _ticker_risk(position=_position(ticker=f"{chr(65 + i) * 4}", current_weight_pct=w))
-        for i, w in enumerate(weights)
-    ]
-    row = check_top5_concentration(_book(*tickers))[0]
-    members = row.evidence["members"]
-    assert isinstance(members, list)
-    assert row.evidence["book_size"] == 6
-    assert len(members) == 5
-    assert row.evidence["total_weight_pct"] == pytest.approx(80.0)  # excludes the smallest
-
-
-def test_top5_concentration_at_95_percent_warns_never_blocks() -> None:
-    only = _ticker_risk(position=_position(ticker="AAAA", current_weight_pct=95.0))
-    row = check_top5_concentration(_book(only))[0]
-    assert row.verdict == "WARN"
-    assert row.grandfathered is False
-
-
-def test_top5_concentration_empty_book_passes_at_zero() -> None:
-    row = check_top5_concentration(_book())[0]
-    assert row.verdict == "PASS"
-    assert row.evidence["total_weight_pct"] == 0
-    assert row.evidence["members"] == []
-
-
 @pytest.mark.parametrize(
     "flag_kwargs,expected_raised",
     [
@@ -433,27 +249,6 @@ def _clean_book() -> BookSnapshot:
     return _book(tr)
 
 
-def test_pass_is_recorded() -> None:
-    """A clean book yields rows, not silence -- RISK-06's whole point. Exactly one row per
-    check: single_position + sector + top5_concentration + liquidity + ticker_flag = 5."""
-    rows = run_checks(_clean_book())
-    assert len(rows) == 5
-    assert all(r.verdict == "PASS" for r in rows)
-
-
-def test_run_checks_emits_one_row_per_check_and_subject() -> None:
-    rows = run_checks(_real_book())
-    pairs = [(r.check_id, r.subject) for r in rows]
-    assert len(pairs) == len(set(pairs))
-    assert {r.check_id for r in rows} == {
-        "single_position",
-        "sector",
-        "top5_concentration",
-        "liquidity",
-        "ticker_flag",
-    }
-
-
 def test_run_checks_omits_correlated_cluster_when_not_measured() -> None:
     # clusters=None ("not measured") must not be silently treated as "measured, no cluster
     # found" -- run_checks omits the correlated_cluster rows entirely rather than fabricating
@@ -472,20 +267,6 @@ def test_every_row_validates_against_the_schema() -> None:
 def test_every_row_carries_the_ruleset_version() -> None:
     rows = run_checks(_real_book())
     assert all(r.ruleset_ver == RISK_RULESET_VER for r in rows)
-
-
-def test_grandfathered_rows_are_always_warn() -> None:
-    rows = run_checks(_real_book())
-    assert any(r.grandfathered for r in rows)  # the real book has grandfathered breaches
-    assert all(r.verdict == "WARN" for r in rows if r.grandfathered)
-
-
-def test_book_with_no_holdings_still_emits_book_level_rows() -> None:
-    rows = run_checks(_book())
-    assert len(rows) == 1
-    assert rows[0].check_id == "top5_concentration"
-    assert rows[0].subject == BOOK_SUBJECT
-    assert rows[0].verdict == "PASS"
 
 
 def test_check_correlated_cluster_passes_when_no_cluster_measured() -> None:
@@ -574,3 +355,46 @@ def test_live_checks_golden(snapshot: Any) -> None:
         ),
     }
     assert scenarios == snapshot
+
+
+# --- Phase 17 (2026-10-02): the three concentration checks and grandfathering are retired ---
+
+
+def test_pass_is_recorded() -> None:
+    """A clean book yields rows, not silence -- RISK-06's whole point. Exactly one row per
+    live per-ticker check: liquidity + ticker_flag = 2."""
+    rows = run_checks(_clean_book())
+    assert len(rows) == 2
+    assert all(r.verdict == "PASS" for r in rows)
+
+
+def test_run_checks_emits_one_row_per_check_and_subject() -> None:
+    rows = run_checks(_real_book())
+    pairs = [(r.check_id, r.subject) for r in rows]
+    assert len(pairs) == len(set(pairs))
+    assert {r.check_id for r in rows} == {"liquidity", "ticker_flag"}
+
+
+def test_book_with_no_holdings_emits_only_measured_book_rows() -> None:
+    assert run_checks(_book()) == ()
+    rows = run_checks(_book(clusters=()))
+    assert len(rows) == 1
+    assert rows[0].check_id == "correlated_cluster"
+    assert rows[0].subject == BOOK_SUBJECT
+    assert rows[0].verdict == "PASS"
+
+
+def test_risk_version_and_check_order() -> None:
+    assert RISK_RULESET_VER == "2.0.0"
+    assert CHECK_ORDER == ("liquidity", "ticker_flag", "correlated_cluster")
+
+
+@pytest.mark.parametrize("name", ["engine.risk.grandfather", "engine.schema.grandfathered"])
+def test_retired_modules_not_importable(name: str) -> None:
+    assert importlib.util.find_spec(name) is None
+
+
+def test_run_checks_emits_no_retired_ids() -> None:
+    rows = run_checks(_real_book(clusters=()))
+    assert rows
+    assert not any(r.check_id in RETIRED_CHECK_IDS for r in rows)

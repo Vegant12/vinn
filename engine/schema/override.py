@@ -85,29 +85,17 @@ class OverrideEntry(BaseModel):
                 "GAP_REFUSAL requires blocked_field naming the field BRIEF-09 refused on"
             )
 
-        # Subject shape depends on what is being overridden. Four cases, deliberately explicit --
+        # Subject shape depends on what is being overridden. Three cases, deliberately explicit --
         # WA-01 (06-REVIEW.md) was caused by the previous two-branch form silently forcing a
         # ticker subject on the two whole-book cases below.
         if self.check_id in BOOK_CHECKS:
-            # top5_concentration / correlated_cluster: always the BOOK sentinel, exactly as
+            # correlated_cluster: always the BOOK sentinel, exactly as
             # engine/schema/risk_verdict.py enforces for the verdict row being overridden.
             if self.subject != BOOK_SUBJECT:
                 raise ValueError(
                     f"check_id={self.check_id!r} is a whole-book check; subject must be "
                     f"{BOOK_SUBJECT!r}, got {self.subject!r}"
                 )
-        elif self.check_id == "sector":
-            # risk_verdict.py deliberately leaves the `sector` subject unconstrained free text
-            # (e.g. "Financials"), read from positions/*.md's `sector` field. Mirror that here --
-            # but BOOK stays reserved: a sector override names the sector, never the whole book.
-            if self.subject == BOOK_SUBJECT:
-                raise ValueError(
-                    f"check_id='sector' overrides one sector's verdict; subject must be the "
-                    f"sector name as it appears in the risk_verdicts row (e.g. 'Financials'), "
-                    f"not the reserved {BOOK_SUBJECT!r} sentinel"
-                )
-            if not self.subject.strip():
-                raise ValueError("check_id='sector' requires a non-blank sector name as subject")
         elif self.check_id is None and self.trigger_id in PORTFOLIO_WIDE_TRIGGERS:
             # MATERIALITY / GAP_REFUSAL on a portfolio-wide trigger (T_MACRO, T_COMMODITY):
             # BOOK is the documented sentinel (engine/brief/gaps.py::GapItem.ticker), but an

@@ -1,8 +1,8 @@
 # Investment Policy Statement (IPS)
 
-**Dated:** 2026-08-06 — the date the operator's weights and breach status were captured (D-09).
-This document is not re-dated at execution time; the numbers below reflect the book as it stood
-on 2026-08-06, and every dated entry in `## Grandfathered Breaches` refers to that date.
+**Dated:** 2026-08-06 — the date the operator's weights were first captured (D-09). **Amended
+2026-10-02** (Phase 17): the position-size caps and the grandfathered-breach exceptions were removed;
+see `## Position Sizing — removed`.
 
 ## Scope
 
@@ -13,16 +13,15 @@ Weights throughout this document are **percent of the equity portfolio, not of t
 (D-05); cash is a separate 19.5% sleeve outside the equity book as of 2026-08-06.
 
 Every limit in this document applies to `positions/` files with `status: HOLDING`. A `SOLD`
-position stays in `positions/` as the historical record and contributes nothing to any
-concentration, sector or top-5 computation; a `watchlist/` entry has no weight and is never
-counted.
+position stays in `positions/` as the historical record and contributes nothing to any limit in
+this document; a `watchlist/` entry has no weight and is never counted.
 
 ## Portfolio Value
 
 **Total equity portfolio value:** Rp 523,049,803
 **As of:** 2026-08-17
 
-An operator-maintained dated snapshot, mirroring `## Grandfathered Breaches` below (D-10). It is
+An operator-maintained dated snapshot (D-10). It is
 not derived and not computed: no share-count field exists in `positions/*.md` by design
 (`engine/schema/position.py`), and every weight in this document is a *percent of the equity
 portfolio*, so the absolute IDR size of a position is uncomputable without this number.
@@ -41,20 +40,27 @@ These are not the same threshold and neither is a typo for the other. Blueprint 
 trigger; this document governs the risk limit. Any future harmonisation is an operator decision
 recorded here, not a code cleanup.
 
-## Position Sizing
+## Position Sizing — removed
 
-| Limit | Value | Action on breach |
-|---|---|---|
-| Single position | ≤ 30% | Block increase |
-| Single position, conviction ≤ 3 | ≤ 15% | Block increase |
-| Sector | ≤ 50% | Block increase |
-| Top-5 concentration | ≤ 90% | Warn |
+**No position-size limit applies.** There is no single-position cap, no conviction-linked cap, no sector
+cap and no top-5 concentration cap. Removed **2026-10-02** (Phase 17, RISK-07..RISK-09).
 
-These are **deliberately looser than blueprint §7.3's defaults** (8% / 4% / 30% / 55%), set by the
-operator for a sub-five-position book. Blueprint §7.3's numbers do **not** apply to this project —
-they were derived for a diversified book this portfolio is not yet at, and applying them verbatim
-would fire the risk checker on every single run until the book diversifies, training the operator
-to ignore it.
+**Why they were removed.** On a three-name book the three caps fired on the same underlying fact wearing
+different hats — BBCA + BBRI at 70.9% Financials *is* the single-position concentration — so they breached on
+every run and were excused on every run by the grandfathered-breach exceptions: a safety check that fires
+every day and is waved through every day is the "wallpaper" this document's original limits were written to
+avoid. The operator wants no limit on how large a position may be. What remains are the limits that measure
+exitability and data integrity rather than concentration preference: `## Liquidity` (RISK-02),
+`## Ticker Flags` (RISK-03) and the correlated-cluster warning (RISK-05: three or more positions with 120-day
+return correlation above 0.75 warns).
+
+**What went with them.** The `## Grandfathered Breaches` section, its freeze-only resolution policy and
+`policy/grandfathered_breaches.yml` retired with the caps they existed to excuse. The freeze no longer applies:
+no purchase of BBCA, BBRI or any Financials name is blocked by sizing policy.
+
+**Where the old text lives.** The removed sizing table, the grandfathered-breach table and the freeze policy are
+preserved verbatim in `docs/archive/phase-17-retired-caps/` and in git history. They are a record, not policy in
+force.
 
 ## Liquidity
 
@@ -63,9 +69,6 @@ Position value ≤ 20 × `adtv20_idr` ÷ 100 (blueprint §7.3, RISK-02). `adtv20
 
 **The gate fails closed:** when `adtv20_idr` is derived rather than reported — or is `null`, which
 is its state for every position until the Phase 3/4 data plane exists — new entries are blocked.
-This is consistent with the freeze already in effect under `## Grandfathered Breaches` — no new
-purchases are permitted in the breached names regardless, so the liquidity gate's null state does
-not change today's behaviour, only future behaviour once the data plane exists.
 
 ## Ticker Flags
 
@@ -163,64 +166,7 @@ The `## Monthly Token Budget` section above stays the standing $20/month subscri
 declaration; the token ceilings here are what `RunLogRow.token_usage` is actually measured
 against, because that field records tokens, not dollars.
 
-## Grandfathered Breaches
-
-Dated **2026-08-06** (POL-02).
-
-| Subject | Weight | Applicable cap | Basis | Status |
-|---|---:|---:|---|---|
-| BBCA | 28.7% | 15% | conviction 3 → conviction ≤ 3 cap | **BREACHED — grandfathered 2026-08-06** |
-| BBRI | 42.2% | 30% | conviction 4 → single-position cap | **BREACHED — grandfathered 2026-08-06** |
-| CBDK | 9.6% | 15% | conviction 3 → conviction ≤ 3 cap | Compliant |
-| Financials sector (BBCA + BBRI) | 70.9% | 50% | sector cap | **BREACHED — grandfathered 2026-08-06** |
-| Top-5 concentration | 80.5% | 90% | top-5 cap | Compliant |
-
-The Financials classification of BBCA and BBRI above is a manual call made for Phase 1; the
-authoritative sector taxonomy arrives in Phase 3 from IDX `GetCompanyProfiles`'s
-`Industri`/`SubIndustri` fields, and this table will be re-derived against it once that data plane
-exists.
-
-### Resolution policy — freeze only
-
-**What was chosen:** freeze only. No forced trim, no scheduled trim, no target exit date for any
-of the three breaches above.
-
-**What the freeze actually forbids:** no new purchases in BBCA, no new purchases in BBRI, and no
-new purchase of any name that would deepen the Financials sector breach — until each is back under
-its respective cap. This also blocks **promoting a Financials name out of `watchlist/` into
-`positions/` while the sector breach stands** — a promotion is a purchase, and the freeze would
-otherwise be silently routed around by the two-directory lifecycle. A model or the operator
-attempting to promote a Financials-sector watchlist name to `HOLDING` while BBCA+BBRI remain above
-the 50% sector cap is making exactly the purchase this freeze forbids, and must not proceed.
-
-**Why a forced trim was rejected:** the operator's judgment is that a schedule-driven sale of a
-position whose thesis is intact would be turnover generated by a rule rather than by evidence,
-which is the behaviour this whole system is designed to suppress. Selling to satisfy a limit that
-was itself set after the position existed would be optimising the paperwork, not the book. The
-caps in `## Position Sizing` were written this week; the positions predate them. Punishing an
-intact thesis for a limit it could not have known about would substitute rule-following for
-judgment — the opposite of what this system exists to do.
-
-**The condition that closes each exception:** weight back under cap — reached either by growth of
-the rest of the book (new positions added elsewhere, diluting BBCA/BBRI/Financials as a share of
-the whole) or by an exit driven by a real trigger (`T_STOP`, `T_FLAG`, or a broken thesis). Not by
-the calendar. There is no target date at which the freeze is expected to lift; it lifts when the
-underlying number actually changes.
-
-**This is open-ended, and that is deliberate.** An explicit, dated, reasoned exception beats
-silent tolerance. Re-read this section at every calibration review (see
-`policy/conviction-scale.md`) so it never quietly ages into an unnoticed violation.
-
-**How Phase 5 must treat it** (RISK-04): a grandfathered breach warns without blocking for the
-existing position, while an equivalent *new* breach — a fresh purchase that would create a
-position over 30%, or over 15% at conviction ≤ 3, or push the Financials sector over 50% — blocks.
-Grandfathering applies only to the three named exceptions above as they stood on 2026-08-06; it is
-not a general license to exceed the caps.
-
 ## Review
 
-This document is re-read at each calibration review (see `policy/conviction-scale.md`) and
-whenever a position's conviction changes, because a conviction change moves the applicable
-single-position cap between 30% and 15% — a position held at conviction 4 that drops to conviction
-3 becomes subject to the tighter cap immediately, and this document is the place that cap is
-defined.
+This document is re-read at each calibration review (see `policy/conviction-scale.md`). Since
+2026-10-02 a conviction change no longer moves any position-size limit, because none applies.

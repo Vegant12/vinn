@@ -1,0 +1,5 @@
+# Pre-removal (HEAD 9c06214), evaluate_date dry-run, dates 2026-09-14..16 (2026-09-22..26 outside loaded calendar range 2021-12-01..2026-09-16)
+# CLI: engine.risk.engine --start 2026-09-14 --end 2026-09-16 --dry-run => rows=13 pass=4 warn=3 block=6 each day
+2026-09-14 {('correlated_cluster', 'PASS'): 1, ('liquidity', 'BLOCK'): 3, ('sector', 'PASS'): 1, ('sector', 'WARN'): 1, ('single_position', 'PASS'): 1, ('single_position', 'WARN'): 2, ('ticker_flag', 'BLOCK'): 3, ('top5_concentration', 'PASS'): 1}
+2026-09-15 {('correlated_cluster', 'PASS'): 1, ('liquidity', 'BLOCK'): 3, ('sector', 'PASS'): 1, ('sector', 'WARN'): 1, ('single_position', 'PASS'): 1, ('single_position', 'WARN'): 2, ('ticker_flag', 'BLOCK'): 3, ('top5_concentration', 'PASS'): 1}
+2026-09-16 {('correlated_cluster', 'PASS'): 1, ('liquidity', 'BLOCK'): 3, ('sector', 'PASS'): 1, ('sector', 'WARN'): 1, ('single_position', 'PASS'): 1, ('single_position', 'WARN'): 2, ('ticker_flag', 'BLOCK'): 3, ('top5_concentration', 'PASS'): 1}

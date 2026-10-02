@@ -489,6 +489,16 @@ def test_load_risk_verdicts_scopes_to_live_check_ids(
 
 
 @pytest.mark.integration
+def test_load_risk_verdicts_excludes_retired_rows(pg_conn: psycopg.Connection[Any]) -> None:
+    _write_risk_verdict(pg_conn, check_id="single_position", subject="BBRI", verdict="WARN")
+    _write_risk_verdict(pg_conn, check_id="liquidity", subject="BBCA", verdict="PASS")
+
+    loaded = load.load_risk_verdicts(pg_conn, day=DAY)
+
+    assert [(r.check_id, r.subject) for r in loaded] == [("liquidity", "BBCA")]
+
+
+@pytest.mark.integration
 def test_load_brief_inputs_populates_every_section(pg_conn: psycopg.Connection[Any]) -> None:
     dates = _calendar_dates(DAY, 200)
     _seed_index_daily(pg_conn, dates)

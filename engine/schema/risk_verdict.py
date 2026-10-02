@@ -1,5 +1,5 @@
-"""engine/schema/risk_verdict.py -- RISK-01..06. One validated row of the `risk_verdicts`
-table, structurally identical to engine/schema/trigger.py.
+"""engine/schema/risk_verdict.py -- RISK-02, RISK-03, RISK-05, RISK-06. One validated row of the
+`risk_verdicts` table, structurally identical to engine/schema/trigger.py.
 
 RISK-06: PASS is itself a written fact, not the absence of a row. Every (check_id, subject)
 pair writes on every evaluated date regardless of outcome, so there is no "quiet day" concept
@@ -14,13 +14,17 @@ from typing import Annotated, Literal, get_args
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
 Verdict = Literal["PASS", "WARN", "BLOCK"]
-CheckId = Literal[
-    "single_position", "sector", "top5_concentration",
-    "liquidity", "ticker_flag", "correlated_cluster",
-]
+CheckId = Literal["liquidity", "ticker_flag", "correlated_cluster"]
 CHECK_IDS: tuple[CheckId, ...] = get_args(CheckId)
 
-# Sentinel subject for whole-book checks (top5_concentration, correlated_cluster). Never NULL:
+# Retired 2026-10-02 (Phase 17, RISK-07/08). Rows with these ids remain in `risk_verdicts` as
+# history (D-05): the DB CHECK list still admits them, and the loader / stale-row DELETE scope
+# to CHECK_IDS. See docs/archive/phase-17-retired-caps/README.md.
+RETIRED_CHECK_IDS: frozenset[str] = frozenset(
+    {"single_position", "sector", "top5_concentration"}
+)
+
+# Sentinel subject for whole-book checks (correlated_cluster). Never NULL:
 # a NULL subject is indistinguishable from a missing row, and RISK-06 requires the verdict to be
 # a written fact rather than an absence.
 BOOK_SUBJECT = "BOOK"
@@ -28,9 +32,9 @@ BOOK_SUBJECT = "BOOK"
 RISK_VERDICT_SOURCE = "COMPUTED"
 
 # Checks whose subject is a single ticker, pattern-constrained.
-_TICKER_SUBJECT_CHECKS = frozenset({"single_position", "liquidity", "ticker_flag"})
+_TICKER_SUBJECT_CHECKS = frozenset({"liquidity", "ticker_flag"})
 # Checks whose subject is always the BOOK_SUBJECT sentinel.
-_BOOK_SUBJECT_CHECKS = frozenset({"top5_concentration", "correlated_cluster"})
+_BOOK_SUBJECT_CHECKS = frozenset({"correlated_cluster"})
 # Public export -- engine/schema/override.py imports this instead of re-declaring the set by
 # hand, so a third whole-book check added here can never silently drift out of sync there.
 BOOK_SUBJECT_CHECKS = _BOOK_SUBJECT_CHECKS
@@ -81,8 +85,6 @@ class RiskVerdictRow(BaseModel):
                 f"check_id={self.check_id!r} requires a 4-letter uppercase ticker subject "
                 f"other than the reserved {BOOK_SUBJECT!r} sentinel, got {self.subject!r}"
             )
-        # 'sector' subject is free-text (e.g. "Financials"), read from positions/*.md's
-        # `sector` field -- deliberately no pattern constraint.
         return self
 
 

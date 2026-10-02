@@ -56,7 +56,7 @@ PositionStatus = Literal["HOLDING", "SOLD"]
 WatchlistStatus = Literal["WATCHLIST", "REJECTED"]
 PolicyName = Literal[
     "IPS", "conviction-scale", "conviction-scale-yml", "lessons",
-    "report-conventions", "grandfathered-breaches", "muted-triggers",
+    "report-conventions", "muted-triggers",
     "auto-rejection-regimes",
 ]
 
@@ -68,7 +68,6 @@ _POLICY_PATHS: dict[str, str] = {
     "conviction-scale-yml": "policy/conviction-scale.yml",
     "lessons": "policy/lessons.md",
     "report-conventions": "policy/report-conventions.md",
-    "grandfathered-breaches": "policy/grandfathered_breaches.yml",
     "muted-triggers": "policy/muted_triggers.yml",
     "auto-rejection-regimes": "policy/auto_rejection_regimes.yml",
 }

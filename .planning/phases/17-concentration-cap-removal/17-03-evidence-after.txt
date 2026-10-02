@@ -1,0 +1,8 @@
+# Post-removal, evaluate_date dry-run, dates 2026-09-14..16
+# CLI:
+2026-09-14 rows=7 pass=1 warn=0 block=6
+2026-09-15 rows=7 pass=1 warn=0 block=6
+2026-09-16 rows=7 pass=1 warn=0 block=6
+2026-09-14 {('correlated_cluster', 'PASS'): 1, ('liquidity', 'BLOCK'): 3, ('ticker_flag', 'BLOCK'): 3}
+2026-09-15 {('correlated_cluster', 'PASS'): 1, ('liquidity', 'BLOCK'): 3, ('ticker_flag', 'BLOCK'): 3}
+2026-09-16 {('correlated_cluster', 'PASS'): 1, ('liquidity', 'BLOCK'): 3, ('ticker_flag', 'BLOCK'): 3}

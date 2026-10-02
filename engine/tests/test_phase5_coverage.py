@@ -148,8 +148,9 @@ def test_criterion_4_risk_verdicts_are_complete_and_coherent(
     live_conn: psycopg.Connection[Any],
 ) -> None:
     """ROADMAP criterion 4. The risk checker returns a verdict rather than an opinion:
-    single-position, sector and top-five concentration checked against IPS limits, a
-    grandfathered breach warns while an equivalent new breach blocks, any ticker flag blocks
+    (The single-position, sector and top-five concentration clauses and the grandfathering
+    clause were retired in Phase 17, 2026-10-02; the completeness assertion below now covers
+    the live checks only.) Any ticker flag blocks
     entry, correlated-cluster exposure warns, and the liquidity gate fails closed when ADTV is
     derived rather than reported."""
     if _table_row_count(live_conn, "risk_verdicts") == 0:
@@ -168,7 +169,7 @@ def test_criterion_4_risk_verdicts_are_complete_and_coherent(
     # correlated_cluster only writes a row when measure_correlation finds >= 2 tickers in a
     # cluster (engine/risk/engine.py) -- absent is a legitimate "no cluster today" outcome, not
     # a missing-row bug, so it is the one check_id excluded from the completeness assertion.
-    expected = {"single_position", "sector", "top5_concentration", "liquidity", "ticker_flag"}
+    expected = {"liquidity", "ticker_flag"}
     missing = expected - check_ids
     assert not missing, f"risk_verdicts for {latest_date} is missing check_id(s): {missing}"
 

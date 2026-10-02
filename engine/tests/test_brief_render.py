@@ -314,12 +314,6 @@ def test_risk_none_values_render_na() -> None:
     assert "n/a" in out
 
 
-def test_grandfathered_warn_suffix() -> None:
-    r1 = _risk(verdict="WARN", grandfathered=True)
-    out = render_brief(_quiet_inputs(risk=(r1,)))
-    assert "(grandfathered)" in out
-
-
 def test_book_subject_breach_contributing_line() -> None:
     r1 = _risk(
         check_id="correlated_cluster", subject="BOOK", verdict="WARN",

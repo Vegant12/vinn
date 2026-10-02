@@ -216,8 +216,6 @@ def _section_risk(inputs: BriefInputs) -> list[str]:
         if row.verdict == "PASS":
             n_pass += 1
         verdict_cell: str = row.verdict
-        if row.grandfathered:
-            verdict_cell = f"{verdict_cell} (grandfathered)"
         observed = _na(row.observed_value)
         limit = _na(row.limit_value)
         lines.append(f"| {row.check_id} | {row.subject} | {verdict_cell} | {observed} | {limit} |")

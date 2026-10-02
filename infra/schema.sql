@@ -297,6 +297,10 @@ CREATE INDEX IF NOT EXISTS triggers_ts_brin ON triggers USING BRIN (ts);
 -- RISK-01..06. No header table: PASS is itself a written row (RISK-06, "a verdict, not an
 -- opinion"), so every (check_id, subject) pair writes on every evaluated date regardless of
 -- outcome and there is no quiet-day concept to record separately.
+-- Phase 17 (2026-10-02): 'single_position', 'sector', 'top5_concentration' are RETIRED check ids. They stay in
+-- the CHECK list, and the grandfathered column + grandfathered_only_warns constraint stay, so historical rows
+-- remain valid (D-05). Live code writes only liquidity / ticker_flag / correlated_cluster; see
+-- engine/schema/risk_verdict.py::RETIRED_CHECK_IDS.
 CREATE TABLE IF NOT EXISTS risk_verdicts (
     ts             DATE NOT NULL,
     check_id       TEXT NOT NULL CHECK (check_id IN (

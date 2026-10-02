@@ -209,10 +209,9 @@ def test_write_date_persists_a_complete_verdict_set(
     rows = _write_date(pg_conn, positions_dir)
 
     stored = _verdict_rows(pg_conn)
-    # 3 single_position + 3 sector (each ticker in its own sector) + 1 top5 + 3 liquidity +
-    # 3 ticker_flag + 1 correlated_cluster (measured, three independent tickers).
-    assert len(stored) == 14
-    assert len(rows) == 14
+    # 3 liquidity + 3 ticker_flag + 1 correlated_cluster (measured, three independent tickers)
+    assert len(stored) == 7
+    assert len(rows) == 7
     assert {r[0] for r in stored} == set(CHECK_ORDER)
 
 
@@ -352,43 +351,27 @@ def test_non_trading_day_raises(pg_conn: psycopg.Connection[Any], tmp_path: Path
 
 
 @pytest.mark.integration
-def test_grandfathered_rows_persist_as_warn(
+def test_retired_row_survives_write_date_rerun(
     pg_conn: psycopg.Connection[Any], tmp_path: Path
 ) -> None:
-    """Real ticker names (BBCA, BBRI) and real weights (28.7 / 42.2), matching
-    policy/grandfathered_breaches.yml, so the real policy file is exercised end to end --
-    the load_grandfathered() default, not an override."""
-    dates = _calendar_dates(DAY, 200)
-    _seed_index_daily(pg_conn, dates)
+    """D-05: a retired-id row is history. write_date's stale-row DELETE is scoped to the live
+    check ids, so two reruns leave it in place and write no other retired-id row."""
+    from engine.schema.risk_verdict import RETIRED_CHECK_IDS
 
-    real_book = {"BBCA": ("Financials", 28.7, 15.0), "BBRI": ("Financials", 42.2, 30.0),
-                 "CBDK": ("Properties & Real Estate", 9.6, 15.0)}
-    positions_dir = tmp_path / "positions"
-    positions_dir.mkdir(exist_ok=True)
-    for ticker, (sector, weight_pct, cap_pct) in real_book.items():
-        _seed_indicators(pg_conn, ticker=ticker, day=DAY)
-        _seed_ticker_flags(pg_conn, ticker=ticker, day=DAY)
-        metadata = _position_metadata(
-            ticker=ticker, sector=sector, weight_pct=weight_pct, cap_pct=cap_pct
-        )
-        _write_position(positions_dir / f"{ticker}.md", metadata)
-
-    holdings = risk_engine.load_holdings(glob=str(positions_dir / "*.md"))
-    real_portfolio = PortfolioValue(total_equity_idr=523_049_803, as_of=DAY)
-    risk_engine.write_date(
-        pg_conn, day=DAY, holdings=holdings, portfolio=real_portfolio,
-        measure_correlation=False,
+    positions_dir, _ = _seed_full_book(pg_conn, tmp_path=tmp_path)
+    pg_conn.execute(
+        "INSERT INTO risk_verdicts (ts, check_id, subject, verdict, grandfathered, evidence, "
+        "ruleset_ver, source, as_of) VALUES (%(day)s, 'single_position', 'BBCA', 'WARN', TRUE, "
+        "'{}'::jsonb, '1.0.0', 'COMPUTED', %(day)s)",
+        {"day": DAY},
     )
+    _write_date(pg_conn, positions_dir)
+    _write_date(pg_conn, positions_dir)
 
-    stored = {(r[0], r[1]): r for r in _verdict_rows(pg_conn)}
-    for check_id, subject in [
-        ("single_position", "BBCA"),
-        ("single_position", "BBRI"),
-        ("sector", "Financials"),
-    ]:
-        row = stored[(check_id, subject)]
-        assert row[2] == "WARN", f"{check_id}/{subject}: expected WARN, got {row[2]}"
-        assert row[3] is True, f"{check_id}/{subject}: expected grandfathered=True"
+    stored = _verdict_rows(pg_conn)
+    assert ("single_position", "BBCA") in {(r[0], r[1]) for r in stored}
+    retired = [(r[0], r[1]) for r in stored if r[0] in RETIRED_CHECK_IDS]
+    assert retired == [("single_position", "BBCA")]
 
 
 def test_write_date_delete_is_scoped_to_live_check_ids(monkeypatch: pytest.MonkeyPatch) -> None:

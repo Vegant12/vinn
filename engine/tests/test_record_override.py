@@ -183,32 +183,13 @@ def test_book_subject_with_correlated_cluster_validates() -> None:
     assert entry.subject == "BOOK"
 
 
-# --- 11a. sector check with free-text subject validates (WA-01 case 1) ---
+# --- 11a. retired check ids are rejected (Phase 17, 2026-10-02) ---
 
 
-def test_sector_check_with_free_text_subject_validates() -> None:
-    entry = OverrideEntryAdapter.validate_python(
-        _base(check_id="sector", subject="Financials")
-    )
-    assert entry.subject == "Financials"
-
-
-# --- 11b. sector check with multiword subject validates ---
-
-
-def test_sector_check_with_multiword_subject_validates() -> None:
-    entry = OverrideEntryAdapter.validate_python(
-        _base(check_id="sector", subject="Basic Materials")
-    )
-    assert entry.subject == "Basic Materials"
-
-
-# --- 11c. sector check with BOOK subject raises ---
-
-
-def test_sector_check_with_book_subject_raises() -> None:
+@pytest.mark.parametrize("retired_id", ["single_position", "sector", "top5_concentration"])
+def test_retired_check_id_rejected_in_override(retired_id: str) -> None:
     with pytest.raises(ValidationError):
-        OverrideEntryAdapter.validate_python(_base(check_id="sector", subject="BOOK"))
+        OverrideEntryAdapter.validate_python(_base(check_id=retired_id))
 
 
 # --- 11d. portfolio-wide trigger MATERIALITY with BOOK subject validates (WA-01 case 2) ---
@@ -526,26 +507,6 @@ def test_main_uses_jakarta_local_time_not_utc() -> None:
     source = inspect.getsource(rov.main)
     assert "JAKARTA_TZ" in source
     assert "dt.UTC" not in source
-
-
-# --- 10. prompt_entry preserves sector-name case (WA-01 case 1, end-to-end via the CLI) ---
-
-
-SECTOR_ANSWERS = [
-    "2026-08-20",
-    "RISK_BLOCK",
-    "Financials",
-    "sector",
-    "BLOCK",
-    "PROCEED",
-    "Sector-wide block disagreed with, single position sized conservatively",
-]
-
-
-def test_prompt_entry_preserves_sector_name_case() -> None:
-    now = dt.datetime(2026, 8, 21, 0, 30, tzinfo=rov.JAKARTA_TZ)
-    entry = rov.prompt_entry(reader(SECTOR_ANSWERS), now=now)
-    assert entry.subject == "Financials"
 
 
 # --- 11. prompt_entry still uppercases a lowercase ticker ---

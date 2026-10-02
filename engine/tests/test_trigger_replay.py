@@ -53,6 +53,12 @@ actually drive the quiet-day rate under these fixtures, and which contribute not
     per-step evidence and the honest-failure finding deferred to plan 05-12's operator
     checkpoint.
 
+**Pre-removal note (2026-10-02, Phase 17, RISK-10).** The 68.25% figure predates the retirement of
+the single-position, sector and top-5 risk caps and is recorded as pre-removal. It is trigger-only
+(`quiet` means `trigger_count == 0`), so removing risk checks does not change it;
+`05-CALIBRATION.md` now lives only in git history
+(`git show 01a94b3:.planning/phases/05-trigger-risk-engine/05-CALIBRATION.md`).
+
 `test_trigger_replay_quiet_day_rate` below remains marked `xfail(strict=True)`. The plan's own
 action text instructs removing this marker once the D-04 loop completes; it was NOT removed
 because the measured rate (68.25%) is still below the 80% floor even after fixing the blocking
@@ -210,7 +216,8 @@ def _holdings() -> tuple[Any, ...]:
     reason="TRIG-06: 05-10's D-04 loop, after fixing the _load_macro BI_RATE_CHANGE bug "
     "(see 05-CALIBRATION.md) and exhausting the 5-iteration tuning cap, reached quiet_rate "
     "= 68.25% (172/252) -- the best measured state, still below the 80% floor. Deferred to "
-    "05-12's operator checkpoint.",
+    "05-12's operator checkpoint. Pre-removal figure (annotated 2026-10-02, Phase 17): "
+    "trigger-only, unaffected by the concentration-cap removal.",
 )
 def test_trigger_replay_quiet_day_rate(pg_conn: psycopg.Connection[Any]) -> None:
     window = _seed(pg_conn)

@@ -1,4 +1,4 @@
-"""engine/risk/version.py -- RISK-01..06. The risk-plane version stamp.
+"""engine/risk/version.py -- RISK-02, RISK-03, RISK-05, RISK-06. The risk-plane version stamp.
 
 This versions *numeric risk-verdict output*, not an API:
   major -- a check added or removed
@@ -12,9 +12,13 @@ families are versioned independently even though they share this module's docstr
 To change a risk limit or constant:
   1. make the code change
   2. bump RISK_RULESET_VER in this file
-  3. uv run pytest engine/tests/test_ruleset_ver.py --snapshot-update
-and commit all three together.
+  3. update the pin in engine/tests/test_risk_checks.py::test_risk_version_and_check_order
+-- and commit all three together. (There is no risk-plane snapshot;
+engine/tests/test_ruleset_ver.py locks TRIGGER_RULESET_VER only.)
+
+2.0.0 (2026-10-02, Phase 17): single_position, sector and top5_concentration removed -- major
+bump per the rule above.
 """
 from __future__ import annotations
 
-RISK_RULESET_VER = "1.0.0"
+RISK_RULESET_VER = "2.0.0"

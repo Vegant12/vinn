@@ -64,13 +64,8 @@ def prompt_entry(
 
     ts = ask("Overridden brief date (YYYY-MM-DD): ", "ts")
     category = ask("Category [RISK_BLOCK|MATERIALITY|GAP_REFUSAL]: ").upper()
-    # Case is NOT normalized here: the `sector` check's subject is a free-text sector name read
-    # verbatim from positions/*.md (e.g. "Financials"), and uppercasing it would produce an
-    # override string that never matches the risk_verdicts row it overrides. Tickers and the BOOK
-    # sentinel are still uppercased, below, once check_id is known.
     subject_raw = ask(
-        "Subject (4-letter ticker, BOOK for a whole-book check, or the sector name for the "
-        "`sector` check): ",
+        "Subject (4-letter ticker, or BOOK for a whole-book check): ",
         "subject",
     )
 
@@ -80,8 +75,7 @@ def prompt_entry(
 
     if category == "RISK_BLOCK":
         check_id_raw = read(
-            "Check id [single_position|sector|top5_concentration|liquidity|ticker_flag|"
-            "correlated_cluster]: "
+            "Check id [liquidity|ticker_flag|correlated_cluster]: "
         ).strip().lower()
     elif category == "MATERIALITY":
         trigger_id_raw = read("Trigger id (e.g. T_RSI): ").strip().upper()
@@ -99,7 +93,7 @@ def prompt_entry(
     ).strip().upper()
     reason = read("Reason (FREE TEXT, required -- never a menu selection): ").strip()
 
-    subject = subject_raw if check_id_raw == "sector" else subject_raw.upper()
+    subject = subject_raw.upper()
 
     return OverrideEntryAdapter.validate_python(
         {

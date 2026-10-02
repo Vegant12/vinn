@@ -207,6 +207,12 @@ jobs:
           # 0 means the marker was silently removed or started passing without anyone
           # investigating (removing the marker is 05-12's decision to make, not a side effect
           # of a fixture recapture); >1 means a different test skipped for the wrong reason.
+          # 2026-10-02 (Phase 17, RISK-10): the 68.25% above is PRE-REMOVAL as a matter of record --
+          # measured before the single-position, sector and top-5 caps were retired. It is trigger-only
+          # (engine/triggers/replay.py counts trigger_count == 0; the replay imports no risk-check code),
+          # so the cap removal cannot change it and it was not re-measured. Brief-level quietness
+          # (BriefInputs.is_quiet, which also counts risk WARN/BLOCK rows) is expected to RISE, because
+          # the grandfathered BBCA/BBRI/Financials WARNs that fired every day no longer exist.
           if totals['tests'] == 0 or totals['skipped'] != 1 or totals['failures'] or totals['errors']:
               sys.exit('TRIG-06 gate did not actually run green')
           PY

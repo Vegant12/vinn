@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v2.0
 milestone_name: Cloud, Technical Depth & Idea Generation
 status: executing
-stopped_at: Completed 17-02-PLAN.md
-last_updated: "2026-10-02T04:56:37.288Z"
+stopped_at: Completed 17-03-PLAN.md
+last_updated: "2026-10-02T05:17:24.361Z"
 last_activity: 2026-10-02
 progress:
   total_phases: 15
   completed_phases: 4
   total_plans: 38
-  completed_plans: 36
-  percent: 95
+  completed_plans: 37
+  percent: 97
 ---
 
 # Project State
@@ -26,7 +26,7 @@ See: .planning/PROJECT.md (updated 2026-08-05)
 ## Current Position
 
 Phase: 17 (concentration-cap-removal) — EXECUTING
-Plan: 3 of 4
+Plan: 4 of 4
 Status: Ready to execute
 Last activity: 2026-10-02
 
@@ -77,6 +77,7 @@ Progress: [████████░░] 90%
 | Phase 13 P06 | 55min | 3 tasks | 5 files |
 | Phase 17 P01 | 20min | 2 tasks | 7 files |
 | Phase 17 P02 | 15min | 2 tasks | 4 files |
+| Phase 17 P03 | 40min | 3 tasks | 40 files |
 
 ## Accumulated Context
 
@@ -112,6 +113,7 @@ Recent decisions affecting current work:
 - [Phase 13]: [Phase 13-06]: Operator selected adopt-and-flip -- adopted the measured 60s/90s/900s WAN-write budget as CLOUD-04's agreed ceiling and flipped IDX_POSTGRES_DSN to the live Neon pooled endpoint; the Mac's ETL and daily engine now write over WAN
 - [Phase 13]: [Phase 13-06]: The 2026-09-15 forced nightly run returned SKIPPED for a pre-existing, unrelated calendar-staleness reason (not a budget failure); the most recent OK row (2026-09-10, 348.4s, pre-flip local DSN) was used as the whole-run reference and labelled explicitly as pre-flip -- no post-flip OK run has yet been observed, recorded as an open item rather than glossed over
 - [Phase 13]: [Phase 13-06]: Fixed docker-compose.yml's project-name mismatch (broke docker compose ps after the idx-research -> VINN directory rename) via a top-level name: key in the compose file itself, not a .env variable, because engine/config.py's Settings(extra=forbid) rejects any non-IDX_-prefixed .env key
+- [Phase 17]: Retired check ids kept as history: DDL unchanged, RISK_RULESET_VER 2.0.0
 
 ### Pending Todos
 
@@ -160,8 +162,8 @@ Items acknowledged and deferred at v1.0 milestone close on 2026-09-12 (see `.pla
 
 ## Session Continuity
 
-Last session: 2026-10-02T04:56:37.285Z
-Stopped at: Completed 17-02-PLAN.md
+Last session: 2026-10-02T05:17:24.358Z
+Stopped at: Completed 17-03-PLAN.md
 Resume file: None
 
 Next action: on the Mac, diagnose/re-register `com.idxresearch.dailyengine` (RUNBOOK Phase 7 alert

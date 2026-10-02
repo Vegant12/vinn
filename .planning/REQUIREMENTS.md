@@ -76,11 +76,11 @@
 
 ### Risk — Concentration Cap Removal (RISK — continues from RISK-06)
 
-- [ ] **RISK-07**: Single-position, sector and top-5 concentration caps are removed from the risk engine
+- [x] **RISK-07**: Single-position, sector and top-5 concentration caps are removed from the risk engine
 - [x] **RISK-08**: `grandfather.py` and its schema are retired, the `CheckId` literal is narrowed, and `RISK_RULESET_VER` is bumped
-- [ ] **RISK-09**: `policy/IPS.md` is rewritten to state that no position-size limit applies, with the dated reasoning for the removal preserved on the record rather than deleted
-- [ ] **RISK-10**: The 68.25% quiet-day rate is either re-measured post-removal or annotated with a dated note marking it pre-removal — it does not silently go stale
-- [ ] **RISK-11**: Tests for the removed checks are archived rather than deleted, preserving the audit trail of why the caps existed
+- [x] **RISK-09**: `policy/IPS.md` is rewritten to state that no position-size limit applies, with the dated reasoning for the removal preserved on the record rather than deleted
+- [x] **RISK-10**: The 68.25% quiet-day rate is either re-measured post-removal or annotated with a dated note marking it pre-removal — it does not silently go stale
+- [x] **RISK-11**: Tests for the removed checks are archived rather than deleted, preserving the audit trail of why the caps existed
 - [x] **RISK-12**: Liquidity (RISK-02), ticker-flag (RISK-03) and correlated-cluster (RISK-05) checks continue to run and render unchanged
 
 ### Reflection and Lessons (REFL)

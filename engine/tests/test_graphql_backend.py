@@ -496,7 +496,7 @@ def test_ambiguous_never_lands_after_retry_raises_ambiguous_outcome() -> None:
 def test_http200_service_unavailable_resolves_via_idem() -> None:
     backend, fake, _ = make()
     fake.next_mutation_errors = [
-        {"type": "SERVICE_UNAVAILABLE", "message": "Something went wrong while executing your query"}
+        {"type": "SERVICE_UNAVAILABLE", "message": "Something went wrong while executing"}
     ]
     message, idem = msg()
     out = backend.commit(_two_files(), expected_head=fake.branch_head, message=message)
@@ -557,6 +557,31 @@ def test_rate_limit_never_conflict() -> None:
     assert not isinstance(ei.value, CASConflict)
     assert fake2.mutation_count == 0
     assert len(sleeps2) == 3
+
+
+def test_rate_limit_backoff_bounded_by_commit_budget() -> None:
+    fake = FakeGitHub(REPO, {"positions/AAAA.md": POS_A}, token=TOKEN)
+    now = {"t": 0.0}
+    sleeps: list[float] = []
+
+    def sleep(wait: float) -> None:
+        sleeps.append(wait)
+        now["t"] += wait
+
+    backend = GraphQLBackend(
+        token=TOKEN,
+        repo=REPO,
+        client=httpx.Client(transport=fake.transport()),
+        sleep=sleep,
+        clock=lambda: now["t"],
+        commit_budget_seconds=2.5,
+    )
+    fake.rate_limit_next = 9
+    message, _ = msg()
+    with pytest.raises(BackendUnavailable, match="time budget"):
+        backend.commit(_two_files(), expected_head=fake.branch_head, message=message)
+    assert sleeps == [1.0, 1.0]  # third 1 s sleep would pass the 2.5 s deadline
+    assert fake.mutation_count == 0
 
 
 def test_unknown_error_raises() -> None:

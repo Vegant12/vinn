@@ -66,6 +66,7 @@ REST_BLOB_URL = "https://api.github.com/repos/{owner}/{name}/git/blobs/{oid}"
 READ_TIMEOUT = httpx.Timeout(connect=5.0, read=10.0, write=5.0, pool=5.0)
 MUTATION_TIMEOUT = httpx.Timeout(connect=5.0, read=30.0, write=10.0, pool=5.0)
 RESOLVE_DELAY_SECONDS = 5.0
+COMMIT_BUDGET_SECONDS = 240.0  # stays under the 300 s Cloud Run request limit
 HISTORY_DEPTH = 20
 RATE_LIMIT_RETRIES = 3
 RATE_LIMIT_MAX_SLEEP_SECONDS = 60.0
@@ -317,7 +318,8 @@ class GraphQLBackend:
 
     Worst-case wall time of one `commit`, which must stay under the Cloud Run 300 s request limit:
     the pre-diff read is at most 4 x 10 s (3 rate-limit retries; each sleep is capped at 60 s but
-    reads and the mutation never stack their backoffs in the ambiguous path). The ambiguous path
+    reads and the mutation can stack their backoffs, so every sleep is bounded by a per-commit
+    deadline of COMMIT_BUDGET_SECONDS: past it the commit fails fast). The ambiguous path
     is 2 x 30 s (mutation read timeout) + 4 x 10 s (two history reads before and after the retry)
     + 2 x 5 s resolve delay = 110 s plus the pre-diff, so ambiguous resolution alone fits well
     inside 300 s; rate-limit sleeps (<= 3 x 60 s) apply only on the rate-limited path, which does
@@ -333,6 +335,8 @@ class GraphQLBackend:
         client: httpx.Client | None = None,
         sleep: Callable[[float], None] = time.sleep,
         resolve_delay_seconds: float = RESOLVE_DELAY_SECONDS,
+        clock: Callable[[], float] = time.monotonic,
+        commit_budget_seconds: float = COMMIT_BUDGET_SECONDS,
     ) -> None:
         owner, sep, name = repo.partition("/")
         if not sep or not owner or not name or "/" in name:
@@ -345,6 +349,9 @@ class GraphQLBackend:
         self._ref = f"refs/heads/{branch}"
         self._client = client if client is not None else httpx.Client(timeout=READ_TIMEOUT)
         self._sleep = sleep
+        self._clock = clock
+        self._commit_budget = commit_budget_seconds
+        self._deadline: float | None = None
         self._resolve_delay = resolve_delay_seconds
         self._token_expires_at: str | None = None
         self.last_commit_oid: str | None = None
@@ -446,7 +453,7 @@ class GraphQLBackend:
             stop=stop_after_attempt(RATE_LIMIT_RETRIES + 1),
             retry=retry_if_exception_type(_RateLimited),
             wait=_wait_from_exception,
-            sleep=self._sleep,
+            sleep=self._sleep_within_budget,
             reraise=True,
         )
         try:
@@ -454,6 +461,13 @@ class GraphQLBackend:
         except _RateLimited:
             raise BackendUnavailable("GitHub rate limit exhausted after retries") from None
         return result
+
+    def _sleep_within_budget(self, wait: float) -> None:
+        """Sleep, unless the per-commit deadline would pass first (then fail fast rather than be
+        killed mid-commit by the Cloud Run request timeout)."""
+        if self._deadline is not None and self._clock() + wait > self._deadline:
+            raise BackendUnavailable("commit time budget exhausted; aborting before timeout")
+        self._sleep(wait)
 
     def _repo_vars(self) -> dict[str, Any]:
         return {"owner": self._owner, "name": self._name}
@@ -603,7 +617,7 @@ class GraphQLBackend:
         commit oids; raises AmbiguousCommitOutcome when history is unreadable or the count moved."""
         try:
             first = _idem_matches(self._history(), idem, expected_head)
-            self._sleep(self._resolve_delay)
+            self._sleep_within_budget(self._resolve_delay)
             second = _idem_matches(self._history(), idem, expected_head)
         except BackendUnavailable as exc:
             raise AmbiguousCommitOutcome(
@@ -653,6 +667,20 @@ class GraphQLBackend:
         idem = require_idem_token(message)
         headline, body = split_message(message)
         self.last_commit_oid = None
+        self._deadline = self._clock() + self._commit_budget
+        try:
+            return self._commit_within_budget(changes, expected_head, idem, headline, body)
+        finally:
+            self._deadline = None
+
+    def _commit_within_budget(
+        self,
+        changes: Sequence[FileChange],
+        expected_head: str,
+        idem: str,
+        headline: str,
+        body: str | None,
+    ) -> str | None:
         head = expected_head.lower()
         effective = self._changed(changes, head)
         if not effective:
@@ -724,7 +752,7 @@ class GraphQLBackend:
                 if rate_retries >= RATE_LIMIT_RETRIES:
                     raise BackendUnavailable("GitHub rate limit exhausted; commit not sent")
                 rate_retries += 1
-                self._sleep(_rate_limit_wait(response))
+                self._sleep_within_budget(_rate_limit_wait(response))
                 continue
             if outcome == "auth_error":
                 raise BackendUnavailable("GitHub rejected IDX_GITHUB_TOKEN (401)")

@@ -85,7 +85,9 @@ def gather_evidence(repo_root: Path, *, at: str = "HEAD") -> EvidenceBundle:
             "shallow clone: thesis-diff citations cannot be verified; "
             "run `git fetch --unshallow` first"
         )
-    head = _git(repo_root, "rev-parse", at).strip().lower()
+    head = _git(
+        repo_root, "rev-parse", "--verify", "--end-of-options", f"{at}^{{commit}}"
+    ).strip().lower()
 
     revisions: list[ThesisRevision] = []
     shas = _git(repo_root, "log", "--format=%H", head, "--", "positions/").split()

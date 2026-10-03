@@ -32,10 +32,13 @@ from engine.schema.routing import AnalystId  # noqa: F401 -- re-exported for rea
 
 AGENTS_DIR = Path(__file__).resolve().parents[2] / ".claude" / "agents"
 
-ALL_AGENT_IDS: tuple[str, ...] = ("a2", "a4", "a5", "r3")
+# Phase 18 (REFL-01/02): reflect is a non-pipeline R-tier agent
+PIPELINE_AGENT_IDS: tuple[str, ...] = ("a2", "a4", "a5", "r3")
+NON_PIPELINE_AGENT_IDS: tuple[str, ...] = ("reflect",)
+ALL_AGENT_IDS = PIPELINE_AGENT_IDS + NON_PIPELINE_AGENT_IDS
 A_TIER_IDS: tuple[str, ...] = ("a2", "a4", "a5")
 
-LINE_BUDGET: dict[str, int] = {"a2": 120, "a4": 120, "a5": 120, "r3": 150}
+LINE_BUDGET: dict[str, int] = {"a2": 120, "a4": 120, "a5": 120, "r3": 150, "reflect": 100}
 
 # Test 6. A token-set intersection, not a fixed eight-item check, so a future tool name added
 # to this list is caught by the *reasoning* behind the test, not just its current membership.
@@ -68,7 +71,7 @@ def _body(stem: str) -> str:
 # ---------------------------------------------------------------------------
 
 
-def test_agents_dir_has_exactly_the_four_definitions() -> None:
+def test_agents_dir_has_exactly_the_known_definitions() -> None:
     files = _agent_files()
     assert set(files) == set(ALL_AGENT_IDS), (
         f".claude/agents/*.md stems {sorted(files)} must be exactly {sorted(ALL_AGENT_IDS)} -- "
@@ -82,7 +85,10 @@ def test_agents_dir_has_exactly_the_four_definitions() -> None:
 
 
 def test_agent_stems_match_agent_id_literal() -> None:
-    disk_ids = {stem.upper() for stem in _agent_files()}
+    # Phase 18 (REFL-01/02): reflect is a non-pipeline R-tier agent
+    disk_ids = {
+        stem.upper() for stem in _agent_files() if stem not in NON_PIPELINE_AGENT_IDS
+    }
     schema_ids = set(get_args(AgentId))
     assert disk_ids == schema_ids, (
         f"on-disk agent ids {sorted(disk_ids)} must equal AgentId's {sorted(schema_ids)}"
@@ -403,3 +409,32 @@ def test_a4_forbids_self_computed_ratios() -> None:
     assert "HARD RULE 2" in text
     assert "never compute them" in text
     assert "policy/fundamental-ratios.yml" in text
+
+
+# ---------------------------------------------------------------------------
+# Phase 18 (REFL-01/02): reflect is a non-pipeline R-tier agent
+# ---------------------------------------------------------------------------
+
+
+def test_reflect_tools_are_exactly_write_lessons() -> None:
+    assert _tools("reflect") == ("mcp__idx-journal__write_lessons",)
+
+
+def test_reflect_has_zero_idx_data_tools() -> None:
+    data_tools = [t for t in _tools("reflect") if t.startswith("mcp__idx-data__")]
+    assert not data_tools, f"reflect.md must have zero idx-data tools, found {data_tools}"
+
+
+def test_only_reflect_grants_write_lessons() -> None:
+    holders = [s for s in ALL_AGENT_IDS if "mcp__idx-journal__write_lessons" in _tools(s)]
+    assert holders == ["reflect"], f"write_lessons granted to {holders}"
+
+
+def test_only_r3_grants_get_lessons() -> None:
+    holders = [s for s in ALL_AGENT_IDS if "mcp__idx-journal__get_lessons" in _tools(s)]
+    assert holders == ["r3"], f"get_lessons granted to {holders}"
+
+
+def test_r3_body_marks_lessons_as_non_evidence() -> None:
+    lines = [ln for ln in _body("r3").splitlines() if "get_lessons" in ln]
+    assert any("never" in ln and "citations" in ln for ln in lines), lines

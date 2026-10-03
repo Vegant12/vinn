@@ -299,13 +299,15 @@ def test_build_transaction_missing_rating_field_raises_tool_error(journal_repo: 
 # ---------------------------------------------------------------------------
 
 
-def test_exactly_eleven_tools_registered() -> None:
+def test_exactly_thirteen_tools_registered() -> None:
     # Renamed from test_exactly_ten_tools_registered when plan 09-08 registered an eleventh
     # tool (write_analysis_artifact) on this same shared FastMCP server -- unavoidable, correct
     # consequence of that plan's job, not a regression here.
+    # Phase 18 (REFL-01/02) registered write_lessons and get_lessons
     assert _list_tool_names() == [
         "append_event",
         "commit_decision",
+        "get_lessons",
         "get_open_predictions",
         "get_position",
         "journal_health",
@@ -315,6 +317,7 @@ def test_exactly_eleven_tools_registered() -> None:
         "read_policy",
         "update_position",
         "write_analysis_artifact",
+        "write_lessons",
     ]
 
 

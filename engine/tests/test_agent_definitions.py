@@ -207,6 +207,8 @@ def _real_server_tool_names() -> dict[str, frozenset[str]]:
                     "get_open_predictions", "read_analysis_artifacts", "journal_health",
                     "update_position", "append_event", "commit_decision",
                     "write_analysis_artifact",
+                    # Phase 18 (REFL-01/02) registered write_lessons and get_lessons
+                    "get_lessons", "write_lessons",
                 }
             ),
         }

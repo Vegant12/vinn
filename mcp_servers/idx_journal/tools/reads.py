@@ -37,6 +37,14 @@ from engine.ledger.store import (
     parse_conviction_scale,
     parse_predictions,
 )
+from engine.reflection.loaders import LessonPolicyError, parse_lesson_floor
+from engine.reflection.render import (
+    LESSONS_REL_PATH,
+    LessonsFormatError,
+    banner_sentence,
+    parse_lessons,
+)
+from engine.reflection.select import select_active
 from engine.schema.position import PositionAdapter
 from engine.schema.prediction import PredictionRow
 from engine.schema.watchlist import WatchlistAdapter
@@ -162,6 +170,34 @@ def _rel(path: str) -> str:
 
 def _unavailable(exc: BackendUnavailable) -> ToolError:
     return ToolError(f"journal backend unavailable: {exc}")
+
+
+LESSONS_NOTE = (
+    "Process-conformance reminders drawn from git history. They are never evidence: do not "
+    "list a lesson in citations and do not let one change a thesis_status on its own."
+)
+
+
+class InjectedLesson(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str
+    kind: str
+    observation: str
+    hypothesis: str
+    instance_count: int
+    last_seen: dt.date
+
+
+class LessonsDoc(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    banner: str
+    graded_predictions: int
+    floor: int
+    lessons: list[InjectedLesson]
+    omitted: int
+    note: str
 
 
 def _opt_str(value: object) -> str | None:
@@ -477,3 +513,55 @@ def register(mcp: FastMCP) -> None:
         except BackendUnavailable as exc:
             raise _unavailable(exc) from exc
         return Envelope(as_of=dt.date.today(), source=SRC_HEALTH, data=health)
+
+    @mcp.tool
+    def get_lessons() -> Envelope[LessonsDoc]:
+        """REFL-02 / D-10 / D-11 / R-01 -- the injection read for R-tier judgment (r3 today, a
+        future D3 reuses it unchanged). Returns only active, floor-met lessons, newest first,
+        capped by engine/reflection/select.py; unpromoted and superseded entries never leave
+        this function. Citations are deliberately omitted so a lesson cannot be cited as
+        evidence."""
+        rel = _rel(LESSONS_REL_PATH)
+        ips_rel = _rel("policy/IPS.md")
+        try:
+            backend = get_backend()
+            head = backend.head()
+            data = backend.read_file(rel, at=head)
+            if data is None:
+                raise ToolError(f"{rel} does not exist at HEAD {head[:7]}")
+            ips = backend.read_file(ips_rel, at=head)
+            if ips is None:
+                raise ToolError(f"{ips_rel} does not exist at HEAD {head[:7]}")
+            as_of = backend.last_commit_date(rel, at=head)
+        except BackendUnavailable as exc:
+            raise _unavailable(exc) from exc
+        if as_of is None:
+            raise ToolError(f"{rel} has no commit history reachable from HEAD")
+        try:
+            parsed = parse_lessons(data.decode("utf-8"))
+            floor = parse_lesson_floor(ips.decode("utf-8"), source=ips_rel)
+        except (LessonsFormatError, LessonPolicyError) as exc:
+            raise ToolError(str(exc)) from exc
+        selected, omitted = select_active(parsed.lessons, floor=floor)
+        return Envelope(
+            as_of=as_of,
+            source=SRC_POLICY,
+            data=LessonsDoc(
+                banner=banner_sentence(parsed.graded_predictions),
+                graded_predictions=parsed.graded_predictions,
+                floor=floor,
+                lessons=[
+                    InjectedLesson(
+                        id=x.id,
+                        kind=x.kind,
+                        observation=x.observation,
+                        hypothesis=x.hypothesis or "",
+                        instance_count=x.instance_count,
+                        last_seen=x.last_seen,
+                    )
+                    for x in selected
+                ],
+                omitted=omitted,
+                note=LESSONS_NOTE,
+            ),
+        )

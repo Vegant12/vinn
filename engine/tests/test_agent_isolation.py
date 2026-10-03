@@ -31,6 +31,7 @@ from engine.analysis.budget import load_ceilings
 from engine.analysis.dispatch import (
     R3_MCP_CONFIG,
     build_analyst_prompt,
+    build_argv,
     dispatch,
     load_agent_specs,
     run_agent,
@@ -238,3 +239,24 @@ def test_live_cli_a2_invocation_returns_clean_result() -> None:
     result = run_agent(spec, prompt=prompt, repo_root=REPO_ROOT, max_budget_usd=1.5)
     assert result.raw["permission_denials"] == []
     assert result.raw["is_error"] is False
+
+
+# ---------------------------------------------------------------------------
+# Phase 18: reflect argv isolation
+# ---------------------------------------------------------------------------
+
+
+def test_reflect_argv_is_isolated() -> None:
+    from engine.reflection.agent import load_reflect_spec
+
+    ceiling = load_ceilings().per_agent_usd
+    argv = build_argv(load_reflect_spec(REPO_ROOT), prompt="x", max_budget_usd=ceiling)
+    joined = " ".join(argv)
+    assert argv[argv.index("--agent") + 1] == "reflect"
+    assert argv[argv.index("--mcp-config") + 1] == ".claude/mcp-configs/reflect.json"
+    assert "--strict-mcp-config" in argv
+    assert argv[argv.index("--permission-mode") + 1] == "dontAsk"
+    assert argv[argv.index("--max-budget-usd") + 1] == str(ceiling)
+    assert "mcp__idx-data__" not in joined
+    for flag in ("--bare", "--dangerously-skip-permissions", "--add-dir", ".mcp.json"):
+        assert flag not in joined

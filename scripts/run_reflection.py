@@ -172,6 +172,8 @@ def main(
         return _err(
             f"{LESSONS_REL_PATH} at {new_head[:7]} does not match the drafts: "
             + "; ".join(problems)
+            + f". The commit {new_head} ALREADY LANDED and was pushed; get_lessons will serve it "
+            f"to R3. Recover with `git revert {new_head}` (push the revert) and rerun."
         )
     print(f"reflect run ok: tokens={result.tokens} cost_usd={result.cost_usd}")
     return 0

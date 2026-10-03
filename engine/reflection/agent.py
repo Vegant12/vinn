@@ -67,6 +67,11 @@ def _draft_dict(d: LessonDraft) -> dict[str, object]:
     }
 
 
+def _one_line(text: str) -> str:
+    """WR-03: evidence is data; collapse whitespace/newlines so it cannot forge prompt structure."""
+    return " ".join(text.split())
+
+
 def build_reflect_prompt(plan: DraftPlan, *, expected_head: str, expected_blob: str) -> str:
     lessons: list[dict[str, object]] = [_draft_dict(d) for d in plan.drafts]
     lessons += [x.model_dump(mode="json") for x in plan.retained]
@@ -89,9 +94,9 @@ def build_reflect_prompt(plan: DraftPlan, *, expected_head: str, expected_blob: 
             continue
         lines.append(f"- {d.id} ({d.kind})")
         for inst in d.instances:
-            lines.append(f"  * {inst.summary}")
+            lines.append(f"  * {_one_line(inst.summary)}")
             if inst.detail:
-                lines.append(f"    detail: {inst.detail}")
+                lines.append(f"    detail: {json.dumps(_one_line(inst.detail))}")
     return "\n".join(lines) + "\n"
 
 

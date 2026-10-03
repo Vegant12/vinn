@@ -160,7 +160,16 @@ Plans:
   3. Every lesson structurally separates OBSERVATION from HYPOTHESIS, and every claim cites the specific artifact it is drawn from
   4. A lesson only generalizes from repeated instances once an operator-set minimum-occurrence floor (declared in policy) is met
   5. `policy/lessons.md` carries a banner naming the actual graded-prediction count (currently 0), and a CI check bans probability/hit-rate-flavored language while calibration remains deferred
-**Plans**: TBD
+**Plans**: 8 plans in 6 waves
+Plans:
+- [ ] 18-01-PLAN.md — Lesson schema, IPS floor frontmatter, banned-terms policy + loaders [wave 1]
+- [ ] 18-02-PLAN.md — lessons.md render/parse, floor + capped selection, citation resolver + update validator [wave 2]
+- [ ] 18-03-PLAN.md — Evidence gathering from git, four conformance detectors, floor-gated draft plan [wave 2]
+- [ ] 18-04-PLAN.md — idx-journal write_lessons (CAS) + get_lessons (filtered, capped) and pinned tool-surface tests [wave 3]
+- [ ] 18-05-PLAN.md — Honest-empty lessons.md render + CI guard (banner == ledger, language ban, floor, citations) [wave 3]
+- [ ] 18-06-PLAN.md — reflect agent + reflect.json, narrow r3 get_lessons edit, roster tests [wave 4]
+- [ ] 18-07-PLAN.md — scripts/run_reflection.py operator entry point + reflect argv isolation [wave 5]
+- [ ] 18-08-PLAN.md — Operator-run first reflection on the real repo (checkpoint) [wave 6]
 
 ### Phase 19: Backlog Seeds — Manual Disclosure & Quarterly De-cumulation
 **Goal**: Two named v1.0 follow-ups close: a general manual-disclosure entry path for facts that are not XBRL data, and discrete-quarter de-cumulation of fundamental ratios.

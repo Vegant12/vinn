@@ -1,3 +1,9 @@
+---
+# REFL-06 / D-07 (Phase 18): minimum number of distinct cited instances before a reflection
+# pattern may be promoted to an active lesson. Operator constant; read by
+# engine/reflection/loaders.py::load_lesson_floor. Integer >= 1.
+min_lesson_occurrences: 3
+---
 # Investment Policy Statement (IPS)
 
 **Dated:** 2026-08-06 — the date the operator's weights were first captured (D-09). **Amended

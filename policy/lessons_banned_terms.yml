@@ -1,0 +1,46 @@
+schema_version: 1
+# REFL-07 / D-12. Scanned (case-insensitive regex search) against lesson observation,
+# hypothesis and superseded_reason values and the policy/lessons.md banner ONLY -- never
+# against quoted commit subjects. Calibration is deferred (REFL-03/04): until then no lesson
+# may use probability, hit-rate or performance language. Tune here; no code edit needed.
+terms:
+  - term_class: hit_rate
+    pattern: '\bhit[- ]?rates?\b'
+  - term_class: win_rate
+    pattern: '\bwin[- ]?rates?\b'
+  - term_class: success_rate
+    pattern: '\bsuccess[- ]?rates?\b'
+  - term_class: accuracy
+    pattern: '\baccura(te|tely|cy)\b'
+  - term_class: percent_correct
+    pattern: '\bper\s?cent(age)?\s+(correct|right|wrong)\b'
+  - term_class: percent_word
+    pattern: '\bper\s?cent\b'
+  - term_class: bare_percentage
+    pattern: '\d+(\.\d+)?\s*%'
+  - term_class: probability
+    pattern: '\bprobab(le|ly|ility|ilities)\b'
+  - term_class: odds
+    pattern: '\bodds\b'
+  - term_class: likelihood
+    pattern: '\blikel(y|ihood)\b'
+  - term_class: confidence_interval
+    pattern: '\bconfidence\s+intervals?\b'
+  - term_class: statistical
+    pattern: '\bstatistical(ly)?\b'
+  - term_class: brier
+    pattern: '\bbrier\b'
+  - term_class: alpha
+    pattern: '\balpha\b'
+  - term_class: outperform
+    pattern: '\b(out|under)perform\w*'
+  - term_class: edge
+    pattern: '\bedge\b'
+  - term_class: calibration
+    pattern: '\bcalibrat\w*'
+  - term_class: expected_value
+    pattern: '\bexpected\s+(value|return)s?\b'
+  - term_class: track_record
+    pattern: '\btrack\s+record\b'
+  - term_class: call_quality
+    pattern: '\b(right|wrong|correct|incorrect|good|bad)\s+calls?\b'

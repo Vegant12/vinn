@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 import ruamel.yaml
 
+from engine.reflection.loaders import load_lesson_floor
 from engine.risk.portfolio import load_portfolio_value
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -174,6 +175,11 @@ def test_conviction_prose_matches_yaml() -> None:
 # ---------------------------------------------------------------------------
 # POL-04
 # ---------------------------------------------------------------------------
+
+
+def test_ips_declares_lesson_floor() -> None:
+    floor = load_lesson_floor(IPS_PATH)
+    assert isinstance(floor, int) and floor >= 1
 
 
 def test_lessons_exists() -> None:

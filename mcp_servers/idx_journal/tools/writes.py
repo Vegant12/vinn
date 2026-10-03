@@ -58,6 +58,8 @@ from engine.ledger.store import (
     parse_predictions,
     render_appended_prediction,
 )
+from engine.reflection.detectors import detect_all
+from engine.reflection.evidence import EvidenceUnverifiable, gather_evidence
 from engine.reflection.loaders import (
     LessonPolicyError,
     parse_banned_terms,
@@ -72,7 +74,7 @@ from engine.reflection.render import (
 )
 from engine.reflection.validate import check_lessons_update, resolve_citation
 from engine.schema.analysis_artifact import ANALYST_IDS, AnalysisArtifact
-from engine.schema.lesson import Lesson
+from engine.schema.lesson import Lesson, citation_key
 from engine.schema.position import PositionAdapter, Price
 from engine.schema.prediction import PredictionRow, Rating
 from mcp_servers.envelope import SRC_COMMIT, Envelope, Ticker
@@ -389,6 +391,32 @@ def _append_event_row(body: str, row: str) -> str:
         prefix += "\n"
     suffix = body[insert_at:]
     return prefix + row + "\n" + suffix
+
+
+def _undetected_citations(
+    backend: JournalBackend, lessons: Sequence[Lesson], head: str
+) -> list[str]:
+    """WR-01: every citation of a non-superseded lesson must be an instance the code detectors
+    find at `head`, so counts and promotion cannot be forged with arbitrary real shas. Needs a
+    local clone; backends without one skip the check (resolve_citation still ran)."""
+    root = getattr(backend, "repo_root", None)
+    if root is None:
+        return []
+    try:
+        detected = {
+            citation_key(i.citation)
+            for cand in detect_all(gather_evidence(root, at=head))
+            for i in cand.instances
+        }
+    except EvidenceUnverifiable as exc:
+        return [str(exc)]
+    return [
+        f"{x.id}: citation {citation_key(c)} is not an instance detected at {head[:7]} (WR-01)"
+        for x in lessons
+        if x.status != "superseded"
+        for c in x.citations
+        if citation_key(c) not in detected
+    ]
 
 
 def _event_subject(ticker: str, event_type: str, day: dt.date, note: str) -> str:
@@ -1057,6 +1085,9 @@ def register(mcp: FastMCP) -> None:
 
         if evidence_through is not None and evidence_through > dt.datetime.now(JAKARTA_TZ).date():
             raise ToolError("evidence_through is in the future")
+        latest = max((c.date for x in lessons for c in x.citations), default=None)
+        if evidence_through is not None and latest is not None and evidence_through < latest:
+            raise ToolError(f"evidence_through {evidence_through} precedes cited evidence {latest}")
 
         with _map_backend_errors():
             errors = check_lessons_update(
@@ -1068,6 +1099,8 @@ def register(mcp: FastMCP) -> None:
                     c, backend=backend, head=expected_head, overrides=overrides
                 ),
             )
+        if not errors:
+            errors = _undetected_citations(backend, lessons, expected_head)
         if errors:
             raise ToolError("write_lessons refused: " + "; ".join(errors))
 

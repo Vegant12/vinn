@@ -23,6 +23,7 @@ from mcp_servers.idx_journal.server import mcp
 REAL = Path(__file__).resolve().parents[2]
 FIXTURE = Path(__file__).parent / "fixtures" / "position_valid.md"
 POS = "positions/BBCA.md"
+TODAY = dt.datetime.now(JAKARTA_TZ).date().isoformat()
 
 
 @pytest.fixture(autouse=True)
@@ -37,6 +38,17 @@ def _commit(repo: Path, msg: str) -> str:
     git(repo, "add", "-A")
     git(repo, "commit", "-qm", msg)
     return git(repo, "rev-parse", "HEAD").strip()
+
+
+def _with_pending(n: int) -> bytes:
+    """Fixture thesis plus n PENDING_DECISION rows so the code detectors find them (WR-01)."""
+    rows = "".join(
+        f"| 2026-08-0{4 + i} | PENDING_DECISION | open item {i} | reports/x.md |\n"
+        for i in range(1, n + 1)
+    )
+    text = FIXTURE.read_text(encoding="utf-8")
+    marker = "\n## Data gaps"
+    return text.replace(marker, rows.rstrip("\n") + "\n" + marker, 1).encode("utf-8")
 
 
 @pytest.fixture
@@ -55,37 +67,48 @@ def lessons_repo(
     (scratch_repo / LESSONS_REL_PATH).write_bytes(
         render_lessons([], graded_predictions=0, evidence_through=None)
     )
-    (scratch_repo / POS).write_bytes(FIXTURE.read_bytes())
+    (scratch_repo / POS).write_bytes(_with_pending(1))
     s1 = _commit(scratch_repo, "seed")
-    (scratch_repo / POS).write_bytes(FIXTURE.read_bytes() + b"\nedit\n")
+    (scratch_repo / POS).write_bytes(_with_pending(2))
     s2 = _commit(scratch_repo, "edit")
     git(scratch_repo, "remote", "add", "origin", str(scratch_remote))
     git(scratch_repo, "push", "-q", "origin", "main")
     monkeypatch.setattr(backends_module, "REPO_ROOT", scratch_repo)
+    _CITE_REPO[:] = [scratch_repo]
     yield scratch_repo, [s1, s2]
+    _CITE_REPO.clear()
 
 
 def _tokens(repo: Path) -> tuple[str, str]:
     return read_cas_token(repo, LESSONS_REL_PATH)
 
 
+_CITE_REPO: list[Path] = []  # set by lessons_repo so citations carry real commit dates
+
+
 def _cite(sha: str) -> dict[str, object]:
-    return {"type": "thesis_diff", "sha": sha, "path": POS, "date": "2026-10-01"}
+    date = "2026-10-01"
+    if _CITE_REPO and set(sha) != {"0"}:
+        ci = git(_CITE_REPO[0], "show", "-s", "--format=%cI", sha).strip()
+        date = dt.datetime.fromisoformat(ci).astimezone(JAKARTA_TZ).date().isoformat()
+    return {"type": "thesis_diff", "sha": sha, "path": POS, "date": date}
 
 
 def _lesson(
     shas: list[str], *, status: str = "unpromoted", observation: str | None = None
 ) -> dict[str, object]:
+    cites = [_cite(s) for s in shas]
+    dates = sorted(str(c["date"]) for c in cites)
     d: dict[str, object] = {
         "schema_version": 1,
         "id": "L-pending_decision_unresolved-1",
         "kind": "pending_decision_unresolved",
         "status": status,
         "observation": observation or "Pending decisions stayed unresolved after review.",
-        "citations": [_cite(s) for s in shas],
+        "citations": cites,
         "instance_count": len(shas),
-        "first_seen": "2026-10-01",
-        "last_seen": "2026-10-01",
+        "first_seen": dates[0],
+        "last_seen": dates[-1],
     }
     if status == "active":
         d["hypothesis"] = "Resolving decisions at review time may prevent open items."
@@ -96,7 +119,7 @@ def call_write(
     repo: Path,
     lessons: list[dict[str, object]],
     *,
-    evidence_through: str | None = "2026-10-01",
+    evidence_through: str | None = TODAY,
     tokens: tuple[str, str] | None = None,
 ) -> dict[str, object]:
     head, blob = tokens or _tokens(repo)
@@ -199,3 +222,22 @@ def test_future_evidence_through_refused(lessons_repo: tuple[Path, list[str]]) -
 
 def test_lesson_type_roundtrip() -> None:
     assert Lesson.model_validate(_lesson(["a" * 40]))
+
+
+def test_citation_not_detected_at_head_refused(lessons_repo: tuple[Path, list[str]]) -> None:
+    repo, shas = lessons_repo
+    # A real commit that touched the cited path but adds no PENDING_DECISION row: the code
+    # detectors do not find it, so it cannot be used to forge an instance (WR-01).
+    (repo / POS).write_bytes((repo / POS).read_bytes() + b"\nunrelated edit\n")
+    extra = _commit(repo, "unrelated edit")
+    git(repo, "push", "-q", "origin", "main")
+    with pytest.raises(ToolError, match="not an instance detected"):
+        call_write(repo, [_lesson([shas[0], extra])])
+
+
+def test_evidence_through_before_citations_refused(
+    lessons_repo: tuple[Path, list[str]],
+) -> None:
+    repo, shas = lessons_repo
+    with pytest.raises(ToolError, match="precedes cited evidence"):
+        call_write(repo, [_lesson(shas)], evidence_through="2020-01-01")

@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v2.0
 milestone_name: Cloud, Technical Depth & Idea Generation
 status: executing
-stopped_at: Completed 18-03-PLAN.md
-last_updated: "2026-10-03T05:26:18.959Z"
+stopped_at: Completed 18-04-PLAN.md
+last_updated: "2026-10-03T05:32:24.565Z"
 last_activity: 2026-10-03
 progress:
   total_phases: 15
   completed_phases: 5
   total_plans: 46
-  completed_plans: 41
-  percent: 89
+  completed_plans: 42
+  percent: 91
 ---
 
 # Project State
@@ -26,7 +26,7 @@ See: .planning/PROJECT.md (updated 2026-08-05)
 ## Current Position
 
 Phase: 18 (reflection-lessons-agent) — EXECUTING
-Plan: 4 of 8
+Plan: 5 of 8
 Status: Ready to execute
 Last activity: 2026-10-03
 
@@ -82,6 +82,7 @@ Progress: [████████░░] 90%
 | Phase 18 P01 | 15min | 2 tasks | 8 files |
 | Phase 18 P02 | 15min | 2 tasks | 7 files |
 | Phase 18 P03 | 20min | 2 tasks | 6 files |
+| Phase 18 P04 | 25min | 2 tasks | 7 files |
 
 ## Accumulated Context
 
@@ -120,6 +121,7 @@ Recent decisions affecting current work:
 - [Phase 17]: Retired check ids kept as history: DDL unchanged, RISK_RULESET_VER 2.0.0
 - [Phase 18]: Missing commit on local clone disambiguated via git cat-file so resolve_citation can return unverifiable
 - [Phase 18]: Draft lesson status derived from IPS floor in code; existing lessons superseded, never deleted
+- [Phase 18]: write_lessons re-derives floor/banner/citations at verified head; get_lessons omits citations
 
 ### Pending Todos
 
@@ -174,8 +176,8 @@ Items acknowledged and deferred at v1.0 milestone close on 2026-09-12 (see `.pla
 
 ## Session Continuity
 
-Last session: 2026-10-03T05:26:18.956Z
-Stopped at: Completed 18-03-PLAN.md
+Last session: 2026-10-03T05:32:24.562Z
+Stopped at: Completed 18-04-PLAN.md
 Resume file: None
 
 Next action: on the Mac, diagnose/re-register `com.idxresearch.dailyengine` (RUNBOOK Phase 7 alert

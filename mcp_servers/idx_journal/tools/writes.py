@@ -53,11 +53,26 @@ from engine.journal.message import build_message, new_idem_token
 from engine.journal.paths import git_blob_sha, validate_repo_path
 from engine.ledger.store import (
     LedgerFormatError,
+    graded_count,
     open_predictions,
     parse_predictions,
     render_appended_prediction,
 )
+from engine.reflection.loaders import (
+    LessonPolicyError,
+    parse_banned_terms,
+    parse_lesson_floor,
+    parse_override_rows,
+)
+from engine.reflection.render import (
+    LESSONS_REL_PATH,
+    LessonsFormatError,
+    parse_lessons,
+    render_lessons,
+)
+from engine.reflection.validate import check_lessons_update, resolve_citation
 from engine.schema.analysis_artifact import ANALYST_IDS, AnalysisArtifact
+from engine.schema.lesson import Lesson
 from engine.schema.position import PositionAdapter, Price
 from engine.schema.prediction import PredictionRow, Rating
 from mcp_servers.envelope import SRC_COMMIT, Envelope, Ticker
@@ -177,6 +192,33 @@ class ArtifactWriteResult(BaseModel):
     overwrote: bool          # True when a prior artifact existed at this path (PIPE-18 rerun)
     note: str | None
     citations_resolved: int  # R3 only; 0 for A-tier, which carries no citations by schema
+
+
+class LessonsWriteResult(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    path: str
+    committed: bool
+    sha: str | None
+    pushed: bool
+    graded_predictions: int
+    floor: int
+    active: int
+    unpromoted: int
+    superseded: int
+    note: str | None
+    new_cas_head: str | None
+    new_cas_blob: str | None
+
+
+def _lessons_subject(lessons: Sequence[Lesson]) -> str:
+    def n(status: str) -> int:
+        return sum(1 for x in lessons if x.status == status)
+
+    return (
+        f"policy(REFL-01): lessons.md -- {n('active')} active, {n('unpromoted')} unpromoted, "
+        f"{n('superseded')} superseded"
+    )
 
 
 def _update_subject(ticker: str, fields: Sequence[str], reason: str) -> str:
@@ -963,5 +1005,101 @@ def register(mcp: FastMCP) -> None:
                 warnings=tx.warnings,
                 new_cas_head=backend.last_commit_oid,
                 new_cas_blob=git_blob_sha(tx.thesis_bytes),
+            ),
+        )
+
+    @mcp.tool
+    def write_lessons(
+        lessons: list[Lesson],
+        evidence_through: dt.date | None,
+        expected_head: Annotated[str, Field(pattern=r"^[0-9a-f]{40}$")],
+        expected_blob: Annotated[str, Field(pattern=r"^[0-9a-f]{40}$")],
+    ) -> Envelope[LessonsWriteResult]:
+        """REFL-01 / D-03 / R-02 -- the only writer of policy/lessons.md. The caller supplies
+        prose and the code-built drafts; this tool re-derives the floor, banned terms, ledger
+        count and overrides at the verified head, resolves every citation, and refuses any
+        disagreement. The path is fixed, never caller-supplied (T-08-02)."""
+        idem = new_idem_token()
+        backend = get_backend()
+        assert_journal_writable(backend)
+
+        rel_path = validate_repo_path(LESSONS_REL_PATH)
+        with _map_backend_errors():
+            base = _read_at_tokens(
+                backend, rel_path, expected_head, expected_blob, tool="write_lessons"
+            )
+
+            def _required(path: str) -> str:
+                data = backend.read_file(path, at=expected_head)
+                if data is None:
+                    raise ToolError(f"{path} does not exist at {expected_head[:7]}")
+                return data.decode("utf-8")
+
+            def _optional(path: str) -> str:
+                data = backend.read_file(path, at=expected_head)
+                return "" if data is None else data.decode("utf-8")
+
+            ips_text = _required("policy/IPS.md")
+            banned_text = _required("policy/lessons_banned_terms.yml")
+            predictions_text = _optional("ledger/predictions.jsonl")
+            overrides_text = _optional("ledger/overrides.jsonl")
+
+        try:
+            existing = parse_lessons(base.decode("utf-8")).lessons
+            floor = parse_lesson_floor(ips_text, source="policy/IPS.md")
+            banned = parse_banned_terms(banned_text, source="policy/lessons_banned_terms.yml")
+            graded = graded_count(
+                parse_predictions(predictions_text, source="ledger/predictions.jsonl")
+            )
+            overrides = parse_override_rows(overrides_text, source="ledger/overrides.jsonl")
+        except (LessonsFormatError, LessonPolicyError, LedgerFormatError) as exc:
+            raise ToolError(str(exc)) from exc
+
+        if evidence_through is not None and evidence_through > dt.datetime.now(JAKARTA_TZ).date():
+            raise ToolError("evidence_through is in the future")
+
+        with _map_backend_errors():
+            errors = check_lessons_update(
+                existing,
+                lessons,
+                floor=floor,
+                banned=banned,
+                resolve=lambda c: resolve_citation(
+                    c, backend=backend, head=expected_head, overrides=overrides
+                ),
+            )
+        if errors:
+            raise ToolError("write_lessons refused: " + "; ".join(errors))
+
+        new = render_lessons(lessons, graded_predictions=graded, evidence_through=evidence_through)
+        sha = _commit(
+            backend,
+            [FileChange(rel_path, new)],
+            expected_head=expected_head,
+            message=build_message(
+                _lessons_subject(lessons), "Journal-Tool: write_lessons\n", idem
+            ),
+        )
+
+        def _count(status: str) -> int:
+            return sum(1 for x in lessons if x.status == status)
+
+        committed = sha is not None
+        return Envelope(
+            as_of=dt.date.today(),
+            source=SRC_COMMIT,
+            data=LessonsWriteResult(
+                path=rel_path,
+                committed=committed,
+                sha=sha,
+                pushed=committed,
+                graded_predictions=graded,
+                floor=floor,
+                active=_count("active"),
+                unpromoted=_count("unpromoted"),
+                superseded=_count("superseded"),
+                note=None if committed else "no_change: lessons.md already matches",
+                new_cas_head=backend.last_commit_oid if committed else None,
+                new_cas_blob=git_blob_sha(new) if committed else None,
             ),
         )

@@ -95,3 +95,8 @@ No specific requirements beyond the decisions above.
 
 *Phase: 18-reflection-lessons-agent*
 *Context gathered: 2026-10-03*
+
+## Planning-time Resolutions (2026-10-03, operator-confirmed)
+
+- **R-01 (amends D-01/D-10):** Add a `get_lessons` idx-journal tool that filters floor-met, non-superseded lessons and caps count/size (D-11). `r3` receives a minimal prompt line plus `get_lessons` allowlist entry. D-01's "r3 not modified" is relaxed to this narrow edit only.
+- **R-02:** `scripts/run_reflection.py` pre-assembles git-history evidence (thesis diffs, overrides, R3 artifacts). The agent writes prose only; a CAS-write `write_lessons` tool persists it. Counts, floor checks and banner are computed by code. No Protocol/GraphQL history methods.

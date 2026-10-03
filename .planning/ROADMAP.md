@@ -35,7 +35,7 @@
 - [x] **Phase 15: Mac Split-Brain Fix** - The Mac's own commit paths move onto the same CAS discipline idx-journal uses, closing the split-brain gap before a second, remote writer exists (completed 2026-09-30)
 - [x] **Phase 16: idx-journal to Cloud Run (GraphQLBackend cutover)** - The write-capable journal server moves to Cloud Run via the proven (or the Mac keeps writes if the spike failed) CAS design (completed 2026-10-02)
 - [x] **Phase 17: Concentration Cap Removal** - The single-position, sector and top-5 caps and their grandfathering machinery retire, with the policy rewrite and calibration re-check landing in the same change (completed 2026-10-02)
-- [ ] **Phase 18: Reflection & Lessons Agent** - `policy/lessons.md` captures process-conformance lessons from thesis diffs, overrides and R3 artifacts, honestly bannered as ungraded
+- [x] **Phase 18: Reflection & Lessons Agent** - `policy/lessons.md` captures process-conformance lessons from thesis diffs, overrides and R3 artifacts, honestly bannered as ungraded (completed 2026-10-03)
 - [ ] **Phase 19: Backlog Seeds — Manual Disclosure & Quarterly De-cumulation** - A general manual-disclosure entry path and discrete-quarter ratio de-cumulation close two named v1.0 follow-ups
 - [ ] **Phase 20: TA Foundation — Confirmed Pivots, Timeframes & Test Harness** - The anti-repainting and versioning decisions every later tier inherits are settled and proven before any TA output ships
 - [ ] **Phase 21: TA Tier 1 — Market Structure & Levels** - Structure labelling, BOS/CHoCH, clustered S/R zones, breakout classification and cross-timeframe alignment
@@ -169,7 +169,7 @@ Plans:
 - [x] 18-05-PLAN.md — Honest-empty lessons.md render + CI guard (banner == ledger, language ban, floor, citations) [wave 3]
 - [x] 18-06-PLAN.md — reflect agent + reflect.json, narrow r3 get_lessons edit, roster tests [wave 4]
 - [x] 18-07-PLAN.md — scripts/run_reflection.py operator entry point + reflect argv isolation [wave 5]
-- [ ] 18-08-PLAN.md — Operator-run first reflection on the real repo (checkpoint) [wave 6]
+- [x] 18-08-PLAN.md — Operator-run first reflection on the real repo (checkpoint) [wave 6]
 
 ### Phase 19: Backlog Seeds — Manual Disclosure & Quarterly De-cumulation
 **Goal**: Two named v1.0 follow-ups close: a general manual-disclosure entry path for facts that are not XBRL data, and discrete-quarter de-cumulation of fundamental ratios.
@@ -283,7 +283,7 @@ Plans:
 | 15. Mac Split-Brain Fix | 5/5 | Complete    | 2026-09-30 |
 | 16. idx-journal to Cloud Run (GraphQLBackend cutover) | 13/13 | Complete    | 2026-10-02 |
 | 17. Concentration Cap Removal | 4/4 | Complete    | 2026-10-02 |
-| 18. Reflection & Lessons Agent | 7/8 | In Progress|  |
+| 18. Reflection & Lessons Agent | 8/8 | Complete   | 2026-10-03 |
 | 19. Backlog Seeds — Manual Disclosure & Quarterly De-cumulation | 0/TBD | Not started | - |
 | 20. TA Foundation — Confirmed Pivots, Timeframes & Test Harness | 0/TBD | Not started | - |
 | 21. TA Tier 1 — Market Structure & Levels | 0/TBD | Not started | - |

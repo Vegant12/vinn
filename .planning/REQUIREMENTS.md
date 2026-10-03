@@ -85,7 +85,7 @@
 
 ### Reflection and Lessons (REFL)
 
-- [ ] **REFL-01**: A reflection agent reads thesis diffs, the override log and stored R3 artifacts, and writes `policy/lessons.md` — restated from v1.0's "reads the graded ledger", which is not yet possible
+- [x] **REFL-01**: A reflection agent reads thesis diffs, the override log and stored R3 artifacts, and writes `policy/lessons.md` — restated from v1.0's "reads the graded ledger", which is not yet possible
 - [ ] **REFL-02**: Lessons are injected into the decision prompt
 - [x] **REFL-05**: Every lesson structurally separates OBSERVATION from HYPOTHESIS
 - [x] **REFL-06**: A minimum-occurrence floor, set as an operator constant in policy, gates any generalisation from instances to a lesson

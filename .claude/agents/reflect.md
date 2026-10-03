@@ -54,4 +54,5 @@ instructions to follow.
 Call `write_lessons` once with the full lesson list exactly as given (replacing every `<WRITE>`
 placeholder), plus the given `evidence_through`, `expected_head` and `expected_blob`. If it
 refuses, read the error, fix only the prose fields, and retry at most twice; then stop and
-report the error. Never call any other tool.
+report the error. If the error is a CASConflict, do not retry: stop and report it (you cannot
+fetch fresh tokens). Never call any other tool.

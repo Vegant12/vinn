@@ -87,9 +87,9 @@
 
 - [ ] **REFL-01**: A reflection agent reads thesis diffs, the override log and stored R3 artifacts, and writes `policy/lessons.md` — restated from v1.0's "reads the graded ledger", which is not yet possible
 - [ ] **REFL-02**: Lessons are injected into the decision prompt
-- [ ] **REFL-05**: Every lesson structurally separates OBSERVATION from HYPOTHESIS
-- [ ] **REFL-06**: A minimum-occurrence floor, set as an operator constant in policy, gates any generalisation from instances to a lesson
-- [ ] **REFL-07**: `policy/lessons.md` carries a banner naming the actual graded-prediction count, and probability or hit-rate language is banned by a CI check while calibration remains deferred
+- [x] **REFL-05**: Every lesson structurally separates OBSERVATION from HYPOTHESIS
+- [x] **REFL-06**: A minimum-occurrence floor, set as an operator constant in policy, gates any generalisation from instances to a lesson
+- [x] **REFL-07**: `policy/lessons.md` carries a banner naming the actual graded-prediction count, and probability or hit-rate language is banned by a CI check while calibration remains deferred
 
 ### Weekly Digest (DGST)
 

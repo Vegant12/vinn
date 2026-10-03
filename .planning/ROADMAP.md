@@ -162,7 +162,7 @@ Plans:
   5. `policy/lessons.md` carries a banner naming the actual graded-prediction count (currently 0), and a CI check bans probability/hit-rate-flavored language while calibration remains deferred
 **Plans**: 8 plans in 6 waves
 Plans:
-- [ ] 18-01-PLAN.md — Lesson schema, IPS floor frontmatter, banned-terms policy + loaders [wave 1]
+- [x] 18-01-PLAN.md — Lesson schema, IPS floor frontmatter, banned-terms policy + loaders [wave 1]
 - [ ] 18-02-PLAN.md — lessons.md render/parse, floor + capped selection, citation resolver + update validator [wave 2]
 - [ ] 18-03-PLAN.md — Evidence gathering from git, four conformance detectors, floor-gated draft plan [wave 2]
 - [ ] 18-04-PLAN.md — idx-journal write_lessons (CAS) + get_lessons (filtered, capped) and pinned tool-surface tests [wave 3]
@@ -283,7 +283,7 @@ Plans:
 | 15. Mac Split-Brain Fix | 5/5 | Complete    | 2026-09-30 |
 | 16. idx-journal to Cloud Run (GraphQLBackend cutover) | 13/13 | Complete    | 2026-10-02 |
 | 17. Concentration Cap Removal | 4/4 | Complete    | 2026-10-02 |
-| 18. Reflection & Lessons Agent | 0/TBD | Not started | - |
+| 18. Reflection & Lessons Agent | 1/8 | In Progress|  |
 | 19. Backlog Seeds — Manual Disclosure & Quarterly De-cumulation | 0/TBD | Not started | - |
 | 20. TA Foundation — Confirmed Pivots, Timeframes & Test Harness | 0/TBD | Not started | - |
 | 21. TA Tier 1 — Market Structure & Levels | 0/TBD | Not started | - |

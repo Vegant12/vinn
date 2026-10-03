@@ -5,7 +5,9 @@ Git access happens only through an injected JournalBackend.
 """
 from __future__ import annotations
 
+import datetime as dt
 import subprocess
+import zoneinfo
 from collections.abc import Callable, Sequence
 from typing import Literal
 
@@ -25,6 +27,7 @@ from engine.schema.override import OverrideEntry
 CitationStatus = Literal["resolved", "unresolved", "unverifiable"]
 Resolver = Callable[[ThesisDiffCitation | OverrideCitation | ArtifactCitation], CitationStatus]
 
+_JAKARTA = zoneinfo.ZoneInfo("Asia/Jakarta")
 _TEXT_FIELDS = ("observation", "hypothesis", "superseded_reason")
 
 
@@ -40,6 +43,27 @@ def _commit_known(backend: JournalBackend, sha: str) -> bool:
     return proc.returncode == 0
 
 
+def _provenance_ok(root: object, citation: ThesisDiffCitation, head: str) -> bool:
+    """WR-01: the cited commit must itself have touched the path, carry the cited Jakarta commit
+    date, and be an ancestor of `head`. Only checkable against a local clone."""
+    def run(*args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(["git", *args], cwd=str(root), capture_output=True, text=True)
+
+    touched = run(
+        "diff-tree", "--no-commit-id", "--name-only", "-r", "--root", citation.sha,
+        "--", citation.path,
+    )
+    if touched.returncode != 0 or citation.path not in touched.stdout.split():
+        return False
+    shown = run("show", "-s", "--format=%cI", citation.sha)
+    if shown.returncode != 0:
+        return False
+    date = dt.datetime.fromisoformat(shown.stdout.strip()).astimezone(_JAKARTA).date()
+    if date != citation.date:
+        return False
+    return run("merge-base", "--is-ancestor", citation.sha, head).returncode == 0
+
+
 def resolve_citation(
     citation: ThesisDiffCitation | OverrideCitation | ArtifactCitation,
     *,
@@ -53,7 +77,12 @@ def resolve_citation(
         except subprocess.CalledProcessError:
             return "unverifiable"  # object missing (e.g. shallow clone): never a false pass
         if data is not None:
-            return "resolved"
+            root = getattr(backend, "repo_root", None)
+            if root is None:
+                return "resolved"
+            if not _commit_known(backend, citation.sha):
+                return "unverifiable"
+            return "resolved" if _provenance_ok(root, citation, head) else "unresolved"
         # `git show` reports "path does not exist in <rev>" for a missing OBJECT too, so a None
         # from a local clone is ambiguous. Disambiguate: an absent commit is unverifiable.
         return "unresolved" if _commit_known(backend, citation.sha) else "unverifiable"

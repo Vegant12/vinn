@@ -52,17 +52,65 @@ def _resolve(c: Any, backend: Any = None, overrides: Any = ()) -> CitationStatus
     )
 
 
+def _commit_date(repo: Path, sha: str) -> dt.date:
+    ci = git(repo, "show", "-s", "--format=%cI", sha).strip()
+    return dt.datetime.fromisoformat(ci).astimezone(dt.timezone(dt.timedelta(hours=7))).date()
+
+
+def _td_at(repo: Path, sha: str, path: str = "positions/BBCA.md", date: dt.date | None = None):  # type: ignore[no-untyped-def]
+    return ThesisDiffCitation(
+        type="thesis_diff", sha=sha, path=path, date=date or _commit_date(repo, sha)
+    )
+
+
+def _pos_repo(repo: Path) -> tuple[str, str]:
+    """Returns (sha that added BBCA.md, sha of a later commit that did not touch it)."""
+    (repo / "positions").mkdir()
+    (repo / "positions" / "BBCA.md").write_text("x\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "pos")
+    add = git(repo, "rev-parse", "HEAD").strip()
+    (repo / "other.txt").write_text("y\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "other")
+    return add, git(repo, "rev-parse", "HEAD").strip()
+
+
 def test_thesis_diff_real_repo(scratch_repo: Path) -> None:
-    (scratch_repo / "positions").mkdir()
-    (scratch_repo / "positions" / "BBCA.md").write_text("x\n", encoding="utf-8")
-    git(scratch_repo, "add", "-A")
-    git(scratch_repo, "commit", "-qm", "pos")
-    sha = git(scratch_repo, "rev-parse", "HEAD").strip()
-    first = git(scratch_repo, "rev-parse", "HEAD~1").strip()
+    sha, head = _pos_repo(scratch_repo)
+    first = git(scratch_repo, "rev-parse", "HEAD~2").strip()
     be = LocalCloneBackend(scratch_repo)
-    assert _resolve(_td(sha), be) == "resolved"
-    assert _resolve(_td(first), be) == "unresolved"
-    assert _resolve(_td("0" * 40), be) == "unverifiable"
+
+    def res(c: Any) -> CitationStatus:
+        return resolve_citation(c, backend=be, head=head, overrides=())
+
+    assert res(_td_at(scratch_repo, sha)) == "resolved"
+    assert res(_td_at(scratch_repo, first)) == "unresolved"
+    assert res(_td("0" * 40)) == "unverifiable"
+
+
+def test_thesis_diff_rejects_commit_that_did_not_touch_path(scratch_repo: Path) -> None:
+    _, head = _pos_repo(scratch_repo)  # head commit only added other.txt; BBCA.md exists at it
+    be = LocalCloneBackend(scratch_repo)
+    c = _td_at(scratch_repo, head)
+    assert resolve_citation(c, backend=be, head=head, overrides=()) == "unresolved"
+
+
+def test_thesis_diff_rejects_wrong_date(scratch_repo: Path) -> None:
+    sha, head = _pos_repo(scratch_repo)
+    be = LocalCloneBackend(scratch_repo)
+    c = _td_at(scratch_repo, sha, date=_commit_date(scratch_repo, sha) - dt.timedelta(days=1))
+    assert resolve_citation(c, backend=be, head=head, overrides=()) == "unresolved"
+
+
+def test_thesis_diff_rejects_non_ancestor_of_head(scratch_repo: Path) -> None:
+    sha, head = _pos_repo(scratch_repo)
+    be = LocalCloneBackend(scratch_repo)
+    # head moved back to before the cited commit: sha is not an ancestor of it
+    old_head = git(scratch_repo, "rev-parse", "HEAD~2").strip()
+    c = _td_at(scratch_repo, sha)
+    assert resolve_citation(c, backend=be, head=old_head, overrides=()) == "unresolved"
+    assert resolve_citation(c, backend=be, head=head, overrides=()) == "resolved"
 
 
 def test_override_needs_id_and_date() -> None:

@@ -180,7 +180,15 @@ Plans:
   2. CBDK's pre-sales invalidator is readable through the new manual-disclosure path as its first real consumer
   3. Quarterly fundamental ratios are de-cumulated to discrete quarters (Q4 derived as FY − tw3) before any "N consecutive quarters" invalidator is evaluated
   4. A golden test proves `Q1 + (Q2−Q1) + (Q3−Q2) + (FY−Q3) == FY` against real historical filings
-**Plans**: TBD
+**Plans**: 7 plans in 5 waves
+Plans:
+- [ ] 19-01-PLAN.md — ManualKpiEntry schema, empty ledger/manual_kpis.jsonl, scripts/manual_kpi_entry.py CLI (DATA-19) [wave 1]
+- [ ] 19-02-PLAN.md — Real-payload decumulation fixture, pure decumulate_payloads(), golden Q1+(Q2−Q1)+(Q3−Q2)+(FY−Q3)==FY test (IND-08) [wave 1]
+- [ ] 19-03-PLAN.md — manual_kpis table + idempotent latest-wins ledger loader (DATA-19) [wave 2]
+- [ ] 19-04-PLAN.md — Registry discrete_quarter specs, annualized net_interest_margin_q/credit_cost_q rows, RATIO_ENGINE_VER 1.1.0 (IND-08) [wave 2]
+- [ ] 19-05-PLAN.md — get_manual_kpis idx-data tool, 16-tool pins, A4-only allowlist, _q guidance for A4 (DATA-19, IND-08) [wave 3]
+- [ ] 19-06-PLAN.md — RUNBOOK Phase 19 procedures/limits, live apply/backfill, full suite (DATA-19, IND-08) [wave 4]
+- [ ] 19-07-PLAN.md — Operator checkpoint: real CBDK marketing_sales entry readable via get_manual_kpis (DATA-19) [wave 5]
 
 ### Phase 20: TA Foundation — Confirmed Pivots, Timeframes & Test Harness
 **Goal**: Settle and prove the three decisions every later TA tier inherits — pivot confirmation semantics, higher-timeframe derivation, and the versioning plus walk-forward test discipline — before any TA output exists to retrofit them onto.

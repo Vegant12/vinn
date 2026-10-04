@@ -258,7 +258,7 @@ Also assert `Q1 + (Q2−Q1) + (Q3−Q2) + (FY−Q3) == FY` literally as the road
 | A4 | Cloud Run idx-data DB role needs an explicit per-table SELECT grant for `manual_kpis`. | Runtime State | Tool works locally but fails in Cloud Run if grant is missed. Verify in `scripts/provision_cloud_run_db_role.py`. |
 | A5 | Simple ×4 annualization is adequate (quarters are 90-92 days). | Pitfall 7 | Sub-percent distortion on Q1 (90d) vs Q3 (92d); acceptable for a coarse threshold but should be stated. |
 
-## Open Questions
+## Open Questions (RESOLVED — see 19-CONTEXT.md D-02..D-05)
 
 1. **Annualization (A1)** — operator decision needed. Recommendation: ×4, declared in the policy file, keys suffixed `_q`, description states "annualized".
 2. **KPI naming and basis scope (A2/Pitfall 2)** — recommend required `basis` enum; v1 can restrict to `discrete_quarter` and `point_in_time` and reject cumulative to avoid a second de-cumulation path, with CLI prompt text making the basis explicit.

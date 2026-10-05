@@ -20,12 +20,15 @@ No formula is written in Python. The arithmetic shape is fixed and generic --
 (SUM(numerator) - SUM(numerator_less)) / DENOM -- and which item_keys fill each slot is data
 read from the registry (D-02). A per-ratio branch here would be the if/elif ladder D-02 forbids.
 """
+
 from __future__ import annotations
 
 import argparse
 import datetime as dt
+import re
 import sys
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from decimal import ROUND_HALF_EVEN, Decimal
 from typing import Any, cast
 
@@ -35,6 +38,7 @@ from psycopg.types.json import Jsonb
 from engine.compute.ratio_registry import load_fundamental_ratios, ratios_for_sector, sector_of
 from engine.compute.version import RATIO_ENGINE_VER
 from engine.etl import db
+from engine.etl.financial_items import flow_item_keys
 from engine.schema.fundamental_ratios import (
     FUNDAMENTAL_RATIO_COLUMNS,
     AnyOfGroup,
@@ -229,6 +233,86 @@ def compute_ratios_from_payloads(
             )
             rows.append(row.model_dump())
     return rows
+
+
+MISSING_PERIOD_PREFIX = "missing_period:"
+# discrete quarter n -> (stored cumulative suffix for quarter end, suffix to subtract or None)
+QUARTER_ADJACENCY: dict[int, tuple[str, str | None]] = {
+    1: ("Q1", None),
+    2: ("Q2", "Q1"),
+    3: ("Q3", "Q2"),
+    4: ("FY", "Q3"),
+}
+_STORED_LABEL = re.compile(r"^(\d{4})(FY|Q[1-3])$")
+
+
+@dataclass(frozen=True)
+class DiscreteQuarter:
+    period: str  # 'YYYYQ1'..'YYYYQ4'
+    payload: dict[str, dict[str, object]] | None  # None exactly when missing_periods is non-empty
+    missing_periods: tuple[str, ...]
+
+
+def decumulate_payloads(
+    payloads_by_period: Mapping[str, Mapping[str, Mapping[str, object]]],
+    *,
+    flow_keys: frozenset[str] | None = None,
+) -> dict[str, DiscreteQuarter]:
+    """Turn stored cumulative (YTD) filings into discrete quarters. Pure, Decimal-exact.
+
+    - Flow (IS/CF) keys: Q1=tw1, Q2=tw2-tw1, Q3=tw3-tw2, Q4=FY-tw3. Nil counts as 0 when the
+      other side has a value; negatives are never clamped (RESEARCH Pitfall 9). A key absent
+      from the previous cumulative payload is omitted so evaluate_ratio names the gap.
+    - The input `prior_value` is NEVER read (Pitfall 5): in a cumulative filing it is the
+      prior-YEAR YTD figure, not the prior quarter. Flow outputs carry prior_value None.
+    - Instant keys: value is the quarter-end balance; prior_value is the opening balance, the
+      previous stored period's value (Q1 <- prior year FY), so averaged denominators average
+      quarter-open and quarter-close (Pitfall 6). No prior-year FY -> None.
+    - A missing adjacent stored period yields payload None and named
+      `missing_period:<label>` entries, never a guessed value (Pitfall 8).
+    """
+    keys_flow = flow_keys if flow_keys is not None else flow_item_keys()
+    years = sorted(
+        {m.group(1) for label in payloads_by_period if (m := _STORED_LABEL.match(label))}
+    )
+    out: dict[str, DiscreteQuarter] = {}
+    for y in years:
+        for n in (1, 2, 3, 4):
+            cur_suffix, prev_suffix = QUARTER_ADJACENCY[n]
+            required = ([f"{y}{prev_suffix}"] if prev_suffix else []) + [f"{y}{cur_suffix}"]
+            period = f"{y}Q{n}"
+            missing = tuple(
+                f"{MISSING_PERIOD_PREFIX}{p}" for p in required if p not in payloads_by_period
+            )
+            if missing:
+                out[period] = DiscreteQuarter(period, None, missing)
+                continue
+            cur = payloads_by_period[f"{y}{cur_suffix}"]
+            prev = payloads_by_period[f"{y}{prev_suffix}"] if prev_suffix else None
+            opening_label = f"{int(y) - 1}FY" if n == 1 else f"{y}{prev_suffix}"
+            opening = payloads_by_period.get(opening_label)
+            result: dict[str, dict[str, object]] = {}
+            for key, entry in cur.items():
+                if key in keys_flow:
+                    if prev is not None and key not in prev:
+                        continue
+                    cur_v = _entry_value(entry, prior=False)
+                    prev_v = _entry_value(prev[key], prior=False) if prev is not None else None
+                    if cur_v is None and prev_v is None:
+                        result[key] = {"value": None, "prior_value": None}
+                    else:
+                        diff = (cur_v or Decimal(0)) - (prev_v or Decimal(0))
+                        result[key] = {"value": str(diff), "prior_value": None}
+                else:
+                    opening_entry = opening.get(key) if opening is not None else None
+                    result[key] = {
+                        "value": entry.get("value"),
+                        "prior_value": opening_entry.get("value")
+                        if opening_entry is not None
+                        else None,
+                    }
+            out[period] = DiscreteQuarter(period, result, ())
+    return dict(sorted(out.items()))
 
 
 # ---------------------------------------------------------------------------

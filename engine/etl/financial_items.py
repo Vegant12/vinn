@@ -28,6 +28,7 @@ and does not file ProvisionDuringTheYearofAllowanceforImpairmentLossesonLoans ei
 BANK_ITEMS is now verified against both banks' real filings, and the divergences are
 recorded in KNOWN_GAPS and in the comments on the affected entries rather than hidden.
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -73,7 +74,6 @@ BANK_ITEMS: tuple[FinancialItem, ...] = (
     # used generically for conventional banks too, confirmed live.
     FinancialItem("npl_gross_ratio", "idx-cor:NonPerformingFinancingGross", "RATIO", "ratio"),
     FinancialItem("npl_net_ratio", "idx-cor:NonPerformingFinancingNet", "RATIO", "ratio"),
-
     # --- 999.1 / NIM denominator. "Average earning assets" is NOT a single filed tag
     # (999.1-RESEARCH.md Pitfall 1, confirmed: no idx-cor:EarningAssets exists in either
     # bank's filing). It is a basket the ratio registry sums. Each component below is a
@@ -124,7 +124,6 @@ BANK_ITEMS: tuple[FinancialItem, ...] = (
     # A nil-filed component contributes 0 to the basket -- see engine/compute/ratios.py.
     FinancialItem("government_bonds", "idx-cor:GovernmentBonds", "BS", "IDR"),
     FinancialItem("other_financial_assets", "idx-cor:OtherFinancialAssets", "BS", "IDR"),
-
     # --- 999.1 / CASA numerator and denominator. The COMPONENT pairs, not the aggregates
     # already mapped above as current_accounts/savings_deposits/time_deposits: BBRI files
     # NONE of those three aggregates, only these six components (measured 2026-08-27 against
@@ -139,13 +138,10 @@ BANK_ITEMS: tuple[FinancialItem, ...] = (
     ),
     FinancialItem("savings_third_parties", "idx-cor:SavingsThirdParties", "BS", "IDR"),
     FinancialItem("savings_related_parties", "idx-cor:SavingsRelatedParties", "BS", "IDR"),
-    FinancialItem(
-        "time_deposits_third_parties", "idx-cor:TimeDepositsThirdParties", "BS", "IDR"
-    ),
+    FinancialItem("time_deposits_third_parties", "idx-cor:TimeDepositsThirdParties", "BS", "IDR"),
     FinancialItem(
         "time_deposits_related_parties", "idx-cor:TimeDepositsRelatedParties", "BS", "IDR"
     ),
-
     # --- 999.1 / credit-cost numerator. BOTH are typed "IS", deliberately: 999.1-01's
     # context selection resolves an IS item against CurrentYearDuration, which is what makes
     # these the period PROVISIONING CHARGE rather than the cumulative balance-sheet
@@ -175,10 +171,7 @@ GENERAL_ITEMS: tuple[FinancialItem, ...] = (
     FinancialItem("gross_profit", "idx-cor:GrossProfit", "IS", "IDR"),
     FinancialItem("real_estate_assets", "idx-cor:RealEstateAssets", "BS", "IDR"),
     FinancialItem("land", "idx-cor:Land", "BS", "IDR"),
-    FinancialItem(
-        "land_under_development", "idx-cor:LandUnderDevelopmentInventory", "BS", "IDR"
-    ),
-
+    FinancialItem("land_under_development", "idx-cor:LandUnderDevelopmentInventory", "BS", "IDR"),
     # --- 999.1 / net-gearing numerator: the interest-bearing debt basket. There is no single
     # aggregate debt tag. idx-cor:TotalBankLoanGross LOOKS like one and is NOT: it occurs 180
     # times in CBDK's filing, entirely in dimensional per-lender/per-currency note-schedule
@@ -210,9 +203,7 @@ GENERAL_ITEMS: tuple[FinancialItem, ...] = (
         "BS",
         "IDR",
     ),
-    FinancialItem(
-        "long_term_medium_term_notes", "idx-cor:LongTermMediumTermNotes", "BS", "IDR"
-    ),
+    FinancialItem("long_term_medium_term_notes", "idx-cor:LongTermMediumTermNotes", "BS", "IDR"),
     FinancialItem(
         "current_maturities_finance_lease",
         "idx-cor:CurrentMaturitiesOfFinanceLeaseLiabilities",
@@ -256,3 +247,16 @@ def items_for_ticker(ticker: str) -> frozenset[FinancialItem]:
 
 def statement_of(item: FinancialItem) -> Statement:
     return item.statement
+
+
+# IND-08: statements whose CurrentYearDuration values are year-to-date CUMULATIVE in IDX
+# quarterly filings (measured: BBCA 2025 interest income tw1 24.37T -> FY 98.91T).
+FLOW_STATEMENTS: frozenset[Statement] = frozenset({"IS", "CF"})
+
+
+def flow_item_keys() -> frozenset[str]:
+    return frozenset(
+        i.item_key
+        for i in (*COMMON_ITEMS, *BANK_ITEMS, *GENERAL_ITEMS)
+        if i.statement in FLOW_STATEMENTS
+    )

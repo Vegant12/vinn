@@ -109,5 +109,5 @@ def pg_conn():  # type: ignore[no-untyped-def]
         conn.execute(
             "TRUNCATE ohlcv, flow, index_daily, ticker_flags, announcements, corporate_actions, "
             "financials, ownership, macro, etl_run_log, price_reconciliation, indicators, "
-            "trigger_runs, triggers, risk_verdicts"
+            "trigger_runs, triggers, risk_verdicts, manual_kpis"
         )

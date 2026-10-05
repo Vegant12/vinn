@@ -28,6 +28,7 @@ FACT_TABLES_REQUIRING_SOURCE_AS_OF = (
     "trigger_runs",
     "triggers",
     "risk_verdicts",
+    "manual_kpis",
 )
 
 FACT_TABLES_WITH_PRIMARY_KEY = FACT_TABLES_REQUIRING_SOURCE_AS_OF
@@ -161,3 +162,14 @@ def test_schema_applies_and_reapplies_cleanly(pg_conn) -> None:  # type: ignore[
             "INSERT INTO ohlcv (ticker, ts, open, high, low, close, volume, value, as_of) "
             "VALUES ('BBCA', '2026-01-02', 1, 1, 1, 1, 1, 1, '2026-01-02')"
         )
+
+
+def test_conftest_truncates_manual_kpis() -> None:
+    conftest_path = Path(__file__).resolve().parent / "conftest.py"
+    assert "manual_kpis" in conftest_path.read_text(encoding="utf-8")
+
+
+def test_manual_kpis_refuses_cumulative_basis() -> None:
+    body = table_body("manual_kpis")
+    assert "manual_kpis_basis_known" in body
+    assert "'discrete_quarter', 'point_in_time'" in body

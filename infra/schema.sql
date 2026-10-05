@@ -413,3 +413,30 @@ CREATE TABLE IF NOT EXISTS fundamental_ratios (
 );
 CREATE INDEX IF NOT EXISTS fundamental_ratios_ticker_key
     ON fundamental_ratios (ticker, ratio_key);
+
+-- Phase 19 / DATA-19: manual_kpis
+-- Operator-entered disclosed KPIs that are not XBRL facts (CBDK marketing sales, SEED-002).
+-- git ledger/manual_kpis.jsonl is authoritative; this table is a derived cache loaded by
+-- `python -m engine.etl.manual_kpis` (no dual-write). Read by idx-data `get_manual_kpis`.
+-- Cloud Run's read role is covered by scripts/provision_cloud_run_db_role.py's
+-- GRANT SELECT ON ALL TABLES + ALTER DEFAULT PRIVILEGES (no per-table grant here).
+CREATE TABLE IF NOT EXISTS manual_kpis (
+    ticker         TEXT NOT NULL,
+    kpi_key        TEXT NOT NULL,
+    period         TEXT NOT NULL,          -- '2026Q2' | '2026FY', same vocabulary as financials.period
+    basis          TEXT NOT NULL,
+    value          NUMERIC(24,6) NOT NULL,
+    unit           TEXT NOT NULL,
+    disclosed_on   DATE NOT NULL,
+    source_title   TEXT NOT NULL,
+    source_url     TEXT NOT NULL,
+    entered_at     TIMESTAMPTZ NOT NULL,
+    entered_reason TEXT NOT NULL,
+    source         TEXT NOT NULL,
+    as_of          DATE NOT NULL,          -- = disclosed_on: the date the fact became known
+    ingested_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (ticker, kpi_key, period),
+    -- D-03: cumulative/YTD values are rejected upstream; the table refuses them too.
+    CONSTRAINT manual_kpis_basis_known CHECK (basis IN ('discrete_quarter', 'point_in_time'))
+);
+CREATE INDEX IF NOT EXISTS manual_kpis_ticker_period ON manual_kpis (ticker, period DESC);

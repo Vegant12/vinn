@@ -31,7 +31,8 @@ from mcp_servers.idx_data.tools.corporate import _to_float
 class FundamentalRatio(BaseModel):
     model_config = ConfigDict(extra="forbid")
     period: str  # '2025FY' | '2025Q1' | ...
-    ratio_key: str  # 'net_interest_margin' | 'casa_ratio' | 'credit_cost' | 'net_gearing'
+    ratio_key: str  # 'net_interest_margin' | 'casa_ratio' | 'credit_cost' | 'net_gearing' |
+    # 'net_interest_margin_q' | 'credit_cost_q'
     value: float | None  # NULL when an input was missing -- see missing_inputs
     missing_inputs: list[str]  # non-empty exactly when value is None; a gap is a typed value
     engine_ver: str  # RATIO_ENGINE_VER at compute time
@@ -59,8 +60,12 @@ def register(mcp: FastMCP) -> None:
         components according to policy/fundamental-ratios.yml. Cite them; do not recompute
         them from get_financials components.
 
-        Bank tickers carry net_interest_margin, casa_ratio and credit_cost; every other ticker
-        carries net_gearing. A `value` of null is a real gap, not a zero -- `missing_inputs`
+        Bank tickers carry net_interest_margin, casa_ratio and credit_cost; for those keys a
+        YYYYQ1-Q3 period is CUMULATIVE year-to-date (as filed). net_interest_margin_q and
+        credit_cost_q are annualized (x4) DISCRETE-quarter values for YYYYQ1-Q4, de-cumulated
+        from the filings in code (Q4 = full year minus nine months) -- use these for
+        quarter-on-quarter or "N consecutive quarters" reads. Every other ticker carries
+        net_gearing. A `value` of null is a real gap, not a zero -- `missing_inputs`
         names the input that was unavailable for that period.
         """
         limit = min(periods * 4, MAX_SERIES_ROWS)

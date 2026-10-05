@@ -204,7 +204,7 @@ def _real_server_tool_names() -> dict[str, frozenset[str]]:
                     "get_quote", "get_ohlcv", "get_indicators", "get_flags", "get_flow",
                     "get_ownership", "get_macro", "get_index", "get_financials",
                     "get_announcements", "get_corporate_actions", "get_fundamental_ratios",
-                    "get_peers", "get_triggers", "get_risk_report",
+                    "get_peers", "get_triggers", "get_risk_report", "get_manual_kpis",
                 }
             ),
             "idx-journal": frozenset(
@@ -399,6 +399,25 @@ def test_only_a4_may_cite_computed_fundamental_ratios() -> None:
         f"get_fundamental_ratios is allowlisted for {holders}; 999.1 scoped it to A4 alone. "
         "Adding another holder is a deliberate decision that belongs in a plan, not a diff."
     )
+
+
+def test_only_a4_may_cite_manual_kpis() -> None:
+    """Phase 19 / DATA-19. Operator-entered KPIs are disclosure evidence, so like the computed
+    ratios they belong to A4 alone."""
+    tool_name = "get_manual_kpis"
+    holders = [
+        stem for stem in ALL_AGENT_IDS if f"mcp__idx-data__{tool_name}" in _tools(stem)
+    ]
+    assert holders == ["a4"], (
+        f"get_manual_kpis is allowlisted for {holders}; Phase 19 (DATA-19) scoped it to A4 "
+        "alone. Adding another holder is a deliberate decision that belongs in a plan."
+    )
+
+
+def test_a4_prompt_names_discrete_quarter_keys() -> None:
+    body = _body("a4")
+    for needle in ("net_interest_margin_q", "credit_cost_q", "get_manual_kpis"):
+        assert needle in body, f"a4 prompt must name {needle}"
 
 
 def test_a4_forbids_self_computed_ratios() -> None:

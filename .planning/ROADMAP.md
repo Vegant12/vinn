@@ -186,7 +186,7 @@ Plans:
 - [x] 19-02-PLAN.md — Real-payload decumulation fixture, pure decumulate_payloads(), golden Q1+(Q2−Q1)+(Q3−Q2)+(FY−Q3)==FY test (IND-08) [wave 1]
 - [x] 19-03-PLAN.md — manual_kpis table + idempotent latest-wins ledger loader (DATA-19) [wave 2]
 - [x] 19-04-PLAN.md — Registry discrete_quarter specs, annualized net_interest_margin_q/credit_cost_q rows, RATIO_ENGINE_VER 1.1.0 (IND-08) [wave 2]
-- [ ] 19-05-PLAN.md — get_manual_kpis idx-data tool, 16-tool pins, A4-only allowlist, _q guidance for A4 (DATA-19, IND-08) [wave 3]
+- [x] 19-05-PLAN.md — get_manual_kpis idx-data tool, 16-tool pins, A4-only allowlist, _q guidance for A4 (DATA-19, IND-08) [wave 3]
 - [ ] 19-06-PLAN.md — RUNBOOK Phase 19 procedures/limits, live apply/backfill, full suite (DATA-19, IND-08) [wave 4]
 - [ ] 19-07-PLAN.md — Operator checkpoint: real CBDK marketing_sales entry readable via get_manual_kpis (DATA-19) [wave 5]
 
@@ -292,7 +292,7 @@ Plans:
 | 16. idx-journal to Cloud Run (GraphQLBackend cutover) | 13/13 | Complete    | 2026-10-02 |
 | 17. Concentration Cap Removal | 4/4 | Complete    | 2026-10-02 |
 | 18. Reflection & Lessons Agent | 8/8 | Complete    | 2026-10-03 |
-| 19. Backlog Seeds — Manual Disclosure & Quarterly De-cumulation | 4/7 | In Progress|  |
+| 19. Backlog Seeds — Manual Disclosure & Quarterly De-cumulation | 5/7 | In Progress|  |
 | 20. TA Foundation — Confirmed Pivots, Timeframes & Test Harness | 0/TBD | Not started | - |
 | 21. TA Tier 1 — Market Structure & Levels | 0/TBD | Not started | - |
 | 22. TA Tier 2 — Chart Patterns | 0/TBD | Not started | - |

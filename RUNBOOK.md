@@ -1531,6 +1531,11 @@ ratio_key) DO UPDATE` overwrites every column including `engine_ver`, so rerunni
     uv run python -m engine.compute.ratios --tickers BBCA,BBRI,CBDK --dry-run   # inspect first
     uv run python -m engine.compute.ratios --tickers BBCA,BBRI,CBDK
 
+The annualized discrete-quarter rows (`net_interest_margin_q`, `credit_cost_q`, Phase 19 /
+IND-08) de-cumulate across adjacent periods, so run `_q` backfills WITHOUT `--periods`. A
+`--periods`-filtered run deliberately skips `_q` rows rather than upserting spurious
+`missing_period` gaps over good ones.
+
 **Add a ratio.** This is a config change, not a code change:
 
 1. Add the raw components to `engine/etl/financial_items.py` if they are not already mapped,

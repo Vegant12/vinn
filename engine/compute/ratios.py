@@ -204,6 +204,7 @@ def compute_ratios_from_payloads(
     ticker: str,
     registry: RatiosFile,
     as_of: dt.date,
+    include_discrete_quarter: bool = True,
 ) -> list[dict[str, object]]:
     """PURE -- no I/O, no database access, so engine/tests/test_ratios.py exercises this
     exact arithmetic against fixture-derived payloads with no live Postgres (CI has none,
@@ -212,6 +213,12 @@ def compute_ratios_from_payloads(
     `payloads_by_period` maps a period label ('2025FY') to that period's payload entries
     MERGED across the IS/BS/CF/RATIO statement rows -- item_keys are unique across
     statements, so a flat merge is lossless.
+
+    Also emits the registry's annualized discrete-quarter (`*_q`) rows (IND-08), keyed
+    YYYYQ1..Q4, after the per-period rows. Existing keys' YYYYQ1-Q3 rows remain cumulative
+    year-to-date by construction. Pass `include_discrete_quarter=False` when the payloads are a
+    filtered subset of periods: de-cumulation needs the adjacent periods, and a partial view
+    would produce spurious missing_period gap rows.
     """
     sector = sector_of(ticker)
     definitions = ratios_for_sector(registry, sector)
@@ -232,6 +239,12 @@ def compute_ratios_from_payloads(
                 as_of=as_of,
             )
             rows.append(row.model_dump())
+    if include_discrete_quarter:
+        rows.extend(
+            compute_discrete_quarter_rows(
+                payloads_by_period, ticker=ticker, registry=registry, as_of=as_of
+            )
+        )
     return rows
 
 
@@ -315,6 +328,53 @@ def decumulate_payloads(
     return dict(sorted(out.items()))
 
 
+def compute_discrete_quarter_rows(
+    payloads_by_period: Mapping[str, Mapping[str, Mapping[str, object]]],
+    *,
+    ticker: str,
+    registry: RatiosFile,
+    as_of: dt.date,
+) -> list[dict[str, object]]:
+    """PURE. IND-08 / D-02: annualized (x4) discrete-quarter rows for every registry ratio that
+    declares `discrete_quarter`, computed from de-cumulated components (never by subtracting
+    ratio values). A quarter whose adjacent stored period is missing is a NULL row naming
+    `missing_period:YYYYQn`."""
+    definitions = [
+        d for d in ratios_for_sector(registry, sector_of(ticker)) if d.discrete_quarter is not None
+    ]
+    if not definitions:
+        return []
+    quarters = decumulate_payloads(payloads_by_period)
+    rows: list[dict[str, object]] = []
+    for period in sorted(quarters):
+        dq = quarters[period]
+        for definition in definitions:
+            spec = definition.discrete_quarter
+            assert spec is not None
+            value: Decimal | None
+            if dq.payload is None:
+                value, missing = None, dq.missing_periods
+            else:
+                value, missing = evaluate_ratio(definition, dq.payload)
+                if value is not None:
+                    value = (value * Decimal(spec.annualize)).quantize(
+                        RATIO_QUANTUM, rounding=ROUNDING
+                    )
+            rows.append(
+                FundamentalRatioRow(
+                    ticker=ticker,
+                    period=dq.period,
+                    ratio_key=spec.key,
+                    value=value,
+                    missing_inputs=missing,
+                    engine_ver=RATIO_ENGINE_VER,
+                    source="COMPUTED",
+                    as_of=as_of,
+                ).model_dump()
+            )
+    return rows
+
+
 # ---------------------------------------------------------------------------
 # DB shell layer
 # ---------------------------------------------------------------------------
@@ -353,12 +413,20 @@ def compute_ratios(
     compute_ratios_from_payloads. Contains no arithmetic of its own -- see
     test_compute_ratios_matches_compute_ratios_from_payloads.
 
+    `_q` (discrete-quarter) rows need every adjacent period, so they are emitted only when
+    `periods` is None. A `--periods`-filtered run skips them rather than upserting spurious
+    missing_period gap rows over good ones: run `_q` backfills WITHOUT `--periods`.
+
     `as_of` defaults to `dt.date.today()` only when the caller passes none."""
     resolved_as_of = as_of if as_of is not None else dt.date.today()
     resolved_registry = registry if registry is not None else load_fundamental_ratios()
     payloads_by_period = load_payloads(conn, ticker=ticker, periods=periods)
     return compute_ratios_from_payloads(
-        payloads_by_period, ticker=ticker, registry=resolved_registry, as_of=resolved_as_of
+        payloads_by_period,
+        ticker=ticker,
+        registry=resolved_registry,
+        as_of=resolved_as_of,
+        include_discrete_quarter=periods is None,
     )
 
 

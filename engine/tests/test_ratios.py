@@ -241,7 +241,12 @@ def test_missing_prior_period_nulls_an_averaged_ratio() -> None:
 @bbca_only
 @cbdk_only
 def test_bank_ticker_yields_three_ratios_and_general_yields_one() -> None:
-    bbca_rows = _rows_for("BBCA", "2025FY", _bbca_payload())
+    # IND-08: `_q` discrete-quarter rows are additive; this test pins the per-period keys.
+    bbca_rows = [
+        r
+        for r in _rows_for("BBCA", "2025FY", _bbca_payload())
+        if not str(r["ratio_key"]).endswith("_q")
+    ]
     cbdk_rows = _rows_for("CBDK", "2025Q3", _cbdk_payload())
     assert len(bbca_rows) == 3
     assert len(cbdk_rows) == 1

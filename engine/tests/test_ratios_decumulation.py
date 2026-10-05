@@ -10,7 +10,7 @@ import importlib.util
 import json
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -204,3 +204,120 @@ def test_fixture_matches_var_raw_extraction() -> None:
     assert mod.render(mod.build_fixture(REPO_ROOT / "var" / "raw")) == mod.FIXTURE_PATH.read_text(
         encoding="utf-8"
     )
+
+
+# --- Plan 19-04: annualized discrete-quarter ratio rows -------------------------------------
+
+import datetime as dt  # noqa: E402
+
+from engine.compute.ratio_registry import load_fundamental_ratios  # noqa: E402
+from engine.compute.ratios import (  # noqa: E402
+    RATIO_QUANTUM,
+    ROUNDING,
+    compute_discrete_quarter_rows,
+    compute_ratios_from_payloads,
+    evaluate_ratio,
+)
+from engine.schema.fundamental_ratios import FundamentalRatioRow  # noqa: E402
+
+_AS_OF = dt.date(2026, 10, 4)
+_Q_KEYS = {"net_interest_margin_q", "credit_cost_q"}
+
+
+def _all_rows(ticker: str) -> list[dict[str, object]]:
+    return compute_ratios_from_payloads(
+        _payloads(ticker), ticker=ticker, registry=load_fundamental_ratios(), as_of=_AS_OF
+    )
+
+
+def _q_rows(rows: list[dict[str, object]]) -> list[dict[str, object]]:
+    return [r for r in rows if r["ratio_key"] in _Q_KEYS]
+
+
+@pytest.mark.parametrize("ticker", ["BBCA", "BBRI"])
+def test_q_rows_count_and_gaps(ticker: str) -> None:
+    q = _q_rows(_all_rows(ticker))
+    assert len(q) == 16
+    for r in q:
+        assert str(r["period"]).count("Q") == 1 and str(r["period"])[4] == "Q"
+        assert r["engine_ver"] == "1.1.0"
+        FundamentalRatioRow.model_validate(r)
+    for r in q:
+        if r["period"] in ("2024Q1", "2024Q2"):
+            assert r["value"] is None
+            assert r["missing_inputs"] == ("missing_period:2024Q1",)
+
+
+def test_existing_keys_unchanged_by_q_rows() -> None:
+    registry = load_fundamental_ratios()
+    payloads = _payloads("BBCA")
+    rows = [r for r in _all_rows("BBCA") if r["ratio_key"] not in _Q_KEYS]
+    expected = []
+    for period in sorted(payloads):
+        for d in registry.ratios:
+            if d.sector == "BANK":
+                v, m = evaluate_ratio(d, payloads[period])
+                expected.append((period, d.key, v, tuple(m)))
+    got = [(r["period"], r["ratio_key"], r["value"], r["missing_inputs"]) for r in rows]
+    assert sorted(got, key=str) == sorted(expected, key=str)
+
+
+def test_bbca_2025_annualized_ranges() -> None:
+    q = {(r["ratio_key"], r["period"]): r["value"] for r in _q_rows(_all_rows("BBCA"))}
+    for n in (1, 2, 3, 4):
+        nim = q[("net_interest_margin_q", f"2025Q{n}")]
+        cc = q[("credit_cost_q", f"2025Q{n}")]
+        assert isinstance(nim, Decimal) and Decimal("0.04") < nim < Decimal("0.09")
+        assert isinstance(cc, Decimal) and Decimal(0) < cc < Decimal("0.03")
+
+
+def test_q_value_equals_annualized_evaluate_ratio() -> None:
+    registry = load_fundamental_ratios()
+    nim_def = next(r for r in registry.ratios if r.key == "net_interest_margin")
+    dq = decumulate_payloads(_payloads("BBCA"))["2025Q2"]
+    assert dq.payload is not None
+    raw, _ = evaluate_ratio(nim_def, dq.payload)
+    assert raw is not None
+    expected = (raw * 4).quantize(RATIO_QUANTUM, rounding=ROUNDING)
+    got = {(r["ratio_key"], r["period"]): r["value"] for r in _all_rows("BBCA")}
+    assert got[("net_interest_margin_q", "2025Q2")] == expected
+
+
+def test_general_ticker_has_no_q_rows() -> None:
+    rows = compute_discrete_quarter_rows(
+        {"2025Q3": {}}, ticker="CBDK", registry=load_fundamental_ratios(), as_of=_AS_OF
+    )
+    assert rows == []
+
+
+def test_filtered_run_never_writes_q_gap_rows(monkeypatch: pytest.MonkeyPatch) -> None:
+    from engine.compute import ratios as ratios_module
+
+    full = _payloads("BBCA")
+
+    def _fake(conn: object, *, ticker: str, periods: object = None) -> Payloads:
+        if periods is None:
+            return full
+        return {p: v for p, v in full.items() if p in cast("tuple[str, ...]", periods)}
+
+    monkeypatch.setattr(ratios_module, "load_payloads", _fake)
+    rows = ratios_module.compute_ratios(
+        object(),  # type: ignore[arg-type]
+        ticker="BBCA",
+        periods=("2025FY",),
+        as_of=_AS_OF,
+        registry=load_fundamental_ratios(),
+    )
+    assert rows and not _q_rows(rows)
+    unfiltered = ratios_module.compute_ratios(
+        object(),  # type: ignore[arg-type]
+        ticker="BBCA",
+        as_of=_AS_OF,
+        registry=load_fundamental_ratios(),
+    )
+    assert len(_q_rows(unfiltered)) == 16
+
+
+def test_q_rows_snapshot(snapshot: Any) -> None:
+    out = _q_rows(_all_rows("BBCA")) + _q_rows(_all_rows("BBRI"))
+    assert out == snapshot

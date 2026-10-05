@@ -182,7 +182,7 @@ Plans:
   4. A golden test proves `Q1 + (Q2−Q1) + (Q3−Q2) + (FY−Q3) == FY` against real historical filings
 **Plans**: 7 plans in 5 waves
 Plans:
-- [ ] 19-01-PLAN.md — ManualKpiEntry schema, empty ledger/manual_kpis.jsonl, scripts/manual_kpi_entry.py CLI (DATA-19) [wave 1]
+- [x] 19-01-PLAN.md — ManualKpiEntry schema, empty ledger/manual_kpis.jsonl, scripts/manual_kpi_entry.py CLI (DATA-19) [wave 1]
 - [ ] 19-02-PLAN.md — Real-payload decumulation fixture, pure decumulate_payloads(), golden Q1+(Q2−Q1)+(Q3−Q2)+(FY−Q3)==FY test (IND-08) [wave 1]
 - [ ] 19-03-PLAN.md — manual_kpis table + idempotent latest-wins ledger loader (DATA-19) [wave 2]
 - [ ] 19-04-PLAN.md — Registry discrete_quarter specs, annualized net_interest_margin_q/credit_cost_q rows, RATIO_ENGINE_VER 1.1.0 (IND-08) [wave 2]
@@ -292,7 +292,7 @@ Plans:
 | 16. idx-journal to Cloud Run (GraphQLBackend cutover) | 13/13 | Complete    | 2026-10-02 |
 | 17. Concentration Cap Removal | 4/4 | Complete    | 2026-10-02 |
 | 18. Reflection & Lessons Agent | 8/8 | Complete    | 2026-10-03 |
-| 19. Backlog Seeds — Manual Disclosure & Quarterly De-cumulation | 0/TBD | Not started | - |
+| 19. Backlog Seeds — Manual Disclosure & Quarterly De-cumulation | 1/7 | In Progress|  |
 | 20. TA Foundation — Confirmed Pivots, Timeframes & Test Harness | 0/TBD | Not started | - |
 | 21. TA Tier 1 — Market Structure & Levels | 0/TBD | Not started | - |
 | 22. TA Tier 2 — Chart Patterns | 0/TBD | Not started | - |

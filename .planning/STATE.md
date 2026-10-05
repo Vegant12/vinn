@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v2.0
 milestone_name: Cloud, Technical Depth & Idea Generation
-status: verifying
-stopped_at: Completed 18-08-PLAN.md
-last_updated: "2026-10-03T07:14:01.241Z"
-last_activity: 2026-10-03
+status: executing
+stopped_at: Completed 19-01-PLAN.md
+last_updated: "2026-10-05T02:26:46.482Z"
+last_activity: 2026-10-05
 progress:
   total_phases: 15
   completed_phases: 6
-  total_plans: 46
-  completed_plans: 46
-  percent: 100
+  total_plans: 53
+  completed_plans: 47
+  percent: 89
 ---
 
 # Project State
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-08-05)
 
 **Core value:** Never lose a thesis or the reasoning behind it — every position has a written, falsifiable rationale in git, and every rated call is logged so decision quality becomes measurable rather than remembered.
-**Current focus:** Phase 18 — reflection-lessons-agent
+**Current focus:** Phase 19 — backlog-seeds-manual-disclosure-quarterly-de-cumulation
 
 ## Current Position
 
-Phase: 19
-Plan: Not started
-Status: Phase complete — ready for verification
-Last activity: 2026-10-03
+Phase: 19 (backlog-seeds-manual-disclosure-quarterly-de-cumulation) — EXECUTING
+Plan: 2 of 7
+Status: Ready to execute
+Last activity: 2026-10-05
 
 Blocker for CLOUD-07 (new finding, supersedes 14-09's "baseline unhealthy" framing): the ihsg
 debug session was resolved by developer decision, but `launchctl print gui/$(id -u)/com.idxresearch.dailyengine`
@@ -88,6 +88,7 @@ Progress: [████████░░] 90%
 | Phase 18 P06 | 10min | 2 tasks | 5 files |
 | Phase 18 P07 | 25min | 2 tasks | 4 files |
 | Phase 18 P08 | operator-gated | 2 tasks | 1 files |
+| Phase 19 P01 | 10min | 2 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -129,6 +130,7 @@ Recent decisions affecting current work:
 - [Phase 18]: write_lessons re-derives floor/banner/citations at verified head; get_lessons omits citations
 - [Phase 18]: reflect is a non-pipeline agent; AgentId/ANALYST_IDS/_AGENT_IDS unchanged
 - [Phase 18]: reflect launched via existing dispatch.build_argv; no-prose runs write in-process without model spend
+- [Phase 19]: Manual KPI ledger separate from ACCESS-06; cumulative YTD rejected at schema (D-01, D-03)
 
 ### Pending Todos
 
@@ -183,8 +185,8 @@ Items acknowledged and deferred at v1.0 milestone close on 2026-09-12 (see `.pla
 
 ## Session Continuity
 
-Last session: 2026-10-03T07:09:50.076Z
-Stopped at: Completed 18-08-PLAN.md
+Last session: 2026-10-05T02:26:46.478Z
+Stopped at: Completed 19-01-PLAN.md
 Resume file: None
 
 Next action: on the Mac, diagnose/re-register `com.idxresearch.dailyengine` (RUNBOOK Phase 7 alert

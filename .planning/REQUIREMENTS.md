@@ -123,7 +123,7 @@
 
 ### Backlog Seeds
 
-- [ ] **DATA-19**: A general manual-disclosure entry path exists — a Pydantic-validated prompt / validate / append / commit CLI mirroring `scripts/manual_disclosure_entry.py`, plus an ETL loader and an MCP read tool — with CBDK's pre-sales invalidator as its first consumer (SEED-002)
+- [x] **DATA-19**: A general manual-disclosure entry path exists — a Pydantic-validated prompt / validate / append / commit CLI mirroring `scripts/manual_disclosure_entry.py`, plus an ETL loader and an MCP read tool — with CBDK's pre-sales invalidator as its first consumer (SEED-002)
 - [ ] **IND-08**: Quarterly fundamental ratios are de-cumulated to discrete quarters before any "N consecutive quarters" invalidator is evaluated, with Q4 derived as FY − tw3 and a golden test proving `Q1 + (Q2−Q1) + (Q3−Q2) + (FY−Q3) == FY` (SEED-003)
 
 ## Deferred Requirements

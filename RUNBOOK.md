@@ -1560,3 +1560,63 @@ IND-08) de-cumulate across adjacent periods, so run `_q` backfills WITHOUT `--pe
 | 6 | **`government_bonds` and `other_financial_assets` are filed nil by BBRI.** BBRI carries the same economics inside `marketable_securities_related_parties`. | BBRI's NIM denominator is composed differently from BBCA's even though both use the same registry entry. Cross-bank NIM comparison is approximate. | A nil-filed component contributes zero by design; the alternative (a per-ticker basket) would put ticker-specific logic back into what D-02 made data. |
 | 7 | **Quarterly filings are unverified against these mappings.** Every fixture in the repo is an FY (`audit`) filing. The IDX/Fujitsu generator uses the same context vocabulary for quarterlies, but this has not been measured. | A quarterly period could produce unexpected `missing_inputs`. BBCA's invalidator says "for two consecutive quarters", so quarterly correctness matters. | The 999.1-07 backfill runs over every cached period including quarterlies; check its output for unexpected gaps and record what you find here. |
 | 8 | **DSVC-01's requirement text does not mention fundamental ratios.** `get_fundamental_ratios` is additive beyond DSVC-01's enumerated 13 domains and is deliberately not claimed under it. | The requirements traceability table has no row for this tool. | Phase 999.1 was logged from a Phase 9 sign-off follow-up, bypassing the requirements pass. Retrofitting a REQ-ID was considered and declined (999.1-RESEARCH.md Open Question 3). |
+
+### Procedures (Phase 19)
+
+**Apply the manual_kpis table.** Use the schema-apply command from the "Applying the schema" step earlier in this runbook; the `manual_kpis` DDL is `CREATE TABLE IF NOT EXISTS`, so it is safe to rerun against local Postgres or Neon.
+
+```bash
+psql "$IDX_POSTGRES_DSN" -f infra/schema.sql
+```
+
+**Record a disclosed KPI (DATA-19).** Run the entry script. `basis` must be `discrete_quarter` or `point_in_time`. Cumulative year-to-date figures are rejected: convert a YTD figure to the discrete quarter yourself from the cited documents and name both documents in `source_title`. IDR amounts are in full rupiah. Each entry is one git commit. To fix a mistake, use `--correct`, which appends a correction line (the latest `entered_at` wins); never edit existing ledger lines in place.
+
+```bash
+uv run python scripts/manual_kpi_entry.py
+uv run python scripts/manual_kpi_entry.py --correct
+```
+
+**Load the ledger into Postgres.** Dry-run first, then load (add `--dsn` for Neon if `IDX_POSTGRES_DSN` does not already point there). This is not wired into the daily pipeline, so run it after each entry. Git is authoritative; the table is a cache.
+
+```bash
+uv run python -m engine.etl.manual_kpis --dry-run
+uv run python -m engine.etl.manual_kpis
+```
+
+**Cloud Run read access.** No per-table grant is needed. The `idx_data_ro` role holds `GRANT SELECT ON ALL TABLES IN SCHEMA public` plus `ALTER DEFAULT PRIVILEGES ... GRANT SELECT ON TABLES`. If `get_manual_kpis` returns a permission error on Cloud Run, the table was probably created by a different owner than the one that ran the ALTER; re-run the provisioning script (this rotates the role password, so restart idx-data afterwards):
+
+```bash
+uv run python scripts/provision_cloud_run_db_role.py --project <gcp-project-id>
+uv run python scripts/deploy_cloud_run.py restart idx-data
+```
+
+Verify with:
+
+```sql
+SELECT has_table_privilege('idx_data_ro', 'manual_kpis', 'SELECT');
+```
+
+**Backfill discrete-quarter ratios after the 1.1.0 bump (IND-08).** This produces the `net_interest_margin_q` and `credit_cost_q` rows for each YYYYQ1-Q4 and restamps every row to engine_ver 1.1.0. The write is the existing idempotent upsert.
+
+```bash
+uv run python -m engine.compute.ratios --tickers BBCA,BBRI,CBDK --dry-run
+uv run python -m engine.compute.ratios --tickers BBCA,BBRI,CBDK
+```
+
+**Refresh the de-cumulation fixture.** Only needed if the extraction mapping changes; never hand-edit the fixture.
+
+```bash
+uv run python scripts/capture_decumulation_fixture.py
+uv run python scripts/capture_decumulation_fixture.py --check
+```
+
+### Known limits (Phase 19)
+
+| # | Limit | Consequence | Why it stands |
+|---|---|---|---|
+| 1 | **Existing ratio keys' `YYYYQ1`-`Q3` rows are cumulative year-to-date, as filed.** Only the `_q` keys are discrete quarters. | A reader comparing a Q3 row of an existing key with a Q2 row is comparing different spans. | The rows are correct for what they are, so they are kept, not deleted. A4's prompt and the tool description say which to cite. |
+| 2 | **`_q` annualization is a simple x4.** | Quarters are 90-92 days, so there is a sub-percent distortion. | Acceptable against coarse invalidator thresholds (D-02). |
+| 3 | **A quarter whose adjacent stored period is missing is a `missing_period:YYYYQn` gap; Q1 with no prior-year FY stored is a `no_prior_period` gap.** BBCA and BBRI have no 2024 tw1, so their 2024Q1 and 2024Q2 `_q` rows are gaps. | The `_q` row is emitted with a null value and the reason in `missing_inputs`. | De-cumulation needs the adjacent period; nothing is interpolated. |
+| 4 | **A nil-filed flow in one period alongside a value in the adjacent one is treated as 0 (absent-vs-nil semantics).** | This can produce a large or negative discrete quarter; negatives are not clamped. | Write-backs are real, and clamping would hide them. |
+| 5 | **Manual KPIs carry no YTD basis (D-03), and no trigger evaluates "N consecutive quarters" in code (D-05).** | A4 cites rows side by side and R3 judges. | Judgement stays in the judgment plane. |
+| 6 | **Phase 19 resolves limit #7 of Phase 999.1 (quarterly mappings unverified) for BBCA and BBRI 2024-2025.** The golden fixture is real tw1/tw2/tw3/audit data. | Unexpected `missing_inputs` seen on backfill: PENDING_ROW6 | Fixture-backed for those two names only; CBDK is not covered. |

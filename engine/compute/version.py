@@ -54,5 +54,5 @@ ENGINE_VER = "1.0.0"
 #   3. uv run pytest engine/tests/test_ratios.py --snapshot-update
 # and commit all three together. Steps 1 and 3 without step 2 leave
 # test_ratio_engine_ver_snapshot green while the payload silently changed meaning.
-# 1.1.0 (Phase 19 / IND-08): net_interest_margin_q and credit_cost_q added (minor: ratio keys added).
+# 1.1.0 (Phase 19 / IND-08): net_interest_margin_q and credit_cost_q added (minor: keys added).
 RATIO_ENGINE_VER = "1.1.0"

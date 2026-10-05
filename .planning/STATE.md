@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-08-05)
 Phase: 19 (backlog-seeds-manual-disclosure-quarterly-de-cumulation) — EXECUTING
 Plan: 7 of 7
 Status: Ready to execute
-Last activity: 2026-10-05
+Last activity: 2026-10-05 - Completed quick task 261005-h0j: Save Pluang MCP vs VINN capability research
 
 Blocker for CLOUD-07 (new finding, supersedes 14-09's "baseline unhealthy" framing): the ihsg
 debug session was resolved by developer decision, but `launchctl print gui/$(id -u)/com.idxresearch.dailyengine`
@@ -173,6 +173,7 @@ Recent decisions affecting current work:
 | 260909-ubs | Add fallback launchd fire at 22:00 WIB alongside 20:00 (chart still not ready at 20:00 on first real test); added run_date's skip_if_complete guard so the second fire can't re-commit a brief or re-send DELIV-01's notification on an already-OK day; watchdog cutoff realigned to 23:20 WIB; live agent reinstalled with 10 calendar-interval entries | 2026-09-09 | 3570a22, 86db5c9 | [260909-ubs-add-fallback-launchd-fire-time-at-22-00-](./quick/260909-ubs-add-fallback-launchd-fire-time-at-22-00-/) |
 | 260910-tb3 | Fix launchd plist PATH so alerter resolves (2026-09-10's first full OK-day chain silently never showed the DELIV-01 banner on an ACTION REQUIRED day): add /opt/homebrew/bin after __UV_BIN_DIR__ in EnvironmentVariables PATH, second instance of the 260903-ejy root cause; document in RUNBOOK Phase 11/Phase 7 known-limits; live agent reinstalled and alerter resolution proved under the corrected PATH | 2026-09-10 | 81bd398, d304202 | [260910-tb3-fix-launchd-plist-path-add-opt-homebrew-](./quick/260910-tb3-fix-launchd-plist-path-add-opt-homebrew-/) |
 | 260912-eoi | Rename project from "IDX Research System"/idx-research to VINN: pyproject.toml name + uv.lock regenerated, RUNBOOK.md gh commands updated, display name in CLAUDE.md/PROJECT.md/ROADMAP.md/research-SUMMARY.md, GitHub repo renamed Vegant12/idx-research -> Vegant12/vinn with local remote updated. mcp_servers/idx_data/idx_journal, .mcp.json, the live launchd label, and IDX_RESEARCH_BLUEPRINT.md deliberately left unchanged (operator decision -- "idx" names the exchange domain, not the project brand) | 2026-09-12 | 451e646 | [260912-eoi-rename-the-project-from-idx-research-sys](./quick/260912-eoi-rename-the-project-from-idx-research-sys/) |
+| 261005-h0j | Save Pluang Agentic Trading MCP vs VINN capability investigation to .planning/research/PLUANG-MCP.md (docs only): Pluang is a broker connector, not a research source — no flow/value/frequency/filings/XBRL/flags, OHLC not rights-adjusted, fundamentals YTD-as-quarter; use it read-only at the decision edge for live quote, order book, daily ARA/ARB band, fees. Raised: stale ARB regime (flat 15% implied), idx-data as_of stuck at 2026-09-10 | 2026-10-05 | 4c4ac12 | [261005-h0j-save-pluang-mcp-vs-vinn-capability-resea](./quick/261005-h0j-save-pluang-mcp-vs-vinn-capability-resea/) |
 
 ## Deferred Items
 

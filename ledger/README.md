@@ -253,3 +253,12 @@ path (`DEFAULT_LEDGER_PATH`), the same carve-out `manual_disclosures.jsonl` alre
 **Why the reason is free text (OVR-02).** `reason` has a minimum length and deliberately no
 Literal/enum constraint. A dropdown would let the operator answer without thinking, and OVR-03's
 whole value is that the reason text is readable evidence when the thresholds are retuned later.
+
+## `manual_kpis.jsonl` -- disclosed KPIs that are not XBRL facts (DATA-19)
+
+1. One `ManualKpiEntry` per line, LF, UTF-8, key order = `engine/schema/manual_kpi.py` declaration order.
+2. The single writer is `scripts/manual_kpi_entry.py`.
+3. Append-only -- a correction is a NEW line with the same (ticker, kpi_key, period) entered via `--correct`, and the loader keeps the greatest `entered_at`.
+4. Only `discrete_quarter` and `point_in_time` bases are accepted; YTD figures must be converted to the discrete quarter by the operator from cited documents before entry.
+5. `manual_kpis` in Postgres is a cache loaded from this file by `python -m engine.etl.manual_kpis` -- git is authoritative (no dual-write).
+6. Distinct from `manual_disclosures.jsonl` (ACCESS-06 announcements).

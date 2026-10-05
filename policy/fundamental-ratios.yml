@@ -30,7 +30,8 @@
 # engine/etl/financial_items.py already splits BANK_ITEMS from GENERAL_ITEMS on exactly
 # that boundary. A BANK ratio may only name BANK or COMMON item_keys, enforced at load.
 #
-# STATUS: four ratios, as of 2026-08-27. Baskets and bases signed off by the operator in
+# STATUS: four ratios, as of 2026-08-27; plus two annualized discrete-quarter variants
+# (net_interest_margin_q, credit_cost_q) added in Phase 19. Baskets and bases signed off by the operator in
 # plan 999.1-04 -- see 999.1-04-SUMMARY.md for the recorded decision and the figures it was
 # made against.
 schema_version: 1
@@ -43,6 +44,12 @@ ratios:
   # published convention could never trip. With them it is 6.05%.
   # BBRI files both of those two nil and carries the same economics inside
   # marketable_securities_related_parties; a nil-filed component contributes 0.
+  # Phase 19 / IND-08 / D-02: IDX quarterly IS/CF values are year-to-date cumulative, so the
+  # existing keys' YYYYQ1-Q3 rows are cumulative-YTD and stay as they are. The `_q` keys are
+  # de-cumulated discrete quarters annualized by a simple x4 (quarters are 90-92 days, a
+  # sub-percent distortion, acceptable against coarse thresholds). Averaged denominators use
+  # quarter-open/quarter-close balances (RESEARCH Pitfall 6). casa_ratio and net_gearing are
+  # all-instant and already discrete, so they get no `_q`.
   - key: net_interest_margin
     sector: BANK
     description: >-
@@ -50,6 +57,13 @@ ratios:
       loans, placements, marketable securities, current accounts with BI and other banks,
       government bonds and other financial assets, averaged across the current and prior
       period of the same filing.
+    discrete_quarter:
+      key: net_interest_margin_q
+      annualize: 4
+      description: >-
+        Annualized (x4) discrete-quarter NIM: the quarter's own net interest income (de-cumulated
+        from year-to-date filings, Q4 = FY - 9M) over the mean of quarter-opening and
+        quarter-closing earning assets, times four. Comparable to the annual threshold scale.
     numerator: [interest_income]
     numerator_less: [interest_expense]
     denominator:
@@ -109,6 +123,13 @@ ratios:
     description: >-
       Period impairment provisioning charge over average gross loans, gross of recoveries.
       Denominator averaged across the current and prior period of the same filing.
+    discrete_quarter:
+      key: credit_cost_q
+      annualize: 4
+      description: >-
+        Annualized (x4) discrete-quarter credit cost: the quarter's own impairment charge
+        (de-cumulated from year-to-date filings, Q4 = FY - 9M) over the mean of quarter-opening
+        and quarter-closing gross loans, times four.
     numerator:
       - any_of: [loan_impairment_charge, earning_asset_impairment_charge]
     numerator_less: []

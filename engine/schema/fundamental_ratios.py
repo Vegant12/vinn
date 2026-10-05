@@ -35,7 +35,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
-from engine.etl.financial_items import BANK_ITEMS, COMMON_ITEMS, GENERAL_ITEMS
+from engine.etl.financial_items import BANK_ITEMS, COMMON_ITEMS, GENERAL_ITEMS, flow_item_keys
 
 # "ANY" means the ratio applies to both sector tuples, resolved through COMMON_ITEMS plus
 # whatever both BANK_ITEMS and GENERAL_ITEMS define -- a ratio declared ANY must be computable
@@ -77,6 +77,18 @@ def slot_item_keys(slot: FormulaSlot) -> tuple[str, ...]:
     return (slot,)
 
 
+class DiscreteQuarterSpec(BaseModel):
+    """IND-08 / D-02. Declares that a FLOW ratio also gets an annualized discrete-quarter
+    variant, computed from de-cumulated components (engine/compute/ratios.py::decumulate_payloads),
+    never by subtracting ratio values."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    key: Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]*_q$")]
+    annualize: Literal[4]
+    description: Annotated[str, Field(min_length=1)]
+
+
 class RatioDefinition(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -88,6 +100,7 @@ class RatioDefinition(BaseModel):
     denominator: Annotated[tuple[FormulaSlot, ...], Field(min_length=1)]
     denominator_average: bool
     unit: Literal["ratio"] = "ratio"
+    discrete_quarter: DiscreteQuarterSpec | None = None
 
     @model_validator(mode="after")
     def _item_keys_exist(self) -> RatioDefinition:
@@ -105,6 +118,22 @@ class RatioDefinition(BaseModel):
             )
         return self
 
+    @model_validator(mode="after")
+    def _discrete_quarter_needs_flow_numerator(self) -> RatioDefinition:
+        if self.discrete_quarter is None:
+            return self
+        flow = flow_item_keys()
+        numerator_keys: set[str] = set()
+        for slot in (*self.numerator, *self.numerator_less):
+            numerator_keys.update(slot_item_keys(slot))
+        if not numerator_keys & flow:
+            raise ValueError(
+                f"ratio {self.key!r} declares discrete_quarter but its numerator references "
+                "no flow (IS/CF) item_key -- instant ratios are already point-in-time per "
+                "quarter and get no _q variant"
+            )
+        return self
+
 
 class RatiosFile(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -114,7 +143,9 @@ class RatiosFile(BaseModel):
 
     @model_validator(mode="after")
     def _keys_unique(self) -> RatiosFile:
-        keys = [r.key for r in self.ratios]
+        keys = [r.key for r in self.ratios] + [
+            r.discrete_quarter.key for r in self.ratios if r.discrete_quarter is not None
+        ]
         if len(set(keys)) != len(keys):
             seen: set[str] = set()
             duplicates: set[str] = set()

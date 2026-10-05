@@ -237,3 +237,66 @@ def test_ratios_for_sector_partitions_the_registry() -> None:
 def test_a_missing_policy_file_raises_rather_than_defaulting(tmp_path: Path) -> None:
     with pytest.raises(FileNotFoundError):
         load_fundamental_ratios(tmp_path / "nope.yml")
+
+
+# --- Phase 19 / IND-08: discrete_quarter contract -------------------------------------------
+
+
+def _dq(key: str = "x_q", **overrides: object) -> dict[str, object]:
+    spec: dict[str, object] = {"key": key, "annualize": 4, "description": "annualized"}
+    spec.update(overrides)
+    return spec
+
+
+def _flow_ratio(key: str = "flow_ratio", **overrides: object) -> dict[str, object]:
+    return _valid_ratio(
+        key=key,
+        sector="BANK",
+        numerator=["interest_income"],
+        numerator_less=["interest_expense"],
+        denominator=["loans_third_parties"],
+        **overrides,
+    )
+
+
+def test_real_policy_declares_discrete_quarter_on_flow_ratios_only() -> None:
+    by_key = {r.key: r for r in load_fundamental_ratios().ratios}
+    nim = by_key["net_interest_margin"].discrete_quarter
+    cc = by_key["credit_cost"].discrete_quarter
+    assert nim is not None and nim.key == "net_interest_margin_q" and nim.annualize == 4
+    assert cc is not None and cc.key == "credit_cost_q" and cc.annualize == 4
+    assert by_key["casa_ratio"].discrete_quarter is None
+    assert by_key["net_gearing"].discrete_quarter is None
+
+
+@pytest.mark.parametrize(
+    "bad", [_dq(key="x"), _dq(annualize=2), _dq(extra_field=1)]
+)
+def test_discrete_quarter_spec_rejects_bad_shapes(bad: dict[str, object]) -> None:
+    with pytest.raises(ValidationError):
+        RatiosFileAdapter.validate_python(_registry(_flow_ratio(discrete_quarter=bad)))
+
+
+def test_discrete_quarter_on_instant_only_ratio_is_rejected() -> None:
+    with pytest.raises(ValidationError, match="flow"):
+        RatiosFileAdapter.validate_python(_registry(_valid_ratio(discrete_quarter=_dq())))
+
+
+def test_discrete_quarter_key_colliding_with_a_ratio_key_is_rejected() -> None:
+    with pytest.raises(ValidationError, match="duplicate"):
+        RatiosFileAdapter.validate_python(
+            _registry(
+                _flow_ratio(discrete_quarter=_dq("other_q")),
+                _flow_ratio(key="other_q"),
+            )
+        )
+
+
+def test_two_colliding_discrete_quarter_keys_are_rejected() -> None:
+    with pytest.raises(ValidationError, match="duplicate"):
+        RatiosFileAdapter.validate_python(
+            _registry(
+                _flow_ratio("a", discrete_quarter=_dq("same_q")),
+                _flow_ratio("b", discrete_quarter=_dq("same_q")),
+            )
+        )

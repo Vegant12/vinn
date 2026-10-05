@@ -32,7 +32,8 @@ MCP_SERVERS_ROOT = REPO_ROOT / "mcp_servers"
 IDX_DATA_TOOLS = {
     "get_announcements", "get_corporate_actions", "get_financials", "get_flags", "get_flow",
     "get_fundamental_ratios", "get_index", "get_indicators", "get_macro", "get_ohlcv",
-    "get_ownership", "get_peers", "get_quote", "get_risk_report", "get_triggers",
+    "get_manual_kpis", "get_ownership", "get_peers", "get_quote", "get_risk_report",
+    "get_triggers",
 }
 IDX_JOURNAL_TOOLS = {
     "append_event", "commit_decision", "get_open_predictions", "get_position", "journal_health",
@@ -52,12 +53,13 @@ def _list_tools(server: Any) -> list[Any]:
 # ---------------------------------------------------------------------------
 
 
-def test_idx_data_exposes_exactly_the_documented_fifteen_tools() -> None:
+def test_idx_data_exposes_exactly_the_documented_sixteen_tools() -> None:
+    # Renamed from ..._fifteen_tools when Phase 19 (DATA-19) registered get_manual_kpis.
     # Renamed from test_idx_data_exposes_exactly_the_documented_fourteen_tools when plan
     # 999.1-06 registered get_fundamental_ratios.
     names = {tool.name for tool in _list_tools(idx_data_mcp)}
     assert names == IDX_DATA_TOOLS
-    assert len(IDX_DATA_TOOLS) == 15
+    assert len(IDX_DATA_TOOLS) == 16
 
 
 def test_idx_journal_exposes_exactly_the_documented_thirteen_tools() -> None:

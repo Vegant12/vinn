@@ -39,6 +39,9 @@ SRC_FINANCIALS = "postgres:financials"
 # 999.1. DERIVED, not filed -- distinct from SRC_FINANCIALS so a reader of an analysis
 # artifact can tell a computed ratio from a reported fact.
 SRC_FUNDAMENTAL_RATIOS = "postgres:fundamental_ratios"
+# Phase 19 / DATA-19. OPERATOR-ENTERED disclosed KPIs (ledger/manual_kpis.jsonl, loaded into
+# Postgres) -- neither filed XBRL (SRC_FINANCIALS) nor computed (SRC_FUNDAMENTAL_RATIOS).
+SRC_MANUAL_KPIS = "postgres:manual_kpis"
 SRC_ANNOUNCEMENTS = "postgres:announcements"
 SRC_CORPORATE_ACTIONS = "postgres:corporate_actions"
 SRC_TRIGGERS = "postgres:trigger_runs+triggers"

@@ -57,6 +57,7 @@ def _register_all() -> None:
     from mcp_servers.idx_data.tools import (
         corporate,
         fundamental_ratios,
+        manual_kpis,
         market,
         peers,
         triggers_risk,
@@ -65,6 +66,7 @@ def _register_all() -> None:
     market.register(mcp)
     corporate.register(mcp)
     fundamental_ratios.register(mcp)
+    manual_kpis.register(mcp)
     peers.register(mcp)
     triggers_risk.register(mcp)
 

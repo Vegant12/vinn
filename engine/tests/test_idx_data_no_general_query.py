@@ -53,6 +53,7 @@ EXPECTED_TOOL_NAMES = [
     "get_index",
     "get_indicators",
     "get_macro",
+    "get_manual_kpis",
     "get_ohlcv",
     "get_ownership",
     "get_peers",

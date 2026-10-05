@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v2.0
 milestone_name: Cloud, Technical Depth & Idea Generation
 status: executing
-stopped_at: Completed 19-03-PLAN.md
-last_updated: "2026-10-05T02:30:29.057Z"
+stopped_at: Completed 19-04-PLAN.md
+last_updated: "2026-10-05T02:36:03.600Z"
 last_activity: 2026-10-05
 progress:
   total_phases: 15
   completed_phases: 6
   total_plans: 53
-  completed_plans: 49
-  percent: 92
+  completed_plans: 50
+  percent: 94
 ---
 
 # Project State
@@ -26,7 +26,7 @@ See: .planning/PROJECT.md (updated 2026-08-05)
 ## Current Position
 
 Phase: 19 (backlog-seeds-manual-disclosure-quarterly-de-cumulation) — EXECUTING
-Plan: 4 of 7
+Plan: 5 of 7
 Status: Ready to execute
 Last activity: 2026-10-05
 
@@ -91,6 +91,7 @@ Progress: [████████░░] 90%
 | Phase 19 P01 | 10min | 2 tasks | 6 files |
 | Phase 19 P02 | 15min | 2 tasks | 5 files |
 | Phase 19 P03 | 8min | 2 tasks | 5 files |
+| Phase 19 P04 | 15min | 2 tasks | 8 files |
 
 ## Accumulated Context
 
@@ -133,6 +134,7 @@ Recent decisions affecting current work:
 - [Phase 18]: reflect is a non-pipeline agent; AgentId/ANALYST_IDS/_AGENT_IDS unchanged
 - [Phase 18]: reflect launched via existing dispatch.build_argv; no-prose runs write in-process without model spend
 - [Phase 19]: Manual KPI ledger separate from ACCESS-06; cumulative YTD rejected at schema (D-01, D-03)
+- [Phase 19]: RATIO_ENGINE_VER 1.1.0; _q ratio rows skipped on --periods-filtered runs
 
 ### Pending Todos
 
@@ -187,8 +189,8 @@ Items acknowledged and deferred at v1.0 milestone close on 2026-09-12 (see `.pla
 
 ## Session Continuity
 
-Last session: 2026-10-05T02:30:29.053Z
-Stopped at: Completed 19-03-PLAN.md
+Last session: 2026-10-05T02:36:03.596Z
+Stopped at: Completed 19-04-PLAN.md
 Resume file: None
 
 Next action: on the Mac, diagnose/re-register `com.idxresearch.dailyengine` (RUNBOOK Phase 7 alert

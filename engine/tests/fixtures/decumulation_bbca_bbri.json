@@ -1,0 +1,1323 @@
+{
+ "filings": {
+  "BBCA": {
+   "2024": {
+    "audit": {
+     "payload": {
+      "current_accounts_with_banks_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "0",
+       "value": "0"
+      },
+      "current_accounts_with_banks_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "5615252000000",
+       "value": "4097837000000"
+      },
+      "current_accounts_with_bi": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "92617705000000",
+       "value": "36408142000000"
+      },
+      "earning_asset_impairment_charge": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorYearDuration",
+       "prior_value": "23229000000",
+       "value": "0"
+      },
+      "government_bonds": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "154489140000000",
+       "value": "167881441000000"
+      },
+      "interest_expense": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorYearDuration",
+       "prior_value": "12268952000000",
+       "value": "12532290000000"
+      },
+      "interest_income": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorYearDuration",
+       "prior_value": "87206517000000",
+       "value": "94796454000000"
+      },
+      "loan_impairment_charge": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorEndYearDuration",
+       "prior_value": "1910139000000",
+       "value": "2686810000000"
+      },
+      "loans_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "8478521000000",
+       "value": "7230509000000"
+      },
+      "loans_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "783718193000000",
+       "value": "894080344000000"
+      },
+      "marketable_securities_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "0",
+       "value": "0"
+      },
+      "marketable_securities_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "14841146000000",
+       "value": "21303409000000"
+      },
+      "other_financial_assets": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "157564484000000",
+       "value": "203270516000000"
+      },
+      "placements_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "0",
+       "value": "0"
+      },
+      "placements_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "5202345000000",
+       "value": "15716596000000"
+      }
+     },
+     "source_zip": "BBCA_2024_audit.zip"
+    },
+    "tw2": {
+     "payload": {
+      "current_accounts_with_banks_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "0",
+       "value": "0"
+      },
+      "current_accounts_with_banks_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "5615252000000",
+       "value": "5967973000000"
+      },
+      "current_accounts_with_bi": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "92617705000000",
+       "value": "72014766000000"
+      },
+      "earning_asset_impairment_charge": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorYearDuration",
+       "prior_value": "226078000000",
+       "value": "0"
+      },
+      "government_bonds": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "154489140000000",
+       "value": "144943384000000"
+      },
+      "interest_expense": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorYearDuration",
+       "prior_value": "5602538000000",
+       "value": "6182567000000"
+      },
+      "interest_income": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorYearDuration",
+       "prior_value": "42503147000000",
+       "value": "46077910000000"
+      },
+      "loan_impairment_charge": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorEndYearDuration",
+       "prior_value": "1910139000000",
+       "value": "1378635000000"
+      },
+      "loans_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "8478521000000",
+       "value": "8366941000000"
+      },
+      "loans_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "783718193000000",
+       "value": "821567473000000"
+      },
+      "marketable_securities_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "0",
+       "value": "0"
+      },
+      "marketable_securities_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "14841146000000",
+       "value": "22647714000000"
+      },
+      "other_financial_assets": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "157564484000000",
+       "value": "197849402000000"
+      },
+      "placements_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "0",
+       "value": "0"
+      },
+      "placements_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "5202345000000",
+       "value": "18264399000000"
+      }
+     },
+     "source_zip": "BBCA_2024_tw2.zip"
+    },
+    "tw3": {
+     "payload": {
+      "current_accounts_with_banks_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "0",
+       "value": "0"
+      },
+      "current_accounts_with_banks_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "5615252000000",
+       "value": "4890107000000"
+      },
+      "current_accounts_with_bi": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "92617705000000",
+       "value": "65853930000000"
+      },
+      "earning_asset_impairment_charge": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorYearDuration",
+       "prior_value": "186187000000",
+       "value": "0"
+      },
+      "government_bonds": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "154489140000000",
+       "value": "162224246000000"
+      },
+      "interest_expense": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorYearDuration",
+       "prior_value": "8899100000000",
+       "value": "9355229000000"
+      },
+      "interest_income": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorYearDuration",
+       "prior_value": "64483624000000",
+       "value": "70288000000000"
+      },
+      "loan_impairment_charge": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorEndYearDuration",
+       "prior_value": "1910139000000",
+       "value": "2679343000000"
+      },
+      "loans_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "8478521000000",
+       "value": "6077033000000"
+      },
+      "loans_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "783718193000000",
+       "value": "850665802000000"
+      },
+      "marketable_securities_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "0",
+       "value": "0"
+      },
+      "marketable_securities_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "14841146000000",
+       "value": "27721972000000"
+      },
+      "other_financial_assets": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "157564484000000",
+       "value": "219164578000000"
+      },
+      "placements_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "0",
+       "value": "0"
+      },
+      "placements_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "5202345000000",
+       "value": "15231316000000"
+      }
+     },
+     "source_zip": "BBCA_2024_tw3.zip"
+    }
+   },
+   "2025": {
+    "audit": {
+     "payload": {
+      "current_accounts_with_banks_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "0",
+       "value": "0"
+      },
+      "current_accounts_with_banks_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "4097837000000",
+       "value": "5332406000000"
+      },
+      "current_accounts_with_bi": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "36408142000000",
+       "value": "47768278000000"
+      },
+      "earning_asset_impairment_charge": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorYearDuration",
+       "prior_value": "0",
+       "value": null
+      },
+      "government_bonds": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "167881441000000",
+       "value": "201755756000000"
+      },
+      "interest_expense": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorYearDuration",
+       "prior_value": "12532290000000",
+       "value": "13364495000000"
+      },
+      "interest_income": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorYearDuration",
+       "prior_value": "94796454000000",
+       "value": "98912652000000"
+      },
+      "loan_impairment_charge": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorEndYearDuration",
+       "prior_value": "2686810000000",
+       "value": "4738261000000"
+      },
+      "loans_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "0",
+       "value": "0"
+      },
+      "loans_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "901310853000000",
+       "value": "970233234000000"
+      },
+      "marketable_securities_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "0",
+       "value": "0"
+      },
+      "marketable_securities_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "21303409000000",
+       "value": "35202891000000"
+      },
+      "other_financial_assets": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "203270516000000",
+       "value": "207665244000000"
+      },
+      "placements_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "0",
+       "value": "0"
+      },
+      "placements_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "15716596000000",
+       "value": "9816051000000"
+      }
+     },
+     "source_zip": "BBCA_2025_audit.zip"
+    },
+    "tw1": {
+     "payload": {
+      "current_accounts_with_banks_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "0",
+       "value": "0"
+      },
+      "current_accounts_with_banks_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "4097837000000",
+       "value": "6578101000000"
+      },
+      "current_accounts_with_bi": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "36408142000000",
+       "value": "56182969000000"
+      },
+      "earning_asset_impairment_charge": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorYearDuration",
+       "prior_value": "0",
+       "value": null
+      },
+      "government_bonds": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "167881441000000",
+       "value": "171384981000000"
+      },
+      "interest_expense": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorYearDuration",
+       "prior_value": "3197304000000",
+       "value": "3248158000000"
+      },
+      "interest_income": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorYearDuration",
+       "prior_value": "22963761000000",
+       "value": "24366718000000"
+      },
+      "loan_impairment_charge": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorEndYearDuration",
+       "prior_value": "2686810000000",
+       "value": "1152104000000"
+      },
+      "loans_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "7230509000000",
+       "value": "10668467000000"
+      },
+      "loans_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "894080344000000",
+       "value": "908976605000000"
+      },
+      "marketable_securities_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "0",
+       "value": "0"
+      },
+      "marketable_securities_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "21303409000000",
+       "value": "23628827000000"
+      },
+      "other_financial_assets": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "203270516000000",
+       "value": "205711344000000"
+      },
+      "placements_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "0",
+       "value": "0"
+      },
+      "placements_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "15716596000000",
+       "value": "25280769000000"
+      }
+     },
+     "source_zip": "BBCA_2025_tw1.zip"
+    },
+    "tw2": {
+     "payload": {
+      "current_accounts_with_banks_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "0",
+       "value": "0"
+      },
+      "current_accounts_with_banks_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "4097837000000",
+       "value": "8928772000000"
+      },
+      "current_accounts_with_bi": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "36408142000000",
+       "value": "51752065000000"
+      },
+      "earning_asset_impairment_charge": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorYearDuration",
+       "prior_value": "0",
+       "value": null
+      },
+      "government_bonds": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "167881441000000",
+       "value": "168309335000000"
+      },
+      "interest_expense": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorYearDuration",
+       "prior_value": "6182567000000",
+       "value": "6729013000000"
+      },
+      "interest_income": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorYearDuration",
+       "prior_value": "46077910000000",
+       "value": "49313964000000"
+      },
+      "loan_impairment_charge": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorEndYearDuration",
+       "prior_value": "2686810000000",
+       "value": "2302153000000"
+      },
+      "loans_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "7230509000000",
+       "value": "9369704000000"
+      },
+      "loans_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "894080344000000",
+       "value": "928860140000000"
+      },
+      "marketable_securities_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "0",
+       "value": "0"
+      },
+      "marketable_securities_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "21303409000000",
+       "value": "21271501000000"
+      },
+      "other_financial_assets": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "203270516000000",
+       "value": "192715484000000"
+      },
+      "placements_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "0",
+       "value": "0"
+      },
+      "placements_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "15716596000000",
+       "value": "24423309000000"
+      }
+     },
+     "source_zip": "BBCA_2025_tw2.zip"
+    },
+    "tw3": {
+     "payload": {
+      "current_accounts_with_banks_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "0",
+       "value": "0"
+      },
+      "current_accounts_with_banks_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "4097837000000",
+       "value": "11057582000000"
+      },
+      "current_accounts_with_bi": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "36408142000000",
+       "value": "60159738000000"
+      },
+      "earning_asset_impairment_charge": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorYearDuration",
+       "prior_value": "0",
+       "value": null
+      },
+      "government_bonds": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "167881441000000",
+       "value": "195341630000000"
+      },
+      "interest_expense": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorYearDuration",
+       "prior_value": "9355229000000",
+       "value": "10039117000000"
+      },
+      "interest_income": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorYearDuration",
+       "prior_value": "70288000000000",
+       "value": "73985468000000"
+      },
+      "loan_impairment_charge": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorEndYearDuration",
+       "prior_value": "2686810000000",
+       "value": "3731688000000"
+      },
+      "loans_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "7230509000000",
+       "value": "6959176000000"
+      },
+      "loans_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "894080344000000",
+       "value": "915040454000000"
+      },
+      "marketable_securities_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "0",
+       "value": "0"
+      },
+      "marketable_securities_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "21303409000000",
+       "value": "36277812000000"
+      },
+      "other_financial_assets": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "203270516000000",
+       "value": "199100913000000"
+      },
+      "placements_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "0",
+       "value": "0"
+      },
+      "placements_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "15716596000000",
+       "value": "11296057000000"
+      }
+     },
+     "source_zip": "BBCA_2025_tw3.zip"
+    }
+   }
+  },
+  "BBRI": {
+   "2024": {
+    "audit": {
+     "payload": {
+      "current_accounts_with_banks_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "448259000000",
+       "value": "504737000000"
+      },
+      "current_accounts_with_banks_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "21883660000000",
+       "value": "25078088000000"
+      },
+      "current_accounts_with_bi": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "101909121000000",
+       "value": "88878969000000"
+      },
+      "earning_asset_impairment_charge": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorYearDuration",
+       "prior_value": "29523426000000",
+       "value": "41757637000000"
+      },
+      "government_bonds": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": null,
+       "value": null
+      },
+      "interest_expense": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorYearDuration",
+       "prior_value": "43812507000000",
+       "value": "57209062000000"
+      },
+      "interest_income": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorYearDuration",
+       "prior_value": "178995994000000",
+       "value": "199266252000000"
+      },
+      "loans_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "61077479000000",
+       "value": "89123052000000"
+      },
+      "loans_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "1136675227000000",
+       "value": "1209195037000000"
+      },
+      "marketable_securities_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "256540280000000",
+       "value": "239144169000000"
+      },
+      "marketable_securities_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "74551024000000",
+       "value": "87391531000000"
+      },
+      "other_financial_assets": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": null,
+       "value": null
+      },
+      "placements_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "2927441000000",
+       "value": "5173730000000"
+      },
+      "placements_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "62297819000000",
+       "value": "52700605000000"
+      }
+     },
+     "source_zip": "BBRI_2024_audit.zip"
+    },
+    "tw2": {
+     "payload": {
+      "current_accounts_with_banks_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "448259000000",
+       "value": "499739000000"
+      },
+      "current_accounts_with_banks_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "21883660000000",
+       "value": "23344420000000"
+      },
+      "current_accounts_with_bi": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "101909121000000",
+       "value": "79136277000000"
+      },
+      "earning_asset_impairment_charge": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorYearDuration",
+       "prior_value": "14017597000000",
+       "value": "21346301000000"
+      },
+      "government_bonds": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": null,
+       "value": null
+      },
+      "interest_expense": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorYearDuration",
+       "prior_value": "20050483000000",
+       "value": "28718477000000"
+      },
+      "interest_income": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorYearDuration",
+       "prior_value": "85590785000000",
+       "value": "98647310000000"
+      },
+      "loans_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "61077479000000",
+       "value": "73741902000000"
+      },
+      "loans_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "1136675227000000",
+       "value": "1191037108000000"
+      },
+      "marketable_securities_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "256540280000000",
+       "value": "248287353000000"
+      },
+      "marketable_securities_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "74551024000000",
+       "value": "98784530000000"
+      },
+      "other_financial_assets": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": null,
+       "value": null
+      },
+      "placements_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "2927441000000",
+       "value": "3745389000000"
+      },
+      "placements_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "62297819000000",
+       "value": "19475545000000"
+      }
+     },
+     "source_zip": "BBRI_2024_tw2.zip"
+    },
+    "tw3": {
+     "payload": {
+      "current_accounts_with_banks_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "448259000000",
+       "value": "766774000000"
+      },
+      "current_accounts_with_banks_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "21883660000000",
+       "value": "51671682000000"
+      },
+      "current_accounts_with_bi": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "101909121000000",
+       "value": "68475029000000"
+      },
+      "earning_asset_impairment_charge": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorYearDuration",
+       "prior_value": "23236979000000",
+       "value": "32454603000000"
+      },
+      "government_bonds": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": null,
+       "value": null
+      },
+      "interest_expense": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorYearDuration",
+       "prior_value": "30696401000000",
+       "value": "43035775000000"
+      },
+      "interest_income": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorYearDuration",
+       "prior_value": "131893100000000",
+       "value": "148791961000000"
+      },
+      "loans_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "61077479000000",
+       "value": "89992976000000"
+      },
+      "loans_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "1136675227000000",
+       "value": "1191681127000000"
+      },
+      "marketable_securities_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "256540280000000",
+       "value": "234453649000000"
+      },
+      "marketable_securities_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "74551024000000",
+       "value": "60557471000000"
+      },
+      "other_financial_assets": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": null,
+       "value": null
+      },
+      "placements_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "2927441000000",
+       "value": "1953064000000"
+      },
+      "placements_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "62297819000000",
+       "value": "54324027000000"
+      }
+     },
+     "source_zip": "BBRI_2024_tw3.zip"
+    }
+   },
+   "2025": {
+    "audit": {
+     "payload": {
+      "current_accounts_with_banks_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "504737000000",
+       "value": "490057000000"
+      },
+      "current_accounts_with_banks_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "25078088000000",
+       "value": "41954524000000"
+      },
+      "current_accounts_with_bi": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "88878969000000",
+       "value": "31929608000000"
+      },
+      "earning_asset_impairment_charge": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorYearDuration",
+       "prior_value": "41744402000000",
+       "value": "46723647000000"
+      },
+      "government_bonds": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": null,
+       "value": null
+      },
+      "interest_expense": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorYearDuration",
+       "prior_value": "56607595000000",
+       "value": "57284939000000"
+      },
+      "interest_income": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorYearDuration",
+       "prior_value": "199266252000000",
+       "value": "207783368000000"
+      },
+      "loans_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "87045710000000",
+       "value": "154770458000000"
+      },
+      "loans_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "1211272379000000",
+       "value": "1305958960000000"
+      },
+      "marketable_securities_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "239144169000000",
+       "value": "249003823000000"
+      },
+      "marketable_securities_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "87391531000000",
+       "value": "123728979000000"
+      },
+      "other_financial_assets": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": null,
+       "value": null
+      },
+      "placements_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "5193730000000",
+       "value": "2771604000000"
+      },
+      "placements_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "52680605000000",
+       "value": "18285606000000"
+      }
+     },
+     "source_zip": "BBRI_2025_audit.zip"
+    },
+    "tw1": {
+     "payload": {
+      "current_accounts_with_banks_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "504737000000",
+       "value": "574442000000"
+      },
+      "current_accounts_with_banks_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "25078088000000",
+       "value": "47507894000000"
+      },
+      "current_accounts_with_bi": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "88878969000000",
+       "value": "79512508000000"
+      },
+      "earning_asset_impairment_charge": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorYearDuration",
+       "prior_value": "12007013000000",
+       "value": "12638574000000"
+      },
+      "government_bonds": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": null,
+       "value": null
+      },
+      "interest_expense": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorYearDuration",
+       "prior_value": "14111114000000",
+       "value": "13986581000000"
+      },
+      "interest_income": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorYearDuration",
+       "prior_value": "50607472000000",
+       "value": "49838339000000"
+      },
+      "loans_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "89123052000000",
+       "value": "98831559000000"
+      },
+      "loans_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "1209195037000000",
+       "value": "1215761761000000"
+      },
+      "marketable_securities_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "239144169000000",
+       "value": "238151581000000"
+      },
+      "marketable_securities_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "87391531000000",
+       "value": "94466440000000"
+      },
+      "other_financial_assets": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": null,
+       "value": null
+      },
+      "placements_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "5173730000000",
+       "value": "1914629000000"
+      },
+      "placements_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "52700605000000",
+       "value": "96629610000000"
+      }
+     },
+     "source_zip": "BBRI_2025_tw1.zip"
+    },
+    "tw2": {
+     "payload": {
+      "current_accounts_with_banks_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "504737000000",
+       "value": "576227000000"
+      },
+      "current_accounts_with_banks_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "25078088000000",
+       "value": "37757803000000"
+      },
+      "current_accounts_with_bi": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "88878969000000",
+       "value": "64358693000000"
+      },
+      "earning_asset_impairment_charge": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorYearDuration",
+       "prior_value": "21346301000000",
+       "value": "23499144000000"
+      },
+      "government_bonds": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": null,
+       "value": null
+      },
+      "interest_expense": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorYearDuration",
+       "prior_value": "28718477000000",
+       "value": "29101706000000"
+      },
+      "interest_income": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorYearDuration",
+       "prior_value": "98647310000000",
+       "value": "102376278000000"
+      },
+      "loans_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "89123052000000",
+       "value": "104724465000000"
+      },
+      "loans_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "1209195037000000",
+       "value": "1253285274000000"
+      },
+      "marketable_securities_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "239144169000000",
+       "value": "250178866000000"
+      },
+      "marketable_securities_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "87391531000000",
+       "value": "98647426000000"
+      },
+      "other_financial_assets": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": null,
+       "value": null
+      },
+      "placements_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "5173730000000",
+       "value": "2196023000000"
+      },
+      "placements_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "52700605000000",
+       "value": "82545270000000"
+      }
+     },
+     "source_zip": "BBRI_2025_tw2.zip"
+    },
+    "tw3": {
+     "payload": {
+      "current_accounts_with_banks_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "504737000000",
+       "value": "462853000000"
+      },
+      "current_accounts_with_banks_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "25078088000000",
+       "value": "56501858000000"
+      },
+      "current_accounts_with_bi": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "88878969000000",
+       "value": "76295440000000"
+      },
+      "earning_asset_impairment_charge": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorYearDuration",
+       "prior_value": "32454603000000",
+       "value": "33810206000000"
+      },
+      "government_bonds": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": null,
+       "value": null
+      },
+      "interest_expense": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorYearDuration",
+       "prior_value": "42775835000000",
+       "value": "44169325000000"
+      },
+      "interest_income": {
+       "context_ref": "CurrentYearDuration",
+       "prior_context_ref": "PriorYearDuration",
+       "prior_value": "150637150000000",
+       "value": "155160406000000"
+      },
+      "loans_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "89123052000000",
+       "value": "99227671000000"
+      },
+      "loans_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "1209195037000000",
+       "value": "1280461400000000"
+      },
+      "marketable_securities_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "239144169000000",
+       "value": "261747060000000"
+      },
+      "marketable_securities_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "87391531000000",
+       "value": "116929196000000"
+      },
+      "other_financial_assets": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": null,
+       "value": null
+      },
+      "placements_related_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "5173730000000",
+       "value": "3157686000000"
+      },
+      "placements_third_parties": {
+       "context_ref": "CurrentYearInstant",
+       "prior_context_ref": "PriorEndYearInstant",
+       "prior_value": "52700605000000",
+       "value": "33841556000000"
+      }
+     },
+     "source_zip": "BBRI_2025_tw3.zip"
+    }
+   }
+  }
+ },
+ "generated_by": "scripts/capture_decumulation_fixture.py",
+ "item_keys": [
+  "current_accounts_with_banks_related_parties",
+  "current_accounts_with_banks_third_parties",
+  "current_accounts_with_bi",
+  "earning_asset_impairment_charge",
+  "government_bonds",
+  "interest_expense",
+  "interest_income",
+  "loan_impairment_charge",
+  "loans_related_parties",
+  "loans_third_parties",
+  "marketable_securities_related_parties",
+  "marketable_securities_third_parties",
+  "other_financial_assets",
+  "placements_related_parties",
+  "placements_third_parties"
+ ],
+ "schema": 1
+}

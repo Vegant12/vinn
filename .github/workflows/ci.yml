@@ -156,6 +156,20 @@ jobs:
               sys.exit('IND-05 gate did not actually run green')
           PY
 
+      - name: TA-06 weekly/monthly corporate-action replay (Pitfall 8), must not silently skip
+        run: |
+          uv run pytest engine/tests/test_ta_timeframes_ca_replay.py --run-integration -q \
+            --junitxml=/tmp/ta-ca-replay.xml
+          python - <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          root = ET.parse('/tmp/ta-ca-replay.xml').getroot()
+          suite = root if root.tag == 'testsuite' else root.find('testsuite')
+          totals = {k: int(suite.get(k, 0)) for k in ('tests', 'skipped', 'failures', 'errors')}
+          print(totals)
+          if totals['tests'] == 0 or totals['skipped'] or totals['failures'] or totals['errors']:
+              sys.exit('TA-06 weekly/monthly replay gate did not actually run green')
+          PY
+
   # TRIG-06 -- the quiet-day calibration replay gate (D-05). This is a ROADMAP.md gate blocking
   # the LLM tier in Phase 9: untuned thresholds make that tier both unaffordable and noisy, since
   # every fired trigger is a candidate for an LLM-authored delta report. The replay runs from

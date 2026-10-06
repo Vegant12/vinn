@@ -27,7 +27,7 @@ from engine.compute.adjust import AdjustedBar
 from engine.ta.timeframes import to_timeframe
 from engine.ta.types import Timeframe, TimeframeBar
 from engine.tests.ta_fixtures import RawRow, bars_from_raw_rows
-from engine.tests.test_ca_replay import RIGHTS_FIXTURES, _load_fixture
+from engine.tests.test_ca_replay import RIGHTS_FIXTURES, _load_fixture, _seed
 
 # A genuine weekly/monthly move on IDX does not erase half a stock's value via one corporate action;
 # PANI's missing-adjustment weekly step is -89.38% and monthly -86.00%, while the largest-magnitude
@@ -165,3 +165,23 @@ def test_factor_change_is_local() -> None:
         diffs = [x for x, y in zip(a, b, strict=True) if x != y]
         assert len(diffs) == 1
         assert diffs[0].first_ts <= target <= diffs[0].ts
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("stem,ticker,ex_date,expected_factor,expected_baseline", RIGHTS_FIXTURES)
+def test_hermetic_timeframes_match_real_pipeline(
+    pg_conn: psycopg.Connection[Any],
+    stem: str,
+    ticker: str,
+    ex_date: dt.date,
+    expected_factor: Decimal,
+    expected_baseline: str,
+) -> None:
+    fixture = _load_fixture(stem)
+    _seed(pg_conn, fixture)
+    tss = [dt.date.fromisoformat(r["ts"]) for r in fixture["ohlcv"]]
+    pipeline = adjust.adjusted_bars(pg_conn, ticker=ticker, start=tss[0], end=tss[-1])
+    hermetic = _bars(stem, ex_date, expected_factor, adjusted=True)
+    assert pipeline == hermetic
+    for timeframe in ("weekly", "monthly"):
+        assert _tf(pipeline, timeframe) == _tf(hermetic, timeframe)

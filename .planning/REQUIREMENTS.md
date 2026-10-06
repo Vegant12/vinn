@@ -28,7 +28,7 @@
 
 ### Technical Analysis — Tier 1, Market Structure (TA)
 
-- [ ] **TA-01**: Pivots carry both `formation_date` and `confirmed_date`, and every as-of-today consumer keys off `confirmed_date` so a k=2 Williams fractal cannot leak future information into a "current" claim
+- [x] **TA-01**: Pivots carry both `formation_date` and `confirmed_date`, and every as-of-today consumer keys off `confirmed_date` so a k=2 Williams fractal cannot leak future information into a "current" claim
 - [ ] **TA-02**: Market structure labels HH/HL/LH/LL from confirmed pivots and classifies trend as bullish, bearish or sideways
 - [ ] **TA-03**: Break of Structure and Change of Character are detected by documented deterministic rules
 - [ ] **TA-04**: Support and resistance levels are clustered into zones carrying type, price range, strength, touch count, source, last-tested date and distance from price — never a single IDR value where the evidence is a zone
@@ -62,7 +62,7 @@
 
 ### Technical Analysis — Engine Discipline (TA)
 
-- [ ] **TA-23**: `TA_ENGINE_VER` stamps every TA output, and a calculation change requires an explicit bump enforced by a test rather than a convention
+- [x] **TA-23**: `TA_ENGINE_VER` stamps every TA output, and a calculation change requires an explicit bump enforced by a test rather than a convention
 - [ ] **TA-24**: Golden tests walk forward through a historical window using only data available as of each date — a snapshot-only test cannot catch repainting
 - [ ] **TA-25**: Synthetic positive and negative fixtures exist per pattern family, covering correct detection, correct rejection on insufficient shape, developing versus confirmed, invalidated, multiple simultaneous, conflicting, and no-pattern cases
 - [ ] **TA-26**: Pattern firing rate is instrumented and reported from the first run, so a detector firing on an implausible share of ticker-days is visible rather than silently accepted

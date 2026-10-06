@@ -201,7 +201,7 @@ Plans:
   4. `TA_ENGINE_VER` exists and stamps TA output, with a test that fails when a calculation changes without a bump — enforced mechanically, not by convention
 **Plans**: 9 plans in 6 waves
 Plans:
-- [ ] 20-01-PLAN.md — TA_ENGINE_VER stamp, engine/ta/types.py, ta_pivots DDL + conftest/schema tests [wave 1]
+- [x] 20-01-PLAN.md — TA_ENGINE_VER stamp, engine/ta/types.py, ta_pivots DDL + conftest/schema tests [wave 1]
 - [ ] 20-02-PLAN.md — scripts/capture_ta_fixtures.py: deep-fixture export + holiday-week report, offline tests [wave 1]
 - [ ] 20-03-PLAN.md — engine/ta/timeframes.py: closed-only weekly/monthly bars, oracle-verified holiday-week goldens (A1 assumption) [wave 2]
 - [ ] 20-04-PLAN.md — engine/ta/pivots.py: formation/confirmed-date pivots, k=2 fixed, D-03 source scan [wave 3]
@@ -303,7 +303,7 @@ Plans:
 | 17. Concentration Cap Removal | 4/4 | Complete    | 2026-10-02 |
 | 18. Reflection & Lessons Agent | 8/8 | Complete    | 2026-10-03 |
 | 19. Backlog Seeds — Manual Disclosure & Quarterly De-cumulation | 7/7 | Complete    | 2026-10-06 |
-| 20. TA Foundation — Confirmed Pivots, Timeframes & Test Harness | 0/TBD | Not started | - |
+| 20. TA Foundation — Confirmed Pivots, Timeframes & Test Harness | 1/9 | In Progress|  |
 | 21. TA Tier 1 — Market Structure & Levels | 0/TBD | Not started | - |
 | 22. TA Tier 2 — Chart Patterns | 0/TBD | Not started | - |
 | 23. TA Tier 3 — Confirmation Signals | 0/TBD | Not started | - |

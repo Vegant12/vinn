@@ -199,7 +199,17 @@ Plans:
   2. A walk-forward golden-test harness exists and passes: it replays historical dates using only data available as of each date, and a deliberately introduced repainting bug is demonstrated to fail it — proving the harness detects what a snapshot test cannot
   3. Weekly and monthly series derive from stored daily adjusted OHLCV with partial final bars excluded and trading-calendar alignment correct across IDX holidays, verified against a known historical week containing a mid-week holiday
   4. `TA_ENGINE_VER` exists and stamps TA output, with a test that fails when a calculation changes without a bump — enforced mechanically, not by convention
-**Plans**: TBD
+**Plans**: 9 plans in 6 waves
+Plans:
+- [ ] 20-01-PLAN.md — TA_ENGINE_VER stamp, engine/ta/types.py, ta_pivots DDL + conftest/schema tests [wave 1]
+- [ ] 20-02-PLAN.md — scripts/capture_ta_fixtures.py: deep-fixture export + holiday-week report, offline tests [wave 1]
+- [ ] 20-03-PLAN.md — engine/ta/timeframes.py: closed-only weekly/monthly bars, oracle-verified holiday-week goldens (A1 assumption) [wave 2]
+- [ ] 20-04-PLAN.md — engine/ta/pivots.py: formation/confirmed-date pivots, k=2 fixed, D-03 source scan [wave 3]
+- [ ] 20-05-PLAN.md — IND-05 corporate-action replay gate extended to weekly/monthly + ca-replay CI step [wave 3]
+- [ ] 20-06-PLAN.md — engine/ta/store.py: replace-set writer, pivots_as_of accessor, CLI (pipeline wiring deferred to Phase 21) [wave 4]
+- [ ] 20-07-PLAN.md — walk-forward harness + leaky mutants proven to fail, CI-bearing [wave 4]
+- [ ] 20-08-PLAN.md — TA_ENGINE_VER two-snapshot gate coupled to ENGINE_VER, bite proofs [wave 5]
+- [ ] 20-09-PLAN.md — operator gates: A1 decision, live fixture capture + A2 week verification, ta_pivots on Neon [wave 6, checkpoint]
 
 ### Phase 21: TA Tier 1 — Market Structure & Levels
 **Goal**: Deterministic market-structure labelling, clustered price levels, breakout classification and cross-timeframe alignment, built on Phase 20's confirmed-pivot foundation.

@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v2.0
 milestone_name: Cloud, Technical Depth & Idea Generation
 status: executing
-stopped_at: Completed 20-02-PLAN.md
-last_updated: "2026-10-06T03:34:05.798Z"
+stopped_at: Completed 20-03-PLAN.md
+last_updated: "2026-10-06T03:35:56.757Z"
 last_activity: 2026-10-06
 progress:
   total_phases: 15
   completed_phases: 7
   total_plans: 62
-  completed_plans: 55
-  percent: 89
+  completed_plans: 56
+  percent: 90
 ---
 
 # Project State
@@ -26,7 +26,7 @@ See: .planning/PROJECT.md (updated 2026-08-05)
 ## Current Position
 
 Phase: 20 (ta-foundation-confirmed-pivots-timeframes-test-harness) — EXECUTING
-Plan: 3 of 9
+Plan: 4 of 9
 Status: Ready to execute
 Last activity: 2026-10-06
 
@@ -97,6 +97,7 @@ Progress: [████████░░] 90%
 | Phase 19 P06 | 15min | 2 tasks | 2 files |
 | Phase 20 P01 | 15min | 2 tasks | 7 files |
 | Phase 20 P02 | 12min | 2 tasks | 2 files |
+| Phase 20 P03 | 15min | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -141,6 +142,7 @@ Recent decisions affecting current work:
 - [Phase 19]: Manual KPI ledger separate from ACCESS-06; cumulative YTD rejected at schema (D-01, D-03)
 - [Phase 19]: RATIO_ENGINE_VER 1.1.0; _q ratio rows skipped on --periods-filtered runs
 - [Phase 19]: get_manual_kpis allowlisted for A4 alone; idx-data surface is 16 tools
+- [Phase 20]: A1: weekly/monthly period closes on last Mon-Fri weekday <= as_of (period_close_date); pending operator confirmation in 20-09
 
 ### Pending Todos
 
@@ -196,8 +198,8 @@ Items acknowledged and deferred at v1.0 milestone close on 2026-09-12 (see `.pla
 
 ## Session Continuity
 
-Last session: 2026-10-06T03:34:05.795Z
-Stopped at: Completed 20-02-PLAN.md
+Last session: 2026-10-06T03:35:56.753Z
+Stopped at: Completed 20-03-PLAN.md
 Resume file: None
 
 Next action: on the Mac, diagnose/re-register `com.idxresearch.dailyengine` (RUNBOOK Phase 7 alert

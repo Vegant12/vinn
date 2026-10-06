@@ -173,3 +173,61 @@ def test_manual_kpis_refuses_cumulative_basis() -> None:
     body = table_body("manual_kpis")
     assert "manual_kpis_basis_known" in body
     assert "'discrete_quarter', 'point_in_time'" in body
+
+
+def test_ta_pivots_has_every_column() -> None:
+    from engine.ta.types import TA_PIVOT_COLUMNS
+
+    body = table_body("ta_pivots")
+    for name in (*TA_PIVOT_COLUMNS, "ingested_at"):
+        assert re.search(rf"\b{name}\b", body), f"ta_pivots missing {name}"
+
+
+def test_ta_pivots_ta_engine_ver_not_null_no_default() -> None:
+    body = table_body("ta_pivots")
+    assert re.search(r"\bta_engine_ver\s+TEXT NOT NULL,", body)
+    line = next(ln for ln in body.splitlines() if ln.strip().startswith("ta_engine_ver"))
+    assert "DEFAULT" not in line
+
+
+def test_ta_pivots_primary_key_and_checks() -> None:
+    body = table_body("ta_pivots")
+    assert "PRIMARY KEY (ticker, timeframe, formation_date, kind)" in body
+    assert "CHECK (timeframe IN ('daily', 'weekly', 'monthly'))" in body
+    assert "CHECK (kind IN ('high', 'low'))" in body
+    assert "CHECK (confirmed_date > formation_date)" in body
+    assert re.search(r"\bsource\s+TEXT NOT NULL\b", body)
+    assert re.search(r"\bcomputed_as_of\s+DATE NOT NULL\b", body)
+
+
+def test_ta_pivots_no_hypertable() -> None:
+    assert "create_hypertable" not in table_body("ta_pivots")
+
+
+def test_conftest_truncates_ta_pivots() -> None:
+    conftest_path = Path(__file__).resolve().parent / "conftest.py"
+    assert "ta_pivots" in conftest_path.read_text(encoding="utf-8")
+
+
+@pytest.mark.integration
+def test_ta_pivots_constraints_enforced(pg_conn) -> None:  # type: ignore[no-untyped-def]
+    import psycopg
+
+    cols = (
+        "ticker, timeframe, formation_date, kind, confirmed_date, price, "
+        "ta_engine_ver, source, computed_as_of"
+    )
+    ins = f"INSERT INTO ta_pivots ({cols}) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)"
+    ok = (
+        "BBCA", "daily", "2026-01-05", "high", "2026-01-07", 100, "1.0.0", "COMPUTED", "2026-01-07",
+    )
+    with pytest.raises(psycopg.errors.CheckViolation), pg_conn.transaction():
+        pg_conn.execute(ins, (*ok[:4], "2026-01-05", *ok[5:]))
+    with pytest.raises(psycopg.errors.CheckViolation), pg_conn.transaction():
+        pg_conn.execute(ins, (ok[0], "hourly", *ok[2:]))
+    with pytest.raises(psycopg.errors.NotNullViolation), pg_conn.transaction():
+        pg_conn.execute(
+            "INSERT INTO ta_pivots (ticker, timeframe, formation_date, kind, confirmed_date, "
+            "price, source, computed_as_of) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+            (*ok[:6], *ok[7:]),
+        )

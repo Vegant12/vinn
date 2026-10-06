@@ -440,3 +440,34 @@ CREATE TABLE IF NOT EXISTS manual_kpis (
     CONSTRAINT manual_kpis_basis_known CHECK (basis IN ('discrete_quarter', 'point_in_time'))
 );
 CREATE INDEX IF NOT EXISTS manual_kpis_ticker_period ON manual_kpis (ticker, period DESC);
+
+-- Phase 20 / TA-01: ta_pivots
+-- Confirmed k=2 Williams fractal pivots per (ticker, timeframe). DERIVED data, recomputable from
+-- ohlcv + adj_factor (no dual-write: ohlcv/corporate_actions stay authoritative). indicators and
+-- its pivot_high/pivot_low columns are deliberately untouched (D-01).
+-- As-of consumers read ONLY through engine.ta.store.pivots_as_of, which filters on
+-- confirmed_date <= as_of (D-03). formation_date is identity, never an as-of key.
+-- price is on the adjusted basis at write time; engine.ta.store.write_ta_pivots replaces a
+-- ticker's whole set on every run so an adj_factor recompute cannot leave stale prices.
+-- computed_as_of is write bookkeeping (the data date the set was computed from), NOT the
+-- consumer's as-of -- named so nobody filters on it by mistake.
+-- Weekly/monthly bars are NOT stored (D-07); only pivots are persisted.
+CREATE TABLE IF NOT EXISTS ta_pivots (
+    ticker          TEXT NOT NULL,
+    timeframe       TEXT NOT NULL,
+    formation_date  DATE NOT NULL,
+    kind            TEXT NOT NULL,
+    confirmed_date  DATE NOT NULL,
+    price           NUMERIC(18,4) NOT NULL,
+    -- TA-23: the TA version that produced this row. NOT NULL with no default -- an unversioned
+    -- pivot row is indistinguishable from a stale one.
+    ta_engine_ver   TEXT NOT NULL,
+    source          TEXT NOT NULL,
+    computed_as_of  DATE NOT NULL,
+    ingested_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (ticker, timeframe, formation_date, kind),
+    CONSTRAINT ta_pivots_timeframe_known CHECK (timeframe IN ('daily', 'weekly', 'monthly')),
+    CONSTRAINT ta_pivots_kind_known CHECK (kind IN ('high', 'low')),
+    CONSTRAINT ta_pivots_confirmed_after_formation CHECK (confirmed_date > formation_date)
+);
+CREATE INDEX IF NOT EXISTS ta_pivots_confirmed ON ta_pivots (ticker, timeframe, confirmed_date);

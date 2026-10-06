@@ -56,3 +56,35 @@ ENGINE_VER = "1.0.0"
 # test_ratio_engine_ver_snapshot green while the payload silently changed meaning.
 # 1.1.0 (Phase 19 / IND-08): net_interest_margin_q and credit_cost_q added (minor: keys added).
 RATIO_ENGINE_VER = "1.1.0"
+
+# ---------------------------------------------------------------------------
+# Phase 20 -- technical analysis (TA-23)
+# ---------------------------------------------------------------------------
+# A THIRD string, deliberately not merged into ENGINE_VER.
+#
+# TA output (engine/ta/: confirmed pivots, weekly/monthly bars, and every Tier 1-4 output built
+# on them) has its own golden snapshots in engine/tests/test_ta_engine_ver.py. Sharing ENGINE_VER
+# would force a re-snapshot of every indicator golden file on every TA change (and vice versa),
+# training the reflexive regeneration IND-03 exists to prevent.
+#
+# Semver-shaped, versioning *TA output*, not an API:
+#   major -- a change in confirmation or timeframe semantics (fractal k, the closed-period rule,
+#            what confirmed_date means, how weekly/monthly bars are built)
+#   minor -- a TA output added or removed
+#   patch -- a numeric correction to an existing TA output
+#
+# TA is NOT independent of ENGINE_VER: engine/ta/ consumes adjust.adjusted_bars() and
+# indicators.fractal_pivots(). The TA version snapshot therefore records ENGINE_VER too, so an
+# ENGINE_VER bump turns test_ta_engine_ver_snapshot red and forces a conscious TA decision:
+# either bump TA_ENGINE_VER (the adjusted daily series or fractal_pivots changed, so TA output
+# moved), or regenerate test_ta_engine_ver.ambr without a TA bump and state "no TA effect" in
+# the commit message (the change only touched indicator fields engine/ta/ never reads).
+#
+# To change a TA calculation:
+#   1. make the change under engine/ta/
+#   2. bump TA_ENGINE_VER in this file
+#   3. uv run pytest engine/tests/test_ta_engine_ver.py --snapshot-update
+#      (then delete any `test_ta_change_without_version_bump_is_caught.1` entry; see that test)
+# and commit all three together. Steps 1 and 3 without step 2 leave
+# test_ta_engine_ver_snapshot green while the payload silently changed meaning.
+TA_ENGINE_VER = "1.0.0"

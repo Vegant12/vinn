@@ -5,22 +5,32 @@ walk-forward. No database, no integration mark: runs in the CI tests job on ever
 """
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
+import re
+from collections.abc import Sequence
 from decimal import Decimal
 from functools import cache
+from pathlib import Path
 
 import pytest
 
 from engine.compute.adjust import AdjustedBar
 from engine.compute.indicators import FRACTAL_K
-from engine.ta.pivots import confirmed_as_of
-from engine.ta.types import TIMEFRAMES, Timeframe
+from engine.ta.pivots import confirmed_as_of, pivots_from_bars
+from engine.ta.timeframes import HigherTimeframe, period_close_date, period_key, to_timeframe
+from engine.ta.types import TIMEFRAMES, Pivot, Timeframe, TimeframeBar
 from engine.tests.ta_fixtures import (
+    deep_fixture_paths,
     load_bbca_2022_2023,
+    load_deep_fixture,
     load_replay_bars,
     load_replay_trading_days,
 )
 from engine.tests.walk_forward import (
+    BarFn,
+    PivotFn,
+    WalkForwardViolation,
     assert_accessor_walk_forward,
     assert_bars_walk_forward,
     assert_pivots_walk_forward,
@@ -132,3 +142,146 @@ def test_walk_forward_dates_and_truncate() -> None:
     d = bars[3].ts
     tb, td = truncate(bars, oracle, d)
     assert tb[-1].ts == d and td[-1] == d and len(tb) == len(td) == 4
+
+
+# ---------------------------------------------------------------------------------------------
+# Mutants: deliberately leaky implementations. Each MUST make the harness fail (D-09).
+# ---------------------------------------------------------------------------------------------
+
+
+def _leaky_right_window_pivot_fn(tf: Timeframe) -> PivotFn:
+    """Models a right window shorter than k at the series edge (Pattern 3, mutant 1)."""
+
+    def fn(
+        bars: Sequence[AdjustedBar], d: dt.date, td: Sequence[dt.date]
+    ) -> list[Pivot]:
+        tb = to_timeframe(bars, timeframe=tf, as_of=d, trading_days=td)
+        n = len(tb)
+        out: list[Pivot] = []
+        for i in range(FRACTAL_K, n):
+            left = tb[i - FRACTAL_K : i]
+            right = tb[i + 1 : i + FRACTAL_K + 1]  # may be SHORTER than k: the leak
+            confirmed = tb[min(i + FRACTAL_K, n - 1)].closed_on
+            if all(tb[i].high > b.high for b in left) and all(tb[i].high > b.high for b in right):
+                out.append(Pivot(tf, "high", tb[i].ts, confirmed, tb[i].high))
+            if all(tb[i].low < b.low for b in left) and all(tb[i].low < b.low for b in right):
+                out.append(Pivot(tf, "low", tb[i].ts, confirmed, tb[i].low))
+        return [p for p in out if p.confirmed_date <= d]
+
+    return fn
+
+
+def _instant_confirmation_pivot_fn(tf: Timeframe) -> PivotFn:
+    """Models ignoring the confirmation lag (Pattern 3, mutant 2)."""
+
+    def fn(
+        bars: Sequence[AdjustedBar], d: dt.date, td: Sequence[dt.date]
+    ) -> list[Pivot]:
+        real = pivots_from_bars(bars, timeframe=tf, as_of=d, trading_days=td)
+        return [dataclasses.replace(p, confirmed_date=p.formation_date) for p in real]
+
+    return fn
+
+
+def _formation_date_accessor(full: Sequence[Pivot], d: dt.date) -> list[Pivot]:
+    """Models an as-of accessor keyed on formation_date not confirmed_date (Pattern 3, mutant 3)."""
+    return [p for p in full if p.formation_date <= d]
+
+
+def _oracle_last_day_closes_period_bar_fn(tf: Timeframe) -> BarFn:
+    """Models Pitfall 1: the last truncated oracle day is taken to close its period."""
+
+    def fn(
+        bars: Sequence[AdjustedBar], d: dt.date, td: Sequence[dt.date]
+    ) -> list[TimeframeBar]:
+        if td:
+            if tf == "daily":
+                raise ValueError("daily has no period to close")
+            as_of = period_close_date(period_key(max(td), _higher(tf)), _higher(tf))
+        else:
+            as_of = d
+        return to_timeframe(bars, timeframe=tf, as_of=as_of, trading_days=td)
+
+    return fn
+
+
+def _higher(tf: Timeframe) -> HigherTimeframe:
+    if tf == "weekly":
+        return "weekly"
+    if tf == "monthly":
+        return "monthly"
+    raise ValueError(tf)
+
+
+@pytest.mark.parametrize("tf", ["daily", "weekly"])
+@pytest.mark.parametrize("ticker", TICKERS)
+def test_mutant_short_right_window_is_caught(ticker: str, tf: Timeframe) -> None:
+    bars, oracle = _replay(ticker)
+    dates = walk_forward_dates(bars)
+    assert_pivots_walk_forward(real_pivot_fn(tf), bars, oracle, dates)
+    with pytest.raises(WalkForwardViolation):
+        assert_pivots_walk_forward(_leaky_right_window_pivot_fn(tf), bars, oracle, dates)
+
+
+def test_mutant_short_right_window_is_caught_synthetic() -> None:
+    bars, oracle = _synthetic()
+    dates = [b.ts for b in bars]
+    assert_pivots_walk_forward(real_pivot_fn("daily"), bars, oracle, dates)
+    with pytest.raises(WalkForwardViolation):
+        assert_pivots_walk_forward(_leaky_right_window_pivot_fn("daily"), bars, oracle, dates)
+
+
+def test_mutant_instant_confirmation_is_caught() -> None:
+    bars, oracle = _replay("BBCA")
+    dates = walk_forward_dates(bars)
+    assert_pivots_walk_forward(real_pivot_fn("daily"), bars, oracle, dates)
+    with pytest.raises(WalkForwardViolation):
+        assert_pivots_walk_forward(_instant_confirmation_pivot_fn("daily"), bars, oracle, dates)
+
+
+@pytest.mark.parametrize("tf", ["daily", "weekly"])
+@pytest.mark.parametrize("ticker", TICKERS)
+def test_mutant_formation_date_accessor_is_caught(ticker: str, tf: Timeframe) -> None:
+    bars, oracle = _replay(ticker)
+    dates = walk_forward_dates(bars)
+    assert_accessor_walk_forward(
+        lambda full, d: confirmed_as_of(full, d), real_pivot_fn(tf), bars, oracle, dates
+    )
+    with pytest.raises(WalkForwardViolation):
+        assert_accessor_walk_forward(
+            _formation_date_accessor, real_pivot_fn(tf), bars, oracle, dates
+        )
+
+
+@pytest.mark.parametrize("tf", HIGHER)
+def test_mutant_oracle_closure_bars_is_caught(tf: Timeframe) -> None:
+    bars, oracle = _replay("BBCA")
+    dates = walk_forward_dates(bars)
+    assert_bars_walk_forward(real_bar_fn(tf), bars, oracle, dates)
+    with pytest.raises(WalkForwardViolation):
+        assert_bars_walk_forward(_oracle_last_day_closes_period_bar_fn(tf), bars, oracle, dates)
+
+
+def test_walk_forward_tests_are_not_integration_marked() -> None:
+    """A mark.integration decorator would drop the harness from the CI tests job (T-20-27)."""
+    source = Path(__file__).read_text(encoding="utf-8")
+    names = re.findall(r"^def (test_\w+)\(", source, flags=re.MULTILINE)
+    assert names
+    for name in names:
+        index = source.index(f"def {name}(")
+        preceding = source[:index].rsplit("\n\n", 1)[-1]
+        assert "mark.integration" not in preceding, f"{name} must run in CI"
+
+
+@pytest.mark.parametrize("path", deep_fixture_paths(), ids=lambda p: p.stem)
+def test_walk_forward_deep_fixture(path: Path) -> None:
+    _, bars, oracle = load_deep_fixture(path)
+    dates = walk_forward_dates(bars)
+    monthly = None
+    for tf in TIMEFRAMES:
+        report = assert_pivots_walk_forward(real_pivot_fn(tf), bars, oracle, dates)
+        if tf == "monthly":
+            monthly = report
+        if tf != "daily":
+            assert_bars_walk_forward(real_bar_fn(tf), bars, oracle, dates)
+    assert monthly is not None and monthly.full_count >= 1

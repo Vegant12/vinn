@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v2.0
 milestone_name: Cloud, Technical Depth & Idea Generation
 status: executing
-stopped_at: Completed 20-07-PLAN.md
-last_updated: "2026-10-06T03:42:44.161Z"
+stopped_at: Completed 20-08-PLAN.md
+last_updated: "2026-10-06T03:52:48.879Z"
 last_activity: 2026-10-06
 progress:
   total_phases: 15
   completed_phases: 7
   total_plans: 62
-  completed_plans: 60
-  percent: 97
+  completed_plans: 61
+  percent: 98
 ---
 
 # Project State
@@ -26,7 +26,7 @@ See: .planning/PROJECT.md (updated 2026-08-05)
 ## Current Position
 
 Phase: 20 (ta-foundation-confirmed-pivots-timeframes-test-harness) — EXECUTING
-Plan: 8 of 9
+Plan: 9 of 9
 Status: Ready to execute
 Last activity: 2026-10-06
 
@@ -102,6 +102,7 @@ Progress: [████████░░] 90%
 | Phase 20 P05 | 10min | 2 tasks | 2 files |
 | Phase 20 P06 | 15min | 2 tasks | 2 files |
 | Phase 20 P07 | 10min | 2 tasks | 2 files |
+| Phase 20 P08 | 15min | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -149,6 +150,7 @@ Recent decisions affecting current work:
 - [Phase 20]: A1: weekly/monthly period closes on last Mon-Fri weekday <= as_of (period_close_date); pending operator confirmation in 20-09
 - [Phase 20]: 20-05: CRASH_FLOOR -0.50 for weekly/monthly replay; PANI is discriminating fixture
 - [Phase 20]: ta_pivots written via per-ticker delete+upsert_many in one transaction; pivots_as_of single as-of reader; daily wiring deferred to Phase 21
+- [Phase 20]: TA-23 gate: payload + {ta_engine_ver, engine_ver} snapshots; ENGINE_VER coupled to force TA decision
 
 ### Pending Todos
 
@@ -204,8 +206,8 @@ Items acknowledged and deferred at v1.0 milestone close on 2026-09-12 (see `.pla
 
 ## Session Continuity
 
-Last session: 2026-10-06T03:42:44.157Z
-Stopped at: Completed 20-07-PLAN.md
+Last session: 2026-10-06T03:52:48.875Z
+Stopped at: Completed 20-08-PLAN.md
 Resume file: None
 
 Next action: on the Mac, diagnose/re-register `com.idxresearch.dailyengine` (RUNBOOK Phase 7 alert

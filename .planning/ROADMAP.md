@@ -36,7 +36,7 @@
 - [x] **Phase 16: idx-journal to Cloud Run (GraphQLBackend cutover)** - The write-capable journal server moves to Cloud Run via the proven (or the Mac keeps writes if the spike failed) CAS design (completed 2026-10-02)
 - [x] **Phase 17: Concentration Cap Removal** - The single-position, sector and top-5 caps and their grandfathering machinery retire, with the policy rewrite and calibration re-check landing in the same change (completed 2026-10-02)
 - [x] **Phase 18: Reflection & Lessons Agent** - `policy/lessons.md` captures process-conformance lessons from thesis diffs, overrides and R3 artifacts, honestly bannered as ungraded (completed 2026-10-03)
-- [ ] **Phase 19: Backlog Seeds — Manual Disclosure & Quarterly De-cumulation** - A general manual-disclosure entry path and discrete-quarter ratio de-cumulation close two named v1.0 follow-ups
+- [x] **Phase 19: Backlog Seeds — Manual Disclosure & Quarterly De-cumulation** - A general manual-disclosure entry path and discrete-quarter ratio de-cumulation close two named v1.0 follow-ups (completed 2026-10-06)
 - [ ] **Phase 20: TA Foundation — Confirmed Pivots, Timeframes & Test Harness** - The anti-repainting and versioning decisions every later tier inherits are settled and proven before any TA output ships
 - [ ] **Phase 21: TA Tier 1 — Market Structure & Levels** - Structure labelling, BOS/CHoCH, clustered S/R zones, breakout classification and cross-timeframe alignment
 - [ ] **Phase 22: TA Tier 2 — Chart Patterns** - Thirteen pattern families with explicit numeric criteria, decomposable confidence, and a firing-rate metric that makes a miscalibrated detector visible
@@ -188,7 +188,7 @@ Plans:
 - [x] 19-04-PLAN.md — Registry discrete_quarter specs, annualized net_interest_margin_q/credit_cost_q rows, RATIO_ENGINE_VER 1.1.0 (IND-08) [wave 2]
 - [x] 19-05-PLAN.md — get_manual_kpis idx-data tool, 16-tool pins, A4-only allowlist, _q guidance for A4 (DATA-19, IND-08) [wave 3]
 - [x] 19-06-PLAN.md — RUNBOOK Phase 19 procedures/limits, live apply/backfill, full suite (DATA-19, IND-08) [wave 4]
-- [ ] 19-07-PLAN.md — Operator checkpoint: real CBDK marketing_sales entry readable via get_manual_kpis (DATA-19) [wave 5]
+- [x] 19-07-PLAN.md — Operator checkpoint: real CBDK marketing_sales entry readable via get_manual_kpis (DATA-19) [wave 5]
 
 ### Phase 20: TA Foundation — Confirmed Pivots, Timeframes & Test Harness
 **Goal**: Settle and prove the three decisions every later TA tier inherits — pivot confirmation semantics, higher-timeframe derivation, and the versioning plus walk-forward test discipline — before any TA output exists to retrofit them onto.
@@ -292,7 +292,7 @@ Plans:
 | 16. idx-journal to Cloud Run (GraphQLBackend cutover) | 13/13 | Complete    | 2026-10-02 |
 | 17. Concentration Cap Removal | 4/4 | Complete    | 2026-10-02 |
 | 18. Reflection & Lessons Agent | 8/8 | Complete    | 2026-10-03 |
-| 19. Backlog Seeds — Manual Disclosure & Quarterly De-cumulation | 6/7 | In Progress|  |
+| 19. Backlog Seeds — Manual Disclosure & Quarterly De-cumulation | 7/7 | Complete    | 2026-10-06 |
 | 20. TA Foundation — Confirmed Pivots, Timeframes & Test Harness | 0/TBD | Not started | - |
 | 21. TA Tier 1 — Market Structure & Levels | 0/TBD | Not started | - |
 | 22. TA Tier 2 — Chart Patterns | 0/TBD | Not started | - |

@@ -33,7 +33,7 @@
 - [ ] **TA-03**: Break of Structure and Change of Character are detected by documented deterministic rules
 - [ ] **TA-04**: Support and resistance levels are clustered into zones carrying type, price range, strength, touch count, source, last-tested date and distance from price — never a single IDR value where the evidence is a zone
 - [ ] **TA-05**: Breakouts and breakdowns are classified developing / confirmed / weak / failed from close, volume ratio, distance beyond level and subsequent follow-through
-- [ ] **TA-06**: Weekly and monthly series are derived from stored daily adjusted OHLCV with partial final bars excluded and trading-calendar alignment correct across holidays
+- [x] **TA-06**: Weekly and monthly series are derived from stored daily adjusted OHLCV with partial final bars excluded and trading-calendar alignment correct across holidays
 - [ ] **TA-07**: Cross-timeframe alignment and conflict are summarised deterministically across daily, weekly and monthly
 
 ### Technical Analysis — Tier 2, Chart Patterns (TA)
@@ -63,7 +63,7 @@
 ### Technical Analysis — Engine Discipline (TA)
 
 - [x] **TA-23**: `TA_ENGINE_VER` stamps every TA output, and a calculation change requires an explicit bump enforced by a test rather than a convention
-- [ ] **TA-24**: Golden tests walk forward through a historical window using only data available as of each date — a snapshot-only test cannot catch repainting
+- [x] **TA-24**: Golden tests walk forward through a historical window using only data available as of each date — a snapshot-only test cannot catch repainting
 - [ ] **TA-25**: Synthetic positive and negative fixtures exist per pattern family, covering correct detection, correct rejection on insufficient shape, developing versus confirmed, invalidated, multiple simultaneous, conflicting, and no-pattern cases
 - [ ] **TA-26**: Pattern firing rate is instrumented and reported from the first run, so a detector firing on an implausible share of ticker-days is visible rather than silently accepted
 

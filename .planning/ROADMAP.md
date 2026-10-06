@@ -303,7 +303,7 @@ Plans:
 | 17. Concentration Cap Removal | 4/4 | Complete    | 2026-10-02 |
 | 18. Reflection & Lessons Agent | 8/8 | Complete    | 2026-10-03 |
 | 19. Backlog Seeds — Manual Disclosure & Quarterly De-cumulation | 7/7 | Complete    | 2026-10-06 |
-| 20. TA Foundation — Confirmed Pivots, Timeframes & Test Harness | 9/9 | Complete   | 2026-10-06 |
+| 20. TA Foundation — Confirmed Pivots, Timeframes & Test Harness | 9/9 | Complete    | 2026-10-06 |
 | 21. TA Tier 1 — Market Structure & Levels | 0/TBD | Not started | - |
 | 22. TA Tier 2 — Chart Patterns | 0/TBD | Not started | - |
 | 23. TA Tier 3 — Confirmation Signals | 0/TBD | Not started | - |

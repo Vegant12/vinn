@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v2.0
 milestone_name: Cloud, Technical Depth & Idea Generation
-status: executing
-stopped_at: Completed 20-08-PLAN.md
-last_updated: "2026-10-06T03:52:48.879Z"
+status: verifying
+stopped_at: Completed 20-09-PLAN.md
+last_updated: "2026-10-06T04:41:29.274Z"
 last_activity: 2026-10-06
 progress:
   total_phases: 15
-  completed_phases: 7
+  completed_phases: 8
   total_plans: 62
-  completed_plans: 61
-  percent: 98
+  completed_plans: 62
+  percent: 100
 ---
 
 # Project State
@@ -27,7 +27,7 @@ See: .planning/PROJECT.md (updated 2026-08-05)
 
 Phase: 20 (ta-foundation-confirmed-pivots-timeframes-test-harness) — EXECUTING
 Plan: 9 of 9
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-10-06
 
 Blocker for CLOUD-07 (new finding, supersedes 14-09's "baseline unhealthy" framing): the ihsg
@@ -151,6 +151,7 @@ Recent decisions affecting current work:
 - [Phase 20]: 20-05: CRASH_FLOOR -0.50 for weekly/monthly replay; PANI is discriminating fixture
 - [Phase 20]: ta_pivots written via per-ticker delete+upsert_many in one transaction; pivots_as_of single as-of reader; daily wiring deferred to Phase 21
 - [Phase 20]: TA-23 gate: payload + {ta_engine_ver, engine_ver} snapshots; ENGINE_VER coupled to force TA decision
+- [Phase 20]: A1 approved by operator (option-a): period closed iff last Mon-Fri weekday <= as_of
 
 ### Pending Todos
 
@@ -206,8 +207,8 @@ Items acknowledged and deferred at v1.0 milestone close on 2026-09-12 (see `.pla
 
 ## Session Continuity
 
-Last session: 2026-10-06T03:52:48.875Z
-Stopped at: Completed 20-08-PLAN.md
+Last session: 2026-10-06T04:41:29.270Z
+Stopped at: Completed 20-09-PLAN.md
 Resume file: None
 
 Next action: on the Mac, diagnose/re-register `com.idxresearch.dailyengine` (RUNBOOK Phase 7 alert

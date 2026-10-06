@@ -234,11 +234,11 @@ Pitfall 5/8 of the project's own research are the authority; nothing external ne
 | A4 | Hermetic fixtures of ~5y x 3 tickers fit under 1 MiB each file | Pitfall 7 | Split per ticker if over |
 | A5 | Walk-forward runtime of seconds, not minutes | Pattern 3 | Reduce to every trading day of last 250 but reuse precomputed arrays |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **Does monthly k=2 have enough history for CBDK?** (listed 2025-01; ~20 months, ~few monthly pivots.) Recommendation: harness tolerates empty pivot sets; synthetic series carry the monthly proof.
-2. **Where does the daily pipeline invoke `write_ta_pivots`?** Phase 20 scope is foundation; recommend providing a CLI (`python -m engine.ta.store --ticker ...`, mirroring `indicators` CLI) and leaving pipeline wiring to Phase 21 unless the planner wants a minimal hook. Needs planner decision.
-3. **Fixture capture needs live DB credentials.** Human-assisted step.
+1. **Does monthly k=2 have enough history for CBDK?** (listed 2025-01; ~20 months, ~few monthly pivots.) Recommendation: harness tolerates empty pivot sets; synthetic series carry the monthly proof. RESOLVED: plan 20-07.
+2. **Where does the daily pipeline invoke `write_ta_pivots`?** Phase 20 scope is foundation; recommend providing a CLI (`python -m engine.ta.store --ticker ...`, mirroring `indicators` CLI) and leaving pipeline wiring to Phase 21 unless the planner wants a minimal hook. RESOLVED: CLI only (`engine.ta.store.main`); pipeline wiring deferred to Phase 21 (plans 20-06, 20-09).
+3. **Fixture capture needs live DB credentials.** RESOLVED: script in plan 20-02; credentialed capture is human-action in plan 20-09.
 
 ## Environment Availability
 

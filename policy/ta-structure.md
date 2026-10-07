@@ -74,11 +74,11 @@ Rule IDs are stable. `engine/ta/rules.py` and `engine/ta/params.py` mirror this 
 | `STRENGTH_MODERATE_MIN` | 3 | ZONE-06 | APPROVED |
 | `STRENGTH_STRONG_MIN` | 5 | ZONE-06 | APPROVED |
 | `MAX_ZONES_PER_SIDE` | 3 | ZONE-08 | APPROVED |
-| `BREAKOUT_VOL_RATIO_MIN` | 1.5 | BRK-05 | ASSUMED |
-| `BREAKOUT_DIST_ATR_MIN` | 0.5 | BRK-05 | ASSUMED |
-| `FOLLOW_THROUGH_BARS` | 3 | BRK-03, BRK-04, BRK-05 | ASSUMED |
-| `RETEST_WINDOW_BARS` | 10 | BRK-07 | ASSUMED |
-| `REARM_MARGIN_ATR` | 0.5 | BRK-09 | ASSUMED |
+| `BREAKOUT_VOL_RATIO_MIN` | 1.5 | BRK-05 | APPROVED |
+| `BREAKOUT_DIST_ATR_MIN` | 0.5 | BRK-05 | APPROVED |
+| `FOLLOW_THROUGH_BARS` | 3 | BRK-03, BRK-04, BRK-05 | APPROVED |
+| `RETEST_WINDOW_BARS` | 10 | BRK-07 | APPROVED |
+| `REARM_MARGIN_ATR` | 0.5 | BRK-09 | APPROVED |
 | `MTF_NEAR_ATR` | 2.0 | MTF-03 | APPROVED |
 | `MAX_SWINGS_REPORTED` | 6 | evidence payload bound (Pitfall 7) | APPROVED |
 | `MAX_STRUCTURE_EVENTS_REPORTED` | 3 | evidence payload bound | APPROVED |
@@ -91,7 +91,7 @@ Rule IDs are stable. `engine/ta/rules.py` and `engine/ta/params.py` mirror this 
 - **D-21-01**: Persistence: Tier 1 output is computed on demand and never persisted. It is a pure function of ohlcv, adj_factor, the calendar and pivots; a stored copy would go stale on every adj_factor recompute (Phase 20 D-07, no dual-write). [APPROVED 2026-10-07]
 - **D-21-02**: Sideways: no BOS or CHoCH fires while the trend is sideways or insufficient_data. Range breaks are covered by the zone breakout rules (BRK-*). [APPROVED 2026-10-07]
 - **D-21-03**: Retest: included as an optional event field (BRK-07). It never changes the event status. [APPROVED 2026-10-07]
-- **D-21-04**: Failed-breakout boundary: Phase 21 `failed` covers only the follow-through window and is terminal. Each event carries its zone range, zone sources and the trend at the trigger bar (BRK-08), so Phase 23 (TA-17) can link failures to level and structure state. Invalidation after the window, and volume or momentum qualification, belong to Phase 23. [ASSUMED, pending operator sign-off]
+- **D-21-04**: Failed-breakout boundary: Phase 21 `failed` covers only the follow-through window and is terminal. Each event carries its zone range, zone sources and the trend at the trigger bar (BRK-08), so Phase 23 (TA-17) can link failures to level and structure state. Invalidation after the window, and volume or momentum qualification, belong to Phase 23. [APPROVED 2026-10-07]
 - **D-21-05**: Swing labelling: swings are compared per kind (no forced alternation). Trend uses the latest labelled high and latest labelled low only. [APPROVED 2026-10-07]
 - **D-21-06**: Breaks: breaks are close-based, and a level is consumed once. [APPROVED 2026-10-07]
 - **D-21-07**: Strength: an ordinal built from a decomposable integer points breakdown. No pseudo-probability. [APPROVED 2026-10-07]
@@ -104,8 +104,8 @@ Rule IDs are stable. `engine/ta/rules.py` and `engine/ta/params.py` mirror this 
 - **D-21-14**: Version: TA_ENGINE_VER moves 1.0.0 to 1.1.0 in plan 21-08 (minor: outputs added). Re-stamping the live ta_pivots rows is an operator step in plan 21-10. [APPROVED 2026-10-07]
 - **D-21-15**: Excluded level sources: round-number and volume-profile levels are excluded (no data-backed rule). The operator confirms this in 21-10. [APPROVED 2026-10-07]
 - **D-21-16**: Known limitations are documented and not mitigated; see the next section. [APPROVED 2026-10-07]
-- **D-21-17**: Trigger de-bounce (operator veto of BRK-01, 2026-10-07): a zone re-arms by price state (BRK-09), not by a bar counter. Zones are rebuilt from data through bar t-1 on every bar, so no stable zone identity exists for an N-bar cooldown; the hysteresis reads only closes and the current band, so it is stateless and future-invariant. Crossing distance is the zone width plus REARM_MARGIN_ATR times ATR14. Planning-time daily trigger-bar share BBCA/BBRI/CBDK: 42.4/42.5/31.8% at 1.1.0, 18.6/19.5/13.6% with BRK-09 and BRK-10 at margin 0.5. [ASSUMED, pending operator sign-off]
-- **D-21-18**: Same-bar collapse (BRK-10): one event per timeframe per bar. A bar cannot trigger both directions, and several zones crossed by one bar are one move (live 2026-09-10: two breakdowns against 6450-6550 and 6613-6686). The kept zone is the one price left; the outermost zone was rejected because its edge sits nearest the close and systematically downgrades the widest-range bars (planning-time BBCA daily confirmed: 22 innermost vs 13 outermost). Only the kept zone gains broken_level under ZONE-09. [ASSUMED, pending operator sign-off]
+- **D-21-17**: Trigger de-bounce (operator veto of BRK-01, 2026-10-07): a zone re-arms by price state (BRK-09), not by a bar counter. Zones are rebuilt from data through bar t-1 on every bar, so no stable zone identity exists for an N-bar cooldown; the hysteresis reads only closes and the current band, so it is stateless and future-invariant. Crossing distance is the zone width plus REARM_MARGIN_ATR times ATR14. Planning-time daily trigger-bar share BBCA/BBRI/CBDK: 42.4/42.5/31.8% at 1.1.0, 18.6/19.5/13.6% with BRK-09 and BRK-10 at margin 0.5. [APPROVED 2026-10-07]
+- **D-21-18**: Same-bar collapse (BRK-10): one event per timeframe per bar. A bar cannot trigger both directions, and several zones crossed by one bar are one move (live 2026-09-10: two breakdowns against 6450-6550 and 6613-6686). The kept zone is the one price left; the outermost zone was rejected because its edge sits nearest the close and systematically downgrades the widest-range bars (planning-time BBCA daily confirmed: 22 innermost vs 13 outermost). Only the kept zone gains broken_level under ZONE-09. [APPROVED 2026-10-07]
 
 ## Known limitations
 
@@ -127,3 +127,4 @@ Rule IDs are stable. `engine/ta/rules.py` and `engine/ta/params.py` mirror this 
 - **BRK-01 (vetoed):** trigger de-bounce wanted, one trigger per zone per crossing instead of every re-cross. Measured trigger rate was 32-43% of daily bars (see 21-TIER1-MEASUREMENTS.md).
 - **D-21-04** and the parameters `BREAKOUT_VOL_RATIO_MIN`, `BREAKOUT_DIST_ATR_MIN`, `FOLLOW_THROUGH_BARS`, `RETEST_WINDOW_BARS`: their calibration depends on the BRK-01 trigger set and is re-reviewed after the gap-closure plan.
 - **Gap closure 21-11 (2026-10-07):** BRK-01 amended to require an armed zone; BRK-09, BRK-10, REARM_MARGIN_ATR, D-21-17 and D-21-18 added, ASSUMED pending the 21-12 re-review. TA_ENGINE_VER 1.1.0 -> 1.1.1.
+- **Re-review 21-12 (2026-10-07), option approve-all:** BRK-01 (amended), BRK-09, BRK-10, D-21-04, D-21-17, D-21-18 and the parameters BREAKOUT_VOL_RATIO_MIN, BREAKOUT_DIST_ATR_MIN, FOLLOW_THROUGH_BARS, RETEST_WINDOW_BARS, REARM_MARGIN_ATR APPROVED; CLUSTER_WIDTH_ATR re-confirmed. The BRK-01 veto is closed.

@@ -74,7 +74,7 @@ No three consecutive tasks lack an automated command. The two checkpoint tasks s
 
 | Behavior | Requirement | Why Manual | Test Instructions |
 |----------|-------------|------------|-------------------|
-| Operator sign-off on `[ASSUMED]` rule/parameter values and decisions D-21-01..16 | TA-03, TA-04, TA-05 (all Tier 1) | Design choices with no external authority | 21-10 Task 1: review 21-TIER1-MEASUREMENTS.md and the policy/ta-structure.md Parameters and Decisions. **Done 2026-10-07 (operator, option veto-rule: BRK-01 vetoed; all else APPROVED).** |
+| Operator sign-off on `[ASSUMED]` rule/parameter values and decisions D-21-01..16 | TA-03, TA-04, TA-05 (all Tier 1) | Design choices with no external authority | 21-10 Task 1: review 21-TIER1-MEASUREMENTS.md and the policy/ta-structure.md Parameters and Decisions. **Done 2026-10-07 (operator, option veto-rule: BRK-01 vetoed; all else APPROVED).** Re-review 21-12 2026-10-07: approve-all. |
 | Live ta_pivots re-stamp and live evidence CLI | TA-23 / Pattern 8 | Needs operator-credentialed Neon DSN | 21-10 Task 3 |
 
 ## Validation Sign-Off
@@ -84,4 +84,4 @@ No three consecutive tasks lack an automated command. The two checkpoint tasks s
 - [x] Wave 0 covers all MISSING references
 - [x] `nyquist_compliant: true` set in frontmatter (set by 21-10 Task 2)
 
-**Approval:** partial 2026-10-07: vetoed BRK-01 (D-21-04 and BREAKOUT_*/FOLLOW_THROUGH_BARS/RETEST_WINDOW_BARS stay ASSUMED); live ta_pivots re-stamp (21-10 Task 3) pending operator DSN
+**Approval:** approved 2026-10-07 (gap closure 21-11/21-12, approve-all)

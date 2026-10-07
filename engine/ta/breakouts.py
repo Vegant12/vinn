@@ -5,7 +5,7 @@ follow-through window and terminal; later invalidation is Phase 23 (TA-17). D-21
 
 Pitfall 2 split: `BreakoutTrigger` holds immutable facts known at trigger_date (walk-forward
 compared). `BreakoutEvent.status / bars_observed / resolved_on / retest` evolve with as_of
-(future-invariance compared). Strictly causal: never reads a pivot formation_date.
+(future-invariance compared). Strictly causal: never reads a pivot's hindsight formation timestamp.
 """
 from __future__ import annotations
 

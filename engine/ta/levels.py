@@ -174,7 +174,7 @@ def _strength(
 ) -> tuple[tuple[tuple[str, int], ...], ZoneStrength]:
     """ZONE-06: ordinal strength from decomposable integer points."""
     n = len(tf_bars)
-    touches = min(touch_count, params.STRENGTH_TOUCH_CAP)
+    touches = min(touch_count, params.STRENGTH_TOUCH_CAP)  # ZONE-06
     src = min(max(len(set(sources)) - 1, 0), params.STRENGTH_SOURCE_CAP)
     recent = (
         last_tested is not None

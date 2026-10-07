@@ -6,6 +6,7 @@ engine.ta.params (numerically). Hermetic: reads files only.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable, Iterable
 from decimal import Decimal
 from pathlib import Path
 
@@ -114,3 +115,109 @@ def test_policy_doc_structure_and_evidence_only() -> None:
     for heading in ("## Rules", "## Parameters", "## Decisions", "## Known limitations"):
         assert heading in text
     assert "never carries BUY, SELL or HOLD, a rating" in text
+
+
+# ---------------------------------------------------------------------------------------------
+# Plan 21-09: rule -> code marker -> test coverage, and no hidden tunables (criterion 2).
+# ---------------------------------------------------------------------------------------------
+
+TIER1_MODULES = ("structure", "levels", "breakouts", "alignment", "evidence", "indicators")
+TESTS_DIR = Path(__file__).resolve().parent
+
+
+def missing_markers(rule_ids: Iterable[str], text: str) -> list[str]:
+    """Rule IDs with no `# RULE-ID` marker comment in text."""
+    return [r for r in rule_ids if not re.search(rf"#\s*{re.escape(r)}\b", text)]
+
+
+def test_every_rule_marked_in_its_module() -> None:
+    by_module: dict[str, list[str]] = {}
+    for rule_id in rules.RULES:
+        by_module.setdefault(rules.RULE_MODULES[rule_id.split("-")[0]], []).append(rule_id)
+    missing: list[str] = []
+    for rel, ids in by_module.items():
+        text = (REPO_ROOT / rel).read_text("utf-8")
+        missing += [f"{rel}: {r}" for r in missing_markers(ids, text)]
+    assert missing == []
+
+
+def _tier1_test_texts() -> list[str]:
+    return [
+        p.read_text("utf-8")
+        for p in sorted(TESTS_DIR.glob("test_ta_*.py"))
+        if p.name != "test_ta_policy_parity.py"
+    ]
+
+
+def test_every_rule_has_a_test() -> None:
+    texts = _tier1_test_texts()
+    untested = [
+        r for r in rules.RULES
+        if not any(re.search(rf'"""{re.escape(r)}(?!\d)', t) for t in texts)
+    ]
+    assert untested == []
+
+
+def test_marker_scan_bites() -> None:
+    ids = ["BOS-01", "BOS-02"]
+    assert missing_markers(ids, "x = 1  # BOS-01 close above\n") == ["BOS-02"]
+    assert missing_markers(ids, "# BOS-011 is not BOS-01\n") == ["BOS-01", "BOS-02"]
+    assert missing_markers(ids, "# BOS-01\n# BOS-02\n") == []
+
+
+def test_indicator_periods_match_params() -> None:
+    from engine.ta import indicators
+
+    assert indicators._ATR_PERIOD == params.ATR_PERIOD
+    assert indicators._VOLUME_MA_PERIOD == params.VOLUME_MA_PERIOD
+    assert indicators._SMA_LONG_PERIOD == params.SMA_LONG_PERIOD
+
+
+def test_no_fractional_literals_outside_params() -> None:
+    import ast
+
+    offenders: list[str] = []
+    for name in TIER1_MODULES:
+        path = REPO_ROOT / "engine" / "ta" / f"{name}.py"
+        tree = ast.parse(path.read_text("utf-8"))
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id == "Decimal"
+                and node.args
+                and isinstance(node.args[0], ast.Constant)
+                and isinstance(node.args[0].value, str)
+                and re.fullmatch(r"\d+\.\d+", node.args[0].value)
+            ):
+                offenders.append(f"{name}.py:{node.lineno} Decimal({node.args[0].value!r})")
+            if (
+                isinstance(node, ast.Assign)
+                and isinstance(node.value, ast.Constant)
+                and isinstance(node.value.value, float)
+            ):
+                for target in node.targets:
+                    if isinstance(target, ast.Name) and NAME_RE.match(target.id):
+                        offenders.append(f"{name}.py:{node.lineno} {target.id} = float")
+    assert offenders == []
+
+
+def test_public_signatures_have_no_tunables() -> None:
+    import inspect
+
+    from engine.ta.alignment import alignment_label
+    from engine.ta.breakouts import detect_breakouts
+    from engine.ta.evidence import compute_ta_evidence
+    from engine.ta.levels import build_zones, zone_bands
+    from engine.ta.structure import analyze_structure
+
+    expected: dict[Callable[..., object], list[str]] = {
+        analyze_structure: ["tf_bars", "pivots", "atr14"],
+        zone_bands: ["ctx", "end_index"],
+        build_zones: ["ctx"],
+        detect_breakouts: ["ctx", "structure"],
+        alignment_label: ["daily", "weekly", "monthly", "near_resistance", "near_support"],
+        compute_ta_evidence: ["ticker", "bars", "trading_days", "as_of", "pivots"],
+    }
+    for fn, names in expected.items():
+        assert list(inspect.signature(fn).parameters) == names, fn.__name__

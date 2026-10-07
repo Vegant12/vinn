@@ -171,8 +171,10 @@ def analyze_structure(
         )
         # BOS-04: sideways / insufficient_data never emit. CHOCH-02: trend is label-derived and
         # is not modified by any event below.
+        # CHOCH-02
         if trend == "bullish" and high is not None and low is not None:
             # BOS-01 / BOS-02: close beyond the level, never a wick
+            # BOS-02
             if (high.kind, high.formed_on) not in consumed and bar.close > high.price:
                 fire(bar, "BOS", "bullish", trend, high)
             # CHOCH-01

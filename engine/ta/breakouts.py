@@ -99,6 +99,7 @@ def _classify(
         and trigger.distance_atr >= params.BREAKOUT_DIST_ATR_MIN
     )
     status: BreakoutStatus = "confirmed" if passes else "weak"  # BRK-05 / BRK-06
+    # BRK-06
     window = bars[i + 1 + follow_n : i + 1 + follow_n + retest_n]  # BRK-07
     retest: RetestStatus = "none" if len(window) == retest_n else "pending"
     for b in window:

@@ -54,53 +54,53 @@ Rule IDs are stable. `engine/ta/rules.py` and `engine/ta/params.py` mirror this 
 
 | Name | Value | Rules | Status |
 |---|---|---|---|
-| `ATR_PERIOD` | 14 | STRUCT-02, ZONE-02, BRK-02 | ASSUMED |
-| `VOLUME_MA_PERIOD` | 20 | BRK-02 | ASSUMED |
-| `SMA_LONG_PERIOD` | 200 | ZONE-01 | ASSUMED |
-| `EQUAL_TOL_ATR` | 0.10 | STRUCT-02 | ASSUMED |
-| `MIN_SWINGS_PER_KIND` | 2 | STRUCT-03 | ASSUMED |
-| `LEVEL_LOOKBACK_BARS_DAILY` | 250 | ZONE-01, ZONE-05 | ASSUMED |
-| `LEVEL_LOOKBACK_BARS_WEEKLY` | 104 | ZONE-01, ZONE-05 | ASSUMED |
-| `LEVEL_LOOKBACK_BARS_MONTHLY` | 60 | ZONE-01, ZONE-05 | ASSUMED |
-| `CLUSTER_WIDTH_ATR` | 0.75 | ZONE-02 | ASSUMED |
-| `SINGLE_SOURCE_HALF_BAND_ATR` | 0.25 | ZONE-03 | ASSUMED |
-| `MIN_ZONE_HALF_WIDTH_PCT` | 0.25 | ZONE-03 | ASSUMED |
-| `TOUCH_COOLDOWN_BARS` | 3 | ZONE-05 | ASSUMED |
-| `STRENGTH_TOUCH_CAP` | 4 | ZONE-06 | ASSUMED |
-| `STRENGTH_SOURCE_CAP` | 2 | ZONE-06 | ASSUMED |
-| `STRENGTH_RECENT_BARS` | 20 | ZONE-06 | ASSUMED |
-| `STRENGTH_MODERATE_MIN` | 3 | ZONE-06 | ASSUMED |
-| `STRENGTH_STRONG_MIN` | 5 | ZONE-06 | ASSUMED |
-| `MAX_ZONES_PER_SIDE` | 3 | ZONE-08 | ASSUMED |
+| `ATR_PERIOD` | 14 | STRUCT-02, ZONE-02, BRK-02 | APPROVED |
+| `VOLUME_MA_PERIOD` | 20 | BRK-02 | APPROVED |
+| `SMA_LONG_PERIOD` | 200 | ZONE-01 | APPROVED |
+| `EQUAL_TOL_ATR` | 0.10 | STRUCT-02 | APPROVED |
+| `MIN_SWINGS_PER_KIND` | 2 | STRUCT-03 | APPROVED |
+| `LEVEL_LOOKBACK_BARS_DAILY` | 250 | ZONE-01, ZONE-05 | APPROVED |
+| `LEVEL_LOOKBACK_BARS_WEEKLY` | 104 | ZONE-01, ZONE-05 | APPROVED |
+| `LEVEL_LOOKBACK_BARS_MONTHLY` | 60 | ZONE-01, ZONE-05 | APPROVED |
+| `CLUSTER_WIDTH_ATR` | 0.75 | ZONE-02 | APPROVED |
+| `SINGLE_SOURCE_HALF_BAND_ATR` | 0.25 | ZONE-03 | APPROVED |
+| `MIN_ZONE_HALF_WIDTH_PCT` | 0.25 | ZONE-03 | APPROVED |
+| `TOUCH_COOLDOWN_BARS` | 3 | ZONE-05 | APPROVED |
+| `STRENGTH_TOUCH_CAP` | 4 | ZONE-06 | APPROVED |
+| `STRENGTH_SOURCE_CAP` | 2 | ZONE-06 | APPROVED |
+| `STRENGTH_RECENT_BARS` | 20 | ZONE-06 | APPROVED |
+| `STRENGTH_MODERATE_MIN` | 3 | ZONE-06 | APPROVED |
+| `STRENGTH_STRONG_MIN` | 5 | ZONE-06 | APPROVED |
+| `MAX_ZONES_PER_SIDE` | 3 | ZONE-08 | APPROVED |
 | `BREAKOUT_VOL_RATIO_MIN` | 1.5 | BRK-05 | ASSUMED |
 | `BREAKOUT_DIST_ATR_MIN` | 0.5 | BRK-05 | ASSUMED |
 | `FOLLOW_THROUGH_BARS` | 3 | BRK-03, BRK-04, BRK-05 | ASSUMED |
 | `RETEST_WINDOW_BARS` | 10 | BRK-07 | ASSUMED |
-| `MTF_NEAR_ATR` | 2.0 | MTF-03 | ASSUMED |
-| `MAX_SWINGS_REPORTED` | 6 | evidence payload bound (Pitfall 7) | ASSUMED |
-| `MAX_STRUCTURE_EVENTS_REPORTED` | 3 | evidence payload bound | ASSUMED |
-| `MAX_BREAKOUTS_REPORTED` | 3 | evidence payload bound | ASSUMED |
-| `PRICE_QUANT_DP` | 4 | decimal places for emitted prices (NUMERIC(18,4) basis) | ASSUMED |
-| `RATIO_QUANT_DP` | 2 | decimal places for distance_pct / distance_atr / emitted ratios | ASSUMED |
+| `MTF_NEAR_ATR` | 2.0 | MTF-03 | APPROVED |
+| `MAX_SWINGS_REPORTED` | 6 | evidence payload bound (Pitfall 7) | APPROVED |
+| `MAX_STRUCTURE_EVENTS_REPORTED` | 3 | evidence payload bound | APPROVED |
+| `MAX_BREAKOUTS_REPORTED` | 3 | evidence payload bound | APPROVED |
+| `PRICE_QUANT_DP` | 4 | decimal places for emitted prices (NUMERIC(18,4) basis) | APPROVED |
+| `RATIO_QUANT_DP` | 2 | decimal places for distance_pct / distance_atr / emitted ratios | APPROVED |
 
 ## Decisions
 
-- **D-21-01**: Persistence: Tier 1 output is computed on demand and never persisted. It is a pure function of ohlcv, adj_factor, the calendar and pivots; a stored copy would go stale on every adj_factor recompute (Phase 20 D-07, no dual-write). [ASSUMED, pending operator sign-off]
-- **D-21-02**: Sideways: no BOS or CHoCH fires while the trend is sideways or insufficient_data. Range breaks are covered by the zone breakout rules (BRK-*). [ASSUMED, pending operator sign-off]
-- **D-21-03**: Retest: included as an optional event field (BRK-07). It never changes the event status. [ASSUMED, pending operator sign-off]
+- **D-21-01**: Persistence: Tier 1 output is computed on demand and never persisted. It is a pure function of ohlcv, adj_factor, the calendar and pivots; a stored copy would go stale on every adj_factor recompute (Phase 20 D-07, no dual-write). [APPROVED 2026-10-07]
+- **D-21-02**: Sideways: no BOS or CHoCH fires while the trend is sideways or insufficient_data. Range breaks are covered by the zone breakout rules (BRK-*). [APPROVED 2026-10-07]
+- **D-21-03**: Retest: included as an optional event field (BRK-07). It never changes the event status. [APPROVED 2026-10-07]
 - **D-21-04**: Failed-breakout boundary: Phase 21 `failed` covers only the follow-through window and is terminal. Each event carries its zone range, zone sources and the trend at the trigger bar (BRK-08), so Phase 23 (TA-17) can link failures to level and structure state. Invalidation after the window, and volume or momentum qualification, belong to Phase 23. [ASSUMED, pending operator sign-off]
-- **D-21-05**: Swing labelling: swings are compared per kind (no forced alternation). Trend uses the latest labelled high and latest labelled low only. [ASSUMED, pending operator sign-off]
-- **D-21-06**: Breaks: breaks are close-based, and a level is consumed once. [ASSUMED, pending operator sign-off]
-- **D-21-07**: Strength: an ordinal built from a decomposable integer points breakdown. No pseudo-probability. [ASSUMED, pending operator sign-off]
-- **D-21-08**: Policy doc: this file, `policy/ta-structure.md`. The `read_policy` PolicyName wiring is Phase 25. [ASSUMED, pending operator sign-off]
-- **D-21-09**: Params: constants live in `engine/ta/params.py`, are mirrored in the parameter table and parity-tested. Any edit bumps `TA_ENGINE_VER`. [ASSUMED, pending operator sign-off]
-- **D-21-10**: Availability gate: a swing is known at bar t iff `confirmed_date <= closed_on(t)`, the same `<=` as `confirmed_as_of`, so the trend used for breaks at the last bar equals the reported trend. Because fractals are strict, the confirming bar cannot close beyond the pivot it confirms, so no break is lost. [ASSUMED, pending operator sign-off]
-- **D-21-11**: D-03 allowlist: the allowlist does not grow. Ordering goes through `pivots.swing_order`, and labelled swings are built with `LabeledSwing.from_pivot`. Downstream code uses `formed_on` for identity and ordering only. [ASSUMED, pending operator sign-off]
-- **D-21-12**: Level lookback: zones use pivots confirmed within the last LEVEL_LOOKBACK_BARS_{DAILY,WEEKLY,MONTHLY} bars, bounding compute and keeping stale multi-year levels out. [ASSUMED, pending operator sign-off]
-- **D-21-13**: Broken levels: `broken_level` is a source tag added to an existing zone (ZONE-09), not a separately clustered candidate, because the broken edge already belongs to that zone. [ASSUMED, pending operator sign-off]
-- **D-21-14**: Version: TA_ENGINE_VER moves 1.0.0 to 1.1.0 in plan 21-08 (minor: outputs added). Re-stamping the live ta_pivots rows is an operator step in plan 21-10. [ASSUMED, pending operator sign-off]
-- **D-21-15**: Excluded level sources: round-number and volume-profile levels are excluded (no data-backed rule). The operator confirms this in 21-10. [ASSUMED, pending operator sign-off]
-- **D-21-16**: Known limitations are documented and not mitigated; see the next section. [ASSUMED, pending operator sign-off]
+- **D-21-05**: Swing labelling: swings are compared per kind (no forced alternation). Trend uses the latest labelled high and latest labelled low only. [APPROVED 2026-10-07]
+- **D-21-06**: Breaks: breaks are close-based, and a level is consumed once. [APPROVED 2026-10-07]
+- **D-21-07**: Strength: an ordinal built from a decomposable integer points breakdown. No pseudo-probability. [APPROVED 2026-10-07]
+- **D-21-08**: Policy doc: this file, `policy/ta-structure.md`. The `read_policy` PolicyName wiring is Phase 25. [APPROVED 2026-10-07]
+- **D-21-09**: Params: constants live in `engine/ta/params.py`, are mirrored in the parameter table and parity-tested. Any edit bumps `TA_ENGINE_VER`. [APPROVED 2026-10-07]
+- **D-21-10**: Availability gate: a swing is known at bar t iff `confirmed_date <= closed_on(t)`, the same `<=` as `confirmed_as_of`, so the trend used for breaks at the last bar equals the reported trend. Because fractals are strict, the confirming bar cannot close beyond the pivot it confirms, so no break is lost. [APPROVED 2026-10-07]
+- **D-21-11**: D-03 allowlist: the allowlist does not grow. Ordering goes through `pivots.swing_order`, and labelled swings are built with `LabeledSwing.from_pivot`. Downstream code uses `formed_on` for identity and ordering only. [APPROVED 2026-10-07]
+- **D-21-12**: Level lookback: zones use pivots confirmed within the last LEVEL_LOOKBACK_BARS_{DAILY,WEEKLY,MONTHLY} bars, bounding compute and keeping stale multi-year levels out. [APPROVED 2026-10-07]
+- **D-21-13**: Broken levels: `broken_level` is a source tag added to an existing zone (ZONE-09), not a separately clustered candidate, because the broken edge already belongs to that zone. [APPROVED 2026-10-07]
+- **D-21-14**: Version: TA_ENGINE_VER moves 1.0.0 to 1.1.0 in plan 21-08 (minor: outputs added). Re-stamping the live ta_pivots rows is an operator step in plan 21-10. [APPROVED 2026-10-07]
+- **D-21-15**: Excluded level sources: round-number and volume-profile levels are excluded (no data-backed rule). The operator confirms this in 21-10. [APPROVED 2026-10-07]
+- **D-21-16**: Known limitations are documented and not mitigated; see the next section. [APPROVED 2026-10-07]
 
 ## Known limitations
 
@@ -114,3 +114,10 @@ Rule IDs are stable. `engine/ta/rules.py` and `engine/ta/params.py` mirror this 
 - Volume, divergence, failed-breakout linkage and momentum conflicts (Phase 23).
 - Setups and scenarios (Phase 24).
 - A2 and MCP exposure (Phase 25).
+
+## Operator sign-off
+
+2026-10-07, option `veto-rule`: all rules, decisions and parameters are APPROVED except the following, which stay ASSUMED pending gap closure:
+
+- **BRK-01 (vetoed):** trigger de-bounce wanted, one trigger per zone per crossing instead of every re-cross. Measured trigger rate was 32-43% of daily bars (see 21-TIER1-MEASUREMENTS.md).
+- **D-21-04** and the parameters `BREAKOUT_VOL_RATIO_MIN`, `BREAKOUT_DIST_ATR_MIN`, `FOLLOW_THROUGH_BARS`, `RETEST_WINDOW_BARS`: their calibration depends on the BRK-01 trigger set and is re-reviewed after the gap-closure plan.

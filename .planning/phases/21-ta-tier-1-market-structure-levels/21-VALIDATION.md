@@ -2,8 +2,8 @@
 phase: 21
 slug: ta-tier-1-market-structure-levels
 status: draft
-nyquist_compliant: false
-wave_0_complete: false
+nyquist_compliant: true
+wave_0_complete: true
 created: 2026-10-07
 ---
 
@@ -68,20 +68,20 @@ No three consecutive tasks lack an automated command. The two checkpoint tasks s
 - [ ] `engine/tests/ta_fixtures.py` — synthetic series builders (21-02-T2)
 - [ ] `engine/ta/params.py`, `rules.py`, `policy/ta-structure.md` (21-01-T2)
 - [x] Monthly/weekly swing counts measured at planning time (recorded in 21-02 objective and 21-01 D-21-16)
-- [ ] Zones per ticker, breakout rate, BOS/CHoCH counts measured on real tickers (21-04/05/07 SUMMARYs, consolidated by 21-09-T3)
+- [x] Zones per ticker, breakout rate, BOS/CHoCH counts measured on real tickers (21-04/05/07 SUMMARYs, consolidated by 21-09-T3)
 
 ## Manual-Only Verifications
 
 | Behavior | Requirement | Why Manual | Test Instructions |
 |----------|-------------|------------|-------------------|
-| Operator sign-off on `[ASSUMED]` rule/parameter values and decisions D-21-01..16 | TA-03, TA-04, TA-05 (all Tier 1) | Design choices with no external authority | 21-10 Task 1: review 21-TIER1-MEASUREMENTS.md and the policy/ta-structure.md Parameters and Decisions |
+| Operator sign-off on `[ASSUMED]` rule/parameter values and decisions D-21-01..16 | TA-03, TA-04, TA-05 (all Tier 1) | Design choices with no external authority | 21-10 Task 1: review 21-TIER1-MEASUREMENTS.md and the policy/ta-structure.md Parameters and Decisions. **Done 2026-10-07 (operator, option veto-rule: BRK-01 vetoed; all else APPROVED).** |
 | Live ta_pivots re-stamp and live evidence CLI | TA-23 / Pattern 8 | Needs operator-credentialed Neon DSN | 21-10 Task 3 |
 
 ## Validation Sign-Off
 
 - [x] All tasks have automated verify or Wave 0 dependencies
 - [x] No 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] `nyquist_compliant: true` set in frontmatter (set by 21-10 Task 2)
+- [x] Wave 0 covers all MISSING references
+- [x] `nyquist_compliant: true` set in frontmatter (set by 21-10 Task 2)
 
-**Approval:** pending
+**Approval:** partial 2026-10-07: vetoed BRK-01 (D-21-04 and BREAKOUT_*/FOLLOW_THROUGH_BARS/RETEST_WINDOW_BARS stay ASSUMED); live ta_pivots re-stamp (21-10 Task 3) pending operator DSN

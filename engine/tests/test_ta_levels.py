@@ -1,10 +1,12 @@
 """Tests for engine/ta/levels.py (TA-04, ZONE-01..ZONE-09). Hermetic, no database."""
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 import functools
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 
@@ -27,7 +29,17 @@ from engine.tests.ta_fixtures import (
     deep_fixture_paths,
     flat_bars,
     load_deep_fixture,
+    load_replay_bars,
+    load_replay_trading_days,
     staircase_bars,
+)
+from engine.tests.walk_forward import (
+    WalkForwardViolation,
+    assert_future_invariant,
+    crash_future,
+    decimate,
+    spike_future,
+    walk_forward_dates,
 )
 
 D = Decimal
@@ -324,6 +336,92 @@ def test_zone09_tag_broken_levels() -> None:
     assert _zone_for(tagged, 90) == _zone_for(zones, 90)
     assert tag_broken_levels(tagged, [D(111)], tf_bars=tfb) == tagged
     assert tag_broken_levels(zones, [D(500)], tf_bars=tfb) == zones
+
+
+# ---------------------------------------------------------------------------------------------
+# Task 3: walk-forward on real fixtures, and the unconfirmed-pivot mutant
+# ---------------------------------------------------------------------------------------------
+type ZonesFn = Callable[[Sequence[AdjustedBar], dt.date, Sequence[dt.date]], list[Zone]]
+_DEEP_STEP = 25
+_REPLAY_STEP = 5
+
+
+def _zones_fn(tf: Timeframe) -> ZonesFn:
+    def fn(bars: Sequence[AdjustedBar], d: dt.date, td: Sequence[dt.date]) -> list[Zone]:
+        return build_zones(_tf_ctx(bars, td, tf, d))
+
+    return fn
+
+
+def _unconfirmed_pivot_zones_fn(tf: Timeframe) -> ZonesFn:
+    """LEAK: pivots come from ALL passed bars (incl. post-as_of) and confirmed_date is
+    faked as formation_date, so a pivot confirmed only by future bars still feeds the zones."""
+
+    def fn(bars: Sequence[AdjustedBar], d: dt.date, td: Sequence[dt.date]) -> list[Zone]:
+        tfb = to_timeframe(bars, timeframe=tf, as_of=d, trading_days=td)
+        every = to_timeframe(bars, timeframe=tf, as_of=bars[-1].ts, trading_days=td)
+        leaked = [
+            dataclasses.replace(p, confirmed_date=p.formation_date)
+            for p in detect_pivots(every)
+            if p.formation_date <= d
+        ]
+        ind = compute_tf_indicators(tfb, trading_days=td)
+        return build_zones(level_context(tfb, leaked, ind))
+
+    return fn
+
+
+@functools.cache
+def _replay(ticker: str) -> tuple[list[AdjustedBar], list[dt.date]]:
+    return load_replay_bars(ticker), load_replay_trading_days()
+
+
+@pytest.mark.parametrize("tf", TIMEFRAMES_)
+@pytest.mark.parametrize("ticker", ["BBCA", "BBRI", "CBDK"])
+def test_zones_future_invariant_replay(ticker: str, tf: Timeframe) -> None:
+    """ZONE-01: zones as of d ignore later bars (spike and crash tails), replay fixtures."""
+    bars, td = _replay(ticker)
+    dates = decimate(walk_forward_dates(bars), step=_REPLAY_STEP)
+    for perturb in (spike_future, crash_future):
+        assert_future_invariant(_zones_fn(tf), bars, td, dates, perturb=perturb)
+
+
+@pytest.mark.parametrize("tf", TIMEFRAMES_)
+@pytest.mark.parametrize("path", deep_fixture_paths(), ids=lambda p: p.stem)
+def test_zones_future_invariant_deep(path: Path, tf: Timeframe) -> None:
+    """ZONE-01: zones as of d ignore later bars on every deep fixture and timeframe."""
+    _t, bars, td = load_deep_fixture(path)
+    dates = decimate(walk_forward_dates(bars), step=_DEEP_STEP)
+    assert len(dates) >= 10
+    for perturb in (spike_future, crash_future):
+        report = assert_future_invariant(_zones_fn(tf), bars, td, dates, perturb=perturb)
+        assert report.dates_with_future > 0
+
+
+@pytest.mark.parametrize("name", ["BBCA", "BBRI"])
+def test_zones_non_vacuous_deep_daily(name: str) -> None:
+    """ZONE-05: real daily history yields several zones, at least one well-tested."""
+    bars, td = _deep(name)
+    zones = build_zones(_tf_ctx(bars, td, "daily", bars[-1].ts))
+    assert len(zones) >= 2
+    assert any(z.touch_count >= 2 for z in zones)
+
+
+def test_zones_unconfirmed_pivot_mutant_fails() -> None:
+    """ZONE-01: a zone builder fed unconfirmed pivots FAILS the harness (positive control)."""
+    bars, td = _deep("BBCA")
+    dates = decimate(walk_forward_dates(bars), step=_DEEP_STEP)
+    assert_future_invariant(_zones_fn("daily"), bars, td, dates, perturb=spike_future)
+    with pytest.raises(WalkForwardViolation):
+        assert_future_invariant(
+            _unconfirmed_pivot_zones_fn("daily"), bars, td, dates, perturb=spike_future
+        )
+
+
+def test_zones_tests_are_hermetic() -> None:
+    """Guard: no test in this file is marked integration."""
+    src = Path(__file__).read_text(encoding="utf-8")
+    assert "pytest.mark." + "integration" not in src
 
 
 def test_zone02_build_zones_empty_cases() -> None:

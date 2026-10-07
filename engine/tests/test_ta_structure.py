@@ -7,16 +7,18 @@ from __future__ import annotations
 
 import dataclasses
 import datetime as dt
-from collections.abc import Sequence
+import re
+from collections.abc import Callable, Sequence
 from decimal import Decimal
 from functools import cache
+from pathlib import Path
 
 import pytest
 
 from engine.compute.adjust import AdjustedBar
 from engine.ta import params
 from engine.ta.indicators import compute_tf_indicators
-from engine.ta.pivots import detect_pivots
+from engine.ta.pivots import detect_pivots, pivots_from_bars
 from engine.ta.structure import (
     StructureResult,
     analyze_structure,
@@ -25,16 +27,30 @@ from engine.ta.structure import (
 )
 from engine.ta.timeframes import to_timeframe
 from engine.ta.types import (
+    TIMEFRAMES,
     LabeledSwing,
     PivotKind,
+    StructureEvent,
     SwingLabel,
+    Timeframe,
     TimeframeBar,
     Trend,
 )
 from engine.tests.ta_fixtures import (
+    deep_fixture_paths,
+    load_deep_fixture,
     load_replay_bars,
     load_replay_trading_days,
     zigzag_bars,
+)
+from engine.tests.walk_forward import (
+    WalkForwardViolation,
+    assert_events_walk_forward,
+    assert_future_invariant,
+    crash_future,
+    decimate,
+    spike_future,
+    walk_forward_dates,
 )
 
 TICKERS = ("BBCA", "BBRI", "CBDK")
@@ -290,3 +306,183 @@ def test_struct_04_trend_by_bar_matches_known_swings() -> None:
 def test_structure_empty_inputs() -> None:
     """STRUCT-04: no bars and no pivots return the empty insufficient_data result."""
     assert analyze_structure([], [], []) == StructureResult((), "insufficient_data", (), ())
+
+
+# ---------------------------------------------------------------------------------------------
+# Task 3: walk-forward on real fixtures, mutants, formed_on guard
+# ---------------------------------------------------------------------------------------------
+DEEP_STEP = 25  # decimation of the 250 walk-forward dates for the ~5y deep fixtures
+
+
+def _real_structure(
+    tf: Timeframe, bars: Sequence[AdjustedBar], d: dt.date, td: Sequence[dt.date]
+) -> StructureResult:
+    tf_bars = to_timeframe(bars, timeframe=tf, as_of=d, trading_days=td)
+    pv = pivots_from_bars(bars, timeframe=tf, as_of=d, trading_days=td)
+    ind = compute_tf_indicators(tf_bars, trading_days=[x for x in td if x <= d])
+    return analyze_structure(tf_bars, pv, ind.atr14)
+
+
+def swings_fn(
+    tf: Timeframe,
+) -> Callable[[Sequence[AdjustedBar], dt.date, Sequence[dt.date]], list[LabeledSwing]]:
+    def fn(bars: Sequence[AdjustedBar], d: dt.date, td: Sequence[dt.date]) -> list[LabeledSwing]:
+        return list(_real_structure(tf, bars, d, td).swings)
+
+    return fn
+
+
+def events_fn(
+    tf: Timeframe,
+) -> Callable[[Sequence[AdjustedBar], dt.date, Sequence[dt.date]], list[StructureEvent]]:
+    def fn(bars: Sequence[AdjustedBar], d: dt.date, td: Sequence[dt.date]) -> list[StructureEvent]:
+        return list(_real_structure(tf, bars, d, td).events)
+
+    return fn
+
+
+def trend_fn(
+    tf: Timeframe,
+) -> Callable[
+    [Sequence[AdjustedBar], dt.date, Sequence[dt.date]],
+    tuple[Trend, tuple[LabeledSwing, ...], tuple[StructureEvent, ...]],
+]:
+    def fn(
+        bars: Sequence[AdjustedBar], d: dt.date, td: Sequence[dt.date]
+    ) -> tuple[Trend, tuple[LabeledSwing, ...], tuple[StructureEvent, ...]]:
+        r = _real_structure(tf, bars, d, td)
+        return r.trend, r.swings[-6:], r.events[-3:]
+
+    return fn
+
+
+def _check_all(
+    bars: Sequence[AdjustedBar], td: Sequence[dt.date], dates: Sequence[dt.date], tf: Timeframe
+) -> tuple[int, int, int]:
+    """Run the three harness checks; return (swings, BOS count, CHoCH count) over full history."""
+    assert_events_walk_forward(
+        swings_fn(tf), bars, td, dates, known_on=lambda s: s.confirmed_date
+    )
+    assert_events_walk_forward(events_fn(tf), bars, td, dates, known_on=lambda e: e.broken_on)
+    assert_future_invariant(trend_fn(tf), bars, td, dates, perturb=spike_future)
+    assert_future_invariant(trend_fn(tf), bars, td, dates, perturb=crash_future)
+    full = _real_structure(tf, bars, bars[-1].ts, td)
+    return (
+        len(full.swings),
+        sum(e.type == "BOS" for e in full.events),
+        sum(e.type == "CHoCH" for e in full.events),
+    )
+
+
+@pytest.mark.parametrize("tf", TIMEFRAMES)
+@pytest.mark.parametrize("ticker", TICKERS)
+def test_structure_walk_forward_replay(ticker: str, tf: Timeframe) -> None:
+    """STRUCT-04 / BOS-01 / CHOCH-01: swings and events are walk-forward safe, trend invariant."""
+    bars, td = _replay(ticker)
+    _check_all(bars, td, walk_forward_dates(bars), tf)
+
+
+@pytest.mark.parametrize("path", deep_fixture_paths(), ids=lambda p: p.stem)
+def test_structure_walk_forward_deep(path: Path) -> None:
+    """STRUCT-04: the same three checks on the ~5y deep fixtures; non-vacuity on BBCA/BBRI."""
+    ticker, bars, td = load_deep_fixture(path)
+    dates = decimate(walk_forward_dates(bars), step=DEEP_STEP)
+    assert len(dates) >= 10
+    for tf in TIMEFRAMES:
+        n_swings, n_bos, n_choch = _check_all(bars, td, dates, tf)
+        print(f"STRUCTURE-COUNTS {ticker} {tf}: swings={n_swings} BOS={n_bos} CHoCH={n_choch}")
+        if tf == "daily" and ticker in ("BBCA", "BBRI"):
+            assert n_swings >= 10
+            assert n_bos >= 1
+
+
+def _instant_confirmation_structure_fn(
+    tf: Timeframe,
+) -> Callable[[Sequence[AdjustedBar], dt.date, Sequence[dt.date]], StructureResult]:
+    """Mutant (Pattern 6): pivots from ALL passed bars, confirmed the moment they form."""
+
+    def fn(bars: Sequence[AdjustedBar], d: dt.date, td: Sequence[dt.date]) -> StructureResult:
+        tf_bars = to_timeframe(bars, timeframe=tf, as_of=d, trading_days=td)
+        closed_on = {b.ts: b.closed_on for b in tf_bars}
+        everything = pivots_from_bars(bars, timeframe=tf, as_of=bars[-1].ts, trading_days=td)
+        leaked = [
+            dataclasses.replace(p, confirmed_date=closed_on[p.formation_date])
+            for p in everything
+            if p.formation_date in closed_on
+        ]
+        ind = compute_tf_indicators(tf_bars, trading_days=[x for x in td if x <= d])
+        return analyze_structure(tf_bars, leaked, ind.atr14)
+
+    return fn
+
+
+def _final_pivot_list_bos_fn(
+    tf: Timeframe,
+) -> Callable[[Sequence[AdjustedBar], dt.date, Sequence[dt.date]], list[StructureEvent]]:
+    """Mutant (Pitfall 1): every final swing treated as known from the first bar."""
+
+    def fn(bars: Sequence[AdjustedBar], d: dt.date, td: Sequence[dt.date]) -> list[StructureEvent]:
+        tf_bars = to_timeframe(bars, timeframe=tf, as_of=d, trading_days=td)
+        pv = pivots_from_bars(bars, timeframe=tf, as_of=d, trading_days=td)
+        if not tf_bars:
+            return []
+        known = [dataclasses.replace(p, confirmed_date=tf_bars[0].closed_on) for p in pv]
+        ind = compute_tf_indicators(tf_bars, trading_days=[x for x in td if x <= d])
+        return list(analyze_structure(tf_bars, known, ind.atr14).events)
+
+    return fn
+
+
+@pytest.mark.parametrize("tf", ["daily", "weekly"])
+def test_mutant_instant_confirmation_fails_future_invariance(tf: Timeframe) -> None:
+    """T-21-13: structure fed unconfirmed pivots depends on the future and is rejected."""
+    bars, td = _replay("BBCA")
+    dates = walk_forward_dates(bars)
+
+    def trend(
+        b: Sequence[AdjustedBar], d: dt.date, t: Sequence[dt.date]
+    ) -> tuple[Trend, tuple[LabeledSwing, ...], tuple[StructureEvent, ...]]:
+        r = _instant_confirmation_structure_fn(tf)(b, d, t)
+        return r.trend, r.swings[-6:], r.events[-3:]
+
+    assert_future_invariant(trend_fn(tf), bars, td, dates, perturb=spike_future)  # control
+    with pytest.raises(WalkForwardViolation):
+        assert_future_invariant(trend, bars, td, dates, perturb=spike_future)
+
+
+def test_mutant_final_pivot_list_bos_fails_events_walk_forward() -> None:
+    """T-21-12: BOS computed against the final pivot list repaints and is rejected."""
+    bars, td = _replay("BBCA")
+    dates = walk_forward_dates(bars)
+    assert_events_walk_forward(
+        events_fn("daily"), bars, td, dates, known_on=lambda e: e.broken_on
+    )  # control
+    with pytest.raises(WalkForwardViolation):
+        assert_events_walk_forward(
+            _final_pivot_list_bos_fn("daily"), bars, td, dates, known_on=lambda e: e.broken_on
+        )
+
+
+def test_formed_on_never_compared() -> None:
+    """T-21-14: no engine/ta module (except types.py) compares formed_on, so no as-of alias."""
+    ta_dir = Path(__file__).resolve().parents[1] / "ta"
+    pattern = re.compile(
+        r"formed_on\s*(<=|>=|<|>|==)|(<=|>=|<|>|==)\s*[\w.\[\]]*formed_on"
+    )
+    offenders = [
+        p.name
+        for p in sorted(ta_dir.glob("*.py"))
+        if p.name != "types.py" and pattern.search(p.read_text(encoding="utf-8"))
+    ]
+    assert offenders == []
+
+
+def test_structure_tests_are_not_integration_marked() -> None:
+    """A mark.integration decorator would drop these tests from the CI tests job."""
+    source = Path(__file__).read_text(encoding="utf-8")
+    names = re.findall(r"^def (test_\w+)\(", source, flags=re.MULTILINE)
+    assert names
+    for name in names:
+        index = source.index(f"def {name}(")
+        preceding = source[:index].rsplit("\n\n", 1)[-1]
+        assert "mark.integration" not in preceding, f"{name} must run in CI"

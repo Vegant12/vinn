@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v2.0
 milestone_name: Cloud, Technical Depth & Idea Generation
 status: executing
-stopped_at: Completed 20-09-PLAN.md
-last_updated: "2026-10-07T01:41:45.035Z"
-last_activity: 2026-10-07 -- Phase 21 execution started
+stopped_at: Completed 21-11-PLAN.md
+last_updated: "2026-10-07T03:40:23.805Z"
+last_activity: 2026-10-07
 progress:
   total_phases: 15
   completed_phases: 8
-  total_plans: 72
-  completed_plans: 62
-  percent: 86
+  total_plans: 74
+  completed_plans: 73
+  percent: 99
 ---
 
 # Project State
@@ -26,9 +26,9 @@ See: .planning/PROJECT.md (updated 2026-08-05)
 ## Current Position
 
 Phase: 21 (ta-tier-1-market-structure-levels) — EXECUTING
-Plan: 1 of 10
-Status: Executing Phase 21
-Last activity: 2026-10-07 -- Phase 21 execution started
+Plan: 2 of 12
+Status: Ready to execute
+Last activity: 2026-10-07
 
 Blocker for CLOUD-07 (new finding, supersedes 14-09's "baseline unhealthy" framing): the ihsg
 debug session was resolved by developer decision, but `launchctl print gui/$(id -u)/com.idxresearch.dailyengine`
@@ -153,6 +153,7 @@ Recent decisions affecting current work:
 - [Phase 20]: ta_pivots written via per-ticker delete+upsert_many in one transaction; pivots_as_of single as-of reader; daily wiring deferred to Phase 21
 - [Phase 20]: TA-23 gate: payload + {ta_engine_ver, engine_ver} snapshots; ENGINE_VER coupled to force TA decision
 - [Phase 20]: A1 approved by operator (option-a): period closed iff last Mon-Fri weekday <= as_of
+- [Phase 21]: 21-11: BRK-09 re-arm (REARM_MARGIN_ATR 0.5 ASSUMED) + BRK-10 same-bar collapse; TA_ENGINE_VER 1.1.1
 
 ### Pending Todos
 
@@ -208,8 +209,8 @@ Items acknowledged and deferred at v1.0 milestone close on 2026-09-12 (see `.pla
 
 ## Session Continuity
 
-Last session: 2026-10-06T04:41:29.270Z
-Stopped at: Completed 20-09-PLAN.md
+Last session: 2026-10-07T03:40:23.801Z
+Stopped at: Completed 21-11-PLAN.md
 Resume file: None
 
 Next action: on the Mac, diagnose/re-register `com.idxresearch.dailyengine` (RUNBOOK Phase 7 alert

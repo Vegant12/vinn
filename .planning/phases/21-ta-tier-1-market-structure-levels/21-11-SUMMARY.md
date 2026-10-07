@@ -21,7 +21,7 @@ BRK-09 price-state re-arm hysteresis (REARM_MARGIN_ATR 0.5 x ATR14) and BRK-10 o
 
 ## Commits
 - e48d031: BRK-09/BRK-10, policy/registry/params parity, version 1.1.1 and snapshots (one commit; `.1` tamper entry removed)
-- Task 2 commit (HEAD after e48d031): sensitivity grid, regenerated 21-TIER1-MEASUREMENTS.md
+- 94e03cc: sensitivity grid, regenerated 21-TIER1-MEASUREMENTS.md
 
 ## Results
 Trigger counts match the planning prototype exactly (daily/weekly/monthly: BBCA 212/38/5, BBRI 223/48/7, CBDK 53/7/0).

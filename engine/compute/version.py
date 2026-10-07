@@ -87,4 +87,6 @@ RATIO_ENGINE_VER = "1.1.0"
 #      (then delete any `test_ta_change_without_version_bump_is_caught.1` entry; see that test)
 # and commit all three together. Steps 1 and 3 without step 2 leave
 # test_ta_engine_ver_snapshot green while the payload silently changed meaning.
-TA_ENGINE_VER = "1.0.0"
+# 1.1.0 (Phase 21 / TA-02..05, TA-07): Tier 1 evidence added -- structure, BOS/CHoCH, zones,
+# breakouts, alignment (minor: outputs added; pivot semantics unchanged).
+TA_ENGINE_VER = "1.1.0"

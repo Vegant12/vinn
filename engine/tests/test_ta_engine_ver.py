@@ -4,7 +4,8 @@ Mirrors IND-03 (engine/tests/test_indicators.py::test_engine_ver_snapshot and
 test_formula_change_without_version_bump_is_caught). Two independent snapshots exist:
 
   * test_ta_payload_snapshot: weekly bars, monthly bars and stamped pivot rows for all three
-    timeframes, built from the committed real BBCA replay data.
+    timeframes, and the Tier 1 evidence for BBCA (Phase 21),
+    built from the committed real BBCA replay data.
   * test_ta_engine_ver_snapshot: {ta_engine_ver, engine_ver}.
 
 A TA calculation change moves the payload, which turns the first snapshot red. Regenerating it
@@ -26,6 +27,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from engine.compute.version import ENGINE_VER, TA_ENGINE_VER
+from engine.ta.evidence import compute_ta_evidence
 from engine.ta.pivots import detect_pivots, pivot_rows
 from engine.ta.timeframes import to_timeframe
 from engine.ta.types import TIMEFRAMES
@@ -50,6 +52,7 @@ def _ta_payload() -> dict[str, Any]:
         "weekly_bars": [asdict(b) for b in tf_bars["weekly"]],
         "monthly_bars": [asdict(b) for b in tf_bars["monthly"]],
         "pivots": pivots,
+        "tier1": asdict(compute_ta_evidence("BBCA", bars, trading_days, as_of)),
     }
 
 
@@ -59,6 +62,8 @@ def test_ta_payload_snapshot(snapshot: Any) -> None:
     assert len(payload["weekly_bars"]) > 0
     for rows in payload["pivots"].values():
         assert all(row["ta_engine_ver"] == TA_ENGINE_VER for row in rows)
+    assert payload["tier1"]["ta_engine_ver"] == TA_ENGINE_VER
+    assert len(payload["tier1"]["timeframes"]) == 3
     assert payload == snapshot
 
 

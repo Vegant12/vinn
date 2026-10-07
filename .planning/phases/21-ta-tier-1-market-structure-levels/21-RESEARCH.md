@@ -363,18 +363,20 @@ The existing `vol_ratio` triggers calibrated `T_VOLUME` at 3.0x after tuning (Ph
 | A10 | IDX tick-size bands make a tick-based floor adjacent to adjusted prices unreliable | Pitfall 4 | Minor; a percent floor is used instead |
 | A11 | Test runtime acceptable with decimated weekly/monthly replay | Pattern 6 | CI slows; measure in Wave 0 |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **Failed-breakout boundary with Phase 23 (TA-17).**
+All seven are resolved in planning by adopting the recommendations below (decisions D-21-01..16 in 21-01-PLAN.md). Operator confirmation of the [ASSUMED] items (Q2, Q3, Q5) is gated at the 21-10 checkpoint.
+
+1. **RESOLVED — Failed-breakout boundary with Phase 23 (TA-17).**
    - Known: TA-05 requires a `failed` class now; TA-17 later requires failed breakouts "linked back to the specific level and structure state they failed against."
    - Unclear: whether Phase 21 `failed` should already carry the structure-state link.
    - Recommendation: carry `level_zone_ref` and the trend at trigger time in the event now (cheap), leave volume/momentum qualification to Phase 23.
-2. **Should structure events fire in sideways trends?** Recommend no (A3). Operator confirmation wanted.
-3. **Persist or not?** Recommend no (A5). Confirm.
-4. **Policy doc name/visibility via `read_policy`.** Pick `policy/ta-structure.md`; wiring into `PolicyName` can wait for Phase 25.
-5. **Re-stamp live `ta_pivots` after the `TA_ENGINE_VER` bump?** Operator step; recommend yes (idempotent CLI).
-6. **Retest in or out?** Recommend in as an optional event field.
-7. **Insufficient monthly history.** About 60 monthly bars from a 5-year database and about 20 for CBDK: monthly pivots are few, so monthly trend is often `insufficient_data`. Accept, or add a documented rule that monthly needs at least two confirmed swings of each kind. Recommend the latter (already `MIN_SWINGS_PER_KIND`). Real data should be checked in Wave 0 before the label table is finalised.
+2. **RESOLVED — Should structure events fire in sideways trends?** Recommend no (A3). Operator confirmation wanted.
+3. **RESOLVED — Persist or not?** Recommend no (A5). Confirm.
+4. **RESOLVED — Policy doc name/visibility via `read_policy`.** Pick `policy/ta-structure.md`; wiring into `PolicyName` can wait for Phase 25.
+5. **RESOLVED — Re-stamp live `ta_pivots` after the `TA_ENGINE_VER` bump?** Operator step; recommend yes (idempotent CLI).
+6. **RESOLVED — Retest in or out?** Recommend in as an optional event field.
+7. **RESOLVED — Insufficient monthly history.** About 60 monthly bars from a 5-year database and about 20 for CBDK: monthly pivots are few, so monthly trend is often `insufficient_data`. Accept, or add a documented rule that monthly needs at least two confirmed swings of each kind. Recommend the latter (already `MIN_SWINGS_PER_KIND`). Real data should be checked in Wave 0 before the label table is finalised.
 
 ## Environment Availability
 

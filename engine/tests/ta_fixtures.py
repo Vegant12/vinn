@@ -146,3 +146,110 @@ def has_internal_gap(days: Sequence[dt.date]) -> bool:
             if (b - a).days > 1:
                 return True
     return False
+
+
+# ---------------------------------------------------------------------------------------------
+# Synthetic builders (Phase 21). These construct already-adjusted bars directly with
+# adj_factor == 1, so routing them through adjust.adjusted_bars would add nothing.
+# Decimal-exact and deterministic; each returns (bars, trading_days) with trading_days == the
+# bar dates.
+# ---------------------------------------------------------------------------------------------
+
+Num = int | str | Decimal
+_PX_Q = Decimal("0.0001")
+_DEFAULT_START = dt.date(2024, 1, 1)
+
+
+def weekday_calendar(start: dt.date, n: int) -> list[dt.date]:
+    days: list[dt.date] = []
+    d = start
+    while len(days) < n:
+        if d.weekday() < 5:
+            days.append(d)
+        d += dt.timedelta(days=1)
+    return days
+
+
+def synthetic_bars(
+    highs: Sequence[Num],
+    lows: Sequence[Num],
+    *,
+    closes: Sequence[Num] | None = None,
+    opens: Sequence[Num] | None = None,
+    volumes: Sequence[int] | None = None,
+    start: dt.date = _DEFAULT_START,
+) -> tuple[list[AdjustedBar], list[dt.date]]:
+    n = len(highs)
+    if len(lows) != n:
+        raise ValueError("highs and lows must have equal length")
+    for name, seq in (("closes", closes), ("opens", opens), ("volumes", volumes)):
+        if seq is not None and len(seq) != n:
+            raise ValueError(f"{name} length must equal highs length")
+    days = weekday_calendar(start, n)
+    bars: list[AdjustedBar] = []
+    for i, ts in enumerate(days):
+        high, low = Decimal(highs[i]), Decimal(lows[i])
+        if high < low:
+            raise ValueError(f"bar {i}: high {high} < low {low}")
+        close = Decimal(closes[i]) if closes is not None else (high + low) / 2
+        if not low <= close <= high:
+            raise ValueError(f"bar {i}: close {close} outside [{low}, {high}]")
+        open_ = Decimal(opens[i]) if opens is not None else close
+        volume = volumes[i] if volumes is not None else 1000
+        bars.append(
+            AdjustedBar(
+                ts=ts, open=open_, high=high, low=low, close=close,
+                volume=volume, value=volume * int(close), adj_factor=Decimal(1),
+            )
+        )
+    return bars, days
+
+
+def zigzag_bars(
+    points: Sequence[Num],
+    *,
+    leg_bars: int = 4,
+    volumes: Sequence[int] | None = None,
+    start: dt.date = _DEFAULT_START,
+) -> tuple[list[AdjustedBar], list[dt.date]]:
+    """Close path piecewise-linear through points, leg_bars bars per leg.
+
+    high = close + 1, low = close - 1. Points must alternate direction so every turning point
+    is a strict k=2 fractal.
+    """
+    pts = [Decimal(p) for p in points]
+    if len(pts) < 2 or leg_bars < 1:
+        raise ValueError("need >= 2 points and leg_bars >= 1")
+    dirs = [(b > a) - (b < a) for a, b in zip(pts, pts[1:], strict=False)]
+    if any(d == 0 for d in dirs) or any(a == b for a, b in zip(dirs, dirs[1:], strict=False)):
+        raise ValueError("points must alternate direction")
+    closes: list[Decimal] = [pts[0]]
+    for a, b in zip(pts, pts[1:], strict=False):
+        for j in range(1, leg_bars + 1):
+            closes.append((a + (b - a) * j / leg_bars).quantize(_PX_Q))
+    return synthetic_bars(
+        [c + 1 for c in closes], [c - 1 for c in closes],
+        closes=closes, volumes=volumes, start=start,
+    )
+
+
+def flat_bars(
+    n: int, *, price: Num = 100, volume: int = 0, start: dt.date = _DEFAULT_START
+) -> tuple[list[AdjustedBar], list[dt.date]]:
+    return synthetic_bars(
+        [price] * n, [price] * n, volumes=[volume] * n, start=start
+    )
+
+
+def staircase_bars(
+    *,
+    steps: int,
+    step: Decimal,
+    bars_per_step: int,
+    base: Decimal = Decimal(100),
+    start: dt.date = _DEFAULT_START,
+) -> tuple[list[AdjustedBar], list[dt.date]]:
+    closes = [base + step * (i // bars_per_step) for i in range(steps * bars_per_step)]
+    return synthetic_bars(
+        [c + 1 for c in closes], [c - 1 for c in closes], closes=closes, start=start
+    )

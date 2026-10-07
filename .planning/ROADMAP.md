@@ -221,7 +221,7 @@ Plans:
   3. Support and resistance levels cluster into zones carrying type, price range, strength, touch count, source, last-tested date and distance from price — a level backed by zone-shaped evidence is never reported as a single IDR value
   4. Breakouts and breakdowns classify as developing / confirmed / weak / failed from close, volume ratio, distance beyond level and subsequent follow-through
   5. Cross-timeframe alignment and conflict summarise deterministically across daily, weekly and monthly, and all of the above pass the Phase 20 walk-forward harness
-**Plans**: 10 plans in 6 waves
+**Plans**: 12 plans in 8 waves (21-11, 21-12 are gap closure for the 21-10 BRK-01 veto)
 Plans:
 - [x] 21-01-PLAN.md — Tier 1 contracts: output types, swing_order, params.py, rules.py, policy/ta-structure.md, parity test [wave 1]
 - [x] 21-02-PLAN.md — walk-forward harness events + future-invariance modes with mutant proofs; synthetic series builders [wave 1]
@@ -233,6 +233,8 @@ Plans:
 - [x] 21-08-PLAN.md — engine/ta/evidence.py pure + live shell + JSON CLI; TA_ENGINE_VER 1.1.0 and tier1 payload snapshot [wave 4]
 - [x] 21-09-PLAN.md — end-to-end evidence walk-forward, rule->code->test coverage, firing-rate measurement report [wave 5]
 - [x] 21-10-PLAN.md — operator sign-off of [ASSUMED] decisions/parameters; live ta_pivots re-stamp [wave 6, checkpoint]
+- [ ] 21-11-PLAN.md — gap closure: BRK-01 de-bounce (BRK-09 re-arm hysteresis, BRK-10 same-bar collapse, REARM_MARGIN_ATR), TA_ENGINE_VER 1.1.1, measurements + sensitivity grid [wave 7]
+- [ ] 21-12-PLAN.md — gap closure: operator re-review of BRK-01/09/10 and deferred parameters, live ta_pivots re-stamp, evidence integration tests [wave 8, checkpoint]
 
 ### Phase 22: TA Tier 2 — Chart Patterns
 **Goal**: Thirteen chart-pattern families detected with explicit numeric validation criteria rather than shape similarity, each carrying decomposable confidence, lifecycle status and an invalidation level — with instrumentation that makes a miscalibrated detector visible rather than silently accepted.

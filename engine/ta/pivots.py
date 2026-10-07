@@ -57,6 +57,12 @@ def detect_pivots(bars: Sequence[TimeframeBar]) -> list[Pivot]:
     return sorted(out, key=lambda p: (p.formation_date, p.kind))
 
 
+def swing_order(pivots: Iterable[Pivot]) -> list[Pivot]:
+    """Formation order, the order structure labelling needs (D-21-11). Ordering only; as-of
+    filtering stays on confirmed_date (confirmed_as_of / store.pivots_as_of)."""
+    return sorted(pivots, key=lambda p: (p.formation_date, p.kind))
+
+
 def confirmed_as_of(pivots: Iterable[Pivot], as_of: dt.date) -> list[Pivot]:
     """The in-memory twin of engine.ta.store.pivots_as_of: confirmed_date <= as_of, nothing else."""
     return [p for p in pivots if p.confirmed_date <= as_of]

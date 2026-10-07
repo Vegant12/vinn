@@ -66,8 +66,8 @@ def test_rule_counts_by_prefix() -> None:
     for rule_id in parsed:
         prefix = rule_id.split("-")[0]
         counts[prefix] = counts.get(prefix, 0) + 1
-    assert counts == {"STRUCT": 4, "BOS": 4, "CHOCH": 2, "ZONE": 9, "BRK": 8, "MTF": 5}
-    assert len(parsed) == 32
+    assert counts == {"STRUCT": 4, "BOS": 4, "CHOCH": 2, "ZONE": 9, "BRK": 10, "MTF": 5}
+    assert len(parsed) == 34
 
 
 def test_policy_rules_equal_registry() -> None:
@@ -76,7 +76,7 @@ def test_policy_rules_equal_registry() -> None:
 
 def test_policy_params_equal_code() -> None:
     doc = parse_params(_text())
-    assert len(doc) == 28
+    assert len(doc) == 29
     assert set(doc) == set(code_params())
     assert param_mismatches(doc, code_params()) == []
 

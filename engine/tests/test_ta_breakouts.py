@@ -452,3 +452,128 @@ def test_brk_tests_are_hermetic() -> None:
     """Guard: no test in this file is marked integration."""
     src = Path(__file__).read_text(encoding="utf-8")
     assert "pytest.mark." + "integration" not in src
+
+
+def _seq(tail: Sequence[int], *, mirror: bool = False) -> list[tuple[int, str]]:
+    _c, _s, trig = _first(tail, mirror=mirror)
+    return [(i, t.direction) for i, t in trig]
+
+
+def test_brk09_recross_from_inside_does_not_refire() -> None:
+    """BRK-09: a close back inside the zone then a re-cross yields no second trigger."""
+    assert _seq([100, 100, 120, 110, 120]) == [(27, "breakout")]
+
+
+def test_brk09_rearm_after_full_crossing() -> None:
+    """BRK-09: a close well below the zone re-arms it for a second breakout."""
+    assert _seq([100, 100, 120, 100, 120]) == [
+        (27, "breakout"),
+        (28, "breakdown"),
+        (29, "breakout"),
+    ]
+
+
+def test_brk09_margin_blocks_shallow_rearm_and_is_live(monkeypatch: pytest.MonkeyPatch) -> None:
+    """BRK-09: the REARM_MARGIN_ATR margin is read at call time and gates re-arming."""
+    from engine.ta import params
+
+    assert _seq([100, 100, 120, 108, 120]) == [(27, "breakout"), (28, "breakdown")]
+    monkeypatch.setattr(params, "REARM_MARGIN_ATR", D(0))
+    assert (29, "breakout") in _seq([100, 100, 120, 108, 120])
+
+
+def test_brk09_mirror() -> None:
+    """BRK-09: breakdown mirror of the re-arm rules."""
+    assert _seq([100, 100, 80, 90, 80], mirror=True) == [(27, "breakdown")]
+    assert _seq([100, 100, 80, 100, 80], mirror=True) == [
+        (27, "breakdown"),
+        (28, "breakout"),
+        (29, "breakdown"),
+    ]
+
+
+def test_brk09_armed_helper_window() -> None:
+    """BRK-09: only closes inside the lookback window count; no decisive close is not armed."""
+    from engine.ta import params
+    from engine.ta.breakouts import _armed
+    from engine.ta.types import ZoneBand
+
+    lb = params.LEVEL_LOOKBACK_BARS_DAILY
+    n = lb + 5
+    band = ZoneBand("daily", D(99), D(101), "single_source", (), 1)  # type: ignore[arg-type]
+
+    def bars_with(closes: list[Decimal]) -> list:
+        highs = [c + 1 for c in closes]
+        lows = [c - 1 for c in closes]
+        return list(
+            to_timeframe(
+                synthetic_bars(highs, lows, closes=closes)[0],
+                timeframe="daily",
+                as_of=synthetic_bars(highs, lows, closes=closes)[0][-1].ts,
+                trading_days=synthetic_bars(highs, lows, closes=closes)[1],
+            )
+        )
+
+    inside = [D(100)] * n
+    b = bars_with(inside)
+    assert not _armed(b, n - 1, band, "breakout", D(0))
+    assert not _armed(b, n - 1, band, "breakdown", D(0))
+    old = [D(50)] + [D(100)] * (n - 1)
+    b = bars_with(old)
+    assert not _armed(b, n - 1, band, "breakout", D(0))
+    recent = [D(100)] * (n - 3) + [D(50)] + [D(100)] * 2
+    b = bars_with(recent)
+    assert _armed(b, n - 1, band, "breakout", D(0))
+
+
+def _two_zone(mirror: bool) -> Bars:
+    closes = [D(100)] * 25
+    highs = [c + 1 for c in closes]
+    lows = [c - 1 for c in closes]
+    if mirror:
+        closes[5], lows[5] = D(91), D(90)
+        closes[12], lows[12] = D(86), D(85)
+        tail = [100, 100, 80]
+    else:
+        closes[5], highs[5] = D(109), D(110)
+        closes[12], highs[12] = D(114), D(115)
+        tail = [100, 100, 120]
+    for c in tail:
+        closes.append(D(c))
+        highs.append(D(c) + 1)
+        lows.append(D(c) - 1)
+    return synthetic_bars(highs, lows, closes=closes, volumes=[1000] * len(closes))
+
+
+def test_brk10_two_zones_one_event() -> None:
+    """BRK-10: one bar crossing two zones yields one event against the nearest broken edge."""
+    for mirror in (False, True):
+        bars, td = _two_zone(mirror)
+        ctx, st = _ctx_for(bars, td)
+        trig = detect_triggers(ctx, st)
+        want = "breakdown" if mirror else "breakout"
+        assert [(i, t.direction) for i, t in trig] == [(27, want)]
+        i, t = trig[0]
+        bands = zone_bands(ctx, end_index=i - 1)
+        assert len(bands) >= 2
+        if mirror:
+            band = max((b for b in bands if b.price_low > t.close), key=lambda b: b.price_low)
+            assert t.edge == band.price_low
+        else:
+            band = min((b for b in bands if b.price_high < t.close), key=lambda b: b.price_high)
+            assert t.edge == band.price_high
+        assert (t.zone_low, t.zone_high) == (band.price_low, band.price_high)
+
+
+@pytest.mark.parametrize("tf", TIMEFRAMES_)
+@pytest.mark.parametrize("path", deep_fixture_paths(), ids=lambda p: p.stem)
+def test_brk10_one_event_per_bar_real_data(path: Path, tf: Timeframe) -> None:
+    """BRK-10: no duplicate (bar, direction) and no bar with both directions on real data."""
+    _t, bars, td = load_deep_fixture(path)
+    d = bars[-1].ts
+    tfb = to_timeframe(bars, timeframe=tf, as_of=d, trading_days=td)
+    pv = pivots_from_bars(bars, timeframe=tf, as_of=d, trading_days=td)
+    ind = compute_tf_indicators(tfb, trading_days=td)
+    trig = detect_triggers(level_context(tfb, pv, ind), analyze_structure(tfb, pv, ind.atr14))
+    idxs = [i for i, _t2 in trig]
+    assert len(idxs) == len(set(idxs))

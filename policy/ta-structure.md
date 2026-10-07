@@ -33,7 +33,7 @@ Rule IDs are stable. `engine/ta/rules.py` and `engine/ta/params.py` mirror this 
 
 ### Breakouts and breakdowns (TA-05)
 
-- **BRK-01**: A breakout triggers at bar t when the close of bar t-1 is at or below a zone's price_high and the close of bar t is above it, and a breakdown when the close of bar t-1 is at or above a zone's price_low and the close of bar t is below it, using only zones built from data through bar t-1.
+- **BRK-01**: A breakout triggers at bar t when the close of bar t-1 is at or below a zone's price_high, the close of bar t is above it and the zone is armed for a breakout under BRK-09, and a breakdown when the close of bar t-1 is at or above a zone's price_low, the close of bar t is below it and the zone is armed for a breakdown under BRK-09, using only zones built from data through bar t-1.
 - **BRK-02**: At the trigger bar the event records vol_ratio, volume over its VOLUME_MA_PERIOD-bar average including that bar and unavailable when the average is zero or undefined, and distance_atr, the close's distance beyond the broken edge in ATR14 units at bar t-1 and unavailable when that ATR14 is zero.
 - **BRK-03**: An event is failed as soon as a close within the FOLLOW_THROUGH_BARS bars after the trigger is back at or inside the broken edge.
 - **BRK-04**: An event is developing while fewer than FOLLOW_THROUGH_BARS bars have closed after the trigger and none of them failed it.
@@ -41,6 +41,8 @@ Rule IDs are stable. `engine/ta/rules.py` and `engine/ta/params.py` mirror this 
 - **BRK-06**: An event is weak when all follow-through closes held but the volume or distance criterion of BRK-05 is not met, including when vol_ratio or distance_atr is unavailable.
 - **BRK-07**: For confirmed and weak events the first bar within RETEST_WINDOW_BARS bars after the follow-through window that trades back to the broken edge is the retest, tested_held when its close stays beyond the edge and tested_failed otherwise; retest is none when the window passes without one and pending while it is open.
 - **BRK-08**: Each event carries its zone range, zone sources and the structure trend at the trigger bar; invalidation after the follow-through window and volume or momentum qualification belong to Phase 23 (TA-17).
+- **BRK-09**: A zone is armed for a breakout at bar t when the most recent close among bars t-1 back to t-LEVEL_LOOKBACK_BARS that is either above its price_high or below its price_low by more than REARM_MARGIN_ATR times ATR14 at bar t-1 is below its price_low, and armed for a breakdown when the most recent such close that is either below its price_low or above its price_high by more than that margin is above its price_high; with no such close in that window it is armed for neither.
+- **BRK-10**: When several zones trigger in the same direction at bar t, only the zone whose broken edge is nearest the close of bar t-1 produces an event, the lowest price_high for a breakout and the highest price_low for a breakdown.
 
 ### Cross-timeframe alignment (TA-07)
 
@@ -76,6 +78,7 @@ Rule IDs are stable. `engine/ta/rules.py` and `engine/ta/params.py` mirror this 
 | `BREAKOUT_DIST_ATR_MIN` | 0.5 | BRK-05 | ASSUMED |
 | `FOLLOW_THROUGH_BARS` | 3 | BRK-03, BRK-04, BRK-05 | ASSUMED |
 | `RETEST_WINDOW_BARS` | 10 | BRK-07 | ASSUMED |
+| `REARM_MARGIN_ATR` | 0.5 | BRK-09 | ASSUMED |
 | `MTF_NEAR_ATR` | 2.0 | MTF-03 | APPROVED |
 | `MAX_SWINGS_REPORTED` | 6 | evidence payload bound (Pitfall 7) | APPROVED |
 | `MAX_STRUCTURE_EVENTS_REPORTED` | 3 | evidence payload bound | APPROVED |
@@ -101,6 +104,8 @@ Rule IDs are stable. `engine/ta/rules.py` and `engine/ta/params.py` mirror this 
 - **D-21-14**: Version: TA_ENGINE_VER moves 1.0.0 to 1.1.0 in plan 21-08 (minor: outputs added). Re-stamping the live ta_pivots rows is an operator step in plan 21-10. [APPROVED 2026-10-07]
 - **D-21-15**: Excluded level sources: round-number and volume-profile levels are excluded (no data-backed rule). The operator confirms this in 21-10. [APPROVED 2026-10-07]
 - **D-21-16**: Known limitations are documented and not mitigated; see the next section. [APPROVED 2026-10-07]
+- **D-21-17**: Trigger de-bounce (operator veto of BRK-01, 2026-10-07): a zone re-arms by price state (BRK-09), not by a bar counter. Zones are rebuilt from data through bar t-1 on every bar, so no stable zone identity exists for an N-bar cooldown; the hysteresis reads only closes and the current band, so it is stateless and future-invariant. Crossing distance is the zone width plus REARM_MARGIN_ATR times ATR14. Planning-time daily trigger-bar share BBCA/BBRI/CBDK: 42.4/42.5/31.8% at 1.1.0, 18.6/19.5/13.6% with BRK-09 and BRK-10 at margin 0.5. [ASSUMED, pending operator sign-off]
+- **D-21-18**: Same-bar collapse (BRK-10): one event per timeframe per bar. A bar cannot trigger both directions, and several zones crossed by one bar are one move (live 2026-09-10: two breakdowns against 6450-6550 and 6613-6686). The kept zone is the one price left; the outermost zone was rejected because its edge sits nearest the close and systematically downgrades the widest-range bars (planning-time BBCA daily confirmed: 22 innermost vs 13 outermost). Only the kept zone gains broken_level under ZONE-09. [ASSUMED, pending operator sign-off]
 
 ## Known limitations
 
@@ -121,3 +126,4 @@ Rule IDs are stable. `engine/ta/rules.py` and `engine/ta/params.py` mirror this 
 
 - **BRK-01 (vetoed):** trigger de-bounce wanted, one trigger per zone per crossing instead of every re-cross. Measured trigger rate was 32-43% of daily bars (see 21-TIER1-MEASUREMENTS.md).
 - **D-21-04** and the parameters `BREAKOUT_VOL_RATIO_MIN`, `BREAKOUT_DIST_ATR_MIN`, `FOLLOW_THROUGH_BARS`, `RETEST_WINDOW_BARS`: their calibration depends on the BRK-01 trigger set and is re-reviewed after the gap-closure plan.
+- **Gap closure 21-11 (2026-10-07):** BRK-01 amended to require an armed zone; BRK-09, BRK-10, REARM_MARGIN_ATR, D-21-17 and D-21-18 added, ASSUMED pending the 21-12 re-review. TA_ENGINE_VER 1.1.0 -> 1.1.1.

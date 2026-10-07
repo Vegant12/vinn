@@ -89,4 +89,5 @@ RATIO_ENGINE_VER = "1.1.0"
 # test_ta_engine_ver_snapshot green while the payload silently changed meaning.
 # 1.1.0 (Phase 21 / TA-02..05, TA-07): Tier 1 evidence added -- structure, BOS/CHoCH, zones,
 # breakouts, alignment (minor: outputs added; pivot semantics unchanged).
-TA_ENGINE_VER = "1.1.0"
+# 1.1.1 (Phase 21 / 21-11, gap closure): BRK-01 de-bounce -- BRK-09 re-arm hysteresis (REARM_MARGIN_ATR) and BRK-10 same-bar collapse; fewer breakout events and broken_level tags (patch: correction to an existing output).
+TA_ENGINE_VER = "1.1.1"

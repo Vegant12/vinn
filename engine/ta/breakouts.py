@@ -1,4 +1,4 @@
-"""engine/ta/breakouts.py -- TA-05 breakout / breakdown detection (BRK-01..BRK-08).
+"""engine/ta/breakouts.py -- TA-05 breakout / breakdown detection (BRK-01..BRK-10).
 
 D-21-03: retest is a field and never changes status. D-21-04: `failed` only inside the
 follow-through window and terminal; later invalidation is Phase 23 (TA-17). D-21-06: close-based.
@@ -6,6 +6,8 @@ follow-through window and terminal; later invalidation is Phase 23 (TA-17). D-21
 Pitfall 2 split: `BreakoutTrigger` holds immutable facts known at trigger_date (walk-forward
 compared). `BreakoutEvent.status / bars_observed / resolved_on / retest` evolve with as_of
 (future-invariance compared). Strictly causal: never reads a pivot's hindsight formation timestamp.
+BRK-09 re-arms a zone by price state (D-21-17); BRK-10 keeps one event per bar and direction
+(D-21-18).
 """
 from __future__ import annotations
 
@@ -23,10 +25,41 @@ from engine.ta.types import (
     BreakoutStatus,
     BreakoutTrigger,
     RetestStatus,
+    Timeframe,
     TimeframeBar,
+    ZoneBand,
 )
 
 _RATIO_Q: Final = Decimal(1).scaleb(-params.RATIO_QUANT_DP)
+_REARM_LOOKBACK: Final[dict[Timeframe, int]] = {
+    "daily": params.LEVEL_LOOKBACK_BARS_DAILY,
+    "weekly": params.LEVEL_LOOKBACK_BARS_WEEKLY,
+    "monthly": params.LEVEL_LOOKBACK_BARS_MONTHLY,
+}
+
+
+def _armed(
+    bars: Sequence[TimeframeBar],
+    i: int,
+    band: ZoneBand,
+    direction: BreakoutDirection,
+    margin: Decimal,
+) -> bool:
+    """BRK-09: re-arm hysteresis over closes of bars i-1 back to i-lookback."""
+    lookback = _REARM_LOOKBACK[bars[i].timeframe]
+    for j in range(i - 1, max(i - 1 - lookback, -1), -1):  # BRK-09
+        c = bars[j].close
+        if direction == "breakout":
+            if c > band.price_high:
+                return False
+            if c < band.price_low - margin:
+                return True
+        else:
+            if c < band.price_low:
+                return False
+            if c > band.price_high + margin:
+                return True
+    return False
 
 
 def detect_triggers(
@@ -41,7 +74,10 @@ def detect_triggers(
         if not bands:
             continue
         atr_prev = ctx.ind.atr14[i - 1]
+        rearm = params.REARM_MARGIN_ATR  # BRK-09, read at call time
+        margin = rearm * atr_prev if atr_prev is not None else Decimal(0)
         prev_close, close = bars[i - 1].close, bars[i].close
+        best: dict[BreakoutDirection, tuple[tuple[Decimal, Decimal], BreakoutTrigger]] = {}
         for band in bands:
             direction: BreakoutDirection
             if prev_close <= band.price_high < close:  # BRK-01 breakout, close-based
@@ -52,27 +88,29 @@ def detect_triggers(
                 beyond = edge - close
             else:
                 continue
+            if not _armed(bars, i, band, direction, margin):
+                continue  # BRK-01 / BRK-09
             dist: Decimal | None = None
             if atr_prev is not None and atr_prev != 0:  # BRK-02: unavailable when ATR is zero
                 dist = (beyond / atr_prev).quantize(_RATIO_Q)
-            out.append(
-                (
-                    i,
-                    BreakoutTrigger(
-                        timeframe=band.timeframe,
-                        direction=direction,
-                        trigger_date=bars[i].closed_on,
-                        zone_low=band.price_low,  # BRK-08
-                        zone_high=band.price_high,
-                        zone_sources=band.sources,  # BRK-08
-                        edge=edge,
-                        close=close,
-                        vol_ratio=ctx.ind.vol_ratio[i],  # BRK-02
-                        distance_atr=dist,  # BRK-02
-                        trend_at_trigger=structure.trend_by_bar[i],  # BRK-08
-                    ),
-                )
+            trig = BreakoutTrigger(
+                timeframe=band.timeframe,
+                direction=direction,
+                trigger_date=bars[i].closed_on,
+                zone_low=band.price_low,  # BRK-08
+                zone_high=band.price_high,
+                zone_sources=band.sources,  # BRK-08
+                edge=edge,
+                close=close,
+                vol_ratio=ctx.ind.vol_ratio[i],  # BRK-02
+                distance_atr=dist,  # BRK-02
+                trend_at_trigger=structure.trend_by_bar[i],  # BRK-08
             )
+            # BRK-10: keep the zone whose broken edge is nearest the prior close
+            key = (edge, band.price_low) if direction == "breakout" else (-edge, -band.price_high)
+            if direction not in best or key < best[direction][0]:
+                best[direction] = (key, trig)
+        out.extend((i, t) for _k, t in best.values())
     out.sort(key=lambda p: (p[1].trigger_date, p[1].direction, p[1].zone_low))
     return out
 

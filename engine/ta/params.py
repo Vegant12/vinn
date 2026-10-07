@@ -1,8 +1,8 @@
 """engine/ta/params.py -- the ONLY file holding Tier 1 tunables (D-21-09).
 
 Mirrored in policy/ta-structure.md and parity-tested by engine/tests/test_ta_policy_parity.py.
-Any edit changes TA output and requires a TA_ENGINE_VER bump in the same commit. All values
-[ASSUMED] pending operator sign-off (plan 21-10).
+Any edit changes TA output and requires a TA_ENGINE_VER bump in the same commit.
+Each value's sign-off status lives in the policy parameter table.
 """
 from __future__ import annotations
 
@@ -31,6 +31,7 @@ BREAKOUT_VOL_RATIO_MIN: Final = Decimal("1.5")  # BRK-05
 BREAKOUT_DIST_ATR_MIN: Final = Decimal("0.5")  # BRK-05
 FOLLOW_THROUGH_BARS: Final = 3  # BRK-03, BRK-04, BRK-05
 RETEST_WINDOW_BARS: Final = 10  # BRK-07
+REARM_MARGIN_ATR: Final = Decimal("0.5")  # BRK-09
 MTF_NEAR_ATR: Final = Decimal("2.0")  # MTF-03
 MAX_SWINGS_REPORTED: Final = 6  # evidence payload bound (Pitfall 7)
 MAX_STRUCTURE_EVENTS_REPORTED: Final = 3  # evidence payload bound

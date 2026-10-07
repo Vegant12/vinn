@@ -1,7 +1,7 @@
 # Phase 21 Tier 1 firing-rate measurements
 
-Generated: 2026-10-07  
-TA_ENGINE_VER: 1.1.0  
+Generated: 2026-10-07
+TA_ENGINE_VER: 1.1.1
 Alignment sampling: every 5-th of the last 250 daily dates.
 
 Fixture windows:
@@ -9,7 +9,7 @@ Fixture windows:
 - BBRI: 2021-12-01 to 2026-09-10 (1141 daily bars)
 - CBDK: 2025-01-13 to 2026-09-10 (390 daily bars)
 
-Parameters under review (all [ASSUMED] until operator sign-off):
+Parameters (sign-off status lives in policy/ta-structure.md):
 
 | Parameter | Value |
 |-----------|-------|
@@ -35,6 +35,7 @@ Parameters under review (all [ASSUMED] until operator sign-off):
 | `BREAKOUT_DIST_ATR_MIN` | 0.5 |
 | `FOLLOW_THROUGH_BARS` | 3 |
 | `RETEST_WINDOW_BARS` | 10 |
+| `REARM_MARGIN_ATR` | 0.5 |
 | `MTF_NEAR_ATR` | 2.0 |
 | `MAX_SWINGS_REPORTED` | 6 |
 | `MAX_STRUCTURE_EVENTS_REPORTED` | 3 |
@@ -78,14 +79,14 @@ Bands are at the last bar, uncapped; reported is after the per-side cap. Width i
 
 | Ticker | TF | Triggers | Per 100 bars | Bars with a trigger | Status | Retest |
 |--------|----|----------|--------------|---------------------|--------|--------|
-| BBCA | daily | 554 | 48.6 | 42.4% | confirmed=42, developing=2, failed=306, weak=204 | none=97, not_applicable=308, tested_failed=89, tested_held=60 |
-| BBCA | weekly | 87 | 35.5 | 32.7% | confirmed=6, developing=1, failed=47, weak=33 | none=19, not_applicable=48, tested_failed=9, tested_held=11 |
-| BBCA | monthly | 11 | 19.3 | 15.8% | confirmed=1, failed=5, weak=5 | none=3, not_applicable=5, pending=2, tested_held=1 |
-| BBRI | daily | 554 | 48.6 | 42.5% | confirmed=66, developing=1, failed=286, weak=201 | none=126, not_applicable=287, pending=3, tested_failed=79, tested_held=59 |
-| BBRI | weekly | 101 | 41.2 | 36.7% | confirmed=8, developing=2, failed=49, weak=42 | none=21, not_applicable=51, tested_failed=17, tested_held=12 |
-| BBRI | monthly | 15 | 26.3 | 24.6% | failed=7, weak=8 | none=1, not_applicable=7, pending=4, tested_failed=3 |
-| CBDK | daily | 143 | 36.7 | 31.8% | confirmed=20, developing=2, failed=65, weak=56 | none=37, not_applicable=67, pending=1, tested_failed=18, tested_held=20 |
-| CBDK | weekly | 15 | 17.6 | 12.9% | confirmed=3, failed=6, weak=6 | none=4, not_applicable=6, tested_failed=4, tested_held=1 |
+| BBCA | daily | 212 | 18.6 | 18.6% | confirmed=22, developing=1, failed=121, weak=68 | none=37, not_applicable=122, tested_failed=26, tested_held=27 |
+| BBCA | weekly | 38 | 15.5 | 15.5% | confirmed=1, developing=1, failed=22, weak=14 | none=6, not_applicable=23, tested_failed=6, tested_held=3 |
+| BBCA | monthly | 5 | 8.8 | 8.8% | failed=4, weak=1 | not_applicable=4, pending=1 |
+| BBRI | daily | 223 | 19.5 | 19.5% | confirmed=34, failed=111, weak=78 | none=46, not_applicable=111, pending=1, tested_failed=40, tested_held=25 |
+| BBRI | weekly | 48 | 19.6 | 19.6% | confirmed=5, developing=2, failed=23, weak=18 | none=7, not_applicable=25, tested_failed=10, tested_held=6 |
+| BBRI | monthly | 7 | 12.3 | 12.3% | failed=4, weak=3 | not_applicable=4, pending=2, tested_failed=1 |
+| CBDK | daily | 53 | 13.6 | 13.6% | confirmed=9, developing=1, failed=23, weak=20 | none=14, not_applicable=24, tested_failed=8, tested_held=7 |
+| CBDK | weekly | 7 | 8.2 | 8.2% | confirmed=1, failed=2, weak=4 | none=3, not_applicable=2, tested_failed=2 |
 | CBDK | monthly | 0 | 0.0 | 0.0% | none | none |
 
 ## Alignment
@@ -98,9 +99,47 @@ Bands are at the last bar, uncapped; reported is after the per-side cap. Width i
 
 ## Flags
 
-- IMPLAUSIBLE: BBCA daily has a trigger on 42.4% of bars (554 triggers over 1141 bars)
-- IMPLAUSIBLE: BBCA weekly has a trigger on 32.7% of bars (87 triggers over 245 bars)
-- IMPLAUSIBLE: BBRI daily has a trigger on 42.5% of bars (554 triggers over 1141 bars)
-- IMPLAUSIBLE: BBRI weekly has a trigger on 36.7% of bars (101 triggers over 245 bars)
-- IMPLAUSIBLE: BBRI monthly has a trigger on 24.6% of bars (15 triggers over 57 bars)
-- IMPLAUSIBLE: CBDK daily has a trigger on 31.8% of bars (143 triggers over 390 bars)
+None
+
+## Sensitivity
+
+Each row changes exactly one parameter and holds the rest at the params.py values.
+
+| Parameter | Value | TF | Triggers | Bars with a trigger | Confirmed/weak/failed/developing | Failed % of resolved | Retest held/failed/none/pending | Multi-member bands / bands at last bar |
+|-----------|-------|----|----------|---------------------|----------------------------------|----------------------|---------------------------------|-----------------------------------------|
+| `REARM_MARGIN_ATR` | 0.25 | daily | 557 | 20.8% | 70/186/299/2 | 53.9% | 60/82/113/1 | 53 / 70 |
+| `REARM_MARGIN_ATR` | 0.25 | weekly | 105 | 18.3% | 10/38/54/3 | 52.9% | 10/19/19/0 | 21 / 32 |
+| `REARM_MARGIN_ATR` | 0.5 (current) | daily | 488 | 18.3% | 65/166/255/2 | 52.5% | 59/74/97/1 | 53 / 70 |
+| `REARM_MARGIN_ATR` | 0.5 (current) | weekly | 93 | 16.2% | 7/36/47/3 | 52.2% | 9/18/16/0 | 21 / 32 |
+| `REARM_MARGIN_ATR` | 1.0 | daily | 385 | 14.4% | 60/122/202/1 | 52.6% | 46/63/72/1 | 53 / 70 |
+| `REARM_MARGIN_ATR` | 1.0 | weekly | 74 | 12.9% | 7/25/39/3 | 54.9% | 7/12/13/0 | 21 / 32 |
+| `BREAKOUT_VOL_RATIO_MIN` | 1.2 | daily | 488 | 18.3% | 90/141/255/2 | 52.5% | 59/74/97/1 | 53 / 70 |
+| `BREAKOUT_VOL_RATIO_MIN` | 1.2 | weekly | 93 | 16.2% | 13/30/47/3 | 52.2% | 9/18/16/0 | 21 / 32 |
+| `BREAKOUT_VOL_RATIO_MIN` | 1.5 (current) | daily | 488 | 18.3% | 65/166/255/2 | 52.5% | 59/74/97/1 | 53 / 70 |
+| `BREAKOUT_VOL_RATIO_MIN` | 1.5 (current) | weekly | 93 | 16.2% | 7/36/47/3 | 52.2% | 9/18/16/0 | 21 / 32 |
+| `BREAKOUT_VOL_RATIO_MIN` | 2.0 | daily | 488 | 18.3% | 38/193/255/2 | 52.5% | 59/74/97/1 | 53 / 70 |
+| `BREAKOUT_VOL_RATIO_MIN` | 2.0 | weekly | 93 | 16.2% | 3/40/47/3 | 52.2% | 9/18/16/0 | 21 / 32 |
+| `BREAKOUT_DIST_ATR_MIN` | 0.25 | daily | 488 | 18.3% | 79/152/255/2 | 52.5% | 59/74/97/1 | 53 / 70 |
+| `BREAKOUT_DIST_ATR_MIN` | 0.25 | weekly | 93 | 16.2% | 10/33/47/3 | 52.2% | 9/18/16/0 | 21 / 32 |
+| `BREAKOUT_DIST_ATR_MIN` | 0.5 (current) | daily | 488 | 18.3% | 65/166/255/2 | 52.5% | 59/74/97/1 | 53 / 70 |
+| `BREAKOUT_DIST_ATR_MIN` | 0.5 (current) | weekly | 93 | 16.2% | 7/36/47/3 | 52.2% | 9/18/16/0 | 21 / 32 |
+| `BREAKOUT_DIST_ATR_MIN` | 1.0 | daily | 488 | 18.3% | 39/192/255/2 | 52.5% | 59/74/97/1 | 53 / 70 |
+| `BREAKOUT_DIST_ATR_MIN` | 1.0 | weekly | 93 | 16.2% | 4/39/47/3 | 52.2% | 9/18/16/0 | 21 / 32 |
+| `FOLLOW_THROUGH_BARS` | 2 | daily | 488 | 18.3% | 73/195/218/2 | 44.9% | 79/91/97/1 | 53 / 70 |
+| `FOLLOW_THROUGH_BARS` | 2 | weekly | 93 | 16.2% | 8/41/42/2 | 46.2% | 14/19/15/1 | 21 / 32 |
+| `FOLLOW_THROUGH_BARS` | 3 (current) | daily | 488 | 18.3% | 65/166/255/2 | 52.5% | 59/74/97/1 | 53 / 70 |
+| `FOLLOW_THROUGH_BARS` | 3 (current) | weekly | 93 | 16.2% | 7/36/47/3 | 52.2% | 9/18/16/0 | 21 / 32 |
+| `FOLLOW_THROUGH_BARS` | 5 | daily | 488 | 18.3% | 54/128/304/2 | 62.6% | 40/47/94/1 | 53 / 70 |
+| `FOLLOW_THROUGH_BARS` | 5 | weekly | 93 | 16.2% | 5/29/56/3 | 62.2% | 3/14/17/0 | 21 / 32 |
+| `RETEST_WINDOW_BARS` | 5 | daily | 488 | 18.3% | 65/166/255/2 | 52.5% | 48/60/122/1 | 53 / 70 |
+| `RETEST_WINDOW_BARS` | 5 | weekly | 93 | 16.2% | 7/36/47/3 | 52.2% | 8/15/20/0 | 21 / 32 |
+| `RETEST_WINDOW_BARS` | 10 (current) | daily | 488 | 18.3% | 65/166/255/2 | 52.5% | 59/74/97/1 | 53 / 70 |
+| `RETEST_WINDOW_BARS` | 10 (current) | weekly | 93 | 16.2% | 7/36/47/3 | 52.2% | 9/18/16/0 | 21 / 32 |
+| `RETEST_WINDOW_BARS` | 20 | daily | 488 | 18.3% | 65/166/255/2 | 52.5% | 66/85/79/1 | 53 / 70 |
+| `RETEST_WINDOW_BARS` | 20 | weekly | 93 | 16.2% | 7/36/47/3 | 52.2% | 14/19/9/1 | 21 / 32 |
+| `CLUSTER_WIDTH_ATR` | 0.75 (current) | daily | 488 | 18.3% | 65/166/255/2 | 52.5% | 59/74/97/1 | 53 / 70 |
+| `CLUSTER_WIDTH_ATR` | 0.75 (current) | weekly | 93 | 16.2% | 7/36/47/3 | 52.2% | 9/18/16/0 | 21 / 32 |
+| `CLUSTER_WIDTH_ATR` | 1.0 | daily | 396 | 14.8% | 55/124/215/2 | 54.6% | 44/57/77/1 | 49 / 55 |
+| `CLUSTER_WIDTH_ATR` | 1.0 | weekly | 73 | 12.7% | 5/30/36/2 | 50.7% | 7/14/14/0 | 19 / 30 |
+| `CLUSTER_WIDTH_ATR` | 1.25 | daily | 316 | 11.8% | 44/113/158/1 | 50.2% | 41/49/66/1 | 45 / 48 |
+| `CLUSTER_WIDTH_ATR` | 1.25 | weekly | 58 | 10.1% | 6/20/30/2 | 53.6% | 3/11/12/0 | 21 / 26 |

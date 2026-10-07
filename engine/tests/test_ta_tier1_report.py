@@ -32,3 +32,22 @@ def test_main_writes_report_for_deep_fixtures(tmp_path: Path) -> None:
     text = out.read_text(encoding="utf-8")
     for name in ("BBCA", "BBRI", "CBDK"):
         assert name in text
+
+
+def test_build_sensitivity_restores_params() -> None:
+    from engine.ta import params
+
+    bars = load_replay_bars("BBCA")
+    days = load_replay_trading_days()
+    start = time.monotonic()
+    text = ta_tier1_report.build_sensitivity(
+        [("BBCA", bars, days)], grid={"FOLLOW_THROUGH_BARS": (5,)}
+    )
+    assert time.monotonic() - start < 30
+    assert "## Sensitivity" in text and "FOLLOW_THROUGH_BARS" in text
+    assert params.FOLLOW_THROUGH_BARS == 3
+
+
+def test_build_sensitivity_rejects_unknown_name() -> None:
+    with pytest.raises(ValueError):
+        ta_tier1_report.build_sensitivity([], grid={"NOT_A_PARAM": (1,)})

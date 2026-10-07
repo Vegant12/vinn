@@ -226,9 +226,9 @@ Plans:
 - [x] 21-01-PLAN.md — Tier 1 contracts: output types, swing_order, params.py, rules.py, policy/ta-structure.md, parity test [wave 1]
 - [x] 21-02-PLAN.md — walk-forward harness events + future-invariance modes with mutant proofs; synthetic series builders [wave 1]
 - [x] 21-03-PLAN.md — timeframe-generic ATR/vol_ratio/SMA200/52w (engine/ta/indicators.py); ta_pivots daily pipeline step [wave 1]
-- [ ] 21-04-PLAN.md — engine/ta/structure.py: HH/HL/LH/LL labels, trend, replayed BOS/CHoCH, walk-forward + mutants (TA-02, TA-03) [wave 2]
-- [ ] 21-05-PLAN.md — engine/ta/levels.py: clustered S/R zones with all TA-04 attributes, future-invariance + mutant [wave 2]
-- [ ] 21-06-PLAN.md — engine/ta/alignment.py: per-timeframe staleness, exhaustive alignment table, conflicts (TA-07) [wave 2]
+- [x] 21-04-PLAN.md — engine/ta/structure.py: HH/HL/LH/LL labels, trend, replayed BOS/CHoCH, walk-forward + mutants (TA-02, TA-03) [wave 2]
+- [x] 21-05-PLAN.md — engine/ta/levels.py: clustered S/R zones with all TA-04 attributes, future-invariance + mutant [wave 2]
+- [x] 21-06-PLAN.md — engine/ta/alignment.py: per-timeframe staleness, exhaustive alignment table, conflicts (TA-07) [wave 2]
 - [ ] 21-07-PLAN.md — engine/ta/breakouts.py: developing/confirmed/weak/failed lifecycle, retest, walk-forward + mutant (TA-05) [wave 3]
 - [ ] 21-08-PLAN.md — engine/ta/evidence.py pure + live shell + JSON CLI; TA_ENGINE_VER 1.1.0 and tier1 payload snapshot [wave 4]
 - [ ] 21-09-PLAN.md — end-to-end evidence walk-forward, rule->code->test coverage, firing-rate measurement report [wave 5]
@@ -315,7 +315,7 @@ Plans:
 | 18. Reflection & Lessons Agent | 8/8 | Complete    | 2026-10-03 |
 | 19. Backlog Seeds — Manual Disclosure & Quarterly De-cumulation | 7/7 | Complete    | 2026-10-06 |
 | 20. TA Foundation — Confirmed Pivots, Timeframes & Test Harness | 9/9 | Complete    | 2026-10-06 |
-| 21. TA Tier 1 — Market Structure & Levels | 3/10 | In Progress|  |
+| 21. TA Tier 1 — Market Structure & Levels | 6/10 | In Progress|  |
 | 22. TA Tier 2 — Chart Patterns | 0/TBD | Not started | - |
 | 23. TA Tier 3 — Confirmation Signals | 0/TBD | Not started | - |
 | 24. TA Tier 4 — Setup Synthesis | 0/TBD | Not started | - |

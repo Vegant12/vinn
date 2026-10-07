@@ -3,8 +3,11 @@ from __future__ import annotations
 
 import dataclasses
 import datetime as dt
-from collections.abc import Sequence
+import functools
+from collections import Counter
+from collections.abc import Callable, Sequence
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 
@@ -15,8 +18,24 @@ from engine.ta.levels import LevelContext, level_context, zone_bands
 from engine.ta.pivots import pivots_from_bars
 from engine.ta.structure import StructureResult, analyze_structure
 from engine.ta.timeframes import to_timeframe
-from engine.ta.types import BreakoutEvent, BreakoutTrigger
-from engine.tests.ta_fixtures import flat_bars, synthetic_bars
+from engine.ta.types import BreakoutEvent, BreakoutTrigger, Timeframe
+from engine.tests.ta_fixtures import (
+    deep_fixture_paths,
+    flat_bars,
+    load_deep_fixture,
+    load_replay_bars,
+    load_replay_trading_days,
+    synthetic_bars,
+)
+from engine.tests.walk_forward import (
+    WalkForwardViolation,
+    assert_events_walk_forward,
+    assert_future_invariant,
+    crash_future,
+    decimate,
+    spike_future,
+    walk_forward_dates,
+)
 
 D = Decimal
 Bars = tuple[list[AdjustedBar], list[dt.date]]
@@ -318,3 +337,118 @@ def test_bars_observed_and_broken_edges() -> None:
     dev = _the(_events([100, 100, 120], STRONG_VOL[:3]))
     assert broken_edges([failed, conf, dev, weak]) == [conf.trigger.edge, weak.trigger.edge]
     assert broken_edges([]) == []
+
+
+# ---------------------------------------------------------------------------------------------
+# Task 3: walk-forward on real fixtures and the follow-through-peek mutant
+# ---------------------------------------------------------------------------------------------
+type EventsFn = Callable[[Sequence[AdjustedBar], dt.date, Sequence[dt.date]], list[BreakoutEvent]]
+type TriggersFn = Callable[
+    [Sequence[AdjustedBar], dt.date, Sequence[dt.date]], list[BreakoutTrigger]
+]
+_DEEP_STEP = 25
+_REPLAY_STEP = 5
+TIMEFRAMES_: tuple[Timeframe, ...] = ("daily", "weekly", "monthly")
+
+
+def _events_for(
+    b: Sequence[AdjustedBar], d: dt.date, td: Sequence[dt.date], tf: Timeframe
+) -> list[BreakoutEvent]:
+    tfb = to_timeframe(b, timeframe=tf, as_of=d, trading_days=td)
+    pv = pivots_from_bars(b, timeframe=tf, as_of=d, trading_days=td)
+    ind = compute_tf_indicators(tfb, trading_days=[x for x in td if x <= d])
+    ctx = level_context(tfb, pv, ind)
+    return detect_breakouts(ctx, analyze_structure(tfb, pv, ind.atr14))
+
+
+def _events_fn(tf: Timeframe) -> EventsFn:
+    return lambda b, d, td: _events_for(b, d, td, tf)
+
+
+def _triggers_fn(tf: Timeframe) -> TriggersFn:
+    return lambda b, d, td: [e.trigger for e in _events_for(b, d, td, tf)]
+
+
+def _follow_through_peek_fn(tf: Timeframe) -> EventsFn:
+    """Models a classifier that reads follow-through bars after as_of (Pattern 6)."""
+
+    def fn(b: Sequence[AdjustedBar], d: dt.date, td: Sequence[dt.date]) -> list[BreakoutEvent]:
+        last = b[-1].ts
+        return [e for e in _events_for(b, last, td, tf) if e.trigger.trigger_date <= d]
+
+    return fn
+
+
+@functools.cache
+def _replay(ticker: str) -> tuple[list[AdjustedBar], list[dt.date]]:
+    return load_replay_bars(ticker), load_replay_trading_days()
+
+
+def _deep(name: str) -> tuple[list[AdjustedBar], list[dt.date]]:
+    for p in deep_fixture_paths():
+        t, bars, td = load_deep_fixture(p)
+        if t == name:
+            return bars, td
+    raise AssertionError(f"no deep fixture for {name}")
+
+
+@pytest.mark.parametrize("tf", TIMEFRAMES_)
+@pytest.mark.parametrize("ticker", ["BBCA", "BBRI", "CBDK"])
+def test_brk_walk_forward_replay(ticker: str, tf: Timeframe) -> None:
+    """BRK-01: triggers are immutable and status is future-invariant, replay fixtures."""
+    bars, td = _replay(ticker)
+    dates = decimate(walk_forward_dates(bars), step=_REPLAY_STEP)
+    assert len(dates) >= 25
+    assert_events_walk_forward(
+        _triggers_fn(tf), bars, td, dates, known_on=lambda t: t.trigger_date
+    )
+    for perturb in (spike_future, crash_future):
+        assert_future_invariant(_events_fn(tf), bars, td, dates, perturb=perturb)
+
+
+@pytest.mark.parametrize("tf", TIMEFRAMES_)
+@pytest.mark.parametrize("path", deep_fixture_paths(), ids=lambda p: p.stem)
+def test_brk_walk_forward_deep(path: Path, tf: Timeframe) -> None:
+    """BRK-01: triggers immutable and status future-invariant on every deep fixture."""
+    _t, bars, td = load_deep_fixture(path)
+    dates = decimate(walk_forward_dates(bars), step=_DEEP_STEP)
+    assert len(dates) >= 10
+    assert_events_walk_forward(
+        _triggers_fn(tf), bars, td, dates, known_on=lambda t: t.trigger_date
+    )
+    for perturb in (spike_future, crash_future):
+        report = assert_future_invariant(_events_fn(tf), bars, td, dates, perturb=perturb)
+        assert report.dates_with_future > 0
+
+
+@pytest.mark.parametrize("name", ["BBCA", "BBRI"])
+def test_brk_non_vacuous_and_firing_rate(name: str) -> None:
+    """BRK-01: real daily history triggers breakouts; per-timeframe firing rate is recorded."""
+    bars, td = _deep(name)
+    last = bars[-1].ts
+    daily = _events_for(bars, last, td, "daily")
+    assert len(daily) >= 1
+    for tf in TIMEFRAMES_:
+        evs = _events_for(bars, last, td, tf)
+        n_bars = len(to_timeframe(bars, timeframe=tf, as_of=last, trading_days=td))
+        counts = Counter(e.status for e in evs)
+        rate = len(evs) * 100 / n_bars
+        print(f"FIRING {name} {tf}: events={len(evs)} per100={rate:.2f} {dict(counts)}")
+
+
+def test_brk_follow_through_peek_mutant_fails() -> None:
+    """BRK-03: a classifier that reads follow-through bars after as_of FAILS the harness."""
+    bars, td = _deep("BBCA")
+    dates = decimate(walk_forward_dates(bars), step=_DEEP_STEP)
+    assert_future_invariant(_events_fn("daily"), bars, td, dates, perturb=spike_future)
+    for perturb in (spike_future, crash_future):
+        with pytest.raises(WalkForwardViolation):
+            assert_future_invariant(
+                _follow_through_peek_fn("daily"), bars, td, dates, perturb=perturb
+            )
+
+
+def test_brk_tests_are_hermetic() -> None:
+    """Guard: no test in this file is marked integration."""
+    src = Path(__file__).read_text(encoding="utf-8")
+    assert "pytest.mark." + "integration" not in src

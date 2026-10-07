@@ -9,6 +9,7 @@ import dataclasses
 import datetime as dt
 from collections.abc import Sequence
 from decimal import Decimal
+from functools import cache
 
 import pytest
 
@@ -31,6 +32,8 @@ from engine.ta.types import (
     Trend,
 )
 from engine.tests.ta_fixtures import (
+    load_replay_bars,
+    load_replay_trading_days,
     zigzag_bars,
 )
 
@@ -156,3 +159,134 @@ def test_struct_input_validation() -> None:
         label_swings([bogus, *pv[1:]], tf_bars=tf, atr14=atr)
     with pytest.raises(ValueError):
         label_swings(pv, tf_bars=tf, atr14=atr[:-1])
+
+
+# ---------------------------------------------------------------------------------------------
+# Task 2: replay, BOS and CHoCH
+# ---------------------------------------------------------------------------------------------
+_BULL = [100, 120, 105, 125, 110, 135]
+
+
+def _idx(bars: Sequence[AdjustedBar], day: dt.date) -> int:
+    return next(i for i, b in enumerate(bars) if b.ts == day)
+
+
+def test_bos_01_bullish_break_of_latest_high() -> None:
+    """BOS-01: one bullish BOS on the close above the latest confirmed high, in a bullish trend."""
+    bars, _ = zigzag_bars(_BULL)
+    _, res, _ = _analyze_daily(bars)
+    assert res.trend_by_bar[17] == "insufficient_data"
+    assert res.trend_by_bar[18] == "bullish"
+    assert len(res.events) == 1
+    e = res.events[0]
+    assert (e.type, e.direction, e.level_kind, e.trend_at_break) == (
+        "BOS", "bullish", "high", "bullish",
+    )
+    assert e.level_price == Decimal(126)
+    assert e.broken_on == bars[19].ts
+    assert e.close == bars[19].close == Decimal("128.75")
+
+
+def test_bos_01_bearish_break_of_latest_low() -> None:
+    """BOS-01: mirror, a bearish BOS on the close below the latest confirmed low."""
+    bars, _ = zigzag_bars([200, 180, 195, 175, 190, 165])
+    _, res, _ = _analyze_daily(bars)
+    bos = [e for e in res.events if e.type == "BOS"]
+    assert len(bos) == 1
+    assert (bos[0].direction, bos[0].level_kind, bos[0].trend_at_break) == (
+        "bearish", "low", "bearish",
+    )
+    assert bos[0].close < bos[0].level_price
+
+
+def test_bos_02_wick_beyond_level_is_not_a_break() -> None:
+    """BOS-02: a high above the level with a close below it emits nothing on that bar."""
+    bars, _ = zigzag_bars(_BULL)
+    bars = bars[:20]
+    bars[19] = dataclasses.replace(
+        bars[19], high=Decimal(130), low=Decimal(124), close=Decimal("125.5")
+    )
+    _, res, _ = _analyze_daily(bars)
+    assert res.trend_by_bar[19] == "bullish"
+    assert res.events == ()
+
+
+def test_bos_03_each_level_breaks_once() -> None:
+    """BOS-03: later closes above a broken level are silent; a new higher high breaks anew."""
+    bars, _ = zigzag_bars([100, 120, 105, 125, 110, 135, 115, 145, 125])
+    _, res, _ = _analyze_daily(bars)
+    bos = [e for e in res.events if e.type == "BOS"]
+    assert len(bos) == 2
+    assert len({(e.level_kind, e.level_formed_on) for e in res.events}) == len(res.events)
+    assert bos[0].level_price == Decimal(126)
+    assert bos[1].level_price == Decimal(136)
+    assert bos[1].level_confirmed_date > bos[0].broken_on
+
+
+def test_bos_04_no_events_in_sideways_or_insufficient() -> None:
+    """BOS-04: expansion (HH then LL) closes beyond both swings without an event."""
+    bars, _ = zigzag_bars([110, 120, 105, 125, 100, 130, 90])
+    _, res, _ = _analyze_daily(bars)
+    assert "sideways" in res.trend_by_bar
+    first_sideways = res.trend_by_bar.index("sideways")
+    assert max(b.close for b in bars[first_sideways:]) > Decimal(126)
+    assert res.events == ()
+    short, _ = zigzag_bars([100, 120, 105])
+    _, res2, _ = _analyze_daily(short)
+    assert set(res2.trend_by_bar) == {"insufficient_data"}
+    assert res2.events == ()
+
+
+def test_choch_01_bearish_choch_in_bullish_trend() -> None:
+    """CHOCH-01: a close below the latest confirmed low in a bullish trend is a bearish CHoCH."""
+    bars, _ = zigzag_bars([100, 120, 105, 125, 110, 135, 100])
+    _, res, _ = _analyze_daily(bars)
+    assert [(e.type, e.direction) for e in res.events] == [
+        ("BOS", "bullish"), ("CHoCH", "bearish"),
+    ]
+    choch = res.events[1]
+    assert choch.level_kind == "low" and choch.close < choch.level_price
+    assert choch.trend_at_break == "bullish"
+
+
+def test_choch_01_bullish_choch_in_bearish_trend() -> None:
+    """CHOCH-01: mirror, a close above the latest confirmed high in a bearish trend."""
+    bars, _ = zigzag_bars([200, 180, 195, 175, 190, 165, 200])
+    _, res, _ = _analyze_daily(bars)
+    assert [(e.type, e.direction) for e in res.events] == [
+        ("BOS", "bearish"), ("CHoCH", "bullish"),
+    ]
+    assert res.events[1].trend_at_break == "bearish"
+
+
+def test_choch_02_trend_stays_label_derived() -> None:
+    """CHOCH-02: events never flip the reported trend; it equals the label-derived trend."""
+    bars, _ = zigzag_bars([100, 120, 105, 125, 110, 135, 100])
+    _, res, _ = _analyze_daily(bars)
+    broken = res.events[1].broken_on
+    i = _idx(bars, broken)
+    assert res.trend_by_bar[i] == "bullish"
+    assert res.trend_by_bar[-1] == trend_from_swings(res.swings)
+
+
+@cache
+def _replay(ticker: str) -> tuple[list[AdjustedBar], list[dt.date]]:
+    return load_replay_bars(ticker), load_replay_trading_days()
+
+
+def test_struct_04_trend_by_bar_matches_known_swings() -> None:
+    """STRUCT-04: trend_by_bar[i] equals the trend of swings confirmed by bar i's close."""
+    bars, td = _replay("BBCA")
+    tf, res, _ = _analyze_daily(bars, td)
+    assert len(res.trend_by_bar) == len(tf)
+    for i in range(0, len(tf), 7):
+        known = [s for s in res.swings if s.confirmed_date <= tf[i].closed_on]
+        assert res.trend_by_bar[i] == trend_from_swings(known)
+    assert res.trend == res.trend_by_bar[-1] == trend_from_swings(res.swings)
+    assert list(res.events) == sorted(res.events, key=lambda e: e.broken_on)
+    assert {s.confirmed_date <= tf[-1].closed_on for s in res.swings} == {True}
+
+
+def test_structure_empty_inputs() -> None:
+    """STRUCT-04: no bars and no pivots return the empty insufficient_data result."""
+    assert analyze_structure([], [], []) == StructureResult((), "insufficient_data", (), ())

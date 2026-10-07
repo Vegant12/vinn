@@ -9,13 +9,13 @@ from decimal import Decimal
 import pytest
 
 from engine.compute.adjust import AdjustedBar
-from engine.ta.breakouts import detect_triggers
+from engine.ta.breakouts import _classify, broken_edges, detect_breakouts, detect_triggers
 from engine.ta.indicators import compute_tf_indicators
 from engine.ta.levels import LevelContext, level_context, zone_bands
 from engine.ta.pivots import pivots_from_bars
 from engine.ta.structure import StructureResult, analyze_structure
 from engine.ta.timeframes import to_timeframe
-from engine.ta.types import BreakoutTrigger
+from engine.ta.types import BreakoutEvent, BreakoutTrigger
 from engine.tests.ta_fixtures import flat_bars, synthetic_bars
 
 D = Decimal
@@ -167,3 +167,154 @@ def test_brk01_guards_and_ordering() -> None:
     assert detect_triggers(c1, s1) == []
     keys = [(t.trigger_date, t.direction, t.zone_low) for _i, t in trig]
     assert keys == sorted(keys)
+
+
+# ---------------------------------------------------------------------------------------------
+# Task 2: lifecycle (BRK-03..BRK-07)
+# ---------------------------------------------------------------------------------------------
+Num = int | Decimal
+
+
+def _events(
+    tail: Sequence[Num],
+    vols: Sequence[int] | None = None,
+    *,
+    lows: dict[int, Num] | None = None,
+    mirror: bool = False,
+) -> list[BreakoutEvent]:
+    """Like _series, with optional per-tail-index explicit lows (mirror: explicit highs)."""
+    pre = 25
+    closes = [D(100)] * pre
+    highs = [c + 1 for c in closes]
+    lo = [c - 1 for c in closes]
+    if mirror:
+        closes[5], lo[5] = D(91), D(90)
+    else:
+        closes[5], highs[5] = D(109), D(110)
+    for k, c in enumerate(tail):
+        closes.append(D(c))
+        highs.append(D(c) + 1)
+        lo.append(D(c) - 1)
+        if lows and k in lows:
+            if mirror:
+                highs[-1] = D(lows[k])
+            else:
+                lo[-1] = D(lows[k])
+    v = [1000] * pre + list(vols if vols is not None else [1000] * len(tail))
+    bars, td = synthetic_bars(highs, lo, closes=closes, volumes=v)
+    ctx, st = _ctx_for(bars, td)
+    return detect_breakouts(ctx, st)
+
+
+def _the(events: list[BreakoutEvent], direction: str = "breakout") -> BreakoutEvent:
+    found = [e for e in events if e.trigger.direction == direction]
+    assert len(found) == 1, found
+    return found[0]
+
+
+STRONG_VOL = [1000, 1000, 3000, 1000, 1000, 1000]
+
+
+def test_brk05_confirmed() -> None:
+    """BRK-05: strong volume and distance, 3 held closes -> confirmed."""
+    e = _the(_events([100, 100, 120, 120, 120, 120], STRONG_VOL))
+    assert e.status == "confirmed"
+    assert e.resolved_on is not None
+    assert e.bars_observed == 3
+    assert e.trigger.vol_ratio is not None and e.trigger.vol_ratio >= D("1.5")
+
+
+def test_brk05_confirmed_breakdown() -> None:
+    """BRK-05: the breakdown mirror reaches confirmed."""
+    e = _the(_events([100, 100, 80, 80, 80, 80], STRONG_VOL, mirror=True), "breakdown")
+    assert e.status == "confirmed"
+
+
+def test_brk06_weak_volume() -> None:
+    """BRK-06: held closes but volume at the average -> weak."""
+    e = _the(_events([100, 100, 120, 120, 120, 120]))
+    assert e.status == "weak"
+    assert e.trigger.vol_ratio is not None and e.trigger.vol_ratio < D("1.5")
+    assert _the(_events([100, 100, 80, 80, 80, 80], mirror=True), "breakdown").status == "weak"
+
+
+def test_brk06_weak_distance() -> None:
+    """BRK-06: strong volume but a close barely beyond the edge (< 0.5 ATR) -> weak."""
+    edge = _the(_events([100, 100, 120, 120, 120, 120])).trigger.edge
+    close = edge + D("0.1")
+    e = _the(_events([100, 100, close, close, close, close], STRONG_VOL))
+    assert e.trigger.distance_atr is not None and e.trigger.distance_atr < D("0.5")
+    assert e.trigger.vol_ratio is not None and e.trigger.vol_ratio >= D("1.5")
+    assert e.status == "weak"
+
+
+def test_brk06_weak_when_measures_unavailable() -> None:
+    """BRK-06: unavailable vol_ratio or distance_atr -> weak (not confirmed)."""
+    bars, td = _series([100, 100, 120, 120, 120, 120])
+    zero = [dataclasses.replace(b, volume=0, value=0) for b in bars]
+    ctx, st = _ctx_for(zero, td)
+    ev = next(e for e in detect_breakouts(ctx, st) if e.trigger.direction == "breakout")
+    assert ev.trigger.vol_ratio is None and ev.status == "weak"
+    base = _the(_events([100, 100, 120, 120, 120, 120], STRONG_VOL))
+    no_dist = dataclasses.replace(base.trigger, distance_atr=None)
+    ctx2, _s, trig = _first([100, 100, 120, 120, 120, 120], STRONG_VOL)
+    i = next(i for i, t in trig if t.direction == "breakout")
+    assert _classify(no_dist, ctx2.tf_bars, i)[0] == "weak"
+
+
+def test_brk03_failed_terminal_and_boundary() -> None:
+    """BRK-03: a follow-through close back inside (or exactly at the edge) fails, terminally."""
+    e = _the(_events([100, 100, 120, 120, 105], STRONG_VOL[:5]))
+    assert e.status == "failed" and e.retest is None and e.resolved_on is not None
+    longer = _events([100, 100, 120, 120, 105, 130, 130, 130], [1000] * 8)[0]
+    assert longer.status == "failed" and longer.resolved_on == e.resolved_on
+    edge = e.trigger.edge
+    at_edge = _the(_events([100, 100, 120, 120, edge], STRONG_VOL[:5]))
+    assert at_edge.status == "failed"
+    dn = _the(_events([100, 100, 80, 80, 95], STRONG_VOL[:5], mirror=True), "breakdown")
+    assert dn.status == "failed"
+
+
+def test_brk04_developing() -> None:
+    """BRK-04: fewer than 3 closes after the trigger, none failed -> developing."""
+    e = _the(_events([100, 100, 120, 120, 120], STRONG_VOL[:5]))
+    assert (e.status, e.resolved_on, e.retest, e.bars_observed) == ("developing", None, None, 2)
+    d = _the(_events([100, 100, 80, 80, 80], STRONG_VOL[:5], mirror=True), "breakdown")
+    assert d.status == "developing"
+
+
+def test_brk07_retest_states() -> None:
+    """BRK-07: retest recorded without changing status; pending / none / held / failed."""
+    base = [100, 100, 120, 120, 120, 120]
+    vols = STRONG_VOL
+    edge = _the(_events(base, vols)).trigger.edge
+    pending = _the(_events([*base, 125, 125], [*vols, 1000, 1000]))
+    assert (pending.status, pending.retest) == ("confirmed", "pending")
+    none = _the(_events([*base, *[125] * 10], [*vols, *[1000] * 10], lows={}))
+    assert (none.status, none.retest) == ("confirmed", "none")
+    held = _the(_events([*base, 125, 125], [*vols, 1000, 1000], lows={6: edge}))
+    assert (held.status, held.retest) == ("confirmed", "tested_held")
+    lost = _the(_events([*base, 125, 105], [*vols, 1000, 1000]))
+    assert (lost.status, lost.retest) == ("confirmed", "tested_failed")
+    mirror_edge = _the(_events([100, 100, 80, 80, 80, 80], vols, mirror=True), "breakdown")
+    held_dn = _the(
+        _events(
+            [100, 100, 80, 80, 80, 80, 70],
+            [*vols, 1000],
+            lows={6: mirror_edge.trigger.edge},
+            mirror=True,
+        ),
+        "breakdown",
+    )
+    assert held_dn.retest == "tested_held"
+
+
+def test_bars_observed_and_broken_edges() -> None:
+    """BRK-03: bars_observed counts bars after the trigger; broken_edges keeps confirmed+weak."""
+    conf = _the(_events([100, 100, 120, 120, 120, 120, 120], [*STRONG_VOL, 1000]))
+    assert conf.bars_observed == 4
+    weak = _the(_events([100, 100, 120, 120, 120, 120]))
+    failed = _the(_events([100, 100, 120, 120, 105], STRONG_VOL[:5]))
+    dev = _the(_events([100, 100, 120], STRONG_VOL[:3]))
+    assert broken_edges([failed, conf, dev, weak]) == [conf.trigger.edge, weak.trigger.edge]
+    assert broken_edges([]) == []

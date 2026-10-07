@@ -9,13 +9,22 @@ compared). `BreakoutEvent.status / bars_observed / resolved_on / retest` evolve 
 """
 from __future__ import annotations
 
+import datetime as dt
+from collections.abc import Sequence
 from decimal import Decimal
 from typing import Final
 
 from engine.ta import params
 from engine.ta.levels import LevelContext, zone_bands
 from engine.ta.structure import StructureResult
-from engine.ta.types import BreakoutDirection, BreakoutTrigger
+from engine.ta.types import (
+    BreakoutDirection,
+    BreakoutEvent,
+    BreakoutStatus,
+    BreakoutTrigger,
+    RetestStatus,
+    TimeframeBar,
+)
 
 _RATIO_Q: Final = Decimal(1).scaleb(-params.RATIO_QUANT_DP)
 
@@ -66,3 +75,49 @@ def detect_triggers(
             )
     out.sort(key=lambda p: (p[1].trigger_date, p[1].direction, p[1].zone_low))
     return out
+
+
+def _classify(
+    trigger: BreakoutTrigger, bars: Sequence[TimeframeBar], i: int
+) -> tuple[BreakoutStatus, int, dt.date | None, RetestStatus | None]:
+    n = len(bars)
+    observed = n - 1 - i
+    follow_n, retest_n = params.FOLLOW_THROUGH_BARS, params.RETEST_WINDOW_BARS
+    up = trigger.direction == "breakout"
+    edge = trigger.edge
+    follow = bars[i + 1 : i + 1 + follow_n]
+    for b in follow:
+        back_inside = b.close <= edge if up else b.close >= edge  # BRK-03 "at or inside"
+        if back_inside:
+            return "failed", observed, b.closed_on, None  # BRK-03, terminal (D-21-04)
+    if len(follow) < follow_n:  # BRK-04
+        return "developing", observed, None, None
+    passes = (
+        trigger.vol_ratio is not None
+        and trigger.vol_ratio >= params.BREAKOUT_VOL_RATIO_MIN
+        and trigger.distance_atr is not None
+        and trigger.distance_atr >= params.BREAKOUT_DIST_ATR_MIN
+    )
+    status: BreakoutStatus = "confirmed" if passes else "weak"  # BRK-05 / BRK-06
+    window = bars[i + 1 + follow_n : i + 1 + follow_n + retest_n]  # BRK-07
+    retest: RetestStatus = "none" if len(window) == retest_n else "pending"
+    for b in window:
+        touched = b.low <= edge if up else b.high >= edge  # BRK-07
+        if touched:
+            held = b.close > edge if up else b.close < edge  # BRK-07
+            retest = "tested_held" if held else "tested_failed"
+            break
+    # BRK-07 / D-21-03: retest is recorded and never changes the status
+    return status, observed, follow[-1].closed_on, retest
+
+
+def detect_breakouts(ctx: LevelContext, structure: StructureResult) -> list[BreakoutEvent]:
+    return [
+        BreakoutEvent(t, *_classify(t, ctx.tf_bars, i))
+        for i, t in detect_triggers(ctx, structure)
+    ]
+
+
+def broken_edges(events: Sequence[BreakoutEvent]) -> list[Decimal]:
+    """ZONE-09 / D-21-13: edges of confirmed and weak events, in event order."""
+    return [e.trigger.edge for e in events if e.status in ("confirmed", "weak")]

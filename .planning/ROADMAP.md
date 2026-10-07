@@ -38,7 +38,7 @@
 - [x] **Phase 18: Reflection & Lessons Agent** - `policy/lessons.md` captures process-conformance lessons from thesis diffs, overrides and R3 artifacts, honestly bannered as ungraded (completed 2026-10-03)
 - [x] **Phase 19: Backlog Seeds — Manual Disclosure & Quarterly De-cumulation** - A general manual-disclosure entry path and discrete-quarter ratio de-cumulation close two named v1.0 follow-ups (completed 2026-10-06)
 - [x] **Phase 20: TA Foundation — Confirmed Pivots, Timeframes & Test Harness** - The anti-repainting and versioning decisions every later tier inherits are settled and proven before any TA output ships (completed 2026-10-06)
-- [ ] **Phase 21: TA Tier 1 — Market Structure & Levels** - Structure labelling, BOS/CHoCH, clustered S/R zones, breakout classification and cross-timeframe alignment
+- [x] **Phase 21: TA Tier 1 — Market Structure & Levels** - Structure labelling, BOS/CHoCH, clustered S/R zones, breakout classification and cross-timeframe alignment (completed 2026-10-07)
 - [ ] **Phase 22: TA Tier 2 — Chart Patterns** - Thirteen pattern families with explicit numeric criteria, decomposable confidence, and a firing-rate metric that makes a miscalibrated detector visible
 - [ ] **Phase 23: TA Tier 3 — Confirmation Signals** - Volume confirmation, RSI/MACD divergence over confirmed swings, failed breakouts and momentum/structure conflicts
 - [ ] **Phase 24: TA Tier 4 — Setup Synthesis** - Setups, scenarios and zones composed purely from lower-tier evidence, with the composite score shipping only under its documentation condition
@@ -232,7 +232,7 @@ Plans:
 - [x] 21-07-PLAN.md — engine/ta/breakouts.py: developing/confirmed/weak/failed lifecycle, retest, walk-forward + mutant (TA-05) [wave 3]
 - [x] 21-08-PLAN.md — engine/ta/evidence.py pure + live shell + JSON CLI; TA_ENGINE_VER 1.1.0 and tier1 payload snapshot [wave 4]
 - [x] 21-09-PLAN.md — end-to-end evidence walk-forward, rule->code->test coverage, firing-rate measurement report [wave 5]
-- [ ] 21-10-PLAN.md — operator sign-off of [ASSUMED] decisions/parameters; live ta_pivots re-stamp [wave 6, checkpoint]
+- [x] 21-10-PLAN.md — operator sign-off of [ASSUMED] decisions/parameters; live ta_pivots re-stamp [wave 6, checkpoint]
 
 ### Phase 22: TA Tier 2 — Chart Patterns
 **Goal**: Thirteen chart-pattern families detected with explicit numeric validation criteria rather than shape similarity, each carrying decomposable confidence, lifecycle status and an invalidation level — with instrumentation that makes a miscalibrated detector visible rather than silently accepted.
@@ -315,7 +315,7 @@ Plans:
 | 18. Reflection & Lessons Agent | 8/8 | Complete    | 2026-10-03 |
 | 19. Backlog Seeds — Manual Disclosure & Quarterly De-cumulation | 7/7 | Complete    | 2026-10-06 |
 | 20. TA Foundation — Confirmed Pivots, Timeframes & Test Harness | 9/9 | Complete    | 2026-10-06 |
-| 21. TA Tier 1 — Market Structure & Levels | 9/10 | In Progress|  |
+| 21. TA Tier 1 — Market Structure & Levels | 10/10 | Complete   | 2026-10-07 |
 | 22. TA Tier 2 — Chart Patterns | 0/TBD | Not started | - |
 | 23. TA Tier 3 — Confirmation Signals | 0/TBD | Not started | - |
 | 24. TA Tier 4 — Setup Synthesis | 0/TBD | Not started | - |

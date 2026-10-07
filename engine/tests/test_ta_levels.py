@@ -13,13 +13,16 @@ from engine.ta import params
 from engine.ta.indicators import TimeframeIndicators, compute_tf_indicators
 from engine.ta.levels import (
     LevelContext,
+    _strength,
+    build_zones,
     cluster_candidates,
     level_context,
+    tag_broken_levels,
     zone_bands,
 )
 from engine.ta.pivots import detect_pivots, pivots_from_bars
 from engine.ta.timeframes import to_timeframe
-from engine.ta.types import Pivot, Timeframe, TimeframeBar
+from engine.ta.types import Pivot, Timeframe, TimeframeBar, Zone
 from engine.tests.ta_fixtures import (
     deep_fixture_paths,
     flat_bars,
@@ -220,3 +223,110 @@ def test_zone_flat_and_staircase_fixtures_nondegenerate() -> None:
         for k in range(len(tfb)):
             for b in zone_bands(ctx, end_index=k):
                 assert b.price_low < b.price_high
+
+
+# ---------------------------------------------------------------------------------------------
+# Task 2: ZONE-04..ZONE-09
+# ---------------------------------------------------------------------------------------------
+def _zone_ctx(
+    tfb: list[TimeframeBar], atr: object, pivots: Sequence[Pivot]
+) -> LevelContext:
+    return level_context(tfb, pivots, _ind(len(tfb), atr))
+
+
+def _zone_for(zones: Sequence[Zone], price: object) -> Zone:
+    return next(z for z in zones if z.price_low <= D(str(price)) <= z.price_high)
+
+
+def test_zone04_types() -> None:
+    """ZONE-04: resistance above, support below, contested when the close is inside."""
+    tfb = [_bar(i, 100.2, 99.8, 100) for i in range(10)]
+    piv = [_pivot(2, 102), _pivot(3, 97, "low"), _pivot(4, 100.0)]
+    zones = build_zones(_zone_ctx(tfb, "0.8", piv))
+    assert {z.type for z in zones} == {"support", "resistance", "contested"}
+    assert _zone_for(zones, 102).type == "resistance"
+    assert _zone_for(zones, 97).type == "support"
+
+
+def test_zone05_touch_visits_and_last_tested() -> None:
+    """ZONE-05: bars within the cooldown merge into one visit; last_tested is the last touch."""
+    tfb = [_bar(i, 100.4, 99.6, 100) for i in range(30)]
+    for i in (10, 11, 13, 20):
+        tfb[i] = _bar(i, 111, 109, 110)
+    z = _zone_for(build_zones(_zone_ctx(tfb, 4, [_pivot(5, 110)])), 110)
+    assert z.touch_count == 2
+    assert z.last_tested == tfb[20].closed_on
+
+
+def test_zone05_untouched_and_outside_lookback() -> None:
+    """ZONE-05: an untouched band has zero touches; bars before the lookback are ignored."""
+    n = params.LEVEL_LOOKBACK_BARS_DAILY + 30
+    tfb = [_bar(i, 100.4, 99.6, 100) for i in range(n)]
+    tfb[3] = _bar(3, 111, 109, 110)  # before the window
+    z = _zone_for(build_zones(_zone_ctx(tfb, 4, [_pivot(n - 10, 110)])), 110)
+    assert z.touch_count == 0
+    assert z.last_tested is None
+
+
+def test_zone06_strength_points_and_boundaries() -> None:
+    """ZONE-06: points decompose into touches, sources, recency; thresholds 3 and 5."""
+    tfb = _bars(40)
+    pts, s = _strength(6, ("pivot_high", "sma200", "52w_high"), tfb[-1].closed_on, tfb)
+    assert pts == (("touches", 4), ("sources", 2), ("recency", 1)) and s == "strong"
+    pts, s = _strength(2, ("pivot_high",), tfb[0].closed_on, tfb)
+    assert pts == (("touches", 2), ("sources", 0), ("recency", 0)) and s == "weak"
+    # total points 2/3/4/5: touches 2, 3, 4, then 4 touches plus recency
+    got = [_strength(t, ("pivot_high",), None, tfb)[1] for t in (2, 3, 4)]
+    got.append(_strength(4, ("pivot_high",), tfb[-1].closed_on, tfb)[1])
+    assert got == ["weak", "moderate", "moderate", "strong"]
+
+
+def test_zone07_distances() -> None:
+    """ZONE-07: signed distance to the nearest edge, in percent and ATR."""
+    tfb = [_bar(i, 100.1, 99.9, 100) for i in range(10)]
+    # resistance pivot 110 atr 4: band [109, 111]; nearest edge 109
+    res = _zone_for(build_zones(_zone_ctx(tfb, 4, [_pivot(2, 110)])), 110)
+    assert res.type == "resistance"
+    assert res.distance_pct == D("9.00") and res.distance_atr == D("2.25")
+    sup = _zone_for(build_zones(_zone_ctx(tfb, 4, [_pivot(2, 90, "low")])), 90)
+    assert sup.type == "support"
+    assert sup.distance_pct == D("-9.00") and sup.distance_atr == D("-2.25")
+    con = _zone_for(build_zones(_zone_ctx(tfb, 4, [_pivot(2, 100, "low")])), 100)
+    assert con.type == "contested"
+    assert con.distance_pct == D("0.00") and con.distance_atr == D("0.00")
+    flat = [_bar(i, 100, 100, 100) for i in range(10)]
+    assert build_zones(_zone_ctx(flat, 0, [_pivot(2, 110)]))[0].distance_atr is None
+
+
+def test_zone08_cap_per_side() -> None:
+    """ZONE-08: 3 nearest resistance, 3 nearest support, every contested zone."""
+    tfb = [_bar(i, 100.1, 99.9, 100) for i in range(20)]
+    piv = [_pivot(2 + j, 105 + 10 * j) for j in range(5)]
+    piv += [_pivot(8 + j, 95 - 10 * j, "low") for j in range(4)]
+    piv.append(_pivot(14, 100, "low"))
+    zones = build_zones(_zone_ctx(tfb, 2, piv))
+    res = [z for z in zones if z.type == "resistance"]
+    sup = [z for z in zones if z.type == "support"]
+    assert len(zones) == 7 and len(res) == 3 and len(sup) == 3
+    assert [z.price_low for z in res] == [D("104.5"), D("114.5"), D("124.5")]
+    assert sorted(z.price_high for z in sup) == [D("75.5"), D("85.5"), D("95.5")]
+    assert [z.price_low for z in zones] == sorted(z.price_low for z in zones)
+
+
+def test_zone09_tag_broken_levels() -> None:
+    """ZONE-09: tag adds broken_level, recomputes strength, is idempotent, ignores misses."""
+    tfb = [_bar(i, 100.1, 99.9, 100) for i in range(20)]
+    zones = build_zones(_zone_ctx(tfb, 4, [_pivot(2, 110), _pivot(3, 90, "low")]))
+    tagged = tag_broken_levels(zones, [D(111)], tf_bars=tfb)
+    hit = _zone_for(tagged, 110)
+    assert hit.sources == ("broken_level", "pivot_high")
+    assert dict(hit.strength_points)["sources"] == 1
+    assert _zone_for(tagged, 90) == _zone_for(zones, 90)
+    assert tag_broken_levels(tagged, [D(111)], tf_bars=tfb) == tagged
+    assert tag_broken_levels(zones, [D(500)], tf_bars=tfb) == zones
+
+
+def test_zone02_build_zones_empty_cases() -> None:
+    """ZONE-02: empty bars or unavailable ATR at the last bar give no zones."""
+    assert build_zones(level_context([], [], _ind(0, 1))) == []
+    assert build_zones(_zone_ctx(_bars(10), None, [_pivot(2, 110)])) == []

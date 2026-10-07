@@ -231,7 +231,7 @@ Plans:
 - [x] 21-06-PLAN.md — engine/ta/alignment.py: per-timeframe staleness, exhaustive alignment table, conflicts (TA-07) [wave 2]
 - [x] 21-07-PLAN.md — engine/ta/breakouts.py: developing/confirmed/weak/failed lifecycle, retest, walk-forward + mutant (TA-05) [wave 3]
 - [x] 21-08-PLAN.md — engine/ta/evidence.py pure + live shell + JSON CLI; TA_ENGINE_VER 1.1.0 and tier1 payload snapshot [wave 4]
-- [ ] 21-09-PLAN.md — end-to-end evidence walk-forward, rule->code->test coverage, firing-rate measurement report [wave 5]
+- [x] 21-09-PLAN.md — end-to-end evidence walk-forward, rule->code->test coverage, firing-rate measurement report [wave 5]
 - [ ] 21-10-PLAN.md — operator sign-off of [ASSUMED] decisions/parameters; live ta_pivots re-stamp [wave 6, checkpoint]
 
 ### Phase 22: TA Tier 2 — Chart Patterns
@@ -315,7 +315,7 @@ Plans:
 | 18. Reflection & Lessons Agent | 8/8 | Complete    | 2026-10-03 |
 | 19. Backlog Seeds — Manual Disclosure & Quarterly De-cumulation | 7/7 | Complete    | 2026-10-06 |
 | 20. TA Foundation — Confirmed Pivots, Timeframes & Test Harness | 9/9 | Complete    | 2026-10-06 |
-| 21. TA Tier 1 — Market Structure & Levels | 8/10 | In Progress|  |
+| 21. TA Tier 1 — Market Structure & Levels | 9/10 | In Progress|  |
 | 22. TA Tier 2 — Chart Patterns | 0/TBD | Not started | - |
 | 23. TA Tier 3 — Confirmation Signals | 0/TBD | Not started | - |
 | 24. TA Tier 4 — Setup Synthesis | 0/TBD | Not started | - |

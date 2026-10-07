@@ -5,17 +5,35 @@ No database, no integration mark: runs in the CI tests job on every push.
 from __future__ import annotations
 
 import datetime as dt
+import itertools
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from decimal import Decimal
 from functools import cache
 from pathlib import Path
 
 import pytest
 
 from engine.compute.adjust import AdjustedBar
-from engine.ta.alignment import timeframe_state
+from engine.ta.alignment import (
+    align,
+    alignment_label,
+    higher_timeframe_proximity,
+    timeframe_state,
+    trend_conflicts,
+)
 from engine.ta.timeframes import HigherTimeframe, period_close_date, period_key, to_timeframe
-from engine.ta.types import Timeframe, TimeframeBar, TimeframeState
+from engine.ta.types import (
+    ALIGNMENT_LABELS,
+    TIMEFRAMES,
+    TRENDS,
+    Timeframe,
+    TimeframeBar,
+    TimeframeEvidence,
+    TimeframeState,
+    Trend,
+    Zone,
+)
 from engine.tests.ta_fixtures import (
     deep_fixture_paths,
     load_deep_fixture,
@@ -219,3 +237,215 @@ def test_alignment_tests_are_not_integration_marked() -> None:
         index = source.index(f"def {name}(")
         preceding = source[:index].rsplit("\n\n", 1)[-1]
         assert "mark.integration" not in preceding, f"{name} must run in CI"
+
+
+# ---------------------------------------------------------------------------------------------
+# Task 2: alignment decision table (MTF-02..MTF-05)
+# ---------------------------------------------------------------------------------------------
+_OPPOSITE: dict[str, str] = {"bullish": "bearish", "bearish": "bullish"}
+Case = tuple[Trend, Trend, Trend, bool, bool]
+
+
+def _h(c: Case) -> list[str]:
+    return [t for t in (c[1], c[2]) if t != "insufficient_data"]
+
+
+def _p_insufficient(c: Case) -> bool:
+    return c[0] == "insufficient_data"
+
+
+def _p_insufficient_htf(c: Case) -> bool:
+    return c[0] != "insufficient_data" and not _h(c)
+
+
+def _all_agree(c: Case, trend: str) -> bool:
+    return c[0] == trend and bool(_h(c)) and all(h == trend for h in _h(c))
+
+
+def _p_aligned_bull(c: Case) -> bool:
+    return _all_agree(c, "bullish") and not c[3]
+
+
+def _p_bull_htf_res(c: Case) -> bool:
+    return _all_agree(c, "bullish") and c[3]
+
+
+def _p_aligned_bear(c: Case) -> bool:
+    return _all_agree(c, "bearish") and not c[4]
+
+
+def _p_bear_htf_sup(c: Case) -> bool:
+    return _all_agree(c, "bearish") and c[4]
+
+
+def _p_counter(c: Case) -> bool:
+    return c[0] in _OPPOSITE and any(h == _OPPOSITE[c[0]] for h in _h(c))
+
+
+def _p_mixed(c: Case) -> bool:
+    return (
+        c[0] != "insufficient_data"
+        and bool(_h(c))
+        and not _all_agree(c, "bullish")
+        and not _all_agree(c, "bearish")
+        and not _p_counter(c)
+    )
+
+
+_PREDICATES: dict[str, Callable[[Case], bool]] = {
+    "insufficient_data": _p_insufficient,
+    "insufficient_higher_timeframe": _p_insufficient_htf,
+    "aligned_bullish": _p_aligned_bull,
+    "bullish_short_term_with_higher_timeframe_resistance": _p_bull_htf_res,
+    "aligned_bearish": _p_aligned_bear,
+    "bearish_short_term_with_higher_timeframe_support": _p_bear_htf_sup,
+    "daily_counter_trend_to_higher_timeframe": _p_counter,
+    "mixed": _p_mixed,
+}
+
+
+def _cases() -> list[Case]:
+    return [
+        (d, w, m, r, s)
+        for (d, w, m), (r, s) in itertools.product(
+            itertools.product(TRENDS, repeat=3), itertools.product((False, True), repeat=2)
+        )
+    ]
+
+
+def test_mtf02_exhaustive_label_table() -> None:
+    """MTF-02/MTF-05: all 256 cases map to exactly one independent predicate and its label."""
+    cases = _cases()
+    assert len(cases) == 256
+    assert set(_PREDICATES) == set(ALIGNMENT_LABELS)
+    seen: set[str] = set()
+    for c in cases:
+        holding = [name for name, p in _PREDICATES.items() if p(c)]
+        assert len(holding) == 1, (c, holding)
+        got = alignment_label(c[0], c[1], c[2], near_resistance=c[3], near_support=c[4])
+        assert got == holding[0], (c, got, holding)
+        seen.add(got)
+    assert seen == set(ALIGNMENT_LABELS)
+
+
+def test_mtf05_insufficient_higher_timeframe_excluded() -> None:
+    """MTF-05: an insufficient_data higher timeframe is excluded, not counted either way."""
+    f = alignment_label
+    no = {"near_resistance": False, "near_support": False}
+    assert f("bullish", "bullish", "insufficient_data", **no) == "aligned_bullish"
+    assert (
+        f("bullish", "insufficient_data", "insufficient_data", **no)
+        == "insufficient_higher_timeframe"
+    )
+    assert (
+        f("bearish", "bullish", "insufficient_data", **no)
+        == "daily_counter_trend_to_higher_timeframe"
+    )
+
+
+def test_mtf04_conflicts() -> None:
+    """MTF-04: only bullish-vs-bearish pairs conflict, in a fixed pair order."""
+    t: dict[Timeframe, Trend] = {"daily": "bullish", "weekly": "bearish", "monthly": "bullish"}
+    assert trend_conflicts(t) == (
+        "daily_bullish_vs_weekly_bearish",
+        "weekly_bearish_vs_monthly_bullish",
+    )
+    t2: dict[Timeframe, Trend] = {"daily": "bearish", "weekly": "bullish", "monthly": "bullish"}
+    assert trend_conflicts(t2) == (
+        "daily_bearish_vs_weekly_bullish",
+        "daily_bearish_vs_monthly_bullish",
+    )
+    for quiet in ("sideways", "insufficient_data"):
+        q: dict[Timeframe, Trend] = {"daily": "bullish", "weekly": quiet, "monthly": quiet}
+        assert trend_conflicts(q) == ()
+
+
+def _zone(low: str, high: str, tf: Timeframe = "weekly") -> Zone:
+    return Zone(
+        timeframe=tf, type="resistance", price_low=Decimal(low), price_high=Decimal(high),
+        band_basis="members", sources=("pivot_high",), member_count=2, touch_count=2,
+        last_tested=None, strength_points=(), strength="weak",
+        distance_pct=Decimal("0"), distance_atr=None,
+    )
+
+
+def _ev(
+    tf: Timeframe,
+    trend: Trend = "sideways",
+    *,
+    atr: str | None = "5",
+    zones: tuple[Zone, ...] = (),
+) -> TimeframeEvidence:
+    return TimeframeEvidence(
+        timeframe=tf,
+        state=TimeframeState(tf, "ok", dt.date(2024, 5, 17), 0, False),
+        bar_count=100, close=Decimal("100"),
+        atr14=None if atr is None else Decimal(atr),
+        trend=trend, swings=(), structure_events=(), last_break=None,
+        zones=zones, breakouts=(),
+    )
+
+
+def _evs(
+    weekly: TimeframeEvidence | None = None, monthly: TimeframeEvidence | None = None
+) -> list[TimeframeEvidence]:
+    return [_ev("daily"), weekly or _ev("weekly"), monthly or _ev("monthly")]
+
+
+def test_mtf03_proximity() -> None:
+    """MTF-03: nearest zone entirely above/below price within MTF_NEAR_ATR x ATR14."""
+    price = Decimal("100")
+    near = _evs(weekly=_ev("weekly", zones=(_zone("106", "108"),)))
+    assert higher_timeframe_proximity(near, price=price) == (True, False)
+    far = _evs(weekly=_ev("weekly", zones=(_zone("111", "113"),)))
+    assert higher_timeframe_proximity(far, price=price) == (False, False)
+    straddle = _evs(weekly=_ev("weekly", zones=(_zone("98", "102"),)))
+    assert higher_timeframe_proximity(straddle, price=price) == (False, False)
+    below = _evs(weekly=_ev("weekly", zones=(_zone("90", "95"),)))
+    assert higher_timeframe_proximity(below, price=price) == (False, True)
+    monthly = _evs(monthly=_ev("monthly", zones=(_zone("104", "105", "monthly"),)))
+    assert higher_timeframe_proximity(monthly, price=price) == (True, False)
+    boundary = _evs(weekly=_ev("weekly", zones=(_zone("110", "112"),)))
+    assert higher_timeframe_proximity(boundary, price=price) == (True, False)
+
+
+def test_mtf03_proximity_missing_inputs() -> None:
+    """MTF-03: missing price or missing atr14 gives (False, False)."""
+    zoned = _evs(weekly=_ev("weekly", zones=(_zone("106", "108"),)))
+    assert higher_timeframe_proximity(zoned, price=None) == (False, False)
+    no_atr = _evs(weekly=_ev("weekly", atr=None, zones=(_zone("106", "108"),)))
+    assert higher_timeframe_proximity(no_atr, price=Decimal("100")) == (False, False)
+
+
+def test_mtf02_align_assembles_alignment() -> None:
+    """MTF-02/MTF-04: align returns label, ordered trends, conflicts and proximity flags."""
+    evs = [
+        _ev("daily", "bullish"),
+        _ev("weekly", "bullish", zones=(_zone("106", "108"),)),
+        _ev("monthly", "bullish"),
+    ]
+    a = align(evs, price=Decimal("100"))
+    assert a.label == "bullish_short_term_with_higher_timeframe_resistance"
+    assert a.trends == (("daily", "bullish"), ("weekly", "bullish"), ("monthly", "bullish"))
+    assert a.conflicts == ()
+    assert a.near_higher_timeframe_resistance and not a.near_higher_timeframe_support
+    conflicted = align(
+        [_ev("daily", "bullish"), _ev("weekly", "bearish"), _ev("monthly", "bullish")],
+        price=None,
+    )
+    assert conflicted.label == "daily_counter_trend_to_higher_timeframe"
+    assert conflicted.conflicts == (
+        "daily_bullish_vs_weekly_bearish", "weekly_bearish_vs_monthly_bullish",
+    )
+
+
+def test_mtf02_align_requires_one_per_timeframe_in_order() -> None:
+    """MTF-02: align rejects missing, duplicated or out-of-order timeframes."""
+    ok = _evs()
+    with pytest.raises(ValueError):
+        align(ok[:2], price=None)
+    with pytest.raises(ValueError):
+        align([ok[1], ok[0], ok[2]], price=None)
+    with pytest.raises(ValueError):
+        align([ok[0], ok[0], ok[2]], price=None)
+    assert [ev.timeframe for ev in ok] == list(TIMEFRAMES)

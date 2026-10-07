@@ -221,7 +221,18 @@ Plans:
   3. Support and resistance levels cluster into zones carrying type, price range, strength, touch count, source, last-tested date and distance from price — a level backed by zone-shaped evidence is never reported as a single IDR value
   4. Breakouts and breakdowns classify as developing / confirmed / weak / failed from close, volume ratio, distance beyond level and subsequent follow-through
   5. Cross-timeframe alignment and conflict summarise deterministically across daily, weekly and monthly, and all of the above pass the Phase 20 walk-forward harness
-**Plans**: TBD
+**Plans**: 10 plans in 6 waves
+Plans:
+- [ ] 21-01-PLAN.md — Tier 1 contracts: output types, swing_order, params.py, rules.py, policy/ta-structure.md, parity test [wave 1]
+- [ ] 21-02-PLAN.md — walk-forward harness events + future-invariance modes with mutant proofs; synthetic series builders [wave 1]
+- [ ] 21-03-PLAN.md — timeframe-generic ATR/vol_ratio/SMA200/52w (engine/ta/indicators.py); ta_pivots daily pipeline step [wave 1]
+- [ ] 21-04-PLAN.md — engine/ta/structure.py: HH/HL/LH/LL labels, trend, replayed BOS/CHoCH, walk-forward + mutants (TA-02, TA-03) [wave 2]
+- [ ] 21-05-PLAN.md — engine/ta/levels.py: clustered S/R zones with all TA-04 attributes, future-invariance + mutant [wave 2]
+- [ ] 21-06-PLAN.md — engine/ta/alignment.py: per-timeframe staleness, exhaustive alignment table, conflicts (TA-07) [wave 2]
+- [ ] 21-07-PLAN.md — engine/ta/breakouts.py: developing/confirmed/weak/failed lifecycle, retest, walk-forward + mutant (TA-05) [wave 3]
+- [ ] 21-08-PLAN.md — engine/ta/evidence.py pure + live shell + JSON CLI; TA_ENGINE_VER 1.1.0 and tier1 payload snapshot [wave 4]
+- [ ] 21-09-PLAN.md — end-to-end evidence walk-forward, rule->code->test coverage, firing-rate measurement report [wave 5]
+- [ ] 21-10-PLAN.md — operator sign-off of [ASSUMED] decisions/parameters; live ta_pivots re-stamp [wave 6, checkpoint]
 
 ### Phase 22: TA Tier 2 — Chart Patterns
 **Goal**: Thirteen chart-pattern families detected with explicit numeric validation criteria rather than shape similarity, each carrying decomposable confidence, lifecycle status and an invalidation level — with instrumentation that makes a miscalibrated detector visible rather than silently accepted.

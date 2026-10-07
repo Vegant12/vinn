@@ -120,6 +120,10 @@ FEED_TO_NAMESPACES: Mapping[str, tuple[str, ...]] = {
     # erode OPS-06's ~1-alert-per-week budget (D-06). An empty tuple makes
     # `out.update(FEED_TO_NAMESPACES.get(feed, (feed,)))` a no-op for this source.
     "reconcile": (),
+    # ta_pivots -> NOTHING, deliberately (D-21-15). No Phase 21 brief field reads ta_pivots, so
+    # the PARTIAL row stays in etl_run_log without adding a brief gap. Phase 25 revisits when
+    # A2 consumes TA evidence.
+    "ta_pivots": (),
 }
 
 # Namespaces that are NOT fed by an ETL job -- they come from git-committed position files or

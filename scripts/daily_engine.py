@@ -85,6 +85,7 @@ from engine.risk.engine import write_date as write_risk
 from engine.schema.run_log import RUN_LOG_TIMING_FIELDS, RunLogRow, run_status
 from engine.schema.tracked_universe import load_tracked_universe
 from engine.schema.trigger import TriggerRow
+from engine.ta import store as ta_store
 from engine.triggers.engine import TriggerRunOutcome
 from engine.triggers.engine import evaluate_date as evaluate_triggers
 from engine.triggers.engine import write_date as write_triggers
@@ -131,6 +132,9 @@ RECONCILE_WINDOW_DAYS = 30
 # FEED_TO_NAMESPACES already declares "indicators"; plan 11-02 adds "adjust".
 ADJUST_SOURCE = "adjust"
 INDICATORS_SOURCE = "indicators"
+# Phase 21 / Pattern 8: run_key = day.isoformat(). engine.brief.gaps.FEED_TO_NAMESPACES maps it
+# to () so a PARTIAL row stays in etl_run_log and adds no brief gap (D-21-15).
+TA_PIVOTS_SOURCE = "ta_pivots"
 
 
 @dataclass(frozen=True)
@@ -264,11 +268,36 @@ def _data_step_indicators(ctx: DataStepContext) -> object:
     return {"source": INDICATORS_SOURCE, "rows_written": written, "failed": tuple(failed)}
 
 
-# ORDER IS LOAD-BEARING, twice over:
+def _data_step_ta_pivots(ctx: DataStepContext) -> object:
+    """TA-01 pivots for every timeframe as of the run date. It needs adjusted bars, so it MUST
+    run after adjust and indicators. write_ta_pivots is a full per-ticker replace, so this step
+    is self-healing after an adj_factor recompute. A per-ticker failure is PARTIAL, never a
+    raise (D-06)."""
+    written = 0
+    failed: list[str] = []
+    with run_log.run(
+        ctx.conn, source=TA_PIVOTS_SOURCE, run_key=ctx.day.isoformat(), skip_if_done=False
+    ) as handle:
+        for ticker in ctx.tickers:
+            try:
+                written += sum(
+                    ta_store.write_ta_pivots(ctx.conn, ticker=ticker, as_of=ctx.as_of).values()
+                )
+            except Exception as exc:  # noqa: BLE001 -- one bad ticker must not abort the rest
+                failed.append(f"{ticker}: {type(exc).__name__}: {exc}")
+        handle.rows_written = written
+        if failed:
+            handle.status = "PARTIAL"
+            handle.detail = {"failed": failed}
+    return {"source": TA_PIVOTS_SOURCE, "rows_written": written, "failed": tuple(failed)}
+
+
+# ORDER IS LOAD-BEARING, three ways:
 #   ohlcv_flow before adjust/indicators -- they read the bars it writes;
 #   adjust before indicators            -- indicators calls adjusted_bars(), which raises
 #                                          AdjustmentError on the NULL adj_factor ohlcv_flow
-#                                          just inserted.
+#                                          just inserted;
+#   adjust/indicators before ta_pivots -- write_ta_pivots reads adjusted_bars().
 # `ihsg` is absent on purpose: it runs pre-gate in run_date, before is_trading_day can
 # answer at all. Kept as a module-level tuple, mirroring scripts/backfill_phase3.py's
 # STAGE_RUNNERS, so a test can assert the order and monkeypatch a single entry.
@@ -279,6 +308,7 @@ DATA_STEPS: tuple[tuple[str, Callable[[DataStepContext], object]], ...] = (
     ("reconcile", _data_step_reconcile),
     ("adjust", _data_step_adjust),
     ("indicators", _data_step_indicators),
+    ("ta_pivots", _data_step_ta_pivots),
 )
 
 

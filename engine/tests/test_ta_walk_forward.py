@@ -29,13 +29,19 @@ from engine.tests.ta_fixtures import (
 )
 from engine.tests.walk_forward import (
     BarFn,
+    PerturbFn,
     PivotFn,
     WalkForwardViolation,
     assert_accessor_walk_forward,
     assert_bars_walk_forward,
+    assert_events_walk_forward,
+    assert_future_invariant,
     assert_pivots_walk_forward,
+    crash_future,
+    decimate,
     real_bar_fn,
     real_pivot_fn,
+    spike_future,
     truncate,
     walk_forward_dates,
 )
@@ -260,6 +266,121 @@ def test_mutant_oracle_closure_bars_is_caught(tf: Timeframe) -> None:
     assert_bars_walk_forward(real_bar_fn(tf), bars, oracle, dates)
     with pytest.raises(WalkForwardViolation):
         assert_bars_walk_forward(_oracle_last_day_closes_period_bar_fn(tf), bars, oracle, dates)
+
+
+def _peek_pivot_fn(tf: Timeframe) -> PivotFn:
+    """Models keeping pivots whose confirmation needs bars after as_of.
+
+    Phase 21 future-invariance mutant.
+    """
+
+    def fn(
+        bars: Sequence[AdjustedBar], d: dt.date, td: Sequence[dt.date]
+    ) -> list[Pivot]:
+        real = pivots_from_bars(bars, timeframe=tf, as_of=bars[-1].ts, trading_days=td)
+        return [
+            dataclasses.replace(p, confirmed_date=p.formation_date)
+            for p in real
+            if p.formation_date <= d
+        ]
+
+    return fn
+
+
+PERTURBS = (spike_future, crash_future)
+
+
+@pytest.mark.parametrize("timeframe", TIMEFRAMES)
+@pytest.mark.parametrize("ticker", TICKERS)
+def test_real_pivots_pass_events_mode(ticker: str, timeframe: Timeframe) -> None:
+    bars, oracle = _replay(ticker)
+    report = assert_events_walk_forward(
+        real_pivot_fn(timeframe), bars, oracle, walk_forward_dates(bars),
+        known_on=lambda p: p.confirmed_date,
+    )
+    assert report.dates_checked == 250
+    if timeframe == "daily":
+        assert report.full_count > 0
+        assert report.dates_with_events > 0
+
+
+def test_mutant_short_right_window_is_caught_events_mode() -> None:
+    bars, oracle = _replay("BBCA")
+    dates = walk_forward_dates(bars)
+    assert_events_walk_forward(
+        real_pivot_fn("daily"), bars, oracle, dates, known_on=lambda p: p.confirmed_date
+    )
+    with pytest.raises(WalkForwardViolation):
+        assert_events_walk_forward(
+            _leaky_right_window_pivot_fn("daily"), bars, oracle, dates,
+            known_on=lambda p: p.confirmed_date,
+        )
+
+
+@pytest.mark.parametrize("perturb", PERTURBS)
+@pytest.mark.parametrize("timeframe", TIMEFRAMES)
+@pytest.mark.parametrize("ticker", TICKERS)
+def test_real_pivots_are_future_invariant(
+    ticker: str, timeframe: Timeframe, perturb: PerturbFn
+) -> None:
+    bars, oracle = _replay(ticker)
+    dates = walk_forward_dates(bars)
+    report = assert_future_invariant(
+        real_pivot_fn(timeframe), bars, oracle, dates, perturb=perturb
+    )
+    assert report.dates_with_future == report.dates_checked - 1
+
+
+@pytest.mark.parametrize("perturb", PERTURBS)
+@pytest.mark.parametrize("tf", ["daily", "weekly"])
+def test_mutant_peek_is_caught_future_invariance(tf: Timeframe, perturb: PerturbFn) -> None:
+    bars, oracle = _replay("BBCA")
+    dates = walk_forward_dates(bars)
+    assert_future_invariant(real_pivot_fn(tf), bars, oracle, dates, perturb=perturb)
+    with pytest.raises(WalkForwardViolation):
+        assert_future_invariant(_peek_pivot_fn(tf), bars, oracle, dates, perturb=perturb)
+
+
+def test_mutant_oracle_closure_is_caught_future_invariance() -> None:
+    bars, oracle = _replay("BBCA")
+    dates = walk_forward_dates(bars)
+    assert_future_invariant(real_bar_fn("weekly"), bars, oracle, dates, perturb=spike_future)
+    with pytest.raises(WalkForwardViolation):
+        assert_future_invariant(
+            _oracle_last_day_closes_period_bar_fn("weekly"), bars, oracle, dates,
+            perturb=spike_future,
+        )
+
+
+def test_perturbations_shape() -> None:
+    bars, _ = _replay("BBCA")
+    d = bars[-10].ts
+    future = [b for b in bars if b.ts > d]
+    q = Decimal("0.0001")
+    spiked = spike_future(bars, d)
+    crashed = crash_future(bars, d)
+    for out in (spiked, crashed):
+        assert [b.ts for b in out] == [b.ts for b in future]
+        assert all(b.volume == o.volume * 10 + 1 for o, b in zip(future, out, strict=True))
+        assert all(b.low > 0 for b in out)
+    assert all(
+        b.high == o.high * 3 and b.close == o.high * 3
+        for o, b in zip(future, spiked, strict=True)
+    )
+    assert all(
+        b.low == b.close == max((o.low / 3).quantize(q), q)
+        for o, b in zip(future, crashed, strict=True)
+    )
+    assert spike_future(bars, bars[-1].ts) == [] and crash_future(bars, bars[-1].ts) == []
+
+
+def test_decimate() -> None:
+    dates = [dt.date(2024, 1, 1) + dt.timedelta(days=i) for i in range(23)]
+    out = decimate(dates, step=5)
+    assert out[-1] == dates[-1] and out == sorted(out) and len(out) == 5
+    assert decimate(dates, step=1) == dates
+    with pytest.raises(ValueError):
+        decimate(dates, step=0)
 
 
 def test_walk_forward_tests_are_not_integration_marked() -> None:

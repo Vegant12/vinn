@@ -4,12 +4,20 @@ For each as-of date d: recompute from bars AND trading_days truncated at d (only
 as of d) and compare with the full-history result restricted to what was confirmed by d.
 A snapshot test compares one run against a stored answer and cannot see repainting; this
 compares every historical run against the final answer. Phases 21-24 reuse it unchanged.
+
+Phase 21 adds two modes. `assert_events_walk_forward` is for IMMUTABLE facts (swing labels,
+BOS/CHoCH, breakout triggers): the truncated recompute must equal the full-history events known
+by d. `assert_future_invariant` is for EVOLVING state (zone set, breakout status, alignment):
+legitimate evolution is not repainting, but a peek at the future is (Pitfall 2), so output as of
+d must be identical whether the later bars are absent or replaced by an adversarial tail.
 """
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from decimal import Decimal
 
 from engine.compute.adjust import AdjustedBar
 from engine.ta.pivots import pivots_from_bars
@@ -134,3 +142,118 @@ def assert_accessor_walk_forward(
         if expected != {p for p in full if p.formation_date <= d}:
             lag_bites += 1
     return WalkForwardReport(len(dates), len(full), lag_bites)
+
+
+# ---------------------------------------------------------------------------------------------
+# Phase 21 modes
+# ---------------------------------------------------------------------------------------------
+
+type EvidenceFn[T] = Callable[[Sequence[AdjustedBar], dt.date, Sequence[dt.date]], T]
+PerturbFn = Callable[[Sequence[AdjustedBar], dt.date], list[AdjustedBar]]
+
+_PRICE_Q = Decimal("0.0001")
+
+
+@dataclass(frozen=True)
+class EventWalkForwardReport:
+    dates_checked: int
+    full_count: int
+    dates_with_events: int  # non-vacuity: dates where expected was non-empty
+
+
+@dataclass(frozen=True)
+class FutureInvarianceReport:
+    dates_checked: int
+    dates_with_future: int  # dates where perturb() returned at least one bar
+
+
+def decimate(dates: Sequence[dt.date], *, step: int) -> list[dt.date]:
+    """Every step-th date counting back from the last (always includes dates[-1]), ascending."""
+    if step < 1:
+        raise ValueError(f"step must be >= 1, got {step}")
+    return [dates[i] for i in range(len(dates) - 1, -1, -step)][::-1]
+
+
+def spike_future(bars: Sequence[AdjustedBar], as_of: dt.date) -> list[AdjustedBar]:
+    """Adversarial tail: every bar after as_of has high and close tripled, volume inflated."""
+    return [
+        dataclasses.replace(
+            b,
+            high=b.high * 3,
+            close=b.high * 3,
+            volume=b.volume * 10 + 1,
+            value=b.value * 10 + 1,
+        )
+        for b in bars
+        if b.ts > as_of
+    ]
+
+
+def crash_future(bars: Sequence[AdjustedBar], as_of: dt.date) -> list[AdjustedBar]:
+    """Adversarial tail: every bar after as_of has low and close cut to a third."""
+    out: list[AdjustedBar] = []
+    for b in bars:
+        if b.ts <= as_of:
+            continue
+        px = max((b.low / 3).quantize(_PRICE_Q), _PRICE_Q)
+        out.append(
+            dataclasses.replace(
+                b, low=px, close=px, volume=b.volume * 10 + 1, value=b.value * 10 + 1
+            )
+        )
+    return out
+
+
+def assert_events_walk_forward[E](
+    event_fn: EvidenceFn[Sequence[E]],
+    bars: Sequence[AdjustedBar],
+    trading_days: Sequence[dt.date],
+    dates: Sequence[dt.date],
+    *,
+    known_on: Callable[[E], dt.date],
+) -> EventWalkForwardReport:
+    last = bars[-1].ts
+    fb, ftd = truncate(bars, trading_days, last)
+    full = list(event_fn(fb, last, ftd))
+    with_events = 0
+    for d in dates:
+        tb, td = truncate(bars, trading_days, d)
+        got = list(event_fn(tb, d, td))
+        late = [e for e in got if known_on(e) > d]
+        if late:
+            raise WalkForwardViolation(f"{d}: event known after as_of emitted: {late[:3]}")
+        expected = [e for e in full if known_on(e) <= d]
+        if expected:
+            with_events += 1
+        if got != expected:
+            i = next(
+                (i for i, (a, b) in enumerate(zip(got, expected, strict=False)) if a != b),
+                min(len(got), len(expected)),
+            )
+            raise WalkForwardViolation(
+                f"{d}: events repainted; first diff at index {i}: "
+                f"got={got[i : i + 1]} expected={expected[i : i + 1]}"
+            )
+    return EventWalkForwardReport(len(dates), len(full), with_events)
+
+
+def assert_future_invariant[T](
+    fn: EvidenceFn[T],
+    bars: Sequence[AdjustedBar],
+    trading_days: Sequence[dt.date],
+    dates: Sequence[dt.date],
+    *,
+    perturb: PerturbFn,
+) -> FutureInvarianceReport:
+    with_future = 0
+    for d in dates:
+        tb, td = truncate(bars, trading_days, d)
+        clean = fn(tb, d, td)
+        tail = perturb(bars, d)
+        if tail:
+            with_future += 1
+        # FULL oracle on purpose: the oracle is calendar data, not a price peek.
+        poisoned = fn([*tb, *tail], d, list(trading_days))
+        if clean != poisoned:
+            raise WalkForwardViolation(f"{d}: output depends on data after as_of")
+    return FutureInvarianceReport(len(dates), with_future)

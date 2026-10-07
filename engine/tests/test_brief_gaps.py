@@ -323,3 +323,9 @@ def test_run_status_ok_when_committed_with_no_errors() -> None:
     # Regression guard for D-06's mechanical basis: an ETL/compute step that degraded
     # without raising an error leaves the day's run_status OK, not PARTIAL/FAILED.
     assert run_status(skipped=False, committed=True, errors=()) == "OK"
+
+
+def test_ta_pivots_feed_maps_to_no_namespace() -> None:
+    from engine.brief.gaps import FEED_TO_NAMESPACES
+
+    assert FEED_TO_NAMESPACES["ta_pivots"] == ()

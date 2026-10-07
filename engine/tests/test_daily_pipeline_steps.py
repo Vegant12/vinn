@@ -18,7 +18,7 @@ import importlib.util
 import sys
 from collections.abc import Generator
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
@@ -189,6 +189,7 @@ def test_data_steps_exact_order() -> None:
         "reconcile",
         "adjust",
         "indicators",
+        "ta_pivots",
     ]
 
 
@@ -202,6 +203,12 @@ def test_adjust_precedes_indicators() -> None:
         "adjust must run before indicators: adjust.adjusted_bars() raises AdjustmentError "
         "on a NULL adj_factor row that ohlcv_flow just inserted"
     )
+
+
+def test_ta_pivots_after_indicators() -> None:
+    names = [name for name, _ in de.DATA_STEPS]
+    assert names.index("indicators") < names.index("ta_pivots")
+    assert names.index("adjust") < names.index("ta_pivots")
 
 
 def _ctx(**overrides: Any) -> Any:
@@ -345,6 +352,38 @@ def test_data_step_indicators_isolates_per_ticker_failure(
     assert handles[0].status == "PARTIAL"
     assert handles[0].detail is not None
     assert "AAAA" in handles[0].detail["failed"][0]
+
+
+def test_data_step_ta_pivots_isolates_per_ticker_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    handles: list[_FakeRunHandle] = []
+    monkeypatch.setattr(de.run_log, "run", _fake_run_log_run(handles))
+
+    calls: list[str] = []
+
+    def _fake_write_ta_pivots(conn: Any, *, ticker: str, as_of: Any) -> dict[str, int]:
+        calls.append(ticker)
+        if ticker == "BBBB":
+            raise ValueError(f"boom for {ticker}")
+        return {"daily": 2, "weekly": 1, "monthly": 0}
+
+    monkeypatch.setattr(de.ta_store, "write_ta_pivots", _fake_write_ta_pivots)
+
+    ctx = _ctx()
+    result = de._data_step_ta_pivots(ctx)  # must not raise
+
+    assert calls == ["AAAA", "BBBB", "CCCC"]
+    assert len(handles) == 1
+    assert handles[0].source == de.TA_PIVOTS_SOURCE == "ta_pivots"
+    assert handles[0].run_key == ctx.day.isoformat()
+    assert handles[0].status == "PARTIAL"
+    assert handles[0].detail is not None
+    assert "BBBB" in cast(list[str], handles[0].detail["failed"])[0]
+    assert isinstance(result, dict)
+    assert result["rows_written"] == 6
+    assert result["source"] == "ta_pivots"
+    assert len(result["failed"]) == 1
 
 
 def test_data_step_adjust_propagates_dead_run_log(monkeypatch: pytest.MonkeyPatch) -> None:

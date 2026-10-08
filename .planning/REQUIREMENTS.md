@@ -29,12 +29,12 @@
 ### Technical Analysis — Tier 1, Market Structure (TA)
 
 - [x] **TA-01**: Pivots carry both `formation_date` and `confirmed_date`, and every as-of-today consumer keys off `confirmed_date` so a k=2 Williams fractal cannot leak future information into a "current" claim
-- [ ] **TA-02**: Market structure labels HH/HL/LH/LL from confirmed pivots and classifies trend as bullish, bearish or sideways
-- [ ] **TA-03**: Break of Structure and Change of Character are detected by documented deterministic rules
+- [x] **TA-02**: Market structure labels HH/HL/LH/LL from confirmed pivots and classifies trend as bullish, bearish or sideways
+- [x] **TA-03**: Break of Structure and Change of Character are detected by documented deterministic rules
 - [x] **TA-04**: Support and resistance levels are clustered into zones carrying type, price range, strength, touch count, source, last-tested date and distance from price — never a single IDR value where the evidence is a zone
 - [x] **TA-05**: Breakouts and breakdowns are classified developing / confirmed / weak / failed from close, volume ratio, distance beyond level and subsequent follow-through
 - [x] **TA-06**: Weekly and monthly series are derived from stored daily adjusted OHLCV with partial final bars excluded and trading-calendar alignment correct across holidays
-- [ ] **TA-07**: Cross-timeframe alignment and conflict are summarised deterministically across daily, weekly and monthly
+- [x] **TA-07**: Cross-timeframe alignment and conflict are summarised deterministically across daily, weekly and monthly
 
 ### Technical Analysis — Tier 2, Chart Patterns (TA)
 
@@ -173,7 +173,7 @@ Blocked on ledger maturity, not engineering: 3 predictions, 0 graded, first matu
 | REFL-01/02/05/06/07 | Phase 18 | Pending |
 | DATA-19, IND-08 | Phase 19 | Complete |
 | TA-01, TA-06, TA-23, TA-24 | Phase 20 (TA Foundation) | Complete |
-| TA-02, TA-03, TA-04, TA-05, TA-07 | Phase 21 (Tier 1) | Pending |
+| TA-02, TA-03, TA-04, TA-05, TA-07 | Phase 21 (Tier 1) | Complete |
 | TA-08..TA-14, TA-25, TA-26 | Phase 22 (Tier 2) | Pending |
 | TA-15, TA-16, TA-17, TA-18 | Phase 23 (Tier 3) | Pending |
 | TA-19, TA-20, TA-21, TA-22 | Phase 24 (Tier 4) | Pending |

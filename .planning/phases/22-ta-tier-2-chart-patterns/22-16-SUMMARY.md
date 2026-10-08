@@ -42,3 +42,7 @@ Added `unreviewed_flags(report_text, policy_text)`, `test_committed_fixtures_hav
 ## Task 3: PENDING OPERATOR (checkpoint:decision)
 
 Operator must review the three remaining flags and either approve-all (accept flags by name, mark SWING_MIN_ATR_CONVERGING and any ASSUMED rows APPROVED, add `Re-review 22-16` line) or name further changes / a --gaps plan. Note CBDK got worse at 3.0 (see above). Live Neon re-stamp from 22-15 remains outstanding and is best run after this plan.
+
+## Task 3: operator re-review (completed by orchestrator)
+
+Operator reply (verbatim): "Accept flags by name". SWING_MIN_ATR_CONVERGING 3.0 APPROVED; the three remaining IMPLAUSIBLE flags accepted by name in `policy/ta-patterns.md` (`Re-review 22-16`, three `Accepted flag:` lines). 0 ASSUMED rows remain. Full suite: only the 2 known test_phase9_coverage.py failures. Live Neon re-stamp (22-15 Task 3) is still deferred; best run once now, at ta_engine_ver 1.2.1.

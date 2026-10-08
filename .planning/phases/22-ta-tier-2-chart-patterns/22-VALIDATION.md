@@ -1,7 +1,7 @@
 ---
 phase: 22
 slug: ta-tier-2-chart-patterns
-status: partial
+status: approved
 nyquist_compliant: true
 wave_0_complete: true
 created: 2026-10-08
@@ -63,4 +63,4 @@ created: 2026-10-08
 - [x] Wave 0 covers all MISSING references
 - [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** partial 2026-10-08: SWING_MIN_ATR_CONVERGING change and 6 IMPLAUSIBLE flags pending plan 22-16; live Neon re-stamp (22-15 Task 3) pending operator
+**Approval:** approved 2026-10-08 (approve-all after 22-16 re-review; 3 flags accepted by name; live Neon re-stamp deferred)

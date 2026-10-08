@@ -109,7 +109,7 @@ Rule IDs are stable. `engine/ta/pattern_rules.py` and `engine/ta/pattern_params.
 | Name | Value | Rules | Status |
 |---|---|---|---|
 | `SWING_MIN_ATR_REVERSAL` | 3.0 | SWING-02, SWING-05 | APPROVED |
-| `SWING_MIN_ATR_CONVERGING` | 3.0 | SWING-02, SWING-05 | ASSUMED |
+| `SWING_MIN_ATR_CONVERGING` | 3.0 | SWING-02, SWING-05 | APPROVED |
 | `TRENDLINE_TOL_ATR` | 0.5 | TL-02, CONF-10 | APPROVED |
 | `FLAT_SLOPE_ATR_PER_BAR` | 0.02 | TL-04, FLAG-04 | APPROVED |
 | `MIN_SLOPE_ATR_PER_BAR` | 0.04 | TL-04 | APPROVED |
@@ -237,3 +237,8 @@ The caps live in scripts/ta_pattern_report.py; a flagged family is evidence the 
   - IMPLAUSIBLE: CBDK daily falling_wedge active on 23.2% of the last 250 bars
   - IMPLAUSIBLE: CBDK daily any pattern active on 53.2% of the last 250 bars
 - Unverified (zero instances on n=3 fixtures): head_and_shoulders, inverse_head_and_shoulders, bull_flag, bear_flag.
+
+- Re-review 22-16 (2026-10-08), option approve-all ("Accept flags by name"): SWING_MIN_ATR_CONVERGING 3.0 approved (TA_ENGINE_VER 1.2.1). Flags cut from 6 to 3; the remaining three are accepted by name as a deliberate exception to criterion 5 (CBDK has only 390 daily bars so a few long-lived wedges dominate; raising the swing scale did not help CBDK).
+- Accepted flag: IMPLAUSIBLE: BBCA daily descending_triangle active on 18.0% of the last 250 bars
+- Accepted flag: IMPLAUSIBLE: CBDK daily falling_wedge active on 30.8% of the last 250 bars
+- Accepted flag: IMPLAUSIBLE: CBDK daily any pattern active on 57.6% of the last 250 bars

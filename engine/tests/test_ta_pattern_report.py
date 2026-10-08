@@ -99,6 +99,21 @@ def _flags_section(text: str) -> str:
     return text.split("## Flags", 1)[1].strip()
 
 
+def unreviewed_flags(report_text: str, policy_text: str) -> list[str]:
+    """IMPLAUSIBLE lines under `## Flags` that the policy does not accept by name."""
+    section = report_text.split("## Flags", 1)[1]
+    section = section.split("\n## ", 1)[0]
+    flags = [
+        ln.strip()[2:] for ln in section.splitlines() if ln.startswith("- IMPLAUSIBLE: ")
+    ]
+    accepted = {
+        ln.strip()[len("- Accepted flag: "):].strip()
+        for ln in policy_text.splitlines()
+        if ln.startswith("- Accepted flag: ")
+    }
+    return [f for f in flags if f not in accepted]
+
+
 def test_swing_report_smoke() -> None:
     start = time.monotonic()
     text = ta_pattern_report.build_swing_report(_fixture())
@@ -179,7 +194,7 @@ def test_main_writes_report(tmp_path: Path) -> None:
     text = out.read_text("utf-8")
     for token in (
         "BBCA", "BBRI", "CBDK", "## Swings", "## Patterns", "## Any pattern",
-        "## Family totals", "## Flags", "TA_ENGINE_VER: 1.2.0",
+        "## Family totals", "## Flags", "TA_ENGINE_VER: 1.2.1",
     ):
         assert token in text, token
     assert "## Sensitivity" not in text
@@ -208,3 +223,31 @@ def test_extra_fixtures_adds_one(tmp_path: Path) -> None:
         return sum(1 for ln in block.splitlines() if ln.startswith("- "))
 
     assert count(out) == count(base) + 1
+
+
+def _committed_fixtures() -> list[ta_pattern_report.Fixture]:
+    from engine.tests.ta_fixtures import deep_fixture_paths
+
+    return [ta_pattern_report.load_deep_fixture(p) for p in deep_fixture_paths()]
+
+
+def test_committed_fixtures_have_no_unreviewed_flags() -> None:
+    """TA-26 / criterion 5: a flag the operator has not accepted by name fails the build; a
+    threshold change must be re-reviewed, not silently absorbed."""
+    start = time.monotonic()
+    text = ta_pattern_report.build_report(_committed_fixtures(), detector=detect_patterns)
+    assert time.monotonic() - start < 60
+    unreviewed = unreviewed_flags(text, POLICY.read_text(encoding="utf-8"))
+    assert unreviewed == [], "unreviewed IMPLAUSIBLE flags:\n" + "\n".join(unreviewed)
+
+
+def test_unreviewed_flags_bite_on_every_day_detector() -> None:
+    text = ta_pattern_report.build_report(_fixture(), detector=_every_family)
+    policy = POLICY.read_text(encoding="utf-8")
+    assert unreviewed_flags(text, policy) != []
+    accepted = "\n".join(
+        f"- Accepted flag: {ln.strip()[2:]}"
+        for ln in _flags_section(text).splitlines()
+        if ln.startswith("- IMPLAUSIBLE: ")
+    )
+    assert unreviewed_flags(text, accepted) == []

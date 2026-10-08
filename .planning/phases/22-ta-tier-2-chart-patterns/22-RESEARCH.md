@@ -421,24 +421,31 @@ assert_events_walk_forward(settled_swings_fn, bars, days, dates, known_on=lambda
 | A13 | Pole/flag gates (5 ATR in 10 bars, 20-bar cap, 50% retrace) | Pattern 5 | Highest false-positive risk family |
 | A14 | Replay order (confirmed_date vs formation order) yields the same settled prefix | Code Examples | If they differ, settled-stream identity changes; settle in Wave 0 |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **Swing significance: zigzag (recommended) vs raw fractals with a prominence window (FEATURES §4.4)?**
+   - RESOLVED: D-22-02 (zigzag for patterns); operator confirms at the 22-05 gate.
    - Known: raw fractals measured at about 1 per 5 bars; zigzag at 3x ATR about 1 per 25.
    - Unclear: operator preference; Phase 21 zones deliberately used raw confirmed pivots, so Tier 1 and Tier 2 will use different swing sets.
    - Recommendation: zigzag for patterns, document the difference in policy so A2 never conflates zone anchors with pattern anchors; confirm at the checkpoint.
 2. **Symmetrical triangle invalidation with two-sided levels.**
+   - RESOLVED: D-22-12 (two-sided level tuples), built in 22-08.
    - What we know: TA-13 demands an explicit invalidation level for every pattern; symmetrical has no directional thesis until a break.
    - Unclear: single level vs two.
    - Recommendation: emit two-sided `PatternLevel` tuples (both lines as breakout levels; opposite line as invalidation for each side); exhaustively test that every event has at least one breakout/neckline level and one invalidation level.
 3. **Wedge `textbook_bias` and conflicts.**
+   - RESOLVED: D-22-11 (wedges excluded from conflict pairing), built in 22-11.
    - Recommendation: keep the registry label (rising_wedge bearish, falling_wedge bullish) but exclude wedges from conflict pairing unless the operator wants otherwise; documented as a classification, not a verdict.
 4. **Which timeframes run which families.**
+   - RESOLVED: all families run on daily, weekly and monthly (22-11/22-12); monthly not tuned.
    - Recommendation: run all families on daily and weekly; run monthly too for uniformity, expect mostly empty, and do not tune for monthly.
 5. **Extra real tickers for the first-run review.**
+   - RESOLVED: n=3 limitation stated in 22-PATTERN-MEASUREMENTS.md (22-14); optional capture confirmed at 22-15.
    - Three committed fixtures; seven tracked. Recommendation: operator captures PANI/PTRO/AMMN/RAJA before the measurement plan (needs live DB access); if unavailable, state the n=3 limitation in the measurements doc.
 6. **Final checkpoint.** Follow Phase 21 (plans 21-10/21-12): last plan is an operator sign-off of all `[ASSUMED]` rules/params/decisions plus the live `ta_pivots` re-stamp; budget a gap-closure plan because the first measurement is likely to veto at least one family's gates.
+   - RESOLVED: 22-15 operator sign-off + re-stamp; 22-16 budgeted gap closure.
 7. **Detection-vs-confirmed-date ordering (A14).** Verify in Wave 0 that replay in `confirmed_date` order is the single causal definition, and add a test pinning it.
+   - RESOLVED: D-22-13; A14 pinned by test in 22-02.
 
 ## Environment Availability
 

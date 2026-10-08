@@ -254,10 +254,10 @@ Plans:
 - [x] 22-04-PLAN.md — engine/ta/pattern_confidence.py: six components, bands, Cup ceiling as the single PatternEvent constructor [wave 2]
 - [x] 22-05-PLAN.md — operator gate on the foundation conventions (D-22-01/02/03/06/07/16) before any family [wave 3, checkpoint]
 - [x] 22-06-PLAN.md — TA-26 report library with IMPLAUSIBLE flags and bite test (scripts/ta_pattern_report.py) [wave 3]
-- [ ] 22-07-PLAN.md — double top/bottom, head and shoulders, inverse (TA-08) [wave 4]
-- [ ] 22-08-PLAN.md — triangles and wedges with the exhaustive geometry table (TA-09, TA-10) [wave 4]
-- [ ] 22-09-PLAN.md — bull/bear flag and pennant (TA-09) [wave 4]
-- [ ] 22-10-PLAN.md — cup and handle with the dwell proxy and capped band (TA-11) [wave 4]
+- [x] 22-07-PLAN.md — double top/bottom, head and shoulders, inverse (TA-08) [wave 4]
+- [x] 22-08-PLAN.md — triangles and wedges with the exhaustive geometry table (TA-09, TA-10) [wave 4]
+- [x] 22-09-PLAN.md — bull/bear flag and pennant (TA-09) [wave 4]
+- [x] 22-10-PLAN.md — cup and handle with the dwell proxy and capped band (TA-11) [wave 4]
 - [ ] 22-11-PLAN.md — engine/ta/patterns.py: creation, identity, suppression, lifecycle replay, reported set, conflicts (TA-13) [wave 5]
 - [ ] 22-12-PLAN.md — evidence wiring, TA_ENGINE_VER 1.2.0 + snapshots, walk-forward and leak mutants [wave 6]
 - [ ] 22-13-PLAN.md — TA-25 13 x 7 synthetic fixture matrix with coverage test [wave 6]
@@ -335,7 +335,7 @@ Plans:
 | 19. Backlog Seeds — Manual Disclosure & Quarterly De-cumulation | 7/7 | Complete    | 2026-10-06 |
 | 20. TA Foundation — Confirmed Pivots, Timeframes & Test Harness | 9/9 | Complete    | 2026-10-06 |
 | 21. TA Tier 1 — Market Structure & Levels | 12/12 | Complete    | 2026-10-08 |
-| 22. TA Tier 2 — Chart Patterns | 6/16 | In Progress|  |
+| 22. TA Tier 2 — Chart Patterns | 10/16 | In Progress|  |
 | 23. TA Tier 3 — Confirmation Signals | 0/TBD | Not started | - |
 | 24. TA Tier 4 — Setup Synthesis | 0/TBD | Not started | - |
 | 25. A2 Integration with TA Evidence | 0/TBD | Not started | - |

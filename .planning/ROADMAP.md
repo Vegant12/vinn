@@ -39,7 +39,7 @@
 - [x] **Phase 19: Backlog Seeds — Manual Disclosure & Quarterly De-cumulation** - A general manual-disclosure entry path and discrete-quarter ratio de-cumulation close two named v1.0 follow-ups (completed 2026-10-06)
 - [x] **Phase 20: TA Foundation — Confirmed Pivots, Timeframes & Test Harness** - The anti-repainting and versioning decisions every later tier inherits are settled and proven before any TA output ships (completed 2026-10-06)
 - [x] **Phase 21: TA Tier 1 — Market Structure & Levels** - Structure labelling, BOS/CHoCH, clustered S/R zones, breakout classification and cross-timeframe alignment (completed 2026-10-07)
-- [ ] **Phase 22: TA Tier 2 — Chart Patterns** - Thirteen pattern families with explicit numeric criteria, decomposable confidence, and a firing-rate metric that makes a miscalibrated detector visible
+- [x] **Phase 22: TA Tier 2 — Chart Patterns** - Thirteen pattern families with explicit numeric criteria, decomposable confidence, and a firing-rate metric that makes a miscalibrated detector visible (completed 2026-10-08)
 - [ ] **Phase 23: TA Tier 3 — Confirmation Signals** - Volume confirmation, RSI/MACD divergence over confirmed swings, failed breakouts and momentum/structure conflicts
 - [ ] **Phase 24: TA Tier 4 — Setup Synthesis** - Setups, scenarios and zones composed purely from lower-tier evidence, with the composite score shipping only under its documentation condition
 - [ ] **Phase 25: A2 Integration with TA Evidence** - A2 consumes the new TA evidence through two bundled tools, remaining evidence-tier only under extended citation and length discipline
@@ -263,7 +263,7 @@ Plans:
 - [x] 22-13-PLAN.md — TA-25 13 x 7 synthetic fixture matrix with coverage test [wave 6]
 - [x] 22-14-PLAN.md — report CLI, first-run 22-PATTERN-MEASUREMENTS.md, rule->marker->test and hidden-tunable scans [wave 7]
 - [x] 22-15-PLAN.md — operator sign-off of rules, parameters and firing rates; live ta_pivots re-stamp at 1.2.0 [wave 8, checkpoint]
-- [ ] 22-16-PLAN.md — firing-review gap closure: value changes under a patch bump, zero-unreviewed-flags regression, re-review [wave 9, checkpoint]
+- [x] 22-16-PLAN.md — firing-review gap closure: value changes under a patch bump, zero-unreviewed-flags regression, re-review [wave 9, checkpoint]
 
 ### Phase 23: TA Tier 3 — Confirmation Signals
 **Goal**: Volume, divergence, failure and conflict evidence that qualifies what Tiers 1–2 detected — exposed as structured evidence and never resolved into a directional verdict.
@@ -335,7 +335,7 @@ Plans:
 | 19. Backlog Seeds — Manual Disclosure & Quarterly De-cumulation | 7/7 | Complete    | 2026-10-06 |
 | 20. TA Foundation — Confirmed Pivots, Timeframes & Test Harness | 9/9 | Complete    | 2026-10-06 |
 | 21. TA Tier 1 — Market Structure & Levels | 12/12 | Complete    | 2026-10-08 |
-| 22. TA Tier 2 — Chart Patterns | 15/16 | In Progress|  |
+| 22. TA Tier 2 — Chart Patterns | 16/16 | Complete   | 2026-10-08 |
 | 23. TA Tier 3 — Confirmation Signals | 0/TBD | Not started | - |
 | 24. TA Tier 4 — Setup Synthesis | 0/TBD | Not started | - |
 | 25. A2 Integration with TA Evidence | 0/TBD | Not started | - |

@@ -262,7 +262,7 @@ Plans:
 - [x] 22-12-PLAN.md — evidence wiring, TA_ENGINE_VER 1.2.0 + snapshots, walk-forward and leak mutants [wave 6]
 - [x] 22-13-PLAN.md — TA-25 13 x 7 synthetic fixture matrix with coverage test [wave 6]
 - [x] 22-14-PLAN.md — report CLI, first-run 22-PATTERN-MEASUREMENTS.md, rule->marker->test and hidden-tunable scans [wave 7]
-- [ ] 22-15-PLAN.md — operator sign-off of rules, parameters and firing rates; live ta_pivots re-stamp at 1.2.0 [wave 8, checkpoint]
+- [x] 22-15-PLAN.md — operator sign-off of rules, parameters and firing rates; live ta_pivots re-stamp at 1.2.0 [wave 8, checkpoint]
 - [ ] 22-16-PLAN.md — firing-review gap closure: value changes under a patch bump, zero-unreviewed-flags regression, re-review [wave 9, checkpoint]
 
 ### Phase 23: TA Tier 3 — Confirmation Signals
@@ -335,7 +335,7 @@ Plans:
 | 19. Backlog Seeds — Manual Disclosure & Quarterly De-cumulation | 7/7 | Complete    | 2026-10-06 |
 | 20. TA Foundation — Confirmed Pivots, Timeframes & Test Harness | 9/9 | Complete    | 2026-10-06 |
 | 21. TA Tier 1 — Market Structure & Levels | 12/12 | Complete    | 2026-10-08 |
-| 22. TA Tier 2 — Chart Patterns | 14/16 | In Progress|  |
+| 22. TA Tier 2 — Chart Patterns | 15/16 | In Progress|  |
 | 23. TA Tier 3 — Confirmation Signals | 0/TBD | Not started | - |
 | 24. TA Tier 4 — Setup Synthesis | 0/TBD | Not started | - |
 | 25. A2 Integration with TA Evidence | 0/TBD | Not started | - |

@@ -153,12 +153,12 @@ def test_mtf01_no_bars() -> None:
 
 
 def test_mtf01_guards() -> None:
-    """MTF-01: a bar closed after as_of, or a datetime as_of, raises ValueError."""
+    """MTF-01: a bar closed after as_of raises ValueError; a datetime as_of raises TypeError."""
     bars, td = _deep("bbca_5y.json")
     tf_bars = to_timeframe(bars, timeframe="weekly", as_of=dt.date(2024, 5, 17), trading_days=td)
     with pytest.raises(ValueError, match="MTF-01"):
         timeframe_state(tf_bars, timeframe="weekly", as_of=dt.date(2024, 5, 15), trading_days=td)
-    with pytest.raises(ValueError, match="MTF-01"):
+    with pytest.raises(TypeError, match="MTF-01"):
         timeframe_state(
             tf_bars, timeframe="weekly",
             as_of=dt.datetime(2024, 5, 17, 12, 0), trading_days=td,

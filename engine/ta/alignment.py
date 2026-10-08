@@ -35,7 +35,7 @@ def timeframe_state(
 ) -> TimeframeState:
     # MTF-01: a datetime as_of is rejected (a datetime is also a date, so check it first)
     if isinstance(as_of, dt.datetime) or not isinstance(as_of, dt.date):
-        raise ValueError("MTF-01: as_of must be a datetime.date, not a datetime")
+        raise TypeError("MTF-01: as_of must be a datetime.date, not a datetime")
     if not tf_bars:
         return TimeframeState(timeframe, "no_closed_bars", None, None, False)  # MTF-01
     last = tf_bars[-1].closed_on

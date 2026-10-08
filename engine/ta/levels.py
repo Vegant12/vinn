@@ -111,14 +111,15 @@ def zone_bands(ctx: LevelContext, *, end_index: int) -> list[ZoneBand]:
         for p in ctx.pivots[i0:i1]
     ]
     if tf == "daily":  # ZONE-01: daily-only structural levels
-        for tag, series in (
+        tagged: tuple[tuple[ZoneSource, Sequence[Decimal | None]], ...] = (
             ("sma200", ctx.ind.sma200),
             ("52w_high", ctx.ind.high_52w),
             ("52w_low", ctx.ind.low_52w),
-        ):
+        )
+        for tag, series in tagged:
             v = series[end_index]
             if v is not None:
-                cands.append((v, tag))  # type: ignore[arg-type]
+                cands.append((v, tag))
     width = params.CLUSTER_WIDTH_ATR * atr  # ZONE-02
     bands: list[ZoneBand] = []
     for cluster in cluster_candidates(cands, width):

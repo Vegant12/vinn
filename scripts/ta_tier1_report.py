@@ -71,6 +71,8 @@ def build_report(fixtures: Sequence[Fixture], *, alignment_step: int) -> str:
     align_rows: list[str] = []
     flags: list[str] = []
     windows: list[str] = []
+    # Deterministic header date: the last fixture bar, not the wall clock (IN-05).
+    generated = max(f[1][-1].ts for f in fixtures)
 
     for ticker, bars, days in fixtures:
         last = bars[-1].ts
@@ -163,7 +165,7 @@ def build_report(fixtures: Sequence[Fixture], *, alignment_step: int) -> str:
     out = [
         "# Phase 21 Tier 1 firing-rate measurements",
         "",
-        f"Generated: {dt.date.today().isoformat()}  ",
+        f"Generated: {generated.isoformat()}  ",
         f"TA_ENGINE_VER: {TA_ENGINE_VER}  ",
         f"Alignment sampling: every {alignment_step}-th of the last {WINDOW} daily dates.",
         "",

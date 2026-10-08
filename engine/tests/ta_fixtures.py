@@ -10,7 +10,7 @@ import json
 from collections.abc import Mapping, Sequence
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Final, cast
 
 from engine.compute import adjust
 from engine.compute.adjust import AdjustedBar
@@ -253,3 +253,69 @@ def staircase_bars(
     return synthetic_bars(
         [c + 1 for c in closes], [c - 1 for c in closes], closes=closes, start=start
     )
+
+
+# ---------------------------------------------------------------------------------------------
+# Phase 22 -- Tier 2 builders (chart-pattern geometry). Same conventions as above.
+# ---------------------------------------------------------------------------------------------
+
+WARMUP_BARS: Final = 20  # ATR14 needs 14 bars; a first leg this long warms it before the first turn
+
+
+def turn_indices(legs: Sequence[int]) -> list[int]:
+    """Bar index of each point of a path_bars path: [0, legs[0], legs[0]+legs[1], ...]."""
+    out = [0]
+    for leg in legs:
+        out.append(out[-1] + leg)
+    return out
+
+
+def path_bars(
+    points: Sequence[Num],
+    legs: Sequence[int],
+    *,
+    spread: Num = 1,
+    volumes: Sequence[int] | None = None,
+    start: dt.date = _DEFAULT_START,
+) -> tuple[list[AdjustedBar], list[dt.date]]:
+    """Close path piecewise-linear through points with legs[i] bars from points[i] to points[i+1].
+
+    Unlike zigzag_bars, consecutive legs may move the same way (no turning point at that joint).
+    Every leg has >= 2 bars, so every direction change is a strict k=2 fractal: a high at a local
+    maximum, a low at a local minimum, none at the first or last bar. high = close + spread,
+    low = close - spread. Decimal-exact (quantized to 0.0001) and deterministic.
+    """
+    pts = [Decimal(p) for p in points]
+    sp = Decimal(spread)
+    if len(pts) < 2:
+        raise ValueError("need at least 2 points")
+    if len(legs) != len(pts) - 1:
+        raise ValueError("len(legs) must equal len(points) - 1")
+    if any(leg < 2 for leg in legs):
+        raise ValueError("every leg needs at least 2 bars")
+    if any(a == b for a, b in zip(pts, pts[1:], strict=False)):
+        raise ValueError("consecutive points must differ")
+    if sp <= 0:
+        raise ValueError("spread must be positive")
+    closes: list[Decimal] = [pts[0]]
+    for (a, b), leg in zip(zip(pts, pts[1:], strict=False), legs, strict=True):
+        for j in range(1, leg + 1):
+            closes.append((a + (b - a) * j / leg).quantize(_PX_Q))
+    if any(c - sp <= 0 for c in closes):
+        raise ValueError("path produces a non-positive low")
+    return synthetic_bars(
+        [c + sp for c in closes], [c - sp for c in closes],
+        closes=closes, volumes=volumes, start=start,
+    )
+
+
+def mirror_points(points: Sequence[Num], *, axis: Num) -> list[Decimal]:
+    """Reflect a path about axis (2 * axis - p): a top-shaped path becomes the matching bottom."""
+    ax = Decimal(axis)
+    return [2 * ax - Decimal(p) for p in points]
+
+
+def spike_volumes(n: int, *, at: Sequence[int], base: int = 1000, spike: int = 5000) -> list[int]:
+    """Volume series of n bars: `spike` at the given indices, `base` elsewhere (vol_ratio)."""
+    idx = set(at)
+    return [spike if i in idx else base for i in range(n)]

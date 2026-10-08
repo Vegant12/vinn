@@ -38,12 +38,12 @@
 
 ### Technical Analysis — Tier 2, Chart Patterns (TA)
 
-- [ ] **TA-08**: Reversal patterns detected — Double Top, Double Bottom, Head and Shoulders, Inverse Head and Shoulders — each with explicit numeric validation criteria
-- [ ] **TA-09**: Continuation patterns detected — Ascending Triangle, Descending Triangle, Symmetrical Triangle, Bull Flag, Bear Flag, Pennant
-- [ ] **TA-10**: Wedge patterns detected — Rising Wedge, Falling Wedge
-- [ ] **TA-11**: Cup and Handle detected with a capped confidence ceiling — it may never solely drive a high-confidence setup classification, because no objective U-versus-V test exists in the literature
-- [ ] **TA-12**: Every pattern carries a confidence score composed of documented, individually inspectable components
-- [ ] **TA-13**: Every pattern carries status developing / confirmed / invalidated, plus its neckline or breakout level and an explicit invalidation level
+- [x] **TA-08**: Reversal patterns detected — Double Top, Double Bottom, Head and Shoulders, Inverse Head and Shoulders — each with explicit numeric validation criteria
+- [x] **TA-09**: Continuation patterns detected — Ascending Triangle, Descending Triangle, Symmetrical Triangle, Bull Flag, Bear Flag, Pennant
+- [x] **TA-10**: Wedge patterns detected — Rising Wedge, Falling Wedge
+- [x] **TA-11**: Cup and Handle detected with a capped confidence ceiling — it may never solely drive a high-confidence setup classification, because no objective U-versus-V test exists in the literature
+- [x] **TA-12**: Every pattern carries a confidence score composed of documented, individually inspectable components
+- [x] **TA-13**: Every pattern carries status developing / confirmed / invalidated, plus its neckline or breakout level and an explicit invalidation level
 - [x] **TA-14**: The trendline-construction convention is documented in policy as a declared decision, not derived ad hoc per pattern
 
 ### Technical Analysis — Tier 3, Confirmation (TA)
@@ -64,7 +64,7 @@
 
 - [x] **TA-23**: `TA_ENGINE_VER` stamps every TA output, and a calculation change requires an explicit bump enforced by a test rather than a convention
 - [x] **TA-24**: Golden tests walk forward through a historical window using only data available as of each date — a snapshot-only test cannot catch repainting
-- [ ] **TA-25**: Synthetic positive and negative fixtures exist per pattern family, covering correct detection, correct rejection on insufficient shape, developing versus confirmed, invalidated, multiple simultaneous, conflicting, and no-pattern cases
+- [x] **TA-25**: Synthetic positive and negative fixtures exist per pattern family, covering correct detection, correct rejection on insufficient shape, developing versus confirmed, invalidated, multiple simultaneous, conflicting, and no-pattern cases
 - [x] **TA-26**: Pattern firing rate is instrumented and reported from the first run, so a detector firing on an implausible share of ticker-days is visible rather than silently accepted
 
 ### A2 Integration (PIPE — continues from PIPE-18)
@@ -174,7 +174,7 @@ Blocked on ledger maturity, not engineering: 3 predictions, 0 graded, first matu
 | DATA-19, IND-08 | Phase 19 | Complete |
 | TA-01, TA-06, TA-23, TA-24 | Phase 20 (TA Foundation) | Complete |
 | TA-02, TA-03, TA-04, TA-05, TA-07 | Phase 21 (Tier 1) | Complete |
-| TA-08..TA-14, TA-25, TA-26 | Phase 22 (Tier 2) | Pending |
+| TA-08..TA-14, TA-25, TA-26 | Phase 22 (Tier 2) | Complete |
 | TA-15, TA-16, TA-17, TA-18 | Phase 23 (Tier 3) | Pending |
 | TA-19, TA-20, TA-21, TA-22 | Phase 24 (Tier 4) | Pending |
 | PIPE-19..22 | Phase 25 | Pending |

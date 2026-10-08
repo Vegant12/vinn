@@ -256,3 +256,201 @@ class TAEvidence:
     ta_engine_ver: str
     timeframes: tuple[TimeframeEvidence, ...]
     alignment: Alignment
+
+
+# Phase 22 -- Tier 2 chart-pattern types (TA-08..TA-14). Enum-only labels: no prose fields and no
+# rating vocabulary (T-22-01). Collections are tuples so every instance stays hashable.
+SwingScale = Literal["reversal", "converging"]
+SWING_SCALES: Final[tuple[SwingScale, ...]] = ("reversal", "converging")
+
+PatternFamily = Literal[
+    "double_top", "double_bottom", "head_and_shoulders", "inverse_head_and_shoulders",
+    "ascending_triangle", "descending_triangle", "symmetrical_triangle",
+    "rising_wedge", "falling_wedge", "bull_flag", "bear_flag", "pennant", "cup_and_handle",
+]
+PATTERN_FAMILIES: Final[tuple[PatternFamily, ...]] = (
+    "double_top", "double_bottom", "head_and_shoulders", "inverse_head_and_shoulders",
+    "ascending_triangle", "descending_triangle", "symmetrical_triangle",
+    "rising_wedge", "falling_wedge", "bull_flag", "bear_flag", "pennant", "cup_and_handle",
+)
+
+PatternStatus = Literal["developing", "confirmed", "invalidated"]
+PATTERN_STATUSES: Final[tuple[PatternStatus, ...]] = ("developing", "confirmed", "invalidated")
+
+Confidence = Literal["low", "medium", "high"]
+CONFIDENCE_BANDS: Final[tuple[Confidence, ...]] = ("low", "medium", "high")
+
+TextbookBias = Literal["bullish", "bearish", "neutral"]
+TEXTBOOK_BIASES: Final[tuple[TextbookBias, ...]] = ("bullish", "bearish", "neutral")
+
+LevelRole = Literal["neckline", "breakout", "invalidation"]
+LEVEL_ROLES: Final[tuple[LevelRole, ...]] = ("neckline", "breakout", "invalidation")
+
+LevelSide = Literal["up", "down"]
+LEVEL_SIDES: Final[tuple[LevelSide, ...]] = ("up", "down")
+
+AnchorRole = Literal[
+    "p1", "n", "p2", "left_shoulder", "t1", "head", "t2", "right_shoulder",
+    "upper", "lower", "pole_start", "pole_end",
+    "left_rim", "cup_low", "right_rim", "handle_low",
+]
+ANCHOR_ROLES: Final[tuple[AnchorRole, ...]] = (
+    "p1", "n", "p2", "left_shoulder", "t1", "head", "t2", "right_shoulder",
+    "upper", "lower", "pole_start", "pole_end",
+    "left_rim", "cup_low", "right_rim", "handle_low",
+)
+
+ConfidenceComponent = Literal[
+    "swing_prominence", "similarity", "duration", "reaction_depth", "trend_context",
+    "breakout_volume",
+]
+CONFIDENCE_COMPONENTS: Final[tuple[ConfidenceComponent, ...]] = (
+    "swing_prominence", "similarity", "duration", "reaction_depth", "trend_context",
+    "breakout_volume",
+)
+
+# A fixed family classification, never a forecast (D-22-11); a pennant instance takes its
+# pole's direction (FLAG-06).
+TEXTBOOK_BIAS: Final[dict[PatternFamily, TextbookBias]] = {
+    "double_top": "bearish", "double_bottom": "bullish", "head_and_shoulders": "bearish",
+    "inverse_head_and_shoulders": "bullish", "ascending_triangle": "bullish",
+    "descending_triangle": "bearish", "symmetrical_triangle": "neutral",
+    "rising_wedge": "bearish", "falling_wedge": "bullish", "bull_flag": "bullish",
+    "bear_flag": "bearish", "pennant": "neutral", "cup_and_handle": "bullish",
+}
+
+
+@dataclass(frozen=True)
+class Swing:
+    """A significant (or raw) swing (SWING-01..05). index is the pivot bar's position in the
+    timeframe's closed bars; settled_on None = provisional or raw. formed_on is identity and
+    ordering only, never as-of logic."""
+    timeframe: Timeframe
+    kind: PivotKind
+    formed_on: dt.date
+    confirmed_date: dt.date
+    price: Decimal
+    index: int
+    settled_on: dt.date | None
+
+    @classmethod
+    def from_pivot(
+        cls, p: Pivot, *, index: int, settled_on: dt.date | None = None
+    ) -> Swing:
+        return cls(
+            p.timeframe, p.kind, p.formation_date, p.confirmed_date, p.price, index, settled_on
+        )
+
+
+@dataclass(frozen=True)
+class TrendLine:
+    """A straight line through two anchors in (bar index, price) space. Constructed only by
+    engine/ta/trendlines.py (TL-07)."""
+    a_index: int
+    a_price: Decimal
+    b_index: int
+    b_price: Decimal
+
+    def __post_init__(self) -> None:
+        if not self.a_index < self.b_index:
+            raise ValueError("TL-01: a line needs two anchors in increasing bar order")
+
+
+@dataclass(frozen=True)
+class PatternPoint:
+    """One named anchor of a pattern."""
+    role: AnchorRole
+    formed_on: dt.date
+    index: int
+    price: Decimal
+
+
+@dataclass(frozen=True)
+class LevelSpec:
+    """A level definition: a fixed price or a line, never both. side is the direction of the
+    move the level belongs to."""
+    role: LevelRole
+    side: LevelSide
+    price: Decimal | None
+    line: TrendLine | None
+
+    def __post_init__(self) -> None:
+        if (self.price is None) == (self.line is None):
+            raise ValueError(
+                "PSTAT-06: a level is either a fixed price or a line, never both or neither"
+            )
+
+
+@dataclass(frozen=True)
+class PatternLevel:
+    """An emitted, projected level."""
+    role: LevelRole
+    side: LevelSide
+    price: Decimal
+
+
+@dataclass(frozen=True)
+class PatternCandidate:
+    """Immutable facts known at created_on (PAT-03); static_points holds the first five
+    CONFIDENCE_COMPONENTS in order (breakout_volume is scored at confirmation)."""
+    timeframe: Timeframe
+    family: PatternFamily
+    textbook_bias: TextbookBias
+    anchors: tuple[PatternPoint, ...]
+    lines: tuple[TrendLine, ...]
+    level_specs: tuple[LevelSpec, ...]
+    created_on: dt.date
+    created_index: int
+    reference_atr: Decimal
+    height: Decimal
+    static_points: tuple[tuple[ConfidenceComponent, int], ...]
+
+
+@dataclass(frozen=True)
+class PatternEvent:
+    """State as of the evaluation date. Built only by engine.ta.pattern_confidence.build_event
+    (CONF-04). Evidence only, never a rating."""
+    candidate: PatternCandidate
+    status: PatternStatus
+    confirmed_on: dt.date | None
+    confirmed_side: LevelSide | None
+    invalidated_on: dt.date | None
+    levels: tuple[PatternLevel, ...]
+    confidence_points: tuple[tuple[ConfidenceComponent, int], ...]
+    confidence: Confidence
+    confidence_ceiling: Confidence
+    ceiling_applied: bool
+
+
+@dataclass(frozen=True)
+class PatternRecord:
+    """Full-history lifecycle of one instance for instrumentation (TA-26); end_index is the
+    first bar index at which it is no longer reported, None while still reported at the last
+    bar."""
+    event: PatternEvent
+    confirmed_index: int | None
+    invalidated_index: int | None
+    expired_index: int | None
+    end_index: int | None
+
+
+@dataclass(frozen=True)
+class PatternSet:
+    events: tuple[PatternEvent, ...]
+    conflicts: tuple[str, ...]
+    settled_reversal_swings: int
+    settled_converging_swings: int
+
+
+@dataclass(frozen=True)
+class PatternContext:
+    """Everything one timeframe's pattern detectors read (PAT-08); built by
+    engine.ta.swings.pattern_context."""
+    timeframe: Timeframe
+    tf_bars: tuple[TimeframeBar, ...]
+    atr14: tuple[Decimal | None, ...]
+    vol_ratio: tuple[Decimal | None, ...]
+    trend_by_bar: tuple[Trend, ...]
+    raw: tuple[Swing, ...]
+    reversal: tuple[Swing, ...]
+    converging: tuple[Swing, ...]

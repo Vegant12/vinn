@@ -152,3 +152,76 @@ def test_swing_order_sorts_without_mutation() -> None:
     assert swing_order(src) == [c, b, a]
     assert src == [a, b, c]
     assert swing_order([]) == []
+
+
+# ---- Phase 22 Tier 2 types (22-01) ----
+def _line() -> T.TrendLine:
+    return T.TrendLine(1, Decimal(1), 5, Decimal(2))
+
+
+def test_tier2_literal_twins_match_literals() -> None:
+    pairs = [
+        (T.SWING_SCALES, T.SwingScale), (T.PATTERN_FAMILIES, T.PatternFamily),
+        (T.PATTERN_STATUSES, T.PatternStatus), (T.CONFIDENCE_BANDS, T.Confidence),
+        (T.TEXTBOOK_BIASES, T.TextbookBias), (T.LEVEL_ROLES, T.LevelRole),
+        (T.LEVEL_SIDES, T.LevelSide), (T.ANCHOR_ROLES, T.AnchorRole),
+        (T.CONFIDENCE_COMPONENTS, T.ConfidenceComponent),
+    ]
+    for twin, lit in pairs:
+        assert twin == typing.get_args(lit)
+
+
+def test_textbook_bias_table() -> None:
+    assert len(T.PATTERN_FAMILIES) == 13
+    assert set(T.TEXTBOOK_BIAS) == set(T.PATTERN_FAMILIES)
+    assert T.TEXTBOOK_BIAS["cup_and_handle"] == "bullish"
+    assert T.TEXTBOOK_BIAS["rising_wedge"] == "bearish"
+    assert T.TEXTBOOK_BIAS["symmetrical_triangle"] == "neutral"
+    assert T.TEXTBOOK_BIAS["pennant"] == "neutral"
+
+
+def test_swing_from_pivot() -> None:
+    p = _pivot()
+    s = T.Swing.from_pivot(p, index=7)
+    assert (s.timeframe, s.kind, s.price, s.confirmed_date) == (
+        p.timeframe, p.kind, p.price, p.confirmed_date,
+    )
+    assert s.formed_on == p.formation_date and s.index == 7 and s.settled_on is None
+    assert T.Swing.from_pivot(p, index=7, settled_on=D).settled_on == D
+
+
+def test_trendline_requires_increasing_anchors() -> None:
+    T.TrendLine(5, Decimal(1), 6, Decimal(2))
+    for a, b in ((5, 5), (6, 5)):
+        with pytest.raises(ValueError, match="^TL-01"):
+            T.TrendLine(a, Decimal(1), b, Decimal(2))
+
+
+def test_levelspec_price_xor_line() -> None:
+    T.LevelSpec("breakout", "up", Decimal(1), None)
+    T.LevelSpec("breakout", "up", None, _line())
+    with pytest.raises(ValueError, match="^PSTAT-06"):
+        T.LevelSpec("breakout", "up", None, None)
+    with pytest.raises(ValueError, match="^PSTAT-06"):
+        T.LevelSpec("breakout", "up", Decimal(1), _line())
+
+
+def test_tier2_dataclasses_frozen_and_hashable() -> None:
+    sw = T.Swing.from_pivot(_pivot(), index=1)
+    pt = T.PatternPoint("p1", D, 1, Decimal(1))
+    spec = T.LevelSpec("breakout", "up", Decimal(1), None)
+    lvl = T.PatternLevel("breakout", "up", Decimal(1))
+    pts: tuple[tuple[T.ConfidenceComponent, int], ...] = (("swing_prominence", 1),)
+    cand = T.PatternCandidate(
+        "daily", "double_top", "bearish", (pt,), (_line(),), (spec,), D, 3, Decimal(1),
+        Decimal(2), pts,
+    )
+    ev = T.PatternEvent(cand, "developing", None, None, None, (lvl,), pts, "low", "high", False)
+    rec = T.PatternRecord(ev, None, None, None, None)
+    pset = T.PatternSet((ev,), (), 0, 0)
+    ctx = T.PatternContext("daily", (_bar(),), (None,), (None,), ("bullish",), (sw,), (sw,), (sw,))
+    for obj in (sw, _line(), pt, spec, lvl, cand, ev, rec, pset, ctx):
+        assert hash(obj) is not None
+        field = dataclasses.fields(obj)[0].name
+        with pytest.raises(FrozenInstanceError):
+            setattr(obj, field, None)

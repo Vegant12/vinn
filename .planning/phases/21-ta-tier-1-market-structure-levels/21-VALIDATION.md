@@ -75,7 +75,7 @@ No three consecutive tasks lack an automated command. The two checkpoint tasks s
 | Behavior | Requirement | Why Manual | Test Instructions |
 |----------|-------------|------------|-------------------|
 | Operator sign-off on `[ASSUMED]` rule/parameter values and decisions D-21-01..16 | TA-03, TA-04, TA-05 (all Tier 1) | Design choices with no external authority | 21-10 Task 1: review 21-TIER1-MEASUREMENTS.md and the policy/ta-structure.md Parameters and Decisions. **Done 2026-10-07 (operator, option veto-rule: BRK-01 vetoed; all else APPROVED).** Re-review 21-12 2026-10-07: approve-all. |
-| Live ta_pivots re-stamp and live evidence CLI | TA-23 / Pattern 8 | Needs operator-credentialed Neon DSN | 21-10 Task 3 |
+| Live ta_pivots re-stamp and live evidence CLI | TA-23 / Pattern 8 | Needs operator-credentialed Neon DSN | 21-10 Task 3 Done 2026-10-08 (operator ran): re-stamped at 1.1.1, all 7 pivot counts equal 21-10 (BBCA 318, BBRI 355, CBDK 115, PANI 358, PTRO 345, AMMN 220, RAJA 349); live BBCA evidence CLI ran with no StalePivotsError, at most 1 event per (timeframe, trigger_date, direction). Integration 3 tests PENDING: skipped, IDX_POSTGRES_TEST_DSN unset. |
 
 ## Validation Sign-Off
 

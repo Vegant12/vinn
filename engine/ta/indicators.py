@@ -14,13 +14,12 @@ import numpy as np
 import talib
 
 from engine.compute.indicators import PRICE_QUANT, RATIO_QUANT, _dec, window_52w_bounds
+from engine.ta import params
 from engine.ta.types import TimeframeBar
 
-# Hard-coded (plan 21-01's params module is same-wave); test_ta_policy_parity (plan 21-09)
-# asserts these equal params.ATR_PERIOD / VOLUME_MA_PERIOD / SMA_LONG_PERIOD.
-_ATR_PERIOD = 14
-_VOLUME_MA_PERIOD = 20
-_SMA_LONG_PERIOD = 200
+_ATR_PERIOD = params.ATR_PERIOD
+_VOLUME_MA_PERIOD = params.VOLUME_MA_PERIOD
+_SMA_LONG_PERIOD = params.SMA_LONG_PERIOD
 
 
 @dataclass(frozen=True)

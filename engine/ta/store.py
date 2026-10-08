@@ -57,8 +57,9 @@ def _validate_as_of(as_of: object) -> dt.date:
 
 def _oracle_days(conn: psycopg.Connection[Any], as_of: dt.date) -> list[dt.date]:
     lo, hi = calendar.loaded_range(conn)
-    end = min(as_of, hi)
-    return [] if end < lo else calendar.trading_days_between(conn, lo, end)
+    if as_of > hi:
+        raise ValueError(f"as_of {as_of} is beyond the loaded trading calendar (ends {hi})")
+    return [] if as_of < lo else calendar.trading_days_between(conn, lo, as_of)
 
 
 def compute_ta_pivots(

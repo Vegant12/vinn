@@ -250,8 +250,8 @@ Plans:
 Plans:
 - [x] 22-01-PLAN.md — Tier 2 contracts: output types, pattern_params.py, pattern_rules.py, policy/ta-patterns.md (D-22-01 trendline convention declared), parity test [wave 1]
 - [x] 22-02-PLAN.md — synthetic path builders (path_bars, mirror_points, spike_volumes) and the SWING-01 replay-order pin (A14) [wave 1]
-- [ ] 22-03-PLAN.md — engine/ta/swings.py (significant swings, PatternContext) and engine/ta/trendlines.py (TL-01..07), walk-forward + provisional-tail mutant, swing counts [wave 2]
-- [ ] 22-04-PLAN.md — engine/ta/pattern_confidence.py: six components, bands, Cup ceiling as the single PatternEvent constructor [wave 2]
+- [x] 22-03-PLAN.md — engine/ta/swings.py (significant swings, PatternContext) and engine/ta/trendlines.py (TL-01..07), walk-forward + provisional-tail mutant, swing counts [wave 2]
+- [x] 22-04-PLAN.md — engine/ta/pattern_confidence.py: six components, bands, Cup ceiling as the single PatternEvent constructor [wave 2]
 - [ ] 22-05-PLAN.md — operator gate on the foundation conventions (D-22-01/02/03/06/07/16) before any family [wave 3, checkpoint]
 - [ ] 22-06-PLAN.md — TA-26 report library with IMPLAUSIBLE flags and bite test (scripts/ta_pattern_report.py) [wave 3]
 - [ ] 22-07-PLAN.md — double top/bottom, head and shoulders, inverse (TA-08) [wave 4]
@@ -335,7 +335,7 @@ Plans:
 | 19. Backlog Seeds — Manual Disclosure & Quarterly De-cumulation | 7/7 | Complete    | 2026-10-06 |
 | 20. TA Foundation — Confirmed Pivots, Timeframes & Test Harness | 9/9 | Complete    | 2026-10-06 |
 | 21. TA Tier 1 — Market Structure & Levels | 12/12 | Complete    | 2026-10-08 |
-| 22. TA Tier 2 — Chart Patterns | 2/16 | In Progress|  |
+| 22. TA Tier 2 — Chart Patterns | 4/16 | In Progress|  |
 | 23. TA Tier 3 — Confirmation Signals | 0/TBD | Not started | - |
 | 24. TA Tier 4 — Setup Synthesis | 0/TBD | Not started | - |
 | 25. A2 Integration with TA Evidence | 0/TBD | Not started | - |

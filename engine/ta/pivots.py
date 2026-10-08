@@ -96,5 +96,6 @@ def pivot_rows(
         }
         for p in pivots
     ]
-    assert all(set(r) == set(TA_PIVOT_COLUMNS) for r in rows)
+    if any(set(r) != set(TA_PIVOT_COLUMNS) for r in rows):
+        raise ValueError("pivot row columns do not match TA_PIVOT_COLUMNS")
     return rows

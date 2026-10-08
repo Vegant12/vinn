@@ -108,12 +108,12 @@ Rule IDs are stable. `engine/ta/pattern_rules.py` and `engine/ta/pattern_params.
 
 | Name | Value | Rules | Status |
 |---|---|---|---|
-| `SWING_MIN_ATR_REVERSAL` | 3.0 | SWING-02, SWING-05 | ASSUMED |
-| `SWING_MIN_ATR_CONVERGING` | 2.0 | SWING-02, SWING-05 | ASSUMED |
-| `TRENDLINE_TOL_ATR` | 0.5 | TL-02, CONF-10 | ASSUMED |
-| `FLAT_SLOPE_ATR_PER_BAR` | 0.02 | TL-04, FLAG-04 | ASSUMED |
-| `MIN_SLOPE_ATR_PER_BAR` | 0.04 | TL-04 | ASSUMED |
-| `CONVERGENCE_MIN` | 0.30 | TL-06 | ASSUMED |
+| `SWING_MIN_ATR_REVERSAL` | 3.0 | SWING-02, SWING-05 | APPROVED |
+| `SWING_MIN_ATR_CONVERGING` | 2.0 | SWING-02, SWING-05 | APPROVED |
+| `TRENDLINE_TOL_ATR` | 0.5 | TL-02, CONF-10 | APPROVED |
+| `FLAT_SLOPE_ATR_PER_BAR` | 0.02 | TL-04, FLAG-04 | APPROVED |
+| `MIN_SLOPE_ATR_PER_BAR` | 0.04 | TL-04 | APPROVED |
+| `CONVERGENCE_MIN` | 0.30 | TL-06 | APPROVED |
 | `SYMMETRY_SLOPE_RATIO_MIN` | 0.5 | TRI-03 | ASSUMED |
 | `SYMMETRY_SLOPE_RATIO_MAX` | 2.0 | TRI-03 | ASSUMED |
 | `DOUBLE_SIMILARITY_ATR` | 1.0 | DBL-02, DBL-05 | ASSUMED |
@@ -179,13 +179,13 @@ Rule IDs are stable. `engine/ta/pattern_rules.py` and `engine/ta/pattern_params.
 
 ## Decisions
 
-- **D-22-01**: (trendline convention, TA-14, research A3): a boundary line passes through exactly two anchors, the FIRST and the LAST same-kind swing of the pattern window (not the two most extreme, not a regression); intermediate same-kind swings must be contained within TRENDLINE_TOL_ATR x reference ATR or the candidate is rejected without re-fitting; lines live in (bar index, price) space of the timeframe's own bars; slope is measured in reference-ATR per bar; price is linear on the adjusted basis; only engine/ta/trendlines.py constructs a line. Rules TL-01..TL-07. [ASSUMED, pending operator sign-off]
-- **D-22-02**: (swing significance, research A1/A2, Open Q1): chart patterns anchor on an ATR zigzag over the SAME confirmed k=2 pivots (no second detector), at two declared scales (reversal 3.0 ATR, converging 2.0 ATR), split into an append-only settled prefix and a provisional tail that is never an anchor. Flags, pennants and the cup's right rim and handle use raw confirmed pivots, which never change once confirmed. Tier 1 zones keep using raw pivots, so pattern anchors and zone anchors are different swing sets and A2 (Phase 25) must not conflate them. Planning-time measurement: BBCA daily 225 raw pivots -> 91/45/23 swings at 2x/3x/4x ATR; weekly 58 -> 21/15/4. [ASSUMED, pending operator sign-off]
-- **D-22-03**: (replay order, research A14): pivots are processed in confirmation order (confirmed_date, then high before low). Because confirmed_date is the close of the bar FRACTAL_K bars after the pivot bar in the same timeframe, this equals formation order; plan 22-02 pins it with a test on every committed fixture. [ASSUMED, pending operator sign-off]
+- **D-22-01**: (trendline convention, TA-14, research A3): a boundary line passes through exactly two anchors, the FIRST and the LAST same-kind swing of the pattern window (not the two most extreme, not a regression); intermediate same-kind swings must be contained within TRENDLINE_TOL_ATR x reference ATR or the candidate is rejected without re-fitting; lines live in (bar index, price) space of the timeframe's own bars; slope is measured in reference-ATR per bar; price is linear on the adjusted basis; only engine/ta/trendlines.py constructs a line. Rules TL-01..TL-07. [APPROVED 2026-10-08]
+- **D-22-02**: (swing significance, research A1/A2, Open Q1): chart patterns anchor on an ATR zigzag over the SAME confirmed k=2 pivots (no second detector), at two declared scales (reversal 3.0 ATR, converging 2.0 ATR), split into an append-only settled prefix and a provisional tail that is never an anchor. Flags, pennants and the cup's right rim and handle use raw confirmed pivots, which never change once confirmed. Tier 1 zones keep using raw pivots, so pattern anchors and zone anchors are different swing sets and A2 (Phase 25) must not conflate them. Planning-time measurement: BBCA daily 225 raw pivots -> 91/45/23 swings at 2x/3x/4x ATR; weekly 58 -> 21/15/4. [APPROVED 2026-10-08]
+- **D-22-03**: (replay order, research A14): pivots are processed in confirmation order (confirmed_date, then high before low). Because confirmed_date is the close of the bar FRACTAL_K bars after the pivot bar in the same timeframe, this equals formation order; plan 22-02 pins it with a test on every committed fixture. [APPROVED 2026-10-08]
 - **D-22-04**: (confirmation, research A4): confirmed = first close beyond the breakout/neckline level by more than PATTERN_CONFIRM_MARGIN_ATR x reference ATR, strictly after the creation bar. Volume never gates confirmation; breakout-bar vol_ratio is a confidence component only. Volume confirmation proper is Phase 23 (TA-15). [ASSUMED, pending operator sign-off]
 - **D-22-05**: (invalidation boundary, research A5): invalidated = a close beyond the family's structural invalidation level at any time before retirement, before or after confirmation; after confirmation the invalidation level is frozen at its confirmation-bar value. A close back through the breakout level that does not reach the invalidation level is failed-breakout territory and belongs to Phase 23 (TA-17). [ASSUMED, pending operator sign-off]
-- **D-22-06**: (confidence, research A6, TA-12): six named components with integer points (max 10), ordinal band high >= 8, medium >= 5, else low; never a percentage. A developing pattern scores 0 on breakout_volume, so it reaches high only when every other component is at its maximum. [ASSUMED, pending operator sign-off]
-- **D-22-07**: (cup ceiling, research A7, TA-11): cup_and_handle never exceeds medium. The ceiling is applied in exactly one module, engine/ta/pattern_confidence.py, which is also the only module that constructs a PatternEvent. Component maxima are not altered for the cup (one component vocabulary across families). Every event exposes confidence_ceiling and ceiling_applied so Phase 24 can refuse a cup-only high-confidence setup. [ASSUMED, pending operator sign-off]
+- **D-22-06**: (confidence, research A6, TA-12): six named components with integer points (max 10), ordinal band high >= 8, medium >= 5, else low; never a percentage. A developing pattern scores 0 on breakout_volume, so it reaches high only when every other component is at its maximum. [APPROVED 2026-10-08]
+- **D-22-07**: (cup ceiling, research A7, TA-11): cup_and_handle never exceeds medium. The ceiling is applied in exactly one module, engine/ta/pattern_confidence.py, which is also the only module that constructs a PatternEvent. Component maxima are not altered for the cup (one component vocabulary across families). Every event exposes confidence_ceiling and ceiling_applied so Phase 24 can refuse a cup-only high-confidence setup. [APPROVED 2026-10-08]
 - **D-22-08**: (candidate scheduling, research A9): a candidate is evaluated once, at the bar on whose close its last anchor becomes known; identity is (family, timeframe, anchor formation dates); status is replayed bar by bar. At most one developing triangle-or-wedge and one developing flag-or-pennant instance per timeframe; one cup per left rim. [ASSUMED, pending operator sign-off]
 - **D-22-09**: (persistence and version, research A10): patterns are computed on demand and never persisted (no dual-write; D-21-01 precedent). TA_ENGINE_VER moves 1.1.1 -> 1.2.0 in plan 22-12 when patterns join the evidence (minor: outputs added). Re-stamping live ta_pivots is an operator step in plan 22-15. [ASSUMED, pending operator sign-off]
 - **D-22-10**: (separate files): Tier 2 rules, parameters and policy live in pattern_rules.py, pattern_params.py and policy/ta-patterns.md so the Tier 1 parity test (34 rules, 29 params) is untouched. [ASSUMED, pending operator sign-off]
@@ -194,7 +194,7 @@ Rule IDs are stable. `engine/ta/pattern_rules.py` and `engine/ta/pattern_params.
 - **D-22-13**: (timeframes, Open Q4): every family runs on daily, weekly and monthly; monthly is expected to be mostly empty, and no threshold is tuned to monthly. [ASSUMED, pending operator sign-off]
 - **D-22-14**: (instrumentation, research A8): the firing-rate report flags IMPLAUSIBLE when one family is active on more than PATTERN_ACTIVE_SHARE_MAX = 0.12 of the last 250 bars of a ticker and timeframe, or any family on more than ANY_PATTERN_ACTIVE_SHARE_MAX = 0.50. Both caps live in scripts/ta_pattern_report.py and are mirrored in the policy's Instrumentation section. A threshold edit after the first measurement requires a TA_ENGINE_VER bump and a sensitivity-grid entry. [ASSUMED, pending operator sign-off]
 - **D-22-15**: (measured move): Phase 22 emits only the raw pattern height as a fact; measured-move zones are Phase 24 (TA-21). [ASSUMED, pending operator sign-off]
-- **D-22-16**: (cup right rim and handle on raw pivots): a shallow handle rarely moves price 3 ATR, so the right rim would almost never settle as a reversal-scale swing. The right rim and handle low are therefore raw confirmed pivots (immutable once confirmed), while the left rim and cup low are settled reversal-scale swings. [ASSUMED, pending operator sign-off]
+- **D-22-16**: (cup right rim and handle on raw pivots): a shallow handle rarely moves price 3 ATR, so the right rim would almost never settle as a reversal-scale swing. The right rim and handle low are therefore raw confirmed pivots (immutable once confirmed), while the left rim and cup low are settled reversal-scale swings. [APPROVED 2026-10-08]
 
 ## Instrumentation
 
@@ -219,3 +219,7 @@ The caps live in scripts/ta_pattern_report.py; a flagged family is evidence the 
 - Measured-move zones, setups, scenarios and the composite score (Phase 24).
 - A2 and MCP exposure (Phase 25).
 - The screener (Phase 27).
+
+## Foundation sign-off
+
+2026-10-08, option `approve-foundation` (operator reply: "approve-foundation (Recommended)"). Approved: parameters SWING_MIN_ATR_REVERSAL, SWING_MIN_ATR_CONVERGING, TRENDLINE_TOL_ATR, FLAT_SLOPE_ATR_PER_BAR, MIN_SLOPE_ATR_PER_BAR, CONVERGENCE_MIN; decisions D-22-01, D-22-02, D-22-03, D-22-06, D-22-07, D-22-16. All other decisions and parameters stay ASSUMED until plan 22-15.

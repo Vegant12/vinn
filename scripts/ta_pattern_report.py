@@ -3,14 +3,17 @@
 RESEARCH Pitfall 6: a family active on an implausible share of ticker-days is a threshold bug,
 not a finding. Reads committed fixtures only (no DB, no network). Evidence only, never a rating.
 
-This module is a library: the CLI that runs the real detector lives in plan 22-14.
+`main` runs the real detector (engine.ta.patterns.detect_patterns) over the committed deep fixtures.
 """
 from __future__ import annotations
 
+import argparse
 import datetime as dt
+import sys
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from decimal import Decimal
+from pathlib import Path
 from typing import Final
 from unittest import mock
 
@@ -18,6 +21,7 @@ from engine.compute.adjust import AdjustedBar
 from engine.compute.version import TA_ENGINE_VER
 from engine.ta import pattern_params
 from engine.ta.indicators import TimeframeIndicators, compute_tf_indicators
+from engine.ta.patterns import detect_patterns
 from engine.ta.pivots import confirmed_as_of, detect_pivots
 from engine.ta.structure import analyze_structure
 from engine.ta.swings import pattern_context, settled_by
@@ -32,7 +36,9 @@ from engine.ta.types import (
     TimeframeBar,
     Trend,
 )
+from engine.tests.ta_fixtures import deep_fixture_paths, load_deep_fixture
 
+DEFAULT_OUT = ".planning/phases/22-ta-tier-2-chart-patterns/22-PATTERN-MEASUREMENTS.md"
 WINDOW = 250
 PATTERN_ACTIVE_SHARE_MAX = Decimal("0.12")       # mirrored in policy/ta-patterns.md (D-22-14)
 ANY_PATTERN_ACTIVE_SHARE_MAX = Decimal("0.50")   # mirrored in policy/ta-patterns.md (D-22-14)
@@ -338,3 +344,35 @@ def build_sensitivity(
             "",
         ]
     )
+
+
+def main(argv: Sequence[str]) -> int:
+    parser = argparse.ArgumentParser(prog="python -m scripts.ta_pattern_report")
+    parser.add_argument("--out", default=DEFAULT_OUT)
+    parser.add_argument("--sensitivity", action="store_true")
+    parser.add_argument(
+        "--extra-fixtures",
+        type=Path,
+        default=None,
+        help="directory of additional *_5y.json fixtures "
+        "(e.g. operator-captured PANI/PTRO/AMMN/RAJA); not committed",
+    )
+    args = parser.parse_args(list(argv)[1:])
+    paths = list(deep_fixture_paths())
+    if args.extra_fixtures is not None:
+        paths += sorted(args.extra_fixtures.glob("*_5y.json"))
+    fixtures = [load_deep_fixture(p) for p in paths]
+    report = build_report(fixtures, detector=detect_patterns)
+    if args.sensitivity:
+        report = (
+            report.rstrip("\n") + "\n\n" + build_sensitivity(fixtures, detector=detect_patterns)
+        )
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(report, encoding="utf-8")
+    print(f"wrote {out}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))

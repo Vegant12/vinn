@@ -11,6 +11,7 @@ import pytest
 
 from engine.ta import pattern_params
 from engine.ta.pattern_confidence import build_event
+from engine.ta.patterns import detect_patterns
 from engine.ta.types import (
     PATTERN_FAMILIES,
     TEXTBOOK_BIAS,
@@ -170,3 +171,40 @@ def test_policy_mirrors_report_caps() -> None:
         match = re.search(rf"`{name}` = ([0-9.]+)", policy)
         assert match is not None, name
         assert Decimal(match.group(1)) == getattr(ta_pattern_report, name)
+
+
+def test_main_writes_report(tmp_path: Path) -> None:
+    out = tmp_path / "r.md"
+    assert ta_pattern_report.main(["prog", "--out", str(out)]) == 0
+    text = out.read_text("utf-8")
+    for token in (
+        "BBCA", "BBRI", "CBDK", "## Swings", "## Patterns", "## Any pattern",
+        "## Family totals", "## Flags", "TA_ENGINE_VER: 1.2.0",
+    ):
+        assert token in text, token
+    assert "## Sensitivity" not in text
+
+
+def test_real_detector_runs_under_budget() -> None:
+    start = time.monotonic()
+    ta_pattern_report.build_report(_fixture(), detector=detect_patterns)
+    assert time.monotonic() - start < 30
+
+
+def test_extra_fixtures_adds_one(tmp_path: Path) -> None:
+    from engine.tests.ta_fixtures import deep_fixture_paths
+
+    base = tmp_path / "base.md"
+    ta_pattern_report.main(["prog", "--out", str(base)])
+    extra = tmp_path / "extra"
+    extra.mkdir()
+    src = next(p for p in deep_fixture_paths() if p.name.startswith("bbca"))
+    (extra / "zzzz_5y.json").write_bytes(src.read_bytes())
+    out = tmp_path / "e.md"
+    ta_pattern_report.main(["prog", "--out", str(out), "--extra-fixtures", str(extra)])
+
+    def count(path: Path) -> int:
+        block = path.read_text("utf-8").split("Fixture windows:", 1)[1].split("Parameters", 1)[0]
+        return sum(1 for ln in block.splitlines() if ln.startswith("- "))
+
+    assert count(out) == count(base) + 1

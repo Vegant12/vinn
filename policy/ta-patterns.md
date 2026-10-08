@@ -109,7 +109,7 @@ Rule IDs are stable. `engine/ta/pattern_rules.py` and `engine/ta/pattern_params.
 | Name | Value | Rules | Status |
 |---|---|---|---|
 | `SWING_MIN_ATR_REVERSAL` | 3.0 | SWING-02, SWING-05 | APPROVED |
-| `SWING_MIN_ATR_CONVERGING` | 2.0 | SWING-02, SWING-05 | ASSUMED |
+| `SWING_MIN_ATR_CONVERGING` | 3.0 | SWING-02, SWING-05 | ASSUMED |
 | `TRENDLINE_TOL_ATR` | 0.5 | TL-02, CONF-10 | APPROVED |
 | `FLAT_SLOPE_ATR_PER_BAR` | 0.02 | TL-04, FLAG-04 | APPROVED |
 | `MIN_SLOPE_ATR_PER_BAR` | 0.04 | TL-04 | APPROVED |

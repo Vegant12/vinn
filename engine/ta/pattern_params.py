@@ -14,7 +14,7 @@ from typing import Final
 from engine.ta.types import Timeframe
 
 SWING_MIN_ATR_REVERSAL: Final = Decimal("3.0")  # SWING-02, SWING-05
-SWING_MIN_ATR_CONVERGING: Final = Decimal("2.0")  # SWING-02, SWING-05
+SWING_MIN_ATR_CONVERGING: Final = Decimal("3.0")  # SWING-02, SWING-05
 TRENDLINE_TOL_ATR: Final = Decimal("0.5")  # TL-02, CONF-10
 FLAT_SLOPE_ATR_PER_BAR: Final = Decimal("0.02")  # TL-04, FLAG-04
 MIN_SLOPE_ATR_PER_BAR: Final = Decimal("0.04")  # TL-04

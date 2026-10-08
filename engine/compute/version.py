@@ -93,4 +93,6 @@ RATIO_ENGINE_VER = "1.1.0"
 # 1.2.0 (Phase 22 / TA-08..TA-14): Tier 2 chart patterns added to the evidence -- 13 families,
 # lifecycle, decomposable confidence, conflicts (minor: outputs added; pivots and Tier 1 outputs
 # unchanged).
-TA_ENGINE_VER = "1.2.0"
+# 1.2.1 (Phase 22 / 22-16, firing-review gap closure): operator-approved value
+# SWING_MIN_ATR_CONVERGING 2.0->3.0 (patch: numeric correction to existing pattern outputs).
+TA_ENGINE_VER = "1.2.1"

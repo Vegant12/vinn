@@ -3,7 +3,10 @@
 """
 from __future__ import annotations
 
+import ast
+import inspect
 import re
+from collections.abc import Callable
 from decimal import Decimal
 from pathlib import Path
 
@@ -12,6 +15,7 @@ import pytest
 from engine.ta import params, pattern_params, pattern_rules, rules
 from engine.tests.test_ta_policy_parity import (
     NAME_RE,
+    missing_markers,
     param_mismatches,
     parse_params,
     parse_rules,
@@ -118,3 +122,104 @@ def test_policy_structure() -> None:
         assert f"**D-22-{n:02d}**" in text
     assert "`PATTERN_ACTIVE_SHARE_MAX` = 0.12" in text
     assert "`ANY_PATTERN_ACTIVE_SHARE_MAX` = 0.50" in text
+
+
+# ---------------------------------------------------------------------------------------------
+# Plan 22-14: rule -> code marker -> test coverage, and no hidden tunables.
+# ---------------------------------------------------------------------------------------------
+
+PATTERN_MODULES = (
+    "swings", "trendlines", "patterns_reversal", "patterns_converging", "patterns_flags",
+    "patterns_cup", "pattern_confidence", "patterns",
+)
+TESTS_DIR = Path(__file__).resolve().parent
+
+
+def test_every_pattern_rule_marked_in_its_module() -> None:
+    by_module: dict[str, list[str]] = {}
+    for rule_id in pattern_rules.PATTERN_RULES:
+        by_module.setdefault(
+            pattern_rules.PATTERN_RULE_MODULES[rule_id.split("-")[0]], []
+        ).append(rule_id)
+    missing: list[str] = []
+    for rel, ids in by_module.items():
+        text = (REPO_ROOT / rel).read_text("utf-8")
+        missing += [f"{rel}: {r}" for r in missing_markers(ids, text)]
+    assert missing == []
+
+
+def test_every_pattern_rule_has_a_test() -> None:
+    skip = {"test_ta_policy_parity.py", "test_ta_pattern_policy_parity.py"}
+    texts = [
+        p.read_text("utf-8") for p in sorted(TESTS_DIR.glob("test_ta_*.py")) if p.name not in skip
+    ]
+    untested = [
+        r for r in pattern_rules.PATTERN_RULES
+        if not any(re.search(rf'"""{re.escape(r)}(?!\d)', t) for t in texts)
+    ]
+    assert untested == []
+
+
+def test_no_fractional_literals_in_pattern_modules() -> None:
+    offenders: list[str] = []
+    for name in PATTERN_MODULES:
+        path = REPO_ROOT / "engine" / "ta" / f"{name}.py"
+        tree = ast.parse(path.read_text("utf-8"))
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id == "Decimal"
+                and node.args
+                and isinstance(node.args[0], ast.Constant)
+                and isinstance(node.args[0].value, str)
+                and re.fullmatch(r"\d+\.\d+", node.args[0].value)
+            ):
+                offenders.append(f"{name}.py:{node.lineno} Decimal({node.args[0].value!r})")
+            if (
+                isinstance(node, ast.Assign)
+                and isinstance(node.value, ast.Constant)
+                and isinstance(node.value.value, float)
+            ):
+                for target in node.targets:
+                    if isinstance(target, ast.Name) and NAME_RE.match(target.id):
+                        offenders.append(f"{name}.py:{node.lineno} {target.id} = float")
+    assert offenders == []
+
+
+def test_pattern_public_signatures_have_no_tunables() -> None:
+    from engine.ta import (
+        pattern_confidence,
+        patterns,
+        patterns_converging,
+        patterns_cup,
+        patterns_flags,
+        patterns_reversal,
+        swings,
+        trendlines,
+    )
+
+    expected: dict[Callable[..., object], list[str]] = {
+        swings.raw_swings: ["tf_bars", "pivots"],
+        swings.significant_swings: ["raw", "atr14", "scale"],
+        swings.pattern_context: ["tf_bars", "pivots", "ind", "trend_by_bar", "timeframe"],
+        trendlines.line_through: ["first", "last"],
+        trendlines.contained: ["line", "swings", "side", "atr_ref"],
+        trendlines.converges: ["upper", "lower", "start_index", "end_index"],
+        trendlines.slope_class: ["slope"],
+        patterns_reversal.detect_reversal: ["ctx", "c"],
+        patterns_converging.detect_converging: ["ctx", "c"],
+        patterns_flags.detect_flags: ["ctx", "c"],
+        patterns_cup.detect_cup: ["ctx", "c"],
+        patterns_converging.classify_geometry: ["upper_slope", "lower_slope"],
+        pattern_confidence.compose: ["family", "points"],
+        pattern_confidence.build_event: [
+            "candidate", "status", "confirmed_on", "confirmed_side", "invalidated_on",
+            "levels", "breakout_points",
+        ],
+        patterns.detect_patterns: ["ctx"],
+        patterns.pattern_set: ["records", "ctx"],
+        patterns.pattern_evidence: ["tf_bars", "pivots", "ind", "trend_by_bar", "timeframe"],
+    }
+    for fn, names in expected.items():
+        assert list(inspect.signature(fn).parameters) == names, fn.__name__

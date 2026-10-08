@@ -59,6 +59,13 @@ def test_tl_03_tl_05_level_at_exact_and_index_only() -> None:
     assert level_at(other_dates, 25) == level_at(line, 25)
 
 
+def test_tl_05_projection_extends_beyond_and_before_anchors() -> None:
+    """TL-05 a line's level at bar j is the straight-line projection from its two anchors."""
+    line = TrendLine(10, Decimal(100), 20, Decimal(120))
+    assert level_at(line, 30) == Decimal(140)
+    assert level_at(line, 5) == Decimal(90)
+
+
 @pytest.mark.parametrize(
     ("per_bar", "slope", "cls"),
     [

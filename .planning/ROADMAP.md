@@ -234,7 +234,7 @@ Plans:
 - [x] 21-09-PLAN.md — end-to-end evidence walk-forward, rule->code->test coverage, firing-rate measurement report [wave 5]
 - [x] 21-10-PLAN.md — operator sign-off of [ASSUMED] decisions/parameters; live ta_pivots re-stamp [wave 6, checkpoint]
 - [x] 21-11-PLAN.md — gap closure: BRK-01 de-bounce (BRK-09 re-arm hysteresis, BRK-10 same-bar collapse, REARM_MARGIN_ATR), TA_ENGINE_VER 1.1.1, measurements + sensitivity grid [wave 7]
-- [ ] 21-12-PLAN.md — gap closure: operator re-review of BRK-01/09/10 and deferred parameters, live ta_pivots re-stamp, evidence integration tests [wave 8, checkpoint]
+- [x] 21-12-PLAN.md — gap closure: operator re-review of BRK-01/09/10 and deferred parameters, live ta_pivots re-stamp, evidence integration tests [wave 8, checkpoint]
 
 ### Phase 22: TA Tier 2 — Chart Patterns
 **Goal**: Thirteen chart-pattern families detected with explicit numeric validation criteria rather than shape similarity, each carrying decomposable confidence, lifecycle status and an invalidation level — with instrumentation that makes a miscalibrated detector visible rather than silently accepted.
@@ -317,7 +317,7 @@ Plans:
 | 18. Reflection & Lessons Agent | 8/8 | Complete    | 2026-10-03 |
 | 19. Backlog Seeds — Manual Disclosure & Quarterly De-cumulation | 7/7 | Complete    | 2026-10-06 |
 | 20. TA Foundation — Confirmed Pivots, Timeframes & Test Harness | 9/9 | Complete    | 2026-10-06 |
-| 21. TA Tier 1 — Market Structure & Levels | 11/12 | In Progress|  |
+| 21. TA Tier 1 — Market Structure & Levels | 12/12 | Complete   | 2026-10-08 |
 | 22. TA Tier 2 — Chart Patterns | 0/TBD | Not started | - |
 | 23. TA Tier 3 — Confirmation Signals | 0/TBD | Not started | - |
 | 24. TA Tier 4 — Setup Synthesis | 0/TBD | Not started | - |

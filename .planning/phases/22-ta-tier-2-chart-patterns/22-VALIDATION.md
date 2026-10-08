@@ -1,9 +1,9 @@
 ---
 phase: 22
 slug: ta-tier-2-chart-patterns
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: partial
+nyquist_compliant: true
+wave_0_complete: true
 created: 2026-10-08
 ---
 
@@ -31,36 +31,36 @@ created: 2026-10-08
 
 | Req | Behavior | Test Type | Automated Command | Status |
 |-----|----------|-----------|-------------------|--------|
-| TA-08 | Reversal patterns detect/reject | unit | `pytest engine/tests/test_ta_patterns_reversal.py` | ⬜ pending |
-| TA-09 | Triangles/flags/pennant, exclusive geometry | unit+generated | `pytest engine/tests/test_ta_patterns_converging.py engine/tests/test_ta_patterns_flags.py` | ⬜ pending |
-| TA-10 | Wedges | unit | `pytest engine/tests/test_ta_patterns_converging.py -k wedge` | ⬜ pending |
-| TA-11 | Cup ceiling never `high` | property+mutant | `pytest engine/tests/test_ta_patterns_cup.py engine/tests/test_ta_pattern_confidence.py` | ⬜ pending |
-| TA-12 | Decomposable confidence | unit | `pytest engine/tests/test_ta_pattern_confidence.py` | ⬜ pending |
-| TA-13 | Lifecycle, levels | unit | `pytest engine/tests/test_ta_patterns_lifecycle.py` | ⬜ pending |
-| TA-14 | Trendline convention in policy == code | parity+scan | `pytest engine/tests/test_ta_pattern_policy_parity.py engine/tests/test_ta_trendlines.py` | ⬜ pending |
-| TA-25 | Fixture matrix coverage | fixture-matrix | `pytest engine/tests/test_ta_patterns_lifecycle.py -k matrix` | ⬜ pending |
-| TA-26 | Firing-rate report + IMPLAUSIBLE bite | smoke+bite | `pytest engine/tests/test_ta_pattern_report.py` | ⬜ pending |
-| TA-08..14 | Future-invariance, mutants | walk-forward | `pytest engine/tests/test_ta_patterns_walk_forward.py` | ⬜ pending |
+| TA-08 | Reversal patterns detect/reject | unit | `pytest engine/tests/test_ta_patterns_reversal.py` | ✅ green |
+| TA-09 | Triangles/flags/pennant, exclusive geometry | unit+generated | `pytest engine/tests/test_ta_patterns_converging.py engine/tests/test_ta_patterns_flags.py` | ✅ green |
+| TA-10 | Wedges | unit | `pytest engine/tests/test_ta_patterns_converging.py -k wedge` | ✅ green |
+| TA-11 | Cup ceiling never `high` | property+mutant | `pytest engine/tests/test_ta_patterns_cup.py engine/tests/test_ta_pattern_confidence.py` | ✅ green |
+| TA-12 | Decomposable confidence | unit | `pytest engine/tests/test_ta_pattern_confidence.py` | ✅ green |
+| TA-13 | Lifecycle, levels | unit | `pytest engine/tests/test_ta_patterns_lifecycle.py` | ✅ green |
+| TA-14 | Trendline convention in policy == code | parity+scan | `pytest engine/tests/test_ta_pattern_policy_parity.py engine/tests/test_ta_trendlines.py` | ✅ green |
+| TA-25 | Fixture matrix coverage | fixture-matrix | `pytest engine/tests/test_ta_patterns_lifecycle.py -k matrix` | ✅ green |
+| TA-26 | Firing-rate report + IMPLAUSIBLE bite | smoke+bite | `pytest engine/tests/test_ta_pattern_report.py` | ✅ green |
+| TA-08..14 | Future-invariance, mutants | walk-forward | `pytest engine/tests/test_ta_patterns_walk_forward.py` | ✅ green |
 
 ## Wave 0 Requirements
 
-- [ ] `engine/tests/ta_fixtures.py` — Tier 2 synthetic builders
-- [ ] Measure swing/candidate counts on BBCA/BBRI/CBDK before freezing params
-- [ ] Pinning test for replay order (A14)
-- [ ] `policy/ta-patterns.md`, `pattern_rules.py`, `pattern_params.py` skeletons + parity test
-- [ ] `scripts/ta_pattern_report.py` skeleton + flag-bite test
+- [x] `engine/tests/ta_fixtures.py` — Tier 2 synthetic builders
+- [x] Measure swing/candidate counts on BBCA/BBRI/CBDK before freezing params
+- [x] Pinning test for replay order (A14)
+- [x] `policy/ta-patterns.md`, `pattern_rules.py`, `pattern_params.py` skeletons + parity test
+- [x] `scripts/ta_pattern_report.py` skeleton + flag-bite test
 
 ## Manual-Only Verifications
 
 | Behavior | Requirement | Why Manual | Test Instructions |
 |----------|-------------|------------|-------------------|
-| Operator sign-off on trendline convention (D-22-01) and thresholds | TA-14, TA-26 | Parameters are design proposals | Review measurements doc; approve or veto families |
+| Operator sign-off on trendline convention (D-22-01) and thresholds | TA-14, TA-26 | Parameters are design proposals | Review measurements doc; approve or veto families. Signed off 2026-10-08 by operator, option change-values (SWING_MIN_ATR_CONVERGING 2.0 -> 3.0 pending in 22-16) |
 
 ## Validation Sign-Off
 
-- [ ] All tasks have automated verify or Wave 0 dependencies
-- [ ] No 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have automated verify or Wave 0 dependencies
+- [x] No 3 consecutive tasks without automated verify
+- [x] Wave 0 covers all MISSING references
+- [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** partial 2026-10-08: SWING_MIN_ATR_CONVERGING change and 6 IMPLAUSIBLE flags pending plan 22-16; live Neon re-stamp (22-15 Task 3) pending operator

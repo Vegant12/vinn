@@ -109,91 +109,91 @@ Rule IDs are stable. `engine/ta/pattern_rules.py` and `engine/ta/pattern_params.
 | Name | Value | Rules | Status |
 |---|---|---|---|
 | `SWING_MIN_ATR_REVERSAL` | 3.0 | SWING-02, SWING-05 | APPROVED |
-| `SWING_MIN_ATR_CONVERGING` | 2.0 | SWING-02, SWING-05 | APPROVED |
+| `SWING_MIN_ATR_CONVERGING` | 2.0 | SWING-02, SWING-05 | ASSUMED |
 | `TRENDLINE_TOL_ATR` | 0.5 | TL-02, CONF-10 | APPROVED |
 | `FLAT_SLOPE_ATR_PER_BAR` | 0.02 | TL-04, FLAG-04 | APPROVED |
 | `MIN_SLOPE_ATR_PER_BAR` | 0.04 | TL-04 | APPROVED |
 | `CONVERGENCE_MIN` | 0.30 | TL-06 | APPROVED |
-| `SYMMETRY_SLOPE_RATIO_MIN` | 0.5 | TRI-03 | ASSUMED |
-| `SYMMETRY_SLOPE_RATIO_MAX` | 2.0 | TRI-03 | ASSUMED |
-| `DOUBLE_SIMILARITY_ATR` | 1.0 | DBL-02, DBL-05 | ASSUMED |
-| `REVERSAL_MIN_SPAN_BARS_DAILY` | 10 | DBL-03, HS-03, CONF-06 | ASSUMED |
-| `REVERSAL_MIN_SPAN_BARS_WEEKLY` | 5 | DBL-03, HS-03, CONF-06 | ASSUMED |
-| `REVERSAL_MIN_SPAN_BARS_MONTHLY` | 3 | DBL-03, HS-03, CONF-06 | ASSUMED |
-| `PATTERN_MAX_SPAN_BARS_DAILY` | 130 | DBL-03, HS-03, TRI-02, CONF-06 | ASSUMED |
-| `PATTERN_MAX_SPAN_BARS_WEEKLY` | 52 | DBL-03, HS-03, TRI-02, CONF-06 | ASSUMED |
-| `PATTERN_MAX_SPAN_BARS_MONTHLY` | 24 | DBL-03, HS-03, TRI-02, CONF-06 | ASSUMED |
-| `HS_HEAD_PROMINENCE_ATR` | 1.0 | HS-02 | ASSUMED |
-| `HS_SHOULDER_TOL_ATR` | 1.5 | HS-02, HS-05 | ASSUMED |
-| `NECKLINE_MAX_SLOPE_ATR_PER_BAR` | 0.15 | HS-03 | ASSUMED |
-| `TRIANGLE_MIN_BARS_DAILY` | 21 | TRI-02, CONF-06 | ASSUMED |
-| `TRIANGLE_MIN_BARS_WEEKLY` | 10 | TRI-02, CONF-06 | ASSUMED |
-| `TRIANGLE_MIN_BARS_MONTHLY` | 6 | TRI-02, CONF-06 | ASSUMED |
-| `POLE_MIN_ATR` | 5.0 | FLAG-01 | ASSUMED |
-| `POLE_MAX_BARS_DAILY` | 10 | FLAG-01 | ASSUMED |
-| `POLE_MAX_BARS_WEEKLY` | 6 | FLAG-01 | ASSUMED |
-| `POLE_MAX_BARS_MONTHLY` | 4 | FLAG-01 | ASSUMED |
-| `FLAG_MIN_BARS_DAILY` | 5 | FLAG-03, CONF-06 | ASSUMED |
-| `FLAG_MIN_BARS_WEEKLY` | 4 | FLAG-03, CONF-06 | ASSUMED |
-| `FLAG_MIN_BARS_MONTHLY` | 4 | FLAG-03, CONF-06 | ASSUMED |
-| `FLAG_MAX_BARS_DAILY` | 20 | FLAG-03, CONF-06 | ASSUMED |
-| `FLAG_MAX_BARS_WEEKLY` | 9 | FLAG-03, CONF-06 | ASSUMED |
-| `FLAG_MAX_BARS_MONTHLY` | 5 | FLAG-03, CONF-06 | ASSUMED |
-| `FLAG_POLE_BARS_MULTIPLE` | 3 | FLAG-03 | ASSUMED |
-| `FLAG_MAX_RETRACE` | 0.50 | FLAG-03 | ASSUMED |
-| `FLAG_PARALLEL_TOL_ATR_PER_BAR` | 0.03 | FLAG-04 | ASSUMED |
-| `CUP_MIN_BARS_DAILY` | 30 | CUP-02, CONF-06 | ASSUMED |
-| `CUP_MIN_BARS_WEEKLY` | 7 | CUP-02, CONF-06 | ASSUMED |
-| `CUP_MIN_BARS_MONTHLY` | 6 | CUP-02, CONF-06 | ASSUMED |
-| `CUP_MAX_BARS_DAILY` | 325 | CUP-02, CONF-06 | ASSUMED |
-| `CUP_MAX_BARS_WEEKLY` | 65 | CUP-02, CONF-06 | ASSUMED |
-| `CUP_MAX_BARS_MONTHLY` | 15 | CUP-02, CONF-06 | ASSUMED |
-| `CUP_RIM_TOL_ATR` | 1.5 | CUP-02, CUP-06 | ASSUMED |
-| `CUP_DEPTH_PCT_MIN` | 12 | CUP-02 | ASSUMED |
-| `CUP_DEPTH_PCT_MAX` | 50 | CUP-02 | ASSUMED |
-| `CUP_DWELL_MIN_BARS_DAILY` | 5 | CUP-03 | ASSUMED |
-| `CUP_DWELL_MIN_BARS_WEEKLY` | 3 | CUP-03 | ASSUMED |
-| `CUP_DWELL_MIN_BARS_MONTHLY` | 2 | CUP-03 | ASSUMED |
-| `CUP_DWELL_BAND_PCT` | 3 | CUP-03 | ASSUMED |
-| `CUP_HANDLE_MAX_DEPTH_FRAC` | 0.33 | CUP-04 | ASSUMED |
-| `CUP_HANDLE_MAX_DURATION_FRAC` | 0.33 | CUP-04 | ASSUMED |
-| `PATTERN_CONFIRM_MARGIN_ATR` | 0.25 | PSTAT-02, PSTAT-07 | ASSUMED |
-| `PATTERN_MAX_AGE_BARS_DAILY` | 60 | PSTAT-05 | ASSUMED |
-| `PATTERN_MAX_AGE_BARS_WEEKLY` | 26 | PSTAT-05 | ASSUMED |
-| `PATTERN_MAX_AGE_BARS_MONTHLY` | 12 | PSTAT-05 | ASSUMED |
-| `PATTERN_REPORT_BARS_DAILY` | 20 | PAT-07 | ASSUMED |
-| `PATTERN_REPORT_BARS_WEEKLY` | 8 | PAT-07 | ASSUMED |
-| `PATTERN_REPORT_BARS_MONTHLY` | 4 | PAT-07 | ASSUMED |
-| `MAX_PATTERNS_REPORTED` | 6 | PAT-07 | ASSUMED |
-| `CONF_MOVE_HIGH_ATR` | 6.0 | CONF-05 | ASSUMED |
-| `CONF_MOVE_LOW_ATR` | 4.0 | CONF-05 | ASSUMED |
-| `CONF_SIMILARITY_TIGHT_FRAC` | 0.33 | CONF-09 | ASSUMED |
-| `CONF_SIMILARITY_LOOSE_FRAC` | 0.67 | CONF-09 | ASSUMED |
-| `CONF_TOUCH_MIN_COUNT` | 3 | CONF-10 | ASSUMED |
-| `CONF_RETRACE_SHALLOW_FRAC` | 0.25 | FLAG-07 | ASSUMED |
-| `CONF_RETRACE_MODERATE_FRAC` | 0.38 | FLAG-07 | ASSUMED |
-| `CONF_VOL_RATIO_HIGH` | 2.0 | CONF-08 | ASSUMED |
-| `CONF_VOL_RATIO_LOW` | 1.5 | CONF-08 | ASSUMED |
-| `CONF_HIGH_MIN_POINTS` | 8 | CONF-03 | ASSUMED |
-| `CONF_MEDIUM_MIN_POINTS` | 5 | CONF-03 | ASSUMED |
+| `SYMMETRY_SLOPE_RATIO_MIN` | 0.5 | TRI-03 | APPROVED |
+| `SYMMETRY_SLOPE_RATIO_MAX` | 2.0 | TRI-03 | APPROVED |
+| `DOUBLE_SIMILARITY_ATR` | 1.0 | DBL-02, DBL-05 | APPROVED |
+| `REVERSAL_MIN_SPAN_BARS_DAILY` | 10 | DBL-03, HS-03, CONF-06 | APPROVED |
+| `REVERSAL_MIN_SPAN_BARS_WEEKLY` | 5 | DBL-03, HS-03, CONF-06 | APPROVED |
+| `REVERSAL_MIN_SPAN_BARS_MONTHLY` | 3 | DBL-03, HS-03, CONF-06 | APPROVED |
+| `PATTERN_MAX_SPAN_BARS_DAILY` | 130 | DBL-03, HS-03, TRI-02, CONF-06 | APPROVED |
+| `PATTERN_MAX_SPAN_BARS_WEEKLY` | 52 | DBL-03, HS-03, TRI-02, CONF-06 | APPROVED |
+| `PATTERN_MAX_SPAN_BARS_MONTHLY` | 24 | DBL-03, HS-03, TRI-02, CONF-06 | APPROVED |
+| `HS_HEAD_PROMINENCE_ATR` | 1.0 | HS-02 | APPROVED |
+| `HS_SHOULDER_TOL_ATR` | 1.5 | HS-02, HS-05 | APPROVED |
+| `NECKLINE_MAX_SLOPE_ATR_PER_BAR` | 0.15 | HS-03 | APPROVED |
+| `TRIANGLE_MIN_BARS_DAILY` | 21 | TRI-02, CONF-06 | APPROVED |
+| `TRIANGLE_MIN_BARS_WEEKLY` | 10 | TRI-02, CONF-06 | APPROVED |
+| `TRIANGLE_MIN_BARS_MONTHLY` | 6 | TRI-02, CONF-06 | APPROVED |
+| `POLE_MIN_ATR` | 5.0 | FLAG-01 | APPROVED |
+| `POLE_MAX_BARS_DAILY` | 10 | FLAG-01 | APPROVED |
+| `POLE_MAX_BARS_WEEKLY` | 6 | FLAG-01 | APPROVED |
+| `POLE_MAX_BARS_MONTHLY` | 4 | FLAG-01 | APPROVED |
+| `FLAG_MIN_BARS_DAILY` | 5 | FLAG-03, CONF-06 | APPROVED |
+| `FLAG_MIN_BARS_WEEKLY` | 4 | FLAG-03, CONF-06 | APPROVED |
+| `FLAG_MIN_BARS_MONTHLY` | 4 | FLAG-03, CONF-06 | APPROVED |
+| `FLAG_MAX_BARS_DAILY` | 20 | FLAG-03, CONF-06 | APPROVED |
+| `FLAG_MAX_BARS_WEEKLY` | 9 | FLAG-03, CONF-06 | APPROVED |
+| `FLAG_MAX_BARS_MONTHLY` | 5 | FLAG-03, CONF-06 | APPROVED |
+| `FLAG_POLE_BARS_MULTIPLE` | 3 | FLAG-03 | APPROVED |
+| `FLAG_MAX_RETRACE` | 0.50 | FLAG-03 | APPROVED |
+| `FLAG_PARALLEL_TOL_ATR_PER_BAR` | 0.03 | FLAG-04 | APPROVED |
+| `CUP_MIN_BARS_DAILY` | 30 | CUP-02, CONF-06 | APPROVED |
+| `CUP_MIN_BARS_WEEKLY` | 7 | CUP-02, CONF-06 | APPROVED |
+| `CUP_MIN_BARS_MONTHLY` | 6 | CUP-02, CONF-06 | APPROVED |
+| `CUP_MAX_BARS_DAILY` | 325 | CUP-02, CONF-06 | APPROVED |
+| `CUP_MAX_BARS_WEEKLY` | 65 | CUP-02, CONF-06 | APPROVED |
+| `CUP_MAX_BARS_MONTHLY` | 15 | CUP-02, CONF-06 | APPROVED |
+| `CUP_RIM_TOL_ATR` | 1.5 | CUP-02, CUP-06 | APPROVED |
+| `CUP_DEPTH_PCT_MIN` | 12 | CUP-02 | APPROVED |
+| `CUP_DEPTH_PCT_MAX` | 50 | CUP-02 | APPROVED |
+| `CUP_DWELL_MIN_BARS_DAILY` | 5 | CUP-03 | APPROVED |
+| `CUP_DWELL_MIN_BARS_WEEKLY` | 3 | CUP-03 | APPROVED |
+| `CUP_DWELL_MIN_BARS_MONTHLY` | 2 | CUP-03 | APPROVED |
+| `CUP_DWELL_BAND_PCT` | 3 | CUP-03 | APPROVED |
+| `CUP_HANDLE_MAX_DEPTH_FRAC` | 0.33 | CUP-04 | APPROVED |
+| `CUP_HANDLE_MAX_DURATION_FRAC` | 0.33 | CUP-04 | APPROVED |
+| `PATTERN_CONFIRM_MARGIN_ATR` | 0.25 | PSTAT-02, PSTAT-07 | APPROVED |
+| `PATTERN_MAX_AGE_BARS_DAILY` | 60 | PSTAT-05 | APPROVED |
+| `PATTERN_MAX_AGE_BARS_WEEKLY` | 26 | PSTAT-05 | APPROVED |
+| `PATTERN_MAX_AGE_BARS_MONTHLY` | 12 | PSTAT-05 | APPROVED |
+| `PATTERN_REPORT_BARS_DAILY` | 20 | PAT-07 | APPROVED |
+| `PATTERN_REPORT_BARS_WEEKLY` | 8 | PAT-07 | APPROVED |
+| `PATTERN_REPORT_BARS_MONTHLY` | 4 | PAT-07 | APPROVED |
+| `MAX_PATTERNS_REPORTED` | 6 | PAT-07 | APPROVED |
+| `CONF_MOVE_HIGH_ATR` | 6.0 | CONF-05 | APPROVED |
+| `CONF_MOVE_LOW_ATR` | 4.0 | CONF-05 | APPROVED |
+| `CONF_SIMILARITY_TIGHT_FRAC` | 0.33 | CONF-09 | APPROVED |
+| `CONF_SIMILARITY_LOOSE_FRAC` | 0.67 | CONF-09 | APPROVED |
+| `CONF_TOUCH_MIN_COUNT` | 3 | CONF-10 | APPROVED |
+| `CONF_RETRACE_SHALLOW_FRAC` | 0.25 | FLAG-07 | APPROVED |
+| `CONF_RETRACE_MODERATE_FRAC` | 0.38 | FLAG-07 | APPROVED |
+| `CONF_VOL_RATIO_HIGH` | 2.0 | CONF-08 | APPROVED |
+| `CONF_VOL_RATIO_LOW` | 1.5 | CONF-08 | APPROVED |
+| `CONF_HIGH_MIN_POINTS` | 8 | CONF-03 | APPROVED |
+| `CONF_MEDIUM_MIN_POINTS` | 5 | CONF-03 | APPROVED |
 
 ## Decisions
 
 - **D-22-01**: (trendline convention, TA-14, research A3): a boundary line passes through exactly two anchors, the FIRST and the LAST same-kind swing of the pattern window (not the two most extreme, not a regression); intermediate same-kind swings must be contained within TRENDLINE_TOL_ATR x reference ATR or the candidate is rejected without re-fitting; lines live in (bar index, price) space of the timeframe's own bars; slope is measured in reference-ATR per bar; price is linear on the adjusted basis; only engine/ta/trendlines.py constructs a line. Rules TL-01..TL-07. [APPROVED 2026-10-08]
 - **D-22-02**: (swing significance, research A1/A2, Open Q1): chart patterns anchor on an ATR zigzag over the SAME confirmed k=2 pivots (no second detector), at two declared scales (reversal 3.0 ATR, converging 2.0 ATR), split into an append-only settled prefix and a provisional tail that is never an anchor. Flags, pennants and the cup's right rim and handle use raw confirmed pivots, which never change once confirmed. Tier 1 zones keep using raw pivots, so pattern anchors and zone anchors are different swing sets and A2 (Phase 25) must not conflate them. Planning-time measurement: BBCA daily 225 raw pivots -> 91/45/23 swings at 2x/3x/4x ATR; weekly 58 -> 21/15/4. [APPROVED 2026-10-08]
 - **D-22-03**: (replay order, research A14): pivots are processed in confirmation order (confirmed_date, then high before low). Because confirmed_date is the close of the bar FRACTAL_K bars after the pivot bar in the same timeframe, this equals formation order; plan 22-02 pins it with a test on every committed fixture. [APPROVED 2026-10-08]
-- **D-22-04**: (confirmation, research A4): confirmed = first close beyond the breakout/neckline level by more than PATTERN_CONFIRM_MARGIN_ATR x reference ATR, strictly after the creation bar. Volume never gates confirmation; breakout-bar vol_ratio is a confidence component only. Volume confirmation proper is Phase 23 (TA-15). [ASSUMED, pending operator sign-off]
-- **D-22-05**: (invalidation boundary, research A5): invalidated = a close beyond the family's structural invalidation level at any time before retirement, before or after confirmation; after confirmation the invalidation level is frozen at its confirmation-bar value. A close back through the breakout level that does not reach the invalidation level is failed-breakout territory and belongs to Phase 23 (TA-17). [ASSUMED, pending operator sign-off]
+- **D-22-04**: (confirmation, research A4): confirmed = first close beyond the breakout/neckline level by more than PATTERN_CONFIRM_MARGIN_ATR x reference ATR, strictly after the creation bar. Volume never gates confirmation; breakout-bar vol_ratio is a confidence component only. Volume confirmation proper is Phase 23 (TA-15). [APPROVED 2026-10-08]
+- **D-22-05**: (invalidation boundary, research A5): invalidated = a close beyond the family's structural invalidation level at any time before retirement, before or after confirmation; after confirmation the invalidation level is frozen at its confirmation-bar value. A close back through the breakout level that does not reach the invalidation level is failed-breakout territory and belongs to Phase 23 (TA-17). [APPROVED 2026-10-08]
 - **D-22-06**: (confidence, research A6, TA-12): six named components with integer points (max 10), ordinal band high >= 8, medium >= 5, else low; never a percentage. A developing pattern scores 0 on breakout_volume, so it reaches high only when every other component is at its maximum. [APPROVED 2026-10-08]
 - **D-22-07**: (cup ceiling, research A7, TA-11): cup_and_handle never exceeds medium. The ceiling is applied in exactly one module, engine/ta/pattern_confidence.py, which is also the only module that constructs a PatternEvent. Component maxima are not altered for the cup (one component vocabulary across families). Every event exposes confidence_ceiling and ceiling_applied so Phase 24 can refuse a cup-only high-confidence setup. [APPROVED 2026-10-08]
-- **D-22-08**: (candidate scheduling, research A9): a candidate is evaluated once, at the bar on whose close its last anchor becomes known; identity is (family, timeframe, anchor formation dates); status is replayed bar by bar. At most one developing triangle-or-wedge and one developing flag-or-pennant instance per timeframe; one cup per left rim. [ASSUMED, pending operator sign-off]
-- **D-22-09**: (persistence and version, research A10): patterns are computed on demand and never persisted (no dual-write; D-21-01 precedent). TA_ENGINE_VER moves 1.1.1 -> 1.2.0 in plan 22-12 when patterns join the evidence (minor: outputs added). Re-stamping live ta_pivots is an operator step in plan 22-15. [ASSUMED, pending operator sign-off]
-- **D-22-10**: (separate files): Tier 2 rules, parameters and policy live in pattern_rules.py, pattern_params.py and policy/ta-patterns.md so the Tier 1 parity test (34 rules, 29 params) is untouched. [ASSUMED, pending operator sign-off]
-- **D-22-11**: (wedge bias and conflicts, research A11, Open Q3): rising_wedge carries textbook_bias bearish and falling_wedge bullish as a fixed classification, never a forecast; wedges are excluded from conflict pairing. [ASSUMED, pending operator sign-off]
-- **D-22-12**: (symmetrical triangle levels, Open Q2): a developing symmetrical triangle carries two sides (up: breakout upper line, invalidation lower line; down: the reverse); a close beyond either line by the margin confirms that side. [ASSUMED, pending operator sign-off]
-- **D-22-13**: (timeframes, Open Q4): every family runs on daily, weekly and monthly; monthly is expected to be mostly empty, and no threshold is tuned to monthly. [ASSUMED, pending operator sign-off]
-- **D-22-14**: (instrumentation, research A8): the firing-rate report flags IMPLAUSIBLE when one family is active on more than PATTERN_ACTIVE_SHARE_MAX = 0.12 of the last 250 bars of a ticker and timeframe, or any family on more than ANY_PATTERN_ACTIVE_SHARE_MAX = 0.50. Both caps live in scripts/ta_pattern_report.py and are mirrored in the policy's Instrumentation section. A threshold edit after the first measurement requires a TA_ENGINE_VER bump and a sensitivity-grid entry. [ASSUMED, pending operator sign-off]
-- **D-22-15**: (measured move): Phase 22 emits only the raw pattern height as a fact; measured-move zones are Phase 24 (TA-21). [ASSUMED, pending operator sign-off]
+- **D-22-08**: (candidate scheduling, research A9): a candidate is evaluated once, at the bar on whose close its last anchor becomes known; identity is (family, timeframe, anchor formation dates); status is replayed bar by bar. At most one developing triangle-or-wedge and one developing flag-or-pennant instance per timeframe; one cup per left rim. [APPROVED 2026-10-08]
+- **D-22-09**: (persistence and version, research A10): patterns are computed on demand and never persisted (no dual-write; D-21-01 precedent). TA_ENGINE_VER moves 1.1.1 -> 1.2.0 in plan 22-12 when patterns join the evidence (minor: outputs added). Re-stamping live ta_pivots is an operator step in plan 22-15. [APPROVED 2026-10-08]
+- **D-22-10**: (separate files): Tier 2 rules, parameters and policy live in pattern_rules.py, pattern_params.py and policy/ta-patterns.md so the Tier 1 parity test (34 rules, 29 params) is untouched. [APPROVED 2026-10-08]
+- **D-22-11**: (wedge bias and conflicts, research A11, Open Q3): rising_wedge carries textbook_bias bearish and falling_wedge bullish as a fixed classification, never a forecast; wedges are excluded from conflict pairing. [APPROVED 2026-10-08]
+- **D-22-12**: (symmetrical triangle levels, Open Q2): a developing symmetrical triangle carries two sides (up: breakout upper line, invalidation lower line; down: the reverse); a close beyond either line by the margin confirms that side. [APPROVED 2026-10-08]
+- **D-22-13**: (timeframes, Open Q4): every family runs on daily, weekly and monthly; monthly is expected to be mostly empty, and no threshold is tuned to monthly. [APPROVED 2026-10-08]
+- **D-22-14**: (instrumentation, research A8): the firing-rate report flags IMPLAUSIBLE when one family is active on more than PATTERN_ACTIVE_SHARE_MAX = 0.12 of the last 250 bars of a ticker and timeframe, or any family on more than ANY_PATTERN_ACTIVE_SHARE_MAX = 0.50. Both caps live in scripts/ta_pattern_report.py and are mirrored in the policy's Instrumentation section. A threshold edit after the first measurement requires a TA_ENGINE_VER bump and a sensitivity-grid entry. [APPROVED 2026-10-08]
+- **D-22-15**: (measured move): Phase 22 emits only the raw pattern height as a fact; measured-move zones are Phase 24 (TA-21). [APPROVED 2026-10-08]
 - **D-22-16**: (cup right rim and handle on raw pivots): a shallow handle rarely moves price 3 ATR, so the right rim would almost never settle as a reversal-scale swing. The right rim and handle low are therefore raw confirmed pivots (immutable once confirmed), while the left rim and cup low are settled reversal-scale swings. [APPROVED 2026-10-08]
 
 ## Instrumentation
@@ -223,3 +223,17 @@ The caps live in scripts/ta_pattern_report.py; a flagged family is evidence the 
 ## Foundation sign-off
 
 2026-10-08, option `approve-foundation` (operator reply: "approve-foundation (Recommended)"). Approved: parameters SWING_MIN_ATR_REVERSAL, SWING_MIN_ATR_CONVERGING, TRENDLINE_TOL_ATR, FLAT_SLOPE_ATR_PER_BAR, MIN_SLOPE_ATR_PER_BAR, CONVERGENCE_MIN; decisions D-22-01, D-22-02, D-22-03, D-22-06, D-22-07, D-22-16. All other decisions and parameters stay ASSUMED until plan 22-15.
+
+## Operator sign-off
+
+2026-10-08, option `change-values` (operator reply: "change-values (Recommended)": raise SWING_MIN_ATR_CONVERGING toward 3.0, the dominant driver in the sensitivity grid). All other parameters and decisions D-22-04, D-22-05, D-22-08..D-22-15 are APPROVED as measured. SWING_MIN_ATR_CONVERGING returns to ASSUMED until plan 22-16 applies the change and re-reviews the flags.
+
+- Pending value change: SWING_MIN_ATR_CONVERGING 2.0 -> 3.0
+- No flags accepted. All six IMPLAUSIBLE flags are routed to the value change and re-review in plan 22-16:
+  - IMPLAUSIBLE: BBCA daily descending_triangle active on 32.4% of the last 250 bars
+  - IMPLAUSIBLE: BBCA daily any pattern active on 59.2% of the last 250 bars
+  - IMPLAUSIBLE: BBRI daily falling_wedge active on 13.6% of the last 250 bars
+  - IMPLAUSIBLE: BBRI weekly falling_wedge active on 14.3% of the last 245 bars
+  - IMPLAUSIBLE: CBDK daily falling_wedge active on 23.2% of the last 250 bars
+  - IMPLAUSIBLE: CBDK daily any pattern active on 53.2% of the last 250 bars
+- Unverified (zero instances on n=3 fixtures): head_and_shoulders, inverse_head_and_shoulders, bull_flag, bear_flag.

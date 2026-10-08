@@ -7,13 +7,19 @@ from decimal import Decimal
 import pytest
 
 from engine.compute.adjust import AdjustedBar
+from engine.ta.indicators import compute_tf_indicators
 from engine.ta.pivots import detect_pivots
 from engine.ta.timeframes import to_timeframe
 from engine.ta.types import Pivot
 from engine.tests.ta_fixtures import (
+    WARMUP_BARS,
     flat_bars,
+    mirror_points,
+    path_bars,
+    spike_volumes,
     staircase_bars,
     synthetic_bars,
+    turn_indices,
     weekday_calendar,
     zigzag_bars,
 )
@@ -90,3 +96,69 @@ def test_builders_are_deterministic() -> None:
     assert staircase_bars(steps=2, step=Decimal(1), bars_per_step=3) == staircase_bars(
         steps=2, step=Decimal(1), bars_per_step=3
     )
+
+
+# ---------------------------------------------------------------------------------------------
+# Phase 22 -- Tier 2 builders
+# ---------------------------------------------------------------------------------------------
+
+
+def _kinds(bars: list[AdjustedBar], days: list[dt.date]) -> list[tuple[int, str]]:
+    return sorted((days.index(p.formation_date), p.kind) for p in _pivots(bars, days))
+
+
+def test_turn_indices() -> None:
+    assert turn_indices([20, 6, 6, 6]) == [0, 20, 26, 32, 38]
+
+
+def test_path_bars_known_pivots() -> None:
+    bars, days = path_bars([100, 160, 120, 170, 110], [20, 6, 6, 6])
+    assert len(bars) == 39
+    assert _kinds(bars, days) == [(20, "high"), (26, "low"), (32, "high")]
+
+
+def test_path_bars_same_direction_joint_has_no_pivot() -> None:
+    bars, days = path_bars([100, 140, 180, 120], [20, 5, 5])
+    assert _kinds(bars, days) == [(25, "high")]  # peak at turn_indices[2]; no pivot at 20
+
+
+def test_path_bars_validation() -> None:
+    with pytest.raises(ValueError):
+        path_bars([100, 120], [1])
+    with pytest.raises(ValueError):
+        path_bars([100, 120, 110], [5])
+    with pytest.raises(ValueError):
+        path_bars([100, 100], [5])
+    with pytest.raises(ValueError):
+        path_bars([100, 120], [5], spread=0)
+    with pytest.raises(ValueError):
+        path_bars([5, 20], [5], spread=10)
+
+
+def test_mirror_points_flips_pivot_kinds() -> None:
+    assert mirror_points([100, 160, 120], axis=200) == [Decimal(300), Decimal(240), Decimal(280)]
+    pts, legs = [100, 160, 120, 170, 110], [20, 6, 6, 6]
+    a = _kinds(*path_bars(pts, legs))
+    b = _kinds(*path_bars(mirror_points(pts, axis=200), legs))
+    flip = {"high": "low", "low": "high"}
+    assert b == [(i, flip[k]) for i, k in a]
+
+
+def test_spike_volumes() -> None:
+    v = spike_volumes(10, at=[3, 7])
+    assert v[3] == v[7] == 5000 and v.count(1000) == 8 and len(v) == 10
+    assert spike_volumes(10, at=[3], spike=9000)[3] == 9000
+
+
+def test_path_bars_warms_atr_before_first_turn() -> None:
+    legs = [WARMUP_BARS, 6, 6]
+    bars, days = path_bars([100, 160, 120, 170], legs)
+    tf = to_timeframe(bars, timeframe="daily", as_of=bars[-1].ts, trading_days=days)
+    atr = compute_tf_indicators(tf, trading_days=days).atr14
+    assert atr[turn_indices(legs)[1] + 2] is not None
+
+
+def test_path_bars_decimal_exact_closes() -> None:
+    bars, _ = path_bars([100, 103], [3], spread=2)
+    assert [b.close for b in bars] == [Decimal(100), Decimal(101), Decimal(102), Decimal(103)]
+    assert bars[1].high == Decimal(103) and bars[1].low == Decimal(99)

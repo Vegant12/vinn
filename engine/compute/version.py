@@ -90,4 +90,7 @@ RATIO_ENGINE_VER = "1.1.0"
 # 1.1.0 (Phase 21 / TA-02..05, TA-07): Tier 1 evidence added -- structure, BOS/CHoCH, zones,
 # breakouts, alignment (minor: outputs added; pivot semantics unchanged).
 # 1.1.1 (Phase 21 / 21-11, gap closure): BRK-01 de-bounce -- BRK-09 re-arm hysteresis (REARM_MARGIN_ATR) and BRK-10 same-bar collapse; fewer breakout events and broken_level tags (patch: correction to an existing output).
-TA_ENGINE_VER = "1.1.1"
+# 1.2.0 (Phase 22 / TA-08..TA-14): Tier 2 chart patterns added to the evidence -- 13 families,
+# lifecycle, decomposable confidence, conflicts (minor: outputs added; pivots and Tier 1 outputs
+# unchanged).
+TA_ENGINE_VER = "1.2.0"

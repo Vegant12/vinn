@@ -225,3 +225,12 @@ def test_tier2_dataclasses_frozen_and_hashable() -> None:
         field = dataclasses.fields(obj)[0].name
         with pytest.raises(FrozenInstanceError):
             setattr(obj, field, None)
+
+
+def test_timeframe_evidence_patterns_defaults_to_none() -> None:
+    """Phase 22: the 12th field is optional so 11-argument constructions stay valid."""
+    state = T.TimeframeState("daily", "ok", D, 0, False)
+    base = ("daily", state, 0, None, None, "insufficient_data", (), (), None, (), ())
+    assert T.TimeframeEvidence(*base).patterns is None  # type: ignore[arg-type]
+    ps = T.PatternSet((), (), 0, 0)
+    assert T.TimeframeEvidence(*base, ps).patterns == ps  # type: ignore[arg-type]

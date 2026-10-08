@@ -236,6 +236,8 @@ class TimeframeEvidence:
     last_break: StructureEvent | None
     zones: tuple[Zone, ...]
     breakouts: tuple[BreakoutEvent, ...]
+    # Phase 22 Tier 2 (TA-08..14); None only for direct constructions in tests
+    patterns: PatternSet | None = None
 
 
 @dataclass(frozen=True)

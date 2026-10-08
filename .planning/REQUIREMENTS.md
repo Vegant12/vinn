@@ -44,7 +44,7 @@
 - [ ] **TA-11**: Cup and Handle detected with a capped confidence ceiling — it may never solely drive a high-confidence setup classification, because no objective U-versus-V test exists in the literature
 - [ ] **TA-12**: Every pattern carries a confidence score composed of documented, individually inspectable components
 - [ ] **TA-13**: Every pattern carries status developing / confirmed / invalidated, plus its neckline or breakout level and an explicit invalidation level
-- [ ] **TA-14**: The trendline-construction convention is documented in policy as a declared decision, not derived ad hoc per pattern
+- [x] **TA-14**: The trendline-construction convention is documented in policy as a declared decision, not derived ad hoc per pattern
 
 ### Technical Analysis — Tier 3, Confirmation (TA)
 
@@ -65,7 +65,7 @@
 - [x] **TA-23**: `TA_ENGINE_VER` stamps every TA output, and a calculation change requires an explicit bump enforced by a test rather than a convention
 - [x] **TA-24**: Golden tests walk forward through a historical window using only data available as of each date — a snapshot-only test cannot catch repainting
 - [ ] **TA-25**: Synthetic positive and negative fixtures exist per pattern family, covering correct detection, correct rejection on insufficient shape, developing versus confirmed, invalidated, multiple simultaneous, conflicting, and no-pattern cases
-- [ ] **TA-26**: Pattern firing rate is instrumented and reported from the first run, so a detector firing on an implausible share of ticker-days is visible rather than silently accepted
+- [x] **TA-26**: Pattern firing rate is instrumented and reported from the first run, so a detector firing on an implausible share of ticker-days is visible rather than silently accepted
 
 ### A2 Integration (PIPE — continues from PIPE-18)
 

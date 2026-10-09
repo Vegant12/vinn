@@ -4,7 +4,7 @@ Mirrors IND-03 (engine/tests/test_indicators.py::test_engine_ver_snapshot and
 test_formula_change_without_version_bump_is_caught). Two independent snapshots exist:
 
   * test_ta_payload_snapshot: weekly bars, monthly bars and stamped pivot rows for all three
-    timeframes, and the Tier 1 and Tier 2 evidence for BBCA (Phases 21-22),
+    timeframes, and the Tier 1, Tier 2 and Tier 3 evidence for BBCA (Phases 21-23),
     built from the committed real BBCA replay data.
   * test_ta_engine_ver_snapshot: {ta_engine_ver, engine_ver}.
 
@@ -69,6 +69,9 @@ def test_ta_payload_snapshot(snapshot: Any) -> None:
     assert {"events", "conflicts", "settled_reversal_swings", "settled_converging_swings"} <= set(
         patterns
     )
+    confirmation = payload["tier1"]["timeframes"][0]["confirmation"]
+    assert isinstance(confirmation, dict)
+    assert {"momentum", "volume", "divergences", "failures", "conflicts"} <= set(confirmation)
     assert payload == snapshot
 
 

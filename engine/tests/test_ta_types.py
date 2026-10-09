@@ -236,6 +236,21 @@ def test_timeframe_evidence_patterns_defaults_to_none() -> None:
     assert T.TimeframeEvidence(*base, ps).patterns == ps  # type: ignore[arg-type]
 
 
+def test_timeframe_evidence_confirmation_defaults_to_none() -> None:
+    """Phase 23: the 13th field is optional so 11- and 12-argument constructions stay valid."""
+    state = T.TimeframeState("daily", "ok", D, 0, False)
+    base = ("daily", state, 0, None, None, "insufficient_data", (), (), None, (), ())
+    ps = T.PatternSet((), (), 0, 0)
+    assert T.TimeframeEvidence(*base).confirmation is None  # type: ignore[arg-type]
+    assert T.TimeframeEvidence(*base, ps).confirmation is None  # type: ignore[arg-type]
+    cs = T.ConfirmationSet(
+        T.MomentumState(None, None, None, None, 0, 0, None, None),
+        T.VolumeSet(None, None, (), (), None, (), ()),
+        (), (), (),
+    )
+    assert T.TimeframeEvidence(*base, ps, cs).confirmation == cs  # type: ignore[arg-type]
+
+
 # ---- Phase 23 Tier 3 types ----
 def _trig(direction: str = "breakout") -> T.BreakoutTrigger:
     return T.BreakoutTrigger(

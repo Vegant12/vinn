@@ -238,6 +238,8 @@ class TimeframeEvidence:
     breakouts: tuple[BreakoutEvent, ...]
     # Phase 22 Tier 2 (TA-08..14); None only for direct constructions in tests
     patterns: PatternSet | None = None
+    # Phase 23 Tier 3 (TA-15..18); None only for direct constructions in tests
+    confirmation: ConfirmationSet | None = None
 
 
 @dataclass(frozen=True)

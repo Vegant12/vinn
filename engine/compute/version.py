@@ -95,4 +95,7 @@ RATIO_ENGINE_VER = "1.1.0"
 # unchanged).
 # 1.2.1 (Phase 22 / 22-16, firing-review gap closure): operator-approved value
 # SWING_MIN_ATR_CONVERGING 2.0->3.0 (patch: numeric correction to existing pattern outputs).
-TA_ENGINE_VER = "1.2.1"
+# 1.3.0 (Phase 23 / TA-15..TA-18): Tier 3 confirmation evidence added -- momentum state, volume
+# confirmation, RSI/MACD divergence, failed breakouts, conflicts (minor: outputs added; pivots,
+# Tier 1 and Tier 2 outputs unchanged).
+TA_ENGINE_VER = "1.3.0"

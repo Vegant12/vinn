@@ -151,6 +151,41 @@ def test_no_advice_language(path: Any) -> None:
     assert "target price" in BANNED.pattern  # the regex itself covers price targets
 
 
+def test_confirmation_present_per_timeframe() -> None:
+    j = evidence_to_jsonable(_bbca_evidence())
+    tfs = cast("list[dict[str, Any]]", j["timeframes"])
+    assert len(tfs) == 3
+    for tf in tfs:
+        conf = tf["confirmation"]
+        assert isinstance(conf, dict)
+        assert {"momentum", "volume", "divergences", "failures", "conflicts"} <= set(conf)
+
+
+def test_confirmation_lists_are_bounded() -> None:
+    from engine.ta import confirm_params as cp
+
+    j = evidence_to_jsonable(_bbca_evidence())
+    for tf in cast("list[dict[str, Any]]", j["timeframes"]):
+        assert len(tf["confirmation"]["divergences"]) <= cp.MAX_DIVERGENCES_REPORTED
+        assert len(tf["confirmation"]["failures"]) <= cp.MAX_FAILURES_REPORTED
+
+
+def test_pattern_detector_runs_once_per_timeframe(monkeypatch: pytest.MonkeyPatch) -> None:
+    from engine.ta import patterns as patterns_module
+
+    calls: list[object] = []
+    real = patterns_module.detect_patterns
+
+    def counting(ctx: Any) -> Any:
+        calls.append(ctx)
+        return real(ctx)
+
+    monkeypatch.setattr(patterns_module, "detect_patterns", counting)
+    ticker, bars, days = _deep("bbca")
+    compute_ta_evidence(ticker, bars, days, bars[-1].ts)
+    assert len(calls) == 3
+
+
 def test_deterministic() -> None:
     ticker, bars, days = _deep("bbca")
     assert compute_ta_evidence(ticker, bars, days, bars[-1].ts) == _bbca_evidence()

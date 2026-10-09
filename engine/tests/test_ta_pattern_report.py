@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from engine.compute.version import TA_ENGINE_VER
 from engine.ta import pattern_params
 from engine.ta.pattern_confidence import build_event
 from engine.ta.patterns import detect_patterns
@@ -194,7 +195,7 @@ def test_main_writes_report(tmp_path: Path) -> None:
     text = out.read_text("utf-8")
     for token in (
         "BBCA", "BBRI", "CBDK", "## Swings", "## Patterns", "## Any pattern",
-        "## Family totals", "## Flags", "TA_ENGINE_VER: 1.2.1",
+        "## Family totals", "## Flags", f"TA_ENGINE_VER: {TA_ENGINE_VER}",
     ):
         assert token in text, token
     assert "## Sensitivity" not in text

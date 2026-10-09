@@ -1,4 +1,4 @@
-"""engine/ta/evidence.py -- Phase 21-22 Tier 1 and Tier 2 evidence (TA-02..14).
+"""engine/ta/evidence.py -- Phase 21-23 Tier 1, Tier 2 and Tier 3 evidence (TA-02..18).
 
 A pure function (`compute_ta_evidence`), a thin I/O shell (`compute_ta_evidence_for`) and a CLI
 (`python -m engine.ta.evidence`). D-21-01: computed on demand, nothing is persisted. The output is
@@ -26,9 +26,10 @@ from engine.schema.tracked_universe import load_tracked_universe
 from engine.ta import params
 from engine.ta.alignment import align, timeframe_state
 from engine.ta.breakouts import broken_edges, detect_breakouts
+from engine.ta.confirmation import confirmation_evidence
 from engine.ta.indicators import compute_tf_indicators
 from engine.ta.levels import build_zones, level_context, tag_broken_levels
-from engine.ta.patterns import pattern_evidence
+from engine.ta.patterns import pattern_analysis
 from engine.ta.pivots import confirmed_as_of, detect_pivots, pivots_from_bars
 from engine.ta.store import (
     _oracle_days,
@@ -76,7 +77,8 @@ def compute_ta_evidence(
         ctx = level_context(tf_bars, pv, ind)
         events = detect_breakouts(ctx, structure)
         zones = tag_broken_levels(build_zones(ctx), broken_edges(events), tf_bars=tf_bars)
-        patterns = pattern_evidence(tf_bars, pv, ind, structure.trend_by_bar, timeframe=tf)
+        analysis = pattern_analysis(tf_bars, pv, ind, structure.trend_by_bar, timeframe=tf)
+        confirmation = confirmation_evidence(tf_bars, ind, structure, events, analysis, timeframe=tf)  # noqa: E501
         state = timeframe_state(tf_bars, timeframe=tf, as_of=as_of, trading_days=days)
         per_tf.append(
             TimeframeEvidence(
@@ -91,7 +93,8 @@ def compute_ta_evidence(
                 structure.events[-1] if structure.events else None,
                 tuple(zones),
                 tuple(events[-params.MAX_BREAKOUTS_REPORTED:]),
-                patterns,
+                analysis.pattern_set,
+                confirmation=confirmation,
             )
         )
     daily_close = per_tf[0].close
@@ -145,7 +148,7 @@ def compute_ta_evidence_for(
 def _parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="python -m engine.ta.evidence",
-        description="Phase 21: print Tier 1 TA evidence as JSON (nothing is persisted).",
+        description="Phase 21-23: print Tier 1-3 TA evidence as JSON (nothing is persisted).",
     )
     parser.add_argument("--tickers", type=str, default=None,
                         help="comma-separated ticker codes, default: universe/tracked.yml")

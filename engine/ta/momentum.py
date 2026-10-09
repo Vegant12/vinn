@@ -13,10 +13,11 @@ from typing import Final
 import numpy as np
 import talib
 
-from engine.compute.indicators import PRICE_QUANT, RATIO_QUANT, _dec, _int
+from engine.compute.indicators import ADTV_WINDOW, PRICE_QUANT, RATIO_QUANT, _dec, _int, adtv20_idr
 from engine.ta import confirm_params as cp
 from engine.ta import params
-from engine.ta.types import TimeframeBar
+from engine.ta.indicators import TimeframeIndicators
+from engine.ta.types import MomentumState, TimeframeBar
 
 _RATIO_Q: Final = Decimal(1).scaleb(-params.RATIO_QUANT_DP)
 
@@ -64,4 +65,57 @@ def compute_tf_momentum(bars: Sequence[TimeframeBar]) -> TimeframeMomentum:
         macd_signal=tuple(_dec(float(macd_signal[i]), PRICE_QUANT) for i in range(n)),
         macd_hist=tuple(_dec(float(macd_hist[i]), PRICE_QUANT) for i in range(n)),
         obv=tuple(_int(float(obv[i])) for i in range(n)),
+    )
+
+
+def liquidity_adtv(bars: Sequence[TimeframeBar]) -> int | None:
+    """MOM-02: median of the last ADTV_WINDOW RAW IDR turnover values, daily only; else None."""
+    if not bars or bars[0].timeframe != "daily" or len(bars) < ADTV_WINDOW:
+        return None
+    return adtv20_idr([b.value for b in bars[-ADTV_WINDOW:]])
+
+
+def _run_length(hist: Sequence[Decimal | None], *, rising: bool) -> int:
+    count = 0
+    for j in range(len(hist) - 1, 0, -1):
+        cur, prev = hist[j], hist[j - 1]
+        if cur is None or prev is None:
+            break
+        if (cur > prev) if rising else (cur < prev):
+            count += 1
+        else:
+            break
+    return count
+
+
+def momentum_state(
+    bars: Sequence[TimeframeBar], mom: TimeframeMomentum, ind: TimeframeIndicators
+) -> MomentumState:
+    """MOM-04: momentum facts at the as-of (last closed) bar, computed by code."""
+    n = len(bars)
+    if not (len(mom.rsi14) == len(ind.atr14) == n):
+        raise ValueError("momentum_state: series not aligned to bars")
+    if n == 0:
+        return MomentumState(None, None, None, None, 0, 0, None, None)
+    timeframe = bars[0].timeframe
+    slope_n = cp.per_timeframe("MOMENTUM_SLOPE_BARS", timeframe)
+    rsi = mom.rsi14
+    rsi_change: Decimal | None = None
+    if n - 1 - slope_n >= 0:
+        now, then = rsi[-1], rsi[-1 - slope_n]
+        if now is not None and then is not None:
+            rsi_change = (now - then).quantize(_RATIO_Q)
+    dist: Decimal | None = None
+    sma = ind.sma200[-1]
+    if timeframe == "daily" and sma is not None and sma != 0:
+        dist = ((bars[-1].close / sma - 1) * 100).quantize(_RATIO_Q)
+    return MomentumState(
+        rsi14=rsi[-1],
+        macd=mom.macd[-1],
+        macd_signal=mom.macd_signal[-1],
+        macd_hist=mom.macd_hist[-1],
+        hist_rising_bars=_run_length(mom.macd_hist, rising=True),
+        hist_falling_bars=_run_length(mom.macd_hist, rising=False),
+        rsi14_change=rsi_change,
+        dist_to_sma200_pct=dist,
     )

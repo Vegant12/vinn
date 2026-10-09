@@ -334,16 +334,21 @@ assert_future_invariant(divergence_set_fn("daily"), bars, days, dates, adversari
 | A9 | Version bump is 1.3.0 (minor, outputs added) | Pitfall 9 | Wrong class only affects history readability |
 | A10 | No existing MCP tool or daily pipeline consumer of TA evidence needs changes this phase (grep showed `engine.ta` used only by scripts/daily_engine.py via `store`, scripts/ta_*_report.py and tests) | Architecture | If a consumer exists, wiring would need a plan task |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **Settled swings vs raw pivots for divergence anchors.**
    - Known: settled swings are append-only but lag; raw pivots are immutable but dense.
    - Unclear: how many divergences each yields on BBCA/BBRI/CBDK 5y.
    - Recommendation: Wave 0 measurement script (count per timeframe, per indicator) before freezing; default to settled swings.
+   - RESOLVED: default to settled swings (D-23-*); measured in plan 23-09, operator decision at the 23-10 gate.
 2. **Exact definitions needing operator sign-off:** divergence `confirmed`/`invalidated`, "improving momentum", extension-above-SMA200 metric (percent vs ATR), exhaustion rule. Recommend a checkpoint plan mirroring 22-16 / 22-HUMAN-UAT.
+   - RESOLVED: plan 23-10 operator checkpoint.
 3. **Should `TimeframeEvidence.confirmation` be reported for weekly/monthly?** Short history makes RSI/MACD mostly unavailable on monthly; recommendation: compute for all three, return unavailable/empty cleanly, never error.
+   - RESOLVED: computed for all three timeframes in plan 23-08.
 4. **Pattern-confirmation volume access:** reported `PatternEvent` has only `confirmed_on`. Either map `closed_on -> index` over `tf_bars`, or have `compute_ta_evidence` call `detect_patterns` once and feed both `pattern_set` and Tier 3 (avoid running detectors twice; `pattern_evidence` currently returns only the `PatternSet`). Recommend a small refactor that returns records too, without changing `pattern_evidence`'s output, or adding a sibling function.
+   - RESOLVED: `pattern_analysis` sibling in plan 23-02 (D-23-16).
 5. **Liquidity qualifier:** does any existing threshold (IPS.md / sizing gate) define "thin" for a `low_liquidity` flag? Not checked; if one exists, reuse it rather than inventing a constant.
+   - RESOLVED: decision D-23-05 in plan 23-01 (no `low_liquidity` flag; ADTV reported as context only).
 
 ## Environment Availability
 

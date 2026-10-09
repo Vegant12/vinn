@@ -107,7 +107,8 @@ def find_conflicts(
         else:
             add("bearish_breakdown_vs_weak_volume", trig.trigger_date)
 
-    # CFL-01: vocabulary order, once per name; CFL-08: ascending, non-empty evidence dates
+    # CFL-01: vocabulary order, once per name
+    # CFL-08: ascending, non-empty evidence dates
     return tuple(
         Conflict(name, timeframe, tuple(sorted(set(found[name]))))
         for name in CONFLICT_NAMES

@@ -92,6 +92,8 @@ def momentum_state(
     bars: Sequence[TimeframeBar], mom: TimeframeMomentum, ind: TimeframeIndicators
 ) -> MomentumState:
     """MOM-04: momentum facts at the as-of (last closed) bar, computed by code."""
+    # MOM-04
+    # MOM-03: the volume average and ratio are never recomputed here (Tier 1 owns them)
     n = len(bars)
     if not (len(mom.rsi14) == len(ind.atr14) == n):
         raise ValueError("momentum_state: series not aligned to bars")

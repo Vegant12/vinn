@@ -3,7 +3,10 @@ Hermetic: reads files only.
 """
 from __future__ import annotations
 
+import ast
+import inspect
 import re
+from collections.abc import Callable
 from decimal import Decimal
 from pathlib import Path
 
@@ -12,6 +15,7 @@ import pytest
 from engine.ta import confirm_params, confirm_rules, params, pattern_params, pattern_rules, rules
 from engine.tests.test_ta_policy_parity import (
     NAME_RE,
+    missing_markers,
     param_mismatches,
     parse_params,
     parse_rules,
@@ -134,3 +138,101 @@ def test_momentum_periods_match_compute_from_bars() -> None:
         confirm_params.MACD_SLOW_PERIOD,
         confirm_params.MACD_SIGNAL_PERIOD,
     ) == (12, 26, 9)
+
+
+# ---------------------------------------------------------------------------------------------
+# Plan 23-09: rule -> code marker -> test coverage, and no hidden tunables.
+# ---------------------------------------------------------------------------------------------
+
+CONFIRM_MODULES = ("momentum", "volume", "divergence", "failures", "conflicts", "confirmation")
+TESTS_DIR = Path(__file__).resolve().parent
+
+
+def test_every_confirm_rule_marked_in_its_module() -> None:
+    by_module: dict[str, list[str]] = {}
+    for rule_id in confirm_rules.CONFIRM_RULES:
+        by_module.setdefault(
+            confirm_rules.CONFIRM_RULE_MODULES[rule_id.split("-")[0]], []
+        ).append(rule_id)
+    missing: list[str] = []
+    for rel, ids in by_module.items():
+        text = (REPO_ROOT / rel).read_text("utf-8")
+        missing += [f"{rel}: {r}" for r in missing_markers(ids, text)]
+    assert missing == []
+
+
+def test_every_confirm_rule_has_a_test() -> None:
+    skip = {
+        "test_ta_policy_parity.py",
+        "test_ta_pattern_policy_parity.py",
+        "test_ta_confirmation_policy_parity.py",
+    }
+    texts = [
+        p.read_text("utf-8") for p in sorted(TESTS_DIR.glob("test_ta_*.py")) if p.name not in skip
+    ]
+    untested = [
+        r for r in confirm_rules.CONFIRM_RULES
+        if not any(re.search(rf'"""{re.escape(r)}(?!\d)', t) for t in texts)
+    ]
+    assert untested == []
+
+
+def test_no_fractional_literals_in_confirm_modules() -> None:
+    offenders: list[str] = []
+    for name in CONFIRM_MODULES:
+        path = REPO_ROOT / "engine" / "ta" / f"{name}.py"
+        tree = ast.parse(path.read_text("utf-8"))
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id == "Decimal"
+                and node.args
+                and isinstance(node.args[0], ast.Constant)
+                and isinstance(node.args[0].value, str)
+                and re.fullmatch(r"\d+\.\d+", node.args[0].value)
+            ):
+                offenders.append(f"{name}.py:{node.lineno} Decimal({node.args[0].value!r})")
+            if (
+                isinstance(node, ast.Assign)
+                and isinstance(node.value, ast.Constant)
+                and isinstance(node.value.value, float)
+            ):
+                for target in node.targets:
+                    if isinstance(target, ast.Name) and NAME_RE.match(target.id):
+                        offenders.append(f"{name}.py:{node.lineno} {target.id} = float")
+    assert offenders == []
+
+
+def test_confirm_public_signatures_have_no_tunables() -> None:
+    from engine.ta import confirmation, conflicts, divergence, failures, momentum, patterns, volume
+
+    expected: dict[Callable[..., object], list[str]] = {
+        momentum.compute_tf_momentum: ["bars"],
+        momentum.liquidity_adtv: ["bars"],
+        momentum.momentum_state: ["bars", "mom", "ind"],
+        volume.volume_quality: ["vol_ratio"],
+        volume.breakout_volume: ["tf_bars", "mom", "events"],
+        volume.pattern_volume: ["tf_bars", "ind", "analysis"],
+        volume.trend_volume: ["tf_bars", "ind", "mom", "structure"],
+        volume.volume_climaxes: ["tf_bars", "ind", "structure"],
+        volume.volume_contractions: ["tf_bars", "ind", "structure", "analysis"],
+        volume.volume_evidence: ["tf_bars", "ind", "mom", "structure", "events", "analysis"],
+        divergence.pair_divergence: [
+            "first", "second", "values", "atr14", "indicator", "timeframe",
+        ],
+        divergence.divergence_facts: ["ctx", "mom"],
+        divergence.detect_divergences: ["ctx", "mom", "structure", "events"],
+        divergence.divergence_set: ["divergences"],
+        failures.detect_failures: ["tf_bars", "structure", "events"],
+        failures.failure_set: ["failures"],
+        conflicts.find_conflicts: [
+            "tf_bars", "trend", "momentum", "volume", "divergences", "failures", "timeframe",
+        ],
+        confirmation.confirmation_evidence: [
+            "tf_bars", "ind", "structure", "events", "analysis", "timeframe",
+        ],
+        patterns.pattern_analysis: ["tf_bars", "pivots", "ind", "trend_by_bar", "timeframe"],
+    }
+    for fn, names in expected.items():
+        assert list(inspect.signature(fn).parameters) == names, fn.__name__

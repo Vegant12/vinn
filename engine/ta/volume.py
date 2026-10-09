@@ -129,7 +129,7 @@ def pattern_volume(
         side = rec.event.confirmed_side
         if rec.event not in reported or j is None or side is None:
             continue
-        ratio = ind.vol_ratio[j]
+        ratio = ind.vol_ratio[j]  # VOL-03: ratio at the confirmation bar, read from Tier 1
         out.append(
             PatternVolume(
                 family=rec.event.candidate.family,

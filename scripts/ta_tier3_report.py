@@ -68,6 +68,12 @@ SENSITIVITY_GRID: Final[dict[str, tuple[Decimal | int, ...]]] = {
 LATE_WINDOW_VALUES: Final = (5, 10, 15)
 
 Fixture = tuple[str, list[AdjustedBar], list[dt.date]]
+_EXTENSION_CONFLICTS: Final = frozenset(
+    {
+        "bullish_structure_vs_extended_above_sma200",
+        "bearish_structure_vs_extended_below_sma200",
+    }
+)
 ConfirmFn = Callable[[Fixture, dt.date], Mapping[Timeframe, ConfirmationSet]]
 
 
@@ -426,22 +432,37 @@ def build_sensitivity(
                 div_n = Counter[Timeframe]()
                 fail_n = Counter[Timeframe]()
                 cfl_n = Counter[Timeframe]()
+                ext_n = Counter[Timeframe]()
+                contr_n = Counter[Timeframe]()
+                climax_n = Counter[Timeframe]()
                 samples = Counter[Timeframe]()
                 for fixture in fixtures:
                     for tf in TIMEFRAMES:
                         inp = pre[(fixture[0], tf)]
                         div_n[tf] += len(divergence_facts(inp.analysis.ctx, inp.mom))
                         fail_n[tf] += len(detect_failures(inp.tf_bars, inp.structure, inp.events))
+                    climax_on: dict[Timeframe, set[dt.date]] = {tf: set() for tf in TIMEFRAMES}
                     for d in sample_dates(fixture, step=step):
                         per_tf = confirm(fixture, d)
                         for tf, cs in per_tf.items():
                             samples[tf] += 1
                             cfl_n[tf] += 1 if cs.conflicts else 0
+                            ext_n[tf] += (
+                                1 if any(c.name in _EXTENSION_CONFLICTS for c in cs.conflicts)
+                                else 0
+                            )
+                            contr_n[tf] += (
+                                1 if any(c.contracting for c in cs.volume.contractions) else 0
+                            )
+                            climax_on[tf].update(c.on for c in cs.volume.climaxes)
+                    for tf in TIMEFRAMES:
+                        climax_n[tf] += len(climax_on[tf])
             label = f"{value}" + (" (current)" if value == real else "")
             for tf in TIMEFRAMES:
                 rows.append(
                     f"| `{name}` | {label} | {tf} | {div_n[tf]} | {fail_n[tf]} | "
-                    f"{_pct(cfl_n[tf], samples[tf])} |"
+                    f"{_pct(cfl_n[tf], samples[tf])} | {_pct(ext_n[tf], samples[tf])} | "
+                    f"{_pct(contr_n[tf], samples[tf])} | {climax_n[tf]} |"
                 )
     return "\n".join(
         [
@@ -451,9 +472,13 @@ def build_sensitivity(
             f"values. Conflict-active share is over every {step}th of the last {WINDOW} dates.",
             "",
             "| Parameter | Value | TF | Divergence facts (full history) "
-            "| Failures (full history) | Any-conflict active share |",
+            "| Failures (full history) | Any-conflict active share "
+            "| Extension-conflict active share | Contracting active share "
+            "| Distinct climax dates |",
             "|-----------|-------|----|---------------------------------"
-            "|-------------------------|---------------------------|",
+            "|-------------------------|---------------------------"
+            "|---------------------------------|--------------------------"
+            "|-----------------------|",
             *rows,
             "",
         ]

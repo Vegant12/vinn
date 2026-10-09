@@ -274,7 +274,18 @@ Plans:
   2. Bullish and bearish RSI and MACD divergence are detected over confirmed swing points — never adjacent candles — and pass the walk-forward harness
   3. Failed breakouts and breakdowns are detected and linked back to the specific level and structure state they failed against
   4. Momentum-versus-structure conflicts are exposed as named structured evidence, and no code path resolves a conflict into a directional conclusion
-**Plans**: TBD
+**Plans**: 10 plans in 7 waves (23-10 is the operator sign-off gate, preceded by the 23-09 measurement run)
+Plans:
+- [ ] 23-01-PLAN.md — Tier 3 contracts: output types, confirm_params.py (43), confirm_rules.py (30 rules), policy/ta-confirmation.md (D-23-01..17), parity test, vocabulary scan [wave 1]
+- [ ] 23-02-PLAN.md — synthetic builders (divergence_path, breakout_series, declining_volumes) and the pattern_analysis single-run sibling [wave 1]
+- [ ] 23-03-PLAN.md — engine/ta/momentum.py: RSI/MACD/OBV per timeframe with daily parity, RAW-value adtv20_idr, momentum state (MOM-01..04) [wave 2]
+- [ ] 23-04-PLAN.md — engine/ta/failures.py: failed breakouts/breakdowns linked to Tier 1 level and structure, walk-forward (TA-17) [wave 2]
+- [ ] 23-05-PLAN.md — engine/ta/divergence.py: RSI/MACD divergence over settled swings, status replay, walk-forward, provisional-tail and adjacent-candle mutants (TA-16) [wave 3]
+- [ ] 23-06-PLAN.md — engine/ta/volume.py: breakout/breakdown, pattern, trend, climax, contraction volume on the shared ladder (TA-15) [wave 3]
+- [ ] 23-07-PLAN.md — engine/ta/conflicts.py truth table + engine/ta/confirmation.py assembler + AST no-verdict and consumer scans (TA-18) [wave 4]
+- [ ] 23-08-PLAN.md — evidence wiring, TA_ENGINE_VER 1.3.0 + snapshots, whole-set walk-forward and leak mutant [wave 5]
+- [ ] 23-09-PLAN.md — scripts/ta_tier3_report.py, first-run 23-TIER3-MEASUREMENTS.md (anchor comparison, distributions, sensitivity), rule->marker->test scans [wave 6]
+- [ ] 23-10-PLAN.md — operator sign-off of Tier 3 definitions/thresholds, value changes under a patch bump, zero-unreviewed-flags regression, live re-stamp [wave 7, checkpoint]
 
 ### Phase 24: TA Tier 4 — Setup Synthesis
 **Goal**: Technical setups, scenarios and zones composed purely from lower-tier deterministic evidence, with the composite score gated behind its documentation condition rather than shipped by default.

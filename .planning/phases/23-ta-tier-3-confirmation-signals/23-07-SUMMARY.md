@@ -30,7 +30,7 @@ Named momentum-vs-structure conflicts (12-name closed vocabulary, vocabulary ord
 ## Commits
 
 - 6e44de8: find_conflicts truth table and tests (Task 1)
-- Task 2 commit: confirmation_evidence, test_ta_confirmation.py, vocab scans (see git log, "feat(23-07): confirmation_evidence assembler")
+- f4ddf75: confirmation_evidence assembler, test_ta_confirmation.py, vocab scans (Task 2)
 
 ## Verification
 

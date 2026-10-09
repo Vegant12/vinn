@@ -3,16 +3,25 @@ from __future__ import annotations
 
 import datetime as dt
 from decimal import Decimal
+from typing import Any
 
 import pytest
 
 from engine.compute.adjust import AdjustedBar
+from engine.compute.indicators import compute_from_bars
+from engine.ta.breakouts import detect_breakouts
 from engine.ta.indicators import compute_tf_indicators
-from engine.ta.pivots import detect_pivots
+from engine.ta.levels import level_context
+from engine.ta.pivots import confirmed_as_of, detect_pivots, pivots_from_bars
+from engine.ta.structure import analyze_structure
+from engine.ta.swings import raw_swings, significant_swings
 from engine.ta.timeframes import to_timeframe
-from engine.ta.types import Pivot
+from engine.ta.types import BreakoutEvent, Pivot
 from engine.tests.ta_fixtures import (
     WARMUP_BARS,
+    breakout_series,
+    declining_volumes,
+    divergence_path,
     flat_bars,
     mirror_points,
     path_bars,
@@ -162,3 +171,88 @@ def test_path_bars_decimal_exact_closes() -> None:
     bars, _ = path_bars([100, 103], [3], spread=2)
     assert [b.close for b in bars] == [Decimal(100), Decimal(101), Decimal(102), Decimal(103)]
     assert bars[1].high == Decimal(103) and bars[1].low == Decimal(99)
+
+
+# ---------------------------------------------------------------------------------------------
+# Phase 23 -- Tier 3 builders
+# ---------------------------------------------------------------------------------------------
+
+
+def _settled(
+    bars: list[AdjustedBar], days: list[dt.date], kind: str
+) -> list[int]:
+    tb = to_timeframe(bars, timeframe="daily", as_of=bars[-1].ts, trading_days=days)
+    atr = compute_tf_indicators(tb, trading_days=days).atr14
+    sw = significant_swings(
+        raw_swings(tb, confirmed_as_of(detect_pivots(tb), bars[-1].ts)), atr, scale="reversal"
+    )
+    return [s.index for s in sw if s.kind == kind and s.settled_on is not None]
+
+
+def _mom(bars: list[AdjustedBar], days: list[dt.date]) -> list[dict[str, Any]]:
+    return compute_from_bars(bars, ticker="TEST", trading_days=days, as_of=bars[-1].ts)
+
+
+def _row(rows: list[dict[str, Any]], bars: list[AdjustedBar], i: int) -> dict[str, Any]:
+    return next(r for r in rows if r["ts"] == bars[i].ts)
+
+
+def test_divergence_path_bearish_shape() -> None:
+    bars, days, (i1, i2) = divergence_path("bearish")
+    assert 5 <= i2 - i1 <= 130
+    assert bars[i2].high > bars[i1].high
+    assert {i1, i2} <= set(_settled(bars, days, "high"))
+    rows = _mom(bars, days)
+    a, b = _row(rows, bars, i1), _row(rows, bars, i2)
+    assert Decimal(a["rsi14"]) - Decimal(b["rsi14"]) >= 3
+    assert Decimal(a["macd"]) - Decimal(b["macd"]) > 0
+
+
+def test_divergence_path_bullish_mirror() -> None:
+    bars, days, (i1, i2) = divergence_path("bullish")
+    assert bars[i2].low < bars[i1].low
+    assert {i1, i2} <= set(_settled(bars, days, "low"))
+    rows = _mom(bars, days)
+    a, b = _row(rows, bars, i1), _row(rows, bars, i2)
+    assert Decimal(b["rsi14"]) - Decimal(a["rsi14"]) >= 3
+    assert Decimal(b["macd"]) - Decimal(a["macd"]) > 0
+
+
+def test_divergence_path_negatives() -> None:
+    bars, _, (i1, i2) = divergence_path(second=155)
+    assert bars[i2].high < bars[i1].high
+    bars, days, (i1, i2) = divergence_path(settle=False)
+    assert i1 in _settled(bars, days, "high") and i2 not in _settled(bars, days, "high")
+    _, _, (i1, i2) = divergence_path(second_leg_bars=140)
+    assert i2 - i1 > 130
+
+
+def test_breakout_series_matches_brk05() -> None:
+    vols = [1000, 1000, 3000, 1000, 1000, 1000]
+    bars, days = breakout_series([100, 100, 120, 120, 120, 120], vols)
+    ev = _events(bars, days)
+    assert [(e.trigger.direction, e.status) for e in ev] == [("breakout", "confirmed")]
+    bars, days = breakout_series([100, 100, 80, 80, 80, 80], vols, mirror=True)
+    ev = _events(bars, days)
+    assert [e.trigger.direction for e in ev] == ["breakdown"]
+
+
+def _events(bars: list[AdjustedBar], days: list[dt.date]) -> list[BreakoutEvent]:
+    d = bars[-1].ts
+    tb = to_timeframe(bars, timeframe="daily", as_of=d, trading_days=days)
+    pv = pivots_from_bars(bars, timeframe="daily", as_of=d, trading_days=days)
+    ind = compute_tf_indicators(tb, trading_days=days)
+    st = analyze_structure(tb, pv, ind.atr14)
+    return detect_breakouts(level_context(tb, pv, ind), st)
+
+
+def test_declining_volumes() -> None:
+    v = declining_volumes(40, start=20, base=1000, floor=400)
+    assert len(v) == 40 and v[:20] == [1000] * 20 and v[-1] == 400
+    assert all(a >= b for a, b in zip(v[19:], v[20:], strict=False))
+
+
+def test_tier3_builders_are_deterministic() -> None:
+    assert divergence_path() == divergence_path()
+    assert breakout_series([100, 120]) == breakout_series([100, 120])
+    assert declining_volumes(30, start=10) == declining_volumes(30, start=10)

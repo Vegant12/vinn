@@ -342,12 +342,36 @@ def pattern_set(records: Sequence[PatternRecord], ctx: PatternContext) -> Patter
     )
 
 
+@dataclass(frozen=True)
+class PatternAnalysis:
+    """One detector run for a timeframe (D-23-16): Tier 2 reports pattern_set; Tier 3 reads the
+    context's settled swings and each record's confirmed_index."""
+
+    ctx: PatternContext
+    records: tuple[PatternRecord, ...]
+    pattern_set: PatternSet
+
+
+def pattern_analysis(
+    tf_bars: Sequence[TimeframeBar], pivots: Sequence[Pivot], ind: TimeframeIndicators,
+    trend_by_bar: Sequence[Trend], *, timeframe: Timeframe,
+) -> PatternAnalysis:
+    ctx = pattern_context(tf_bars, pivots, ind, trend_by_bar, timeframe=timeframe)
+    records = detect_patterns(ctx)
+    return PatternAnalysis(ctx, records, pattern_set(records, ctx))
+
+
 def pattern_evidence(
     tf_bars: Sequence[TimeframeBar], pivots: Sequence[Pivot], ind: TimeframeIndicators,
     trend_by_bar: Sequence[Trend], *, timeframe: Timeframe,
 ) -> PatternSet:
-    ctx = pattern_context(tf_bars, pivots, ind, trend_by_bar, timeframe=timeframe)
-    return pattern_set(detect_patterns(ctx), ctx)
+    return pattern_analysis(tf_bars, pivots, ind, trend_by_bar, timeframe=timeframe).pattern_set
 
 
-__all__ = ["detect_patterns", "pattern_evidence", "pattern_set"]
+__all__ = [
+    "PatternAnalysis",
+    "detect_patterns",
+    "pattern_analysis",
+    "pattern_evidence",
+    "pattern_set",
+]

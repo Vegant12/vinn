@@ -10,7 +10,7 @@ import json
 from collections.abc import Mapping, Sequence
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, Final, cast
+from typing import Any, Final, Literal, cast
 
 from engine.compute import adjust
 from engine.compute.adjust import AdjustedBar
@@ -319,3 +319,79 @@ def spike_volumes(n: int, *, at: Sequence[int], base: int = 1000, spike: int = 5
     """Volume series of n bars: `spike` at the given indices, `base` elsewhere (vol_ratio)."""
     idx = set(at)
     return [spike if i in idx else base for i in range(n)]
+
+
+# ---------------------------------------------------------------------------------------------
+# Phase 23 Tier 3 builders
+# ---------------------------------------------------------------------------------------------
+
+
+def divergence_path(
+    kind: Literal["bearish", "bullish"] = "bearish",
+    *,
+    second: Num = 165,
+    second_leg_bars: int = 15,
+    settle: bool = True,
+) -> tuple[list[AdjustedBar], list[dt.date], tuple[int, int]]:
+    """Two same-kind swings whose second extreme has weaker momentum (regular divergence).
+
+    Returns (bars, days, (i1, i2)), the pivot-bar indices of the two highs (bearish) or lows
+    (bullish). The first up-leg (+3 per bar) is steeper than the second (+(second-130)/
+    second_leg_bars per bar) after a 6-bar pullback, so RSI14 and the MACD line are lower at the
+    second high: a regular bearish divergence over two settled reversal-scale swings. settle=False
+    ends the path right after the second high with a 5-point drop (below 3 x ATR14), leaving it
+    confirmed but not settled. bullish mirrors the path about 150.
+    """
+    sec = Decimal(second)
+    if settle:
+        points: list[Num] = [150, 100, 160, 130, sec, 120, 140]
+        legs = [WARMUP_BARS, 20, 6, second_leg_bars, 10, 6]
+    else:
+        points = [150, 100, 160, 130, sec, sec - 5]
+        legs = [WARMUP_BARS, 20, 6, second_leg_bars, 3]
+    if kind == "bullish":
+        points = list(mirror_points(points, axis=150))
+    bars, days = path_bars(points, legs)
+    t = turn_indices(legs)
+    return bars, days, (t[2], t[4])
+
+
+def breakout_series(
+    tail: Sequence[Num],
+    vols: Sequence[int] | None = None,
+    *,
+    lows: Mapping[int, Num] | None = None,
+    mirror: bool = False,
+) -> tuple[list[AdjustedBar], list[dt.date]]:
+    """Bars of test_ta_breakouts._events: 25 flat closes at 100, a pivot high 110 at index 5
+    (mirror: pivot low 90), then one bar per tail close (high c+1, low c-1; optional explicit
+    per-tail-index lows, mirror: highs). Volumes 1000 for the pre bars, then vols or 1000."""
+    pre = 25
+    closes = [Decimal(100)] * pre
+    highs = [c + 1 for c in closes]
+    lo = [c - 1 for c in closes]
+    if mirror:
+        closes[5], lo[5] = Decimal(91), Decimal(90)
+    else:
+        closes[5], highs[5] = Decimal(109), Decimal(110)
+    for k, c in enumerate(tail):
+        closes.append(Decimal(c))
+        highs.append(Decimal(c) + 1)
+        lo.append(Decimal(c) - 1)
+        if lows and k in lows:
+            if mirror:
+                highs[-1] = Decimal(lows[k])
+            else:
+                lo[-1] = Decimal(lows[k])
+    v = [1000] * pre + list(vols if vols is not None else [1000] * len(tail))
+    return synthetic_bars(highs, lo, closes=closes, volumes=v)
+
+
+def declining_volumes(n: int, *, start: int, base: int = 1000, floor: int = 400) -> list[int]:
+    """`base` before `start`, then linear (rounded down) from base to floor; last element floor."""
+    span = n - 1 - start
+    if span < 1:
+        raise ValueError("need at least 2 bars from start")
+    return [
+        base if i < start else base - ((base - floor) * (i - start)) // span for i in range(n)
+    ]

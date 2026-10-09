@@ -278,8 +278,8 @@ Plans:
 Plans:
 - [x] 23-01-PLAN.md — Tier 3 contracts: output types, confirm_params.py (43), confirm_rules.py (30 rules), policy/ta-confirmation.md (D-23-01..17), parity test, vocabulary scan [wave 1]
 - [x] 23-02-PLAN.md — synthetic builders (divergence_path, breakout_series, declining_volumes) and the pattern_analysis single-run sibling [wave 1]
-- [ ] 23-03-PLAN.md — engine/ta/momentum.py: RSI/MACD/OBV per timeframe with daily parity, RAW-value adtv20_idr, momentum state (MOM-01..04) [wave 2]
-- [ ] 23-04-PLAN.md — engine/ta/failures.py: failed breakouts/breakdowns linked to Tier 1 level and structure, walk-forward (TA-17) [wave 2]
+- [x] 23-03-PLAN.md — engine/ta/momentum.py: RSI/MACD/OBV per timeframe with daily parity, RAW-value adtv20_idr, momentum state (MOM-01..04) [wave 2]
+- [x] 23-04-PLAN.md — engine/ta/failures.py: failed breakouts/breakdowns linked to Tier 1 level and structure, walk-forward (TA-17) [wave 2]
 - [ ] 23-05-PLAN.md — engine/ta/divergence.py: RSI/MACD divergence over settled swings, status replay, walk-forward, provisional-tail and adjacent-candle mutants (TA-16) [wave 3]
 - [ ] 23-06-PLAN.md — engine/ta/volume.py: breakout/breakdown, pattern, trend, climax, contraction volume on the shared ladder (TA-15) [wave 3]
 - [ ] 23-07-PLAN.md — engine/ta/conflicts.py truth table + engine/ta/confirmation.py assembler + AST no-verdict and consumer scans (TA-18) [wave 4]
@@ -347,7 +347,7 @@ Plans:
 | 20. TA Foundation — Confirmed Pivots, Timeframes & Test Harness | 9/9 | Complete    | 2026-10-06 |
 | 21. TA Tier 1 — Market Structure & Levels | 12/12 | Complete    | 2026-10-08 |
 | 22. TA Tier 2 — Chart Patterns | 16/16 | Complete    | 2026-10-08 |
-| 23. TA Tier 3 — Confirmation Signals | 2/10 | In Progress|  |
+| 23. TA Tier 3 — Confirmation Signals | 4/10 | In Progress|  |
 | 24. TA Tier 4 — Setup Synthesis | 0/TBD | Not started | - |
 | 25. A2 Integration with TA Evidence | 0/TBD | Not started | - |
 | 26. Mobile & Push Delivery | 0/TBD | Not started | - |

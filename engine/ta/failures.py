@@ -71,6 +71,7 @@ def detect_failures(
                 structure_at_trigger=ref,
             )
         )
+    # FAIL-05: deterministic order
     out.sort(key=lambda f: (f.failed_on, f.trigger.trigger_date, FAILED_MOVES.index(f.move)))
     return tuple(out)
 

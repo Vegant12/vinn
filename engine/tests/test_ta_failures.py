@@ -3,8 +3,11 @@ from __future__ import annotations
 
 import dataclasses
 import datetime as dt
-from collections.abc import Sequence
+import functools
+import re
+from collections.abc import Callable, Sequence
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 
@@ -17,8 +20,30 @@ from engine.ta.levels import level_context
 from engine.ta.pivots import pivots_from_bars
 from engine.ta.structure import StructureResult, analyze_structure
 from engine.ta.timeframes import to_timeframe
-from engine.ta.types import BreakoutEvent, FailedBreakout, StructureRef, Timeframe, TimeframeBar
-from engine.tests.ta_fixtures import breakout_series
+from engine.ta.types import (
+    BREAKOUT_STATUSES,
+    BreakoutEvent,
+    FailedBreakout,
+    StructureRef,
+    Timeframe,
+    TimeframeBar,
+)
+from engine.tests.ta_fixtures import (
+    breakout_series,
+    deep_fixture_paths,
+    load_deep_fixture,
+    load_replay_bars,
+    load_replay_trading_days,
+)
+from engine.tests.walk_forward import (
+    WalkForwardViolation,
+    assert_events_walk_forward,
+    assert_future_invariant,
+    crash_future,
+    decimate,
+    spike_future,
+    walk_forward_dates,
+)
 
 D = Decimal
 STRONG_VOL = [1000, 1000, 3000, 1000, 1000, 1000]
@@ -138,3 +163,153 @@ def test_fail02_late_window_read_at_call_time(monkeypatch: pytest.MonkeyPatch) -
     assert len(_fails(LATE, LATE_VOLS)[0]) == 1
     monkeypatch.setattr(cp, "FAIL_LATE_WINDOW_BARS_DAILY", 1)
     assert _fails(LATE, LATE_VOLS)[0] == ()
+
+
+# ---------------------------------------------------------------------------------------------
+# Task 2: real fixtures, Tier 1 unchanged, walk-forward, future invariance, peek mutant
+# ---------------------------------------------------------------------------------------------
+TICKERS = ("BBCA", "BBRI", "CBDK")
+PERTURBS = (spike_future, crash_future)
+REPLAY_STEP = 5
+DEEP_STEP = 25
+type FailFn = Callable[[Sequence[AdjustedBar], dt.date, Sequence[dt.date]], list[FailedBreakout]]
+
+
+def _events_for(
+    b: Sequence[AdjustedBar], d: dt.date, td: Sequence[dt.date], tf: Timeframe
+) -> tuple[list[TimeframeBar], StructureResult, list[BreakoutEvent]]:
+    tfb = to_timeframe(b, timeframe=tf, as_of=d, trading_days=td)
+    pv = pivots_from_bars(b, timeframe=tf, as_of=d, trading_days=td)
+    ind = compute_tf_indicators(tfb, trading_days=[x for x in td if x <= d])
+    ctx = level_context(tfb, pv, ind)
+    st = analyze_structure(tfb, pv, ind.atr14)
+    return list(tfb), st, detect_breakouts(ctx, st)
+
+
+def failures_fn(tf: Timeframe) -> FailFn:
+    return lambda b, d, td: list(detect_failures(*_events_for(b, d, td, tf)))
+
+
+@functools.cache
+def _replay(ticker: str) -> tuple[list[AdjustedBar], list[dt.date]]:
+    return load_replay_bars(ticker), load_replay_trading_days()
+
+
+@functools.cache
+def _deep(name: str) -> tuple[list[AdjustedBar], list[dt.date]]:
+    for p in deep_fixture_paths():
+        t, bars, td = load_deep_fixture(p)
+        if t == name:
+            return bars, td
+    raise AssertionError(f"no deep fixture for {name}")
+
+
+def _cases() -> list[tuple[str, Timeframe, str, int]]:
+    out: list[tuple[str, Timeframe, str, int]] = []
+    for t in TICKERS:
+        for tf in ("daily", "weekly"):
+            out.append((t, tf, "replay", REPLAY_STEP))
+        out.append((t, "daily", "deep", DEEP_STEP))
+    return out
+
+
+def _load(ticker: str, kind: str) -> tuple[list[AdjustedBar], list[dt.date]]:
+    return _replay(ticker) if kind == "replay" else _deep(ticker)
+
+
+CASES = _cases()
+IDS = [f"{t}-{tf}-{k}" for t, tf, k, _s in CASES]
+
+
+def test_fail_nonvacuous_on_deep_fixtures() -> None:
+    counts: dict[str, tuple[int, int]] = {}
+    for t in TICKERS:
+        bars, td = _deep(t)
+        f = detect_failures(*_events_for(bars, bars[-1].ts, td, "daily"))
+        counts[t] = (
+            sum(x.failure_kind == "within_follow_through" for x in f),
+            sum(x.failure_kind == "after_follow_through" for x in f),
+        )
+    within = sum(c[0] for c in counts.values())
+    after = sum(c[1] for c in counts.values())
+    assert within >= 1 and after >= 1, f"(within, after) per ticker: {counts}"
+
+
+def test_fail01_tier1_statuses_unchanged() -> None:
+    """FAIL-01: Tier 1 output is identical before and after detect_failures; statuses agree."""
+    for t in TICKERS:
+        bars, td = _deep(t)
+        tfb, st, before = _events_for(bars, bars[-1].ts, td, "daily")
+        fails = detect_failures(tfb, st, before)
+        _tfb2, _st2, after = _events_for(bars, bars[-1].ts, td, "daily")
+        assert before == after
+        assert all(e.status in BREAKOUT_STATUSES for e in after)
+        by_trigger = {e.trigger: e for e in before}
+        for f in fails:
+            status = by_trigger[f.trigger].status
+            if f.failure_kind == "within_follow_through":
+                assert status == "failed"
+            else:
+                assert status in ("confirmed", "weak")
+
+
+def test_fail03_links_to_tier1_trigger_on_real_data() -> None:
+    """FAIL-03: every failure's trigger is a Tier 1 trigger and fails after it."""
+    for t in TICKERS:
+        bars, td = _deep(t)
+        tfb, st, events = _events_for(bars, bars[-1].ts, td, "daily")
+        triggers = [e.trigger for e in events]
+        index = {b.closed_on: i for i, b in enumerate(tfb)}
+        for f in detect_failures(tfb, st, events):
+            assert f.trigger in triggers
+            assert f.trigger.zone_low < f.trigger.zone_high
+            assert index[f.failed_on] > index[f.trigger.trigger_date]
+
+
+@pytest.mark.parametrize(("ticker", "tf", "kind", "step"), CASES, ids=IDS)
+def test_fail04_walk_forward(ticker: str, tf: Timeframe, kind: str, step: int) -> None:
+    """FAIL-04: failures are known on failed_on and never repaint."""
+    bars, td = _load(ticker, kind)
+    dates = decimate(walk_forward_dates(bars), step=step)
+    assert_events_walk_forward(
+        failures_fn(tf), bars, td, dates, known_on=lambda f: f.failed_on
+    )
+
+
+@pytest.mark.parametrize("perturb", PERTURBS, ids=lambda p: p.__name__)
+@pytest.mark.parametrize(("ticker", "tf", "kind", "step"), CASES, ids=IDS)
+def test_fail04_future_invariant(
+    ticker: str, tf: Timeframe, kind: str, step: int, perturb: Callable[..., list[AdjustedBar]]
+) -> None:
+    """FAIL-04: failure output ignores bars after the as-of date."""
+    bars, td = _load(ticker, kind)
+    dates = decimate(walk_forward_dates(bars), step=step)
+    fn = failures_fn(tf)
+    assert_future_invariant(
+        lambda b, d, t: failure_set(fn(b, d, t)), bars, td, dates, perturb=perturb
+    )
+
+
+def test_fail04_peek_mutant_is_rejected() -> None:
+    """FAIL-04: a function that classifies from all passed bars leaks and is rejected."""
+    bars, td = _replay("BBCA")
+    dates = decimate(walk_forward_dates(bars), step=REPLAY_STEP)
+    real = failures_fn("daily")
+    assert_future_invariant(real, bars, td, dates, perturb=spike_future)  # positive control
+
+    def peek(b: Sequence[AdjustedBar], d: dt.date, t: Sequence[dt.date]) -> list[FailedBreakout]:
+        return [f for f in real(b, b[-1].ts, t) if f.trigger.trigger_date <= d]
+
+    with pytest.raises(WalkForwardViolation):
+        assert_future_invariant(peek, bars, td, dates, perturb=spike_future)
+
+
+def test_failure_tests_are_not_integration_marked() -> None:
+    """A mark.integration decorator would drop these tests from the CI tests job."""
+    source = Path(__file__).read_text(encoding="utf-8")
+    names = re.findall(r"^def (test_\w+)\(", source, flags=re.MULTILINE)
+    assert names
+    for name in names:
+        index = source.index(f"def {name}(")
+        preceding = source[:index].rsplit("\n\n", 1)[-1]
+        assert "mark.integration" not in preceding, f"{name} must run in CI"

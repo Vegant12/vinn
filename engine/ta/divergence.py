@@ -97,19 +97,19 @@ def divergence_facts(ctx: PatternContext, mom: TimeframeMomentum) -> tuple[Diver
                     continue
                 facts.append(
                     DivergenceFact(
-                        timeframe=ctx.timeframe,
-                        indicator=ind,
-                        kind=k,
-                        first_formed_on=a.formed_on,
-                        second_formed_on=b.formed_on,
-                        first_index=a.index,
-                        second_index=b.index,
-                        first_price=a.price,
-                        second_price=b.price,
-                        first_value=v1,  # DIV-02
-                        second_value=v2,  # DIV-02
-                        span_bars=b.index - a.index,
-                        detected_on=b.settled_on,  # DIV-05
+                        ctx.timeframe,
+                        ind,
+                        k,
+                        a.formed_on,  # identity copy, never compared
+                        b.formed_on,  # identity copy, never compared
+                        a.index,
+                        b.index,
+                        a.price,
+                        b.price,
+                        v1,  # DIV-02
+                        v2,  # DIV-02
+                        b.index - a.index,
+                        b.settled_on,  # DIV-05
                     )
                 )
     facts.sort(

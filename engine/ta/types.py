@@ -456,3 +456,236 @@ class PatternContext:
     raw: tuple[Swing, ...]
     reversal: tuple[Swing, ...]
     converging: tuple[Swing, ...]
+
+
+# Phase 23 -- Tier 3 confirmation evidence (TA-15..TA-18). Enum-only labels: no prose fields and no
+# rating vocabulary (T-23-01). Evidence qualifies Tiers 1-2 and is never resolved into a verdict.
+VolumeQuality = Literal["strong", "adequate", "weak", "unavailable"]
+VOLUME_QUALITIES: Final[tuple[VolumeQuality, ...]] = ("strong", "adequate", "weak", "unavailable")
+
+TrendVolumeLabel = Literal[
+    "volume_supports_trend", "volume_diverges_from_trend", "mixed", "unavailable"
+]
+TREND_VOLUME_LABELS: Final[tuple[TrendVolumeLabel, ...]] = (
+    "volume_supports_trend", "volume_diverges_from_trend", "mixed", "unavailable",
+)
+
+ContractionBasis = Literal["pattern", "sideways_trend"]
+CONTRACTION_BASES: Final[tuple[ContractionBasis, ...]] = ("pattern", "sideways_trend")
+
+DivergenceIndicator = Literal["rsi", "macd"]
+DIVERGENCE_INDICATORS: Final[tuple[DivergenceIndicator, ...]] = ("rsi", "macd")
+
+DivergenceKind = Literal["bullish", "bearish"]
+DIVERGENCE_KINDS: Final[tuple[DivergenceKind, ...]] = ("bullish", "bearish")
+
+DivergenceStatus = Literal["detected", "confirmed", "invalidated", "expired"]
+DIVERGENCE_STATUSES: Final[tuple[DivergenceStatus, ...]] = (
+    "detected", "confirmed", "invalidated", "expired",
+)
+
+FailedMove = Literal["failed_breakout", "failed_breakdown"]
+FAILED_MOVES: Final[tuple[FailedMove, ...]] = ("failed_breakout", "failed_breakdown")
+
+FailureKind = Literal["within_follow_through", "after_follow_through"]
+FAILURE_KINDS: Final[tuple[FailureKind, ...]] = (
+    "within_follow_through", "after_follow_through",
+)
+
+ConflictName = Literal[
+    "bullish_structure_vs_bearish_rsi_divergence",
+    "bullish_structure_vs_bearish_macd_divergence",
+    "bearish_structure_vs_bullish_rsi_divergence",
+    "bearish_structure_vs_bullish_macd_divergence",
+    "bullish_breakout_vs_weak_volume",
+    "bearish_breakdown_vs_weak_volume",
+    "bullish_structure_vs_failed_breakout",
+    "bearish_structure_vs_failed_breakdown",
+    "bullish_structure_vs_extended_above_sma200",
+    "bearish_structure_vs_extended_below_sma200",
+    "bearish_structure_vs_improving_momentum",
+    "bullish_structure_vs_deteriorating_momentum",
+]
+CONFLICT_NAMES: Final[tuple[ConflictName, ...]] = (
+    "bullish_structure_vs_bearish_rsi_divergence",
+    "bullish_structure_vs_bearish_macd_divergence",
+    "bearish_structure_vs_bullish_rsi_divergence",
+    "bearish_structure_vs_bullish_macd_divergence",
+    "bullish_breakout_vs_weak_volume",
+    "bearish_breakdown_vs_weak_volume",
+    "bullish_structure_vs_failed_breakout",
+    "bearish_structure_vs_failed_breakdown",
+    "bullish_structure_vs_extended_above_sma200",
+    "bearish_structure_vs_extended_below_sma200",
+    "bearish_structure_vs_improving_momentum",
+    "bullish_structure_vs_deteriorating_momentum",
+)
+
+
+@dataclass(frozen=True)
+class MomentumState:
+    rsi14: Decimal | None
+    macd: Decimal | None
+    macd_signal: Decimal | None
+    macd_hist: Decimal | None
+    hist_rising_bars: int
+    hist_falling_bars: int
+    rsi14_change: Decimal | None
+    dist_to_sma200_pct: Decimal | None
+
+
+@dataclass(frozen=True)
+class StructureRef:
+    type: StructureEventType
+    direction: Direction
+    level_kind: PivotKind
+    level_formed_on: dt.date
+    broken_on: dt.date
+
+    @classmethod
+    def from_event(cls, e: StructureEvent) -> StructureRef:
+        return cls(e.type, e.direction, e.level_kind, e.level_formed_on, e.broken_on)
+
+
+@dataclass(frozen=True)
+class BreakoutVolume:
+    trigger: BreakoutTrigger
+    tier1_status: BreakoutStatus
+    price_confirmed: bool | None
+    volume_confirmed: bool | None
+    vol_ratio: Decimal | None
+    quality: VolumeQuality
+    obv_agrees: bool | None
+
+
+@dataclass(frozen=True)
+class PatternVolume:
+    family: PatternFamily
+    created_on: dt.date
+    confirmed_on: dt.date
+    confirmed_side: LevelSide
+    vol_ratio: Decimal | None
+    quality: VolumeQuality
+
+
+@dataclass(frozen=True)
+class TrendVolume:
+    trend: Trend
+    window_bars: int
+    obv_change: int | None
+    obv_agrees: bool | None
+    with_trend_vol_ratio: Decimal | None
+    against_trend_vol_ratio: Decimal | None
+    label: TrendVolumeLabel
+
+
+@dataclass(frozen=True)
+class VolumeClimax:
+    on: dt.date
+    trend: Trend
+    vol_ratio: Decimal
+    range_atr: Decimal
+
+
+@dataclass(frozen=True)
+class VolumeContraction:
+    basis: ContractionBasis
+    family: PatternFamily | None
+    start_on: dt.date
+    window_bars: int
+    mean_vol_ratio: Decimal | None
+    first_half_vol_ratio: Decimal | None
+    second_half_vol_ratio: Decimal | None
+    contracting: bool | None
+
+
+@dataclass(frozen=True)
+class VolumeSet:
+    vol_ratio: Decimal | None
+    adtv20_idr: int | None
+    breakouts: tuple[BreakoutVolume, ...]
+    patterns: tuple[PatternVolume, ...]
+    trend: TrendVolume | None
+    climaxes: tuple[VolumeClimax, ...]
+    contractions: tuple[VolumeContraction, ...]
+
+
+@dataclass(frozen=True)
+class DivergenceFact:
+    """Immutable facts known at detected_on. first_formed_on/second_formed_on are identity
+    only, never as-of logic."""
+    timeframe: Timeframe
+    indicator: DivergenceIndicator
+    kind: DivergenceKind
+    first_formed_on: dt.date
+    second_formed_on: dt.date
+    first_index: int
+    second_index: int
+    first_price: Decimal
+    second_price: Decimal
+    first_value: Decimal
+    second_value: Decimal
+    span_bars: int
+    detected_on: dt.date
+
+
+@dataclass(frozen=True)
+class DivergenceEvent:
+    fact: DivergenceFact
+    status: DivergenceStatus
+    resolved_on: dt.date | None
+    confirmed_by_structure: StructureRef | None
+    confirmed_by_trigger: BreakoutTrigger | None
+
+    def __post_init__(self) -> None:
+        refs = (self.confirmed_by_structure is not None) + (
+            self.confirmed_by_trigger is not None
+        )
+        if self.status == "detected":
+            ok = self.resolved_on is None and refs == 0
+        elif self.status == "confirmed":
+            ok = self.resolved_on is not None and refs == 1
+        else:
+            ok = self.resolved_on is not None and refs == 0
+        if not ok:
+            raise ValueError(f"DIV-06: inconsistent divergence status {self.status!r}")
+
+
+@dataclass(frozen=True)
+class FailedBreakout:
+    move: FailedMove
+    failure_kind: FailureKind
+    trigger: BreakoutTrigger
+    failed_on: dt.date
+    bars_after_trigger: int
+    failure_close: Decimal
+    trend_at_failure: Trend
+    retest: RetestStatus | None
+    structure_at_trigger: StructureRef | None
+
+    def __post_init__(self) -> None:
+        expected = "breakout" if self.move == "failed_breakout" else "breakdown"
+        if self.trigger.direction != expected:
+            raise ValueError(f"FAIL-05: {self.move} requires a {expected} trigger")
+
+
+@dataclass(frozen=True)
+class Conflict:
+    name: ConflictName
+    timeframe: Timeframe
+    evidence_on: tuple[dt.date, ...]
+
+    def __post_init__(self) -> None:
+        e = self.evidence_on
+        if not e or any(a > b for a, b in zip(e, e[1:], strict=False)):
+            raise ValueError("CFL-08: evidence_on must be non-empty and ascending")
+
+
+@dataclass(frozen=True)
+class ConfirmationSet:
+    """Tier 3 evidence for one timeframe. Listed, never resolved."""
+    momentum: MomentumState
+    volume: VolumeSet
+    divergences: tuple[DivergenceEvent, ...]
+    failures: tuple[FailedBreakout, ...]
+    conflicts: tuple[Conflict, ...]

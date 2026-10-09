@@ -234,3 +234,136 @@ def test_timeframe_evidence_patterns_defaults_to_none() -> None:
     assert T.TimeframeEvidence(*base).patterns is None  # type: ignore[arg-type]
     ps = T.PatternSet((), (), 0, 0)
     assert T.TimeframeEvidence(*base, ps).patterns == ps  # type: ignore[arg-type]
+
+
+# ---- Phase 23 Tier 3 types ----
+def _trig(direction: str = "breakout") -> T.BreakoutTrigger:
+    return T.BreakoutTrigger(
+        "daily", direction, D, Decimal(1), Decimal(2), ("pivot_high",), Decimal(2),  # type: ignore[arg-type]
+        Decimal(3), None, None, "bullish",
+    )
+
+
+def _sref() -> T.StructureRef:
+    return T.StructureRef("BOS", "bullish", "high", D, D)
+
+
+def _fact() -> T.DivergenceFact:
+    return T.DivergenceFact(
+        "daily", "rsi", "bearish", D, D, 1, 9, Decimal(10), Decimal(11), Decimal(70),
+        Decimal(60), 8, D,
+    )
+
+
+def _tier3_instances() -> list[object]:
+    mom = T.MomentumState(None, None, None, None, 0, 0, None, None)
+    vs = T.VolumeSet(None, None, (), (), None, (), ())
+    return [
+        mom, _sref(),
+        T.BreakoutVolume(_trig(), "confirmed", True, True, Decimal(2), "strong", True),
+        T.PatternVolume("double_top", D, D, "down", None, "unavailable"),
+        T.TrendVolume("bullish", 5, 1, True, None, None, "mixed"),
+        T.VolumeClimax(D, "bullish", Decimal(3), Decimal(2)),
+        T.VolumeContraction("pattern", "bull_flag", D, 5, None, None, None, None),
+        vs, _fact(),
+        T.DivergenceEvent(_fact(), "detected", None, None, None),
+        T.FailedBreakout(
+            "failed_breakout", "within_follow_through", _trig(), D, 2, Decimal(1),
+            "bullish", None, None,
+        ),
+        T.Conflict("bullish_breakout_vs_weak_volume", "daily", (D,)),
+        T.ConfirmationSet(mom, vs, (), (), ()),
+    ]
+
+
+def test_tier3_literal_twins_match_literals() -> None:
+    pairs = [
+        (T.VOLUME_QUALITIES, T.VolumeQuality), (T.TREND_VOLUME_LABELS, T.TrendVolumeLabel),
+        (T.CONTRACTION_BASES, T.ContractionBasis),
+        (T.DIVERGENCE_INDICATORS, T.DivergenceIndicator),
+        (T.DIVERGENCE_KINDS, T.DivergenceKind), (T.DIVERGENCE_STATUSES, T.DivergenceStatus),
+        (T.FAILED_MOVES, T.FailedMove), (T.FAILURE_KINDS, T.FailureKind),
+        (T.CONFLICT_NAMES, T.ConflictName),
+    ]
+    for twin, lit in pairs:
+        assert twin == typing.get_args(lit)
+
+
+def test_tier3_dataclasses_frozen_and_hashable() -> None:
+    objs = _tier3_instances()
+    assert len(objs) == 13
+    for obj in objs:
+        assert hash(obj) is not None
+        field = dataclasses.fields(obj)[0].name  # type: ignore[arg-type]
+        with pytest.raises(FrozenInstanceError):
+            setattr(obj, field, None)
+
+
+def test_divergence_event_invariants() -> None:
+    f = _fact()
+    T.DivergenceEvent(f, "detected", None, None, None)
+    T.DivergenceEvent(f, "confirmed", D, _sref(), None)
+    T.DivergenceEvent(f, "confirmed", D, None, _trig())
+    T.DivergenceEvent(f, "invalidated", D, None, None)
+    T.DivergenceEvent(f, "expired", D, None, None)
+    bad = [
+        ("detected", D, None, None), ("detected", None, _sref(), None),
+        ("confirmed", None, _sref(), None), ("confirmed", D, None, None),
+        ("confirmed", D, _sref(), _trig()), ("invalidated", None, None, None),
+        ("expired", D, _sref(), None),
+    ]
+    for status, res, sref, trig in bad:
+        with pytest.raises(ValueError, match="^DIV-06"):
+            T.DivergenceEvent(f, status, res, sref, trig)  # type: ignore[arg-type]
+
+
+def test_failed_breakout_move_matches_trigger() -> None:
+    def make(move: str, direction: str) -> T.FailedBreakout:
+        return T.FailedBreakout(
+            move, "within_follow_through", _trig(direction), D, 1, Decimal(1),  # type: ignore[arg-type]
+            "bullish", None, None,
+        )
+
+    make("failed_breakout", "breakout")
+    make("failed_breakdown", "breakdown")
+    for move, direction in (("failed_breakout", "breakdown"), ("failed_breakdown", "breakout")):
+        with pytest.raises(ValueError, match="^FAIL-05"):
+            make(move, direction)
+
+
+def test_conflict_evidence_dates_ordered() -> None:
+    name = "bullish_breakout_vs_weak_volume"
+    T.Conflict(name, "daily", (D, D + dt.timedelta(days=1)))  # type: ignore[arg-type]
+    for bad in ((), (D + dt.timedelta(days=1), D)):
+        with pytest.raises(ValueError, match="^CFL-08"):
+            T.Conflict(name, "daily", bad)  # type: ignore[arg-type]
+
+
+def test_structure_ref_from_event() -> None:
+    se = T.StructureEvent(
+        "daily", "CHoCH", "bearish", "bullish", "low", Decimal(1), D,
+        D + dt.timedelta(days=2), D + dt.timedelta(days=5), Decimal(2),
+    )
+    ref = T.StructureRef.from_event(se)
+    assert (ref.type, ref.direction, ref.level_kind) == ("CHoCH", "bearish", "low")
+    assert (ref.level_formed_on, ref.broken_on) == (se.level_formed_on, se.broken_on)
+
+
+def _mirror(name: str) -> str:
+    out = name
+    for a, b in (
+        ("bullish", "\0"), ("bearish", "bullish"), ("\0", "bearish"),
+        ("above", "\1"), ("below", "above"), ("\1", "below"),
+        ("improving", "\2"), ("deteriorating", "improving"), ("\2", "deteriorating"),
+        ("breakout", "\3"), ("breakdown", "breakout"), ("\3", "breakdown"),
+    ):
+        out = out.replace(a, b)
+    return out
+
+
+def test_conflict_names_vocabulary() -> None:
+    names = T.CONFLICT_NAMES
+    assert len(names) == 12 and len(set(names)) == 12
+    for n in names:
+        assert re.fullmatch(r"(bullish|bearish)_(structure|breakout|breakdown)_vs_[a-z0-9_]+", n)
+        assert _mirror(n) in names, n

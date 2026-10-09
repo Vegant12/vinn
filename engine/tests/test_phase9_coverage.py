@@ -34,11 +34,10 @@ _DATE = dt.date(2026, 8, 25)
 _HANDLER = RuamelYAMLHandler()
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-PLAN_DIR = REPO_ROOT / ".planning" / "phases" / "09-analysis-pipeline"
 
-# Every id this phase owns. Declared once here so Tests 9-12 all check against the same list --
-# a requirement missing from any one of {a test file, a plan, 09-VALIDATION.md, a CI step name}
-# fails, so the four surfaces cannot silently drift apart.
+# Every id this phase owns. Declared once here so Tests 9, 12 and 13 check against the same list --
+# a requirement missing from any one of {a test file, a CI step name} fails, so the surfaces
+# cannot silently drift apart.
 PIPE_REQUIREMENTS: tuple[str, ...] = tuple(f"PIPE-{n:02d}" for n in range(1, 19))
 
 # This codebase's own shorthand -- every Phase 9 test-file docstring and this plan's own CI step
@@ -277,33 +276,11 @@ def test_every_pipe_requirement_has_a_named_test() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Test 10 -- every PIPE id is claimed by at least one plan's requirements: frontmatter --
-# the plan set and the requirement list cannot drift apart.
+# Tests 10 and 11 retired -- they read .planning/phases/09-analysis-pipeline/
+# (plan frontmatter, 09-VALIDATION.md), which v1.0 archival (a1cdad7) removed
+# from the working tree. The PIPE-requirement coverage guards that still read
+# live files are Tests 9, 12 and 13.
 # ---------------------------------------------------------------------------
-
-
-def test_every_pipe_requirement_is_claimed_by_a_plan() -> None:
-    claimed: set[str] = set()
-    for path in sorted(PLAN_DIR.glob("*-PLAN.md")):
-        post = frontmatter.loads(path.read_text(encoding="utf-8"))
-        reqs = post.metadata.get("requirements")
-        if isinstance(reqs, list):
-            claimed.update(str(r) for r in reqs)
-    missing = sorted(set(PIPE_REQUIREMENTS) - claimed)
-    assert not missing, missing
-
-
-# ---------------------------------------------------------------------------
-# Test 11 -- every test file 09-VALIDATION.md's test map names actually exists on disk
-# ---------------------------------------------------------------------------
-
-
-def test_every_validation_md_test_file_exists() -> None:
-    text = (PLAN_DIR / "09-VALIDATION.md").read_text(encoding="utf-8")
-    names = sorted(set(re.findall(r"pytest\s+engine/tests/(\S+?\.py)", text)))
-    assert names, "no test files parsed out of 09-VALIDATION.md -- regex or file moved"
-    missing = [n for n in names if not (REPO_ROOT / "engine" / "tests" / n).exists()]
-    assert not missing, missing
 
 
 # ---------------------------------------------------------------------------

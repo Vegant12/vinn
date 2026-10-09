@@ -284,7 +284,7 @@ Plans:
 - [x] 23-06-PLAN.md — engine/ta/volume.py: breakout/breakdown, pattern, trend, climax, contraction volume on the shared ladder (TA-15) [wave 3]
 - [x] 23-07-PLAN.md — engine/ta/conflicts.py truth table + engine/ta/confirmation.py assembler + AST no-verdict and consumer scans (TA-18) [wave 4]
 - [x] 23-08-PLAN.md — evidence wiring, TA_ENGINE_VER 1.3.0 + snapshots, whole-set walk-forward and leak mutant [wave 5]
-- [ ] 23-09-PLAN.md — scripts/ta_tier3_report.py, first-run 23-TIER3-MEASUREMENTS.md (anchor comparison, distributions, sensitivity), rule->marker->test scans [wave 6]
+- [x] 23-09-PLAN.md — scripts/ta_tier3_report.py, first-run 23-TIER3-MEASUREMENTS.md (anchor comparison, distributions, sensitivity), rule->marker->test scans [wave 6]
 - [ ] 23-10-PLAN.md — operator sign-off of Tier 3 definitions/thresholds, value changes under a patch bump, zero-unreviewed-flags regression, live re-stamp [wave 7, checkpoint]
 
 ### Phase 24: TA Tier 4 — Setup Synthesis
@@ -347,7 +347,7 @@ Plans:
 | 20. TA Foundation — Confirmed Pivots, Timeframes & Test Harness | 9/9 | Complete    | 2026-10-06 |
 | 21. TA Tier 1 — Market Structure & Levels | 12/12 | Complete    | 2026-10-08 |
 | 22. TA Tier 2 — Chart Patterns | 16/16 | Complete    | 2026-10-08 |
-| 23. TA Tier 3 — Confirmation Signals | 8/10 | In Progress|  |
+| 23. TA Tier 3 — Confirmation Signals | 9/10 | In Progress|  |
 | 24. TA Tier 4 — Setup Synthesis | 0/TBD | Not started | - |
 | 25. A2 Integration with TA Evidence | 0/TBD | Not started | - |
 | 26. Mobile & Push Delivery | 0/TBD | Not started | - |

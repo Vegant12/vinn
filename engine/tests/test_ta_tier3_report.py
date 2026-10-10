@@ -76,6 +76,21 @@ def _flags(text: str) -> str:
     return text.split("## Flags", 1)[1].split("\n## ", 1)[0].strip()
 
 
+def unreviewed_flags(report_text: str, policy_text: str) -> list[str]:
+    """IMPLAUSIBLE lines under `## Flags` that the policy does not accept by name."""
+    section = report_text.split("## Flags", 1)[1]
+    section = section.split("\n## ", 1)[0]
+    flags = [
+        ln.strip()[2:] for ln in section.splitlines() if ln.startswith("- IMPLAUSIBLE: ")
+    ]
+    accepted = {
+        ln.strip()[len("- Accepted flag: "):].strip()
+        for ln in policy_text.splitlines()
+        if ln.startswith("- Accepted flag: ")
+    }
+    return [f for f in flags if f not in accepted]
+
+
 def test_report_smoke() -> None:
     start = time.monotonic()
     text = report.build_report(_fixture(), step=50)
@@ -182,3 +197,27 @@ def test_real_report_runs_under_budget() -> None:
     start = time.monotonic()
     report.build_report(fixtures, step=25)
     assert time.monotonic() - start < 120
+
+
+@pytest.mark.xfail(strict=True, reason="pending 23 gap closure")
+def test_committed_fixtures_have_no_unreviewed_flags() -> None:
+    """Criterion: a flag the operator has not accepted by name fails the build. Xfail until
+    gap closure fixes (or the operator accepts) the vetoed rules' flags (plan 23-10)."""
+    fixtures = [load_deep_fixture(p) for p in deep_fixture_paths()]
+    start = time.monotonic()
+    text = report.build_report(fixtures, step=report.REPORT_STEP)
+    assert time.monotonic() - start < 120
+    unreviewed = unreviewed_flags(text, POLICY.read_text(encoding="utf-8"))
+    assert unreviewed == [], "unreviewed IMPLAUSIBLE flags:\n" + "\n".join(unreviewed)
+
+
+def test_unreviewed_flags_bite_on_every_conflict_fake() -> None:
+    text = report.build_report(_fixture(), confirm=_every_conflict, step=5)
+    policy = POLICY.read_text(encoding="utf-8")
+    assert unreviewed_flags(text, policy) != []
+    accepted = "\n".join(
+        f"- Accepted flag: {ln.strip()[2:]}"
+        for ln in _flags(text).splitlines()
+        if ln.startswith("- IMPLAUSIBLE: ")
+    )
+    assert unreviewed_flags(text, accepted) == []

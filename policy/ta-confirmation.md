@@ -62,21 +62,21 @@ Rule IDs are stable. `engine/ta/confirm_rules.py` and `engine/ta/confirm_params.
 | `MOMENTUM_SLOPE_BARS_DAILY` | 3 | MOM-04, CFL-07 | ASSUMED |
 | `MOMENTUM_SLOPE_BARS_WEEKLY` | 3 | MOM-04, CFL-07 | ASSUMED |
 | `MOMENTUM_SLOPE_BARS_MONTHLY` | 2 | MOM-04, CFL-07 | ASSUMED |
-| `VOL_OBV_BARS_DAILY` | 10 | VOL-02 | ASSUMED |
-| `VOL_OBV_BARS_WEEKLY` | 4 | VOL-02 | ASSUMED |
-| `VOL_OBV_BARS_MONTHLY` | 3 | VOL-02 | ASSUMED |
-| `TREND_VOLUME_BARS_DAILY` | 20 | VOL-04 | ASSUMED |
-| `TREND_VOLUME_BARS_WEEKLY` | 10 | VOL-04 | ASSUMED |
-| `TREND_VOLUME_BARS_MONTHLY` | 6 | VOL-04 | ASSUMED |
-| `EXHAUST_VOL_RATIO_MIN` | 3.0 | VOL-05 | ASSUMED |
-| `EXHAUST_RANGE_ATR_MIN` | 1.5 | VOL-05 | ASSUMED |
-| `VOL_REPORT_BARS_DAILY` | 20 | VOL-05 | ASSUMED |
-| `VOL_REPORT_BARS_WEEKLY` | 8 | VOL-05 | ASSUMED |
-| `VOL_REPORT_BARS_MONTHLY` | 4 | VOL-05 | ASSUMED |
-| `CONTRACTION_VOL_RATIO_MAX` | 0.8 | VOL-06 | ASSUMED |
-| `CONTRACTION_BARS_DAILY` | 20 | VOL-06 | ASSUMED |
-| `CONTRACTION_BARS_WEEKLY` | 10 | VOL-06 | ASSUMED |
-| `CONTRACTION_BARS_MONTHLY` | 6 | VOL-06 | ASSUMED |
+| `VOL_OBV_BARS_DAILY` | 10 | VOL-02 | APPROVED |
+| `VOL_OBV_BARS_WEEKLY` | 4 | VOL-02 | APPROVED |
+| `VOL_OBV_BARS_MONTHLY` | 3 | VOL-02 | APPROVED |
+| `TREND_VOLUME_BARS_DAILY` | 20 | VOL-04 | APPROVED |
+| `TREND_VOLUME_BARS_WEEKLY` | 10 | VOL-04 | APPROVED |
+| `TREND_VOLUME_BARS_MONTHLY` | 6 | VOL-04 | APPROVED |
+| `EXHAUST_VOL_RATIO_MIN` | 3.0 | VOL-05 | APPROVED |
+| `EXHAUST_RANGE_ATR_MIN` | 1.5 | VOL-05 | APPROVED |
+| `VOL_REPORT_BARS_DAILY` | 20 | VOL-05 | APPROVED |
+| `VOL_REPORT_BARS_WEEKLY` | 8 | VOL-05 | APPROVED |
+| `VOL_REPORT_BARS_MONTHLY` | 4 | VOL-05 | APPROVED |
+| `CONTRACTION_VOL_RATIO_MAX` | 0.8 | VOL-06 | APPROVED |
+| `CONTRACTION_BARS_DAILY` | 20 | VOL-06 | APPROVED |
+| `CONTRACTION_BARS_WEEKLY` | 10 | VOL-06 | APPROVED |
+| `CONTRACTION_BARS_MONTHLY` | 6 | VOL-06 | APPROVED |
 | `DIV_MIN_SPAN_BARS_DAILY` | 5 | DIV-01 | ASSUMED |
 | `DIV_MIN_SPAN_BARS_WEEKLY` | 3 | DIV-01 | ASSUMED |
 | `DIV_MIN_SPAN_BARS_MONTHLY` | 2 | DIV-01 | ASSUMED |
@@ -90,10 +90,10 @@ Rule IDs are stable. `engine/ta/confirm_rules.py` and `engine/ta/confirm_params.
 | `DIV_MAX_AGE_BARS_WEEKLY` | 26 | DIV-06 | ASSUMED |
 | `DIV_MAX_AGE_BARS_MONTHLY` | 12 | DIV-06 | ASSUMED |
 | `MAX_DIVERGENCES_REPORTED` | 4 | DIV-07 | ASSUMED |
-| `FAIL_LATE_WINDOW_BARS_DAILY` | 10 | FAIL-02 | ASSUMED |
-| `FAIL_LATE_WINDOW_BARS_WEEKLY` | 4 | FAIL-02 | ASSUMED |
-| `FAIL_LATE_WINDOW_BARS_MONTHLY` | 3 | FAIL-02 | ASSUMED |
-| `MAX_FAILURES_REPORTED` | 3 | FAIL-05 | ASSUMED |
+| `FAIL_LATE_WINDOW_BARS_DAILY` | 10 | FAIL-02 | APPROVED |
+| `FAIL_LATE_WINDOW_BARS_WEEKLY` | 4 | FAIL-02 | APPROVED |
+| `FAIL_LATE_WINDOW_BARS_MONTHLY` | 3 | FAIL-02 | APPROVED |
+| `MAX_FAILURES_REPORTED` | 3 | FAIL-05 | APPROVED |
 | `EXTENSION_SMA200_PCT` | 25 | CFL-06 | ASSUMED |
 | `CONFLICT_RECENT_BARS_DAILY` | 20 | CFL-04, CFL-05 | ASSUMED |
 | `CONFLICT_RECENT_BARS_WEEKLY` | 8 | CFL-04, CFL-05 | ASSUMED |
@@ -105,18 +105,18 @@ Rule IDs are stable. `engine/ta/confirm_rules.py` and `engine/ta/confirm_params.
 - **D-23-02**: (divergence status): detected on the second anchor's settled_on; invalidated by a later close beyond the second anchor's price against the divergence; confirmed by a later Tier 1 BOS/CHoCH in the divergence's direction, or failing that a Tier 1 breakout trigger in that direction; expired after DIV_MAX_AGE_BARS bars; invalidation is checked before confirmation on the same bar. Encodes "supporting evidence, not an automatic signal". [ASSUMED, pending operator sign-off]
 - **D-23-03**: (indicators): RSI14 and the MACD line (12/26/9, not the histogram), same TA-Lib calls as the stored daily indicators row; hidden divergence is out of scope. [ASSUMED, pending operator sign-off]
 - **D-23-04**: (volume ladder): quality reuses params.BREAKOUT_VOL_RATIO_MIN (1.5) and pattern_params.CONF_VOL_RATIO_HIGH (2.0) read at call time; no third volume threshold set exists. [ASSUMED, pending operator sign-off]
-- **D-23-05**: (liquidity): adtv20_idr is reported on daily only as liquidity context (median of RAW value). No low_liquidity flag: policy/IPS.md defines liquidity relative to position value (RISK-02, T_VALUE_DRY), never as an absolute threshold. [ASSUMED, pending operator sign-off]
-- **D-23-06**: (failed breakouts): additive over Tier 1; Tier 1 statuses and D-21-04 are unchanged; a confirmed or weak breakout fails late on the first close at or inside the edge within FAIL_LATE_WINDOW_BARS bars after the follow-through window. [ASSUMED, pending operator sign-off]
-- **D-23-07**: (exhaustion): a volume climax bar (vol_ratio >= EXHAUST_VOL_RATIO_MIN, range >= EXHAUST_RANGE_ATR_MIN x prior ATR14, close moving with the bar's bullish or bearish trend) is the only exhaustion evidence. [ASSUMED, pending operator sign-off]
-- **D-23-08**: (contraction): mean vol_ratio over the window <= CONTRACTION_VOL_RATIO_MAX and second-half mean <= first-half mean, over developing triangles, wedges, flags and pennants, and over the last CONTRACTION_BARS bars of a sideways trend. [ASSUMED, pending operator sign-off]
-- **D-23-09**: (trend volume): OBV sign agreement plus with-trend vs against-trend mean vol_ratio over TREND_VOLUME_BARS bars. [ASSUMED, pending operator sign-off]
+- **D-23-05**: (liquidity): adtv20_idr is reported on daily only as liquidity context (median of RAW value). No low_liquidity flag: policy/IPS.md defines liquidity relative to position value (RISK-02, T_VALUE_DRY), never as an absolute threshold. [APPROVED 2026-10-10]
+- **D-23-06**: (failed breakouts): additive over Tier 1; Tier 1 statuses and D-21-04 are unchanged; a confirmed or weak breakout fails late on the first close at or inside the edge within FAIL_LATE_WINDOW_BARS bars after the follow-through window. [APPROVED 2026-10-10]
+- **D-23-07**: (exhaustion): a volume climax bar (vol_ratio >= EXHAUST_VOL_RATIO_MIN, range >= EXHAUST_RANGE_ATR_MIN x prior ATR14, close moving with the bar's bullish or bearish trend) is the only exhaustion evidence. [APPROVED 2026-10-10]
+- **D-23-08**: (contraction): mean vol_ratio over the window <= CONTRACTION_VOL_RATIO_MAX and second-half mean <= first-half mean, over developing triangles, wedges, flags and pennants, and over the last CONTRACTION_BARS bars of a sideways trend. [APPROVED 2026-10-10]
+- **D-23-09**: (trend volume): OBV sign agreement plus with-trend vs against-trend mean vol_ratio over TREND_VOLUME_BARS bars. [APPROVED 2026-10-10]
 - **D-23-10**: (extension metric): percent distance of the close from SMA200 (the same quantity as the stored dist_to_sma200_pct), daily only, threshold EXTENSION_SMA200_PCT; mirrored below SMA200 for a bearish structure. [ASSUMED, pending operator sign-off]
 - **D-23-11**: (momentum direction): improving = MACD histogram rising on each of the last MOMENTUM_SLOPE_BARS bars and RSI14 higher than MOMENTUM_SLOPE_BARS bars earlier; deteriorating is the mirror. Every structure conflict in the operator's request has its mirror, so the vocabulary has no directional asymmetry. [ASSUMED, pending operator sign-off]
 - **D-23-12**: (conflicts): closed vocabulary of 12 names, per timeframe, listed in vocabulary order and never ranked or resolved (PAT-06 precedent); cross-timeframe trend conflicts remain MTF-04 in Alignment. [ASSUMED, pending operator sign-off]
-- **D-23-13**: (persistence and version): computed on demand, never persisted (D-21-01). TA_ENGINE_VER 1.2.1 -> 1.3.0 in plan 23-08 (minor: outputs added). Re-stamping live ta_pivots is an operator step in plan 23-10. [ASSUMED, pending operator sign-off]
-- **D-23-14**: (separate files): Tier 3 rules, parameters and policy live in confirm_rules.py, confirm_params.py and policy/ta-confirmation.md so the Tier 1 and Tier 2 parity tests are untouched. Rule prefixes MOM, VOL, DIV, FAIL, CFL (CONF is Tier 2's). [ASSUMED, pending operator sign-off]
-- **D-23-15**: (timeframes): computed on daily, weekly and monthly; short monthly history yields unavailable values and empty tuples, never an error; no threshold is tuned to monthly. [ASSUMED, pending operator sign-off]
-- **D-23-16**: (pattern access): engine.ta.patterns.pattern_analysis returns (context, records, pattern set) from ONE detector run; pattern_evidence keeps its signature and output; Tier 3 reads PatternRecord.confirmed_index and PatternContext.reversal from it. [ASSUMED, pending operator sign-off]
+- **D-23-13**: (persistence and version): computed on demand, never persisted (D-21-01). TA_ENGINE_VER 1.2.1 -> 1.3.0 in plan 23-08 (minor: outputs added). Re-stamping live ta_pivots is an operator step in plan 23-10. [APPROVED 2026-10-10]
+- **D-23-14**: (separate files): Tier 3 rules, parameters and policy live in confirm_rules.py, confirm_params.py and policy/ta-confirmation.md so the Tier 1 and Tier 2 parity tests are untouched. Rule prefixes MOM, VOL, DIV, FAIL, CFL (CONF is Tier 2's). [APPROVED 2026-10-10]
+- **D-23-15**: (timeframes): computed on daily, weekly and monthly; short monthly history yields unavailable values and empty tuples, never an error; no threshold is tuned to monthly. [APPROVED 2026-10-10]
+- **D-23-16**: (pattern access): engine.ta.patterns.pattern_analysis returns (context, records, pattern set) from ONE detector run; pattern_evidence keeps its signature and output; Tier 3 reads PatternRecord.confirmed_index and PatternContext.reversal from it. [APPROVED 2026-10-10]
 - **D-23-17**: (instrumentation): scripts/ta_tier3_report.py flags IMPLAUSIBLE above DIVERGENCE_ACTIVE_SHARE_MAX = 0.40, CLIMAX_BAR_SHARE_MAX = 0.05, CONFLICT_ACTIVE_SHARE_MAX = 0.30, ANY_CONFLICT_ACTIVE_SHARE_MAX = 0.60 and FAILURE_SHARE_MAX = 0.80; a threshold edit after the first measurement requires a TA_ENGINE_VER bump and a sensitivity entry. [ASSUMED, pending operator sign-off]
 
 ## Instrumentation
@@ -140,3 +140,16 @@ Rule IDs are stable. `engine/ta/confirm_rules.py` and `engine/ta/confirm_params.
 - Setups, scenarios, zones and any composite score (Phase 24).
 - A2 consumption and MCP tools (Phase 25).
 - Persistence of Tier 3 evidence (D-21-01).
+
+## Operator sign-off
+
+- Date: 2026-10-10
+- Option: veto-rule (plan 23-10, task 1)
+- Operator answer, verbatim: the operator selected the option "veto-rule (Recommended)" for the question "How do you want to resolve the Phase 23 operator checkpoint (plan 23-10, task 1)?". The option text they chose read: "Change the persistence/definition rules behind the flags (e.g. confirmed divergences listed forever, CONFLICT_RECENT_BARS carry-over, weak-volume threshold). Routes to /gsd-plan-phase 23 --gaps; the phase stays open."
+- No finer-grained "ID -> wanted behaviour" lines were given; none are invented here.
+- Vetoed: divergence persistence: confirmed divergences remain listed and active indefinitely in the reported set (DIV-06, DIV-07, D-23-02, D-23-17)
+- Vetoed: conflict carry-over via CONFLICT_RECENT_BARS (CFL-04, CFL-05, D-23-12)
+- Vetoed: weak-volume conflict threshold (CFL-04, which reads BREAKOUT_VOL_RATIO_MIN via D-23-04)
+- Flags accepted: none. The 24 IMPLAUSIBLE flags in 23-TIER3-MEASUREMENTS.md ## Flags are NOT accepted; they stand until gap closure (`/gsd-plan-phase 23 --gaps`).
+- Status handling (conservative): APPROVED only for rules, parameters and decisions outside the vetoed areas. Left ASSUMED because they feed, or may feed, the vetoed or flagged behaviour: all DIV_* parameters, MAX_DIVERGENCES_REPORTED, CONFLICT_RECENT_BARS_*, MOMENTUM_SLOPE_BARS_* and EXTENSION_SMA200_PCT (inputs to the any-conflict flags), and decisions D-23-01, D-23-02, D-23-03, D-23-04, D-23-10, D-23-11, D-23-12, D-23-17.
+- No engine code or rule text changed; TA_ENGINE_VER unchanged. Live ta_pivots re-stamp (plan task 3) deferred to gap closure.

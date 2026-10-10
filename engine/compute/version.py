@@ -98,4 +98,5 @@ RATIO_ENGINE_VER = "1.1.0"
 # 1.3.0 (Phase 23 / TA-15..TA-18): Tier 3 confirmation evidence added -- momentum state, volume
 # confirmation, RSI/MACD divergence, failed breakouts, conflicts (minor: outputs added; pivots,
 # Tier 1 and Tier 2 outputs unchanged).
-TA_ENGINE_VER = "1.3.0"
+# 1.4.0 (Phase 23 / 23-11, gap closure): DivergenceEvent.live added (DIV-08, DIV_CONFIRMED_LIVE_BARS); CFL-03 lists live divergences only (minor: output added; pivots, Tier 1 and Tier 2 outputs unchanged).
+TA_ENGINE_VER = "1.4.0"

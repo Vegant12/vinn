@@ -23,7 +23,6 @@ from engine.ta.types import (
     VolumeSet,
 )
 
-_LIVE_DIVERGENCE = ("detected", "confirmed")
 _DIVERGENCE_CONFLICTS: dict[tuple[str, str, str], ConflictName] = {
     ("bullish", "bearish", "rsi"): "bullish_structure_vs_bearish_rsi_divergence",
     ("bullish", "bearish", "macd"): "bullish_structure_vs_bearish_macd_divergence",
@@ -62,9 +61,9 @@ def find_conflicts(
     structural = trend in ("bullish", "bearish")  # CFL-02: sideways/insufficient -> none
 
     if structural:
-        # CFL-03: divergence opposing the structure, live statuses only
+        # CFL-03: divergence opposing the structure, live divergences only
         for d in divergences:
-            if d.status not in _LIVE_DIVERGENCE:
+            if not d.live:  # CFL-03 / DIV-08
                 continue
             name = _DIVERGENCE_CONFLICTS.get((trend, d.fact.kind, d.fact.indicator))
             if name is not None:

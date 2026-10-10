@@ -31,6 +31,7 @@ Rule IDs are stable. `engine/ta/confirm_rules.py` and `engine/ta/confirm_params.
 - **DIV-05**: A divergence is detected on the second anchor's settled_on, the first date on which both anchors are final, and is never reported before that date.
 - **DIV-06**: Status is replayed bar by bar on closes from the bar after detection: invalidated by a close beyond the second anchor's price against the divergence, otherwise confirmed by a Tier 1 BOS or CHoCH in the divergence's direction or, failing that, a Tier 1 breakout trigger in that direction (breakdown for bearish) on that bar, and expired when neither happens within DIV_MAX_AGE_BARS bars; terminal states never change, and a divergence is supporting evidence, never a signal.
 - **DIV-07**: The reported divergences are the most recent MAX_DIVERGENCES_REPORTED by detection date.
+- **DIV-08**: A reported divergence is live at the as-of bar when its status is detected, or when it is confirmed and its resolution bar is one of the last DIV_CONFIRMED_LIVE_BARS bars, the as-of bar included; invalidated and expired divergences are never live, and liveness never changes a status or removes a divergence from the reported set.
 
 ### Failed breakouts and breakdowns (TA-17)
 
@@ -44,7 +45,7 @@ Rule IDs are stable. `engine/ta/confirm_rules.py` and `engine/ta/confirm_params.
 
 - **CFL-01**: Conflict names come from a closed vocabulary and are listed in vocabulary order, at most once each; conflicts are listed, never ranked, weighted, netted or resolved, and no code maps a conflict to a direction or trend.
 - **CFL-02**: The structure side is the trend at the as-of bar; a sideways or insufficient_data trend produces no structure conflict.
-- **CFL-03**: A structure-versus-divergence conflict exists when a reported RSI or MACD divergence of the opposite kind to a bullish or bearish structure is detected or confirmed.
+- **CFL-03**: A structure-versus-divergence conflict exists when a reported RSI or MACD divergence of the opposite kind to a bullish or bearish structure is live (DIV-08).
 - **CFL-04**: A breakout-versus-weak-volume conflict exists when a reported Tier 1 breakout (breakdown) whose status is not failed has weak volume quality and its trigger date lies within the last CONFLICT_RECENT_BARS bars.
 - **CFL-05**: A structure-versus-failed-move conflict exists when a bullish structure has a failed_breakout, or a bearish structure a failed_breakdown, whose failure date lies within the last CONFLICT_RECENT_BARS bars.
 - **CFL-06**: On the daily timeframe only, a bullish structure conflicts with a close at least EXTENSION_SMA200_PCT percent above SMA200, and a bearish structure with a close at least that percent below it.
@@ -90,6 +91,9 @@ Rule IDs are stable. `engine/ta/confirm_rules.py` and `engine/ta/confirm_params.
 | `DIV_MAX_AGE_BARS_WEEKLY` | 26 | DIV-06 | ASSUMED |
 | `DIV_MAX_AGE_BARS_MONTHLY` | 12 | DIV-06 | ASSUMED |
 | `MAX_DIVERGENCES_REPORTED` | 4 | DIV-07 | ASSUMED |
+| `DIV_CONFIRMED_LIVE_BARS_DAILY` | 10 | DIV-08, CFL-03 | ASSUMED |
+| `DIV_CONFIRMED_LIVE_BARS_WEEKLY` | 4 | DIV-08, CFL-03 | ASSUMED |
+| `DIV_CONFIRMED_LIVE_BARS_MONTHLY` | 3 | DIV-08, CFL-03 | ASSUMED |
 | `FAIL_LATE_WINDOW_BARS_DAILY` | 10 | FAIL-02 | APPROVED |
 | `FAIL_LATE_WINDOW_BARS_WEEKLY` | 4 | FAIL-02 | APPROVED |
 | `FAIL_LATE_WINDOW_BARS_MONTHLY` | 3 | FAIL-02 | APPROVED |
@@ -118,10 +122,11 @@ Rule IDs are stable. `engine/ta/confirm_rules.py` and `engine/ta/confirm_params.
 - **D-23-15**: (timeframes): computed on daily, weekly and monthly; short monthly history yields unavailable values and empty tuples, never an error; no threshold is tuned to monthly. [APPROVED 2026-10-10]
 - **D-23-16**: (pattern access): engine.ta.patterns.pattern_analysis returns (context, records, pattern set) from ONE detector run; pattern_evidence keeps its signature and output; Tier 3 reads PatternRecord.confirmed_index and PatternContext.reversal from it. [APPROVED 2026-10-10]
 - **D-23-17**: (instrumentation): scripts/ta_tier3_report.py flags IMPLAUSIBLE above DIVERGENCE_ACTIVE_SHARE_MAX = 0.40, CLIMAX_BAR_SHARE_MAX = 0.05, CONFLICT_ACTIVE_SHARE_MAX = 0.30, ANY_CONFLICT_ACTIVE_SHARE_MAX = 0.60 and FAILURE_SHARE_MAX = 0.80; a threshold edit after the first measurement requires a TA_ENGINE_VER bump and a sensitivity entry. [ASSUMED, pending operator sign-off]
+- **D-23-18**: (divergence liveness, gap closure for the 23-10 veto "divergence persistence"): a reported divergence keeps its fact and terminal status (DIV-06, DIV-07 unchanged) but is live only while detected, or for DIV_CONFIRMED_LIVE_BARS bars (10 daily, 4 weekly, 3 monthly) after its confirmation bar; invalidated and expired are never live. CFL-03 and the report's divergence active share (D-23-17) count live divergences only. Rationale: a confirmation is a Tier 1 BOS/CHoCH or trigger in the divergence's direction, so Tier 1 already carries it; the window reuses the FAIL_LATE_WINDOW_BARS post-resolution horizon approved in D-23-06. Amends D-23-02 and D-23-17. [ASSUMED, pending operator sign-off]
 
 ## Instrumentation
 
-- `DIVERGENCE_ACTIVE_SHARE_MAX` = 0.40: caps the share of sampled as-of dates (the last 250 daily dates) on which at least one divergence is detected or confirmed.
+- `DIVERGENCE_ACTIVE_SHARE_MAX` = 0.40: caps the share of sampled as-of dates (the last 250 daily dates) on which at least one reported divergence is live (DIV-08).
 - `CLIMAX_BAR_SHARE_MAX` = 0.05: caps the share of sampled as-of dates (the last 250 daily dates) on which a volume climax is reported.
 - `CONFLICT_ACTIVE_SHARE_MAX` = 0.30: caps the share of sampled as-of dates (the last 250 daily dates) on which any single conflict name is active.
 - `ANY_CONFLICT_ACTIVE_SHARE_MAX` = 0.60: caps the share of sampled as-of dates (the last 250 daily dates) on which at least one conflict of any name is active.

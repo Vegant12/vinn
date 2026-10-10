@@ -1,9 +1,9 @@
-"""engine/ta/divergence.py -- TA-16 regular RSI / MACD divergence (DIV-01..DIV-07).
+"""engine/ta/divergence.py -- TA-16 regular RSI / MACD divergence (DIV-01..DIV-08).
 
 Anchors are consecutive same-kind SETTLED reversal-scale swings (D-23-01): the provisional tail is
 replaceable (SWING-04) and adjacent bars are never anchors. Indicator values are read at the pivot
-bar. Facts are immutable once detected (walk-forward compared); status evolves with as_of
-(future-invariance compared). Evidence only, never a signal.
+bar. Facts are immutable once detected (walk-forward compared); status and liveness evolve with
+as_of (future-invariance compared). Evidence only, never a signal.
 """
 from __future__ import annotations
 
@@ -155,6 +155,25 @@ def _resolve(
     return "detected", None, None, None
 
 
+def _live(
+    status: DivergenceStatus,
+    resolved_on: dt.date | None,
+    tf_bars: Sequence[TimeframeBar],
+    timeframe: Timeframe,
+) -> bool:
+    """DIV-08: detected is live; confirmed is live while its resolution bar is one of the last
+    DIV_CONFIRMED_LIVE_BARS bars, the as-of bar included; invalidated and expired never are."""
+    if status == "detected":
+        return True
+    if status != "confirmed" or resolved_on is None:
+        return False
+    n = cp.per_timeframe("DIV_CONFIRMED_LIVE_BARS", timeframe)
+    for i, b in enumerate(tf_bars):
+        if b.closed_on == resolved_on:
+            return i >= len(tf_bars) - n  # DIV-08
+    return False
+
+
 def detect_divergences(
     ctx: PatternContext,
     mom: TimeframeMomentum,
@@ -169,7 +188,8 @@ def detect_divergences(
     out: list[DivergenceEvent] = []
     for f in divergence_facts(ctx, mom):
         status, resolved_on, sref, trig = _resolve(f, ctx.tf_bars, structure.events, triggers)
-        out.append(DivergenceEvent(f, status, resolved_on, sref, trig))
+        live = _live(status, resolved_on, ctx.tf_bars, ctx.timeframe)
+        out.append(DivergenceEvent(f, status, resolved_on, sref, trig, live))
     return tuple(out)
 
 

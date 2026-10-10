@@ -137,7 +137,7 @@ def tier3_inputs(fixture: Fixture, tf: Timeframe) -> Inputs:
 
 
 def _live_divergence_inds(cs: ConfirmationSet) -> set[str]:
-    return {d.fact.indicator for d in cs.divergences if d.status in ("detected", "confirmed")}
+    return {d.fact.indicator for d in cs.divergences if d.live}
 
 
 def build_report(
@@ -256,7 +256,7 @@ def build_report(
         "## Divergences",
         "",
         f"Share of sampled as-of dates (every {step}th of the last {WINDOW} daily dates) with at "
-        "least one detected or confirmed divergence; statuses are detected/confirmed/"
+        "least one live divergence (DIV-08); statuses are detected/confirmed/"
         "invalidated/expired at the last date.",
         "",
         "| Ticker | TF | Indicator | Active share | Status at last date |",

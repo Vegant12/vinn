@@ -638,6 +638,7 @@ class DivergenceEvent:
     resolved_on: dt.date | None
     confirmed_by_structure: StructureRef | None
     confirmed_by_trigger: BreakoutTrigger | None
+    live: bool
 
     def __post_init__(self) -> None:
         refs = (self.confirmed_by_structure is not None) + (
@@ -651,6 +652,10 @@ class DivergenceEvent:
             ok = self.resolved_on is not None and refs == 0
         if not ok:
             raise ValueError(f"DIV-06: inconsistent divergence status {self.status!r}")
+        if (self.status == "detected" and not self.live) or (
+            self.status in ("invalidated", "expired") and self.live
+        ):
+            raise ValueError(f"DIV-08: inconsistent liveness for status {self.status!r}")
 
 
 @dataclass(frozen=True)

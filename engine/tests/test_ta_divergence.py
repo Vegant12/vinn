@@ -508,7 +508,8 @@ def test_divergence_tests_are_not_integration_marked() -> None:
 
 
 def test_div08_live_window(monkeypatch: pytest.MonkeyPatch) -> None:
-    """DIV-08: a confirmed divergence is live for DIV_CONFIRMED_LIVE_BARS bars from its confirmation bar, the as-of bar included; detected is live; invalidated and expired are not."""
+    """DIV-08: a confirmed divergence is live for DIV_CONFIRMED_LIVE_BARS bars from its
+    confirmation bar, the as-of bar included; detected is live; invalidated and expired are not."""
     bars = [_tbar(i, 150) for i in range(30)]
     n = cp.DIV_CONFIRMED_LIVE_BARS_DAILY
     assert _live("confirmed", bars[-n].closed_on, bars, "daily") is True

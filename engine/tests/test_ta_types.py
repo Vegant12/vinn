@@ -335,7 +335,7 @@ def test_divergence_event_invariants() -> None:
 
 
 def test_divergence_event_live_invariant() -> None:
-    """DIV-08: detected is always live; invalidated and expired never are; confirmed may be either."""
+    """DIV-08: detected is always live; invalidated and expired never are; confirmed either."""
     f = _fact()
     with pytest.raises(ValueError, match="^DIV-08"):
         T.DivergenceEvent(f, "detected", None, None, None, False)

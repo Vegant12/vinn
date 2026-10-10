@@ -401,6 +401,41 @@ def test_vol06_contraction_sideways_basis() -> None:
     assert volume_contractions(tfb, ind, st, empty) == ()
 
 
+def _vr(start: int, first: str, second: str) -> tuple[Decimal | None, ...]:
+    return (None,) * start + (Decimal(first),) * 10 + (Decimal(second),) * 10
+
+
+def test_vol06_contracting_uses_whole_window_mean(monkeypatch: pytest.MonkeyPatch) -> None:
+    """VOL-06: contracting needs the whole-window mean at most CONTRACTION_VOL_RATIO_MAX and the second-half mean at most the first-half mean; a heavy first half is not contraction."""  # noqa: E501
+    tfb, ind, st, a, start = _contraction_setup([1000] * 60)
+
+    def pattern(first: str, second: str):  # type: ignore[no-untyped-def]
+        ind2 = dataclasses.replace(ind, vol_ratio=_vr(start, first, second))
+        return [x for x in volume_contractions(tfb, ind2, st, a) if x.basis == "pattern"]
+
+    (heavy,) = pattern("1.6", "0.7")
+    assert heavy.mean_vol_ratio == Decimal("1.15")
+    assert heavy.first_half_vol_ratio == Decimal("1.6")
+    assert heavy.second_half_vol_ratio == Decimal("0.7")
+    assert heavy.contracting is False
+
+    ind2 = dataclasses.replace(ind, vol_ratio=_vr(start, "1.6", "0.7"))
+    side = dataclasses.replace(st, trend="sideways")
+    (sw,) = volume_contractions(tfb, ind2, side, _with_events(a, []))
+    assert sw.basis == "sideways_trend" and sw.contracting is False
+
+    (edge,) = pattern("0.9", "0.7")
+    assert edge.mean_vol_ratio == Decimal("0.8") == cp.CONTRACTION_VOL_RATIO_MAX
+    assert edge.contracting is True
+
+    (rising,) = pattern("0.6", "0.7")
+    assert rising.contracting is False
+
+    monkeypatch.setattr(cp, "CONTRACTION_VOL_RATIO_MAX", Decimal("1.2"))
+    (relaxed,) = pattern("1.6", "0.7")
+    assert relaxed.contracting is True
+
+
 # ----------------------------------------------------------------------------------------- set
 
 

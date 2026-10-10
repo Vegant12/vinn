@@ -274,7 +274,7 @@ Plans:
   2. Bullish and bearish RSI and MACD divergence are detected over confirmed swing points — never adjacent candles — and pass the walk-forward harness
   3. Failed breakouts and breakdowns are detected and linked back to the specific level and structure state they failed against
   4. Momentum-versus-structure conflicts are exposed as named structured evidence, and no code path resolves a conflict into a directional conclusion
-**Plans**: 10 plans in 7 waves (23-10 is the operator sign-off gate, preceded by the 23-09 measurement run)
+**Plans**: 14 plans in 11 waves (23-10 is the operator sign-off gate, preceded by the 23-09 measurement run; 23-11..23-14 are gap closure for the 23-10 veto, ending in the 23-14 re-sign-off gate)
 Plans:
 - [x] 23-01-PLAN.md — Tier 3 contracts: output types, confirm_params.py (43), confirm_rules.py (30 rules), policy/ta-confirmation.md (D-23-01..17), parity test, vocabulary scan [wave 1]
 - [x] 23-02-PLAN.md — synthetic builders (divergence_path, breakout_series, declining_volumes) and the pattern_analysis single-run sibling [wave 1]
@@ -286,6 +286,10 @@ Plans:
 - [x] 23-08-PLAN.md — evidence wiring, TA_ENGINE_VER 1.3.0 + snapshots, whole-set walk-forward and leak mutant [wave 5]
 - [x] 23-09-PLAN.md — scripts/ta_tier3_report.py, first-run 23-TIER3-MEASUREMENTS.md (anchor comparison, distributions, sensitivity), rule->marker->test scans [wave 6]
 - [x] 23-10-PLAN.md — operator sign-off of Tier 3 definitions/thresholds, value changes under a patch bump, zero-unreviewed-flags regression, live re-stamp [wave 7, checkpoint resolved: veto-rule 2026-10-10; live re-stamp deferred; gap closure required]
+- [ ] 23-11-PLAN.md — gap closure: DIV-08 divergence liveness (confirmed live for DIV_CONFIRMED_LIVE_BARS 10/4/3 bars, fact and status kept), CFL-03 live-only, TA_ENGINE_VER 1.4.0 [wave 8]
+- [ ] 23-12-PLAN.md — gap closure: CFL-04 developing-only with Tier 3 WEAK_VOLUME_CONFLICT_RATIO_MAX 1.0, CFL-05 within FAILED_MOVE_LIVE_BARS while the close stays inside the failed edge, CONFLICT_RECENT_BARS removed, TA_ENGINE_VER 1.4.1 [wave 9]
+- [ ] 23-13-PLAN.md — gap closure: reported-vs-live divergence shares, sensitivity grid over the new parameters, 23-TIER3-MEASUREMENTS.md at 1.4.1 with before/after notes [wave 10]
+- [ ] 23-14-PLAN.md — operator re-sign-off of D-23-18..21 and remaining ASSUMED items, xfail lifted, validation signed, live ta_pivots re-stamp [wave 11, checkpoint]
 
 ### Phase 24: TA Tier 4 — Setup Synthesis
 **Goal**: Technical setups, scenarios and zones composed purely from lower-tier deterministic evidence, with the composite score gated behind its documentation condition rather than shipped by default.

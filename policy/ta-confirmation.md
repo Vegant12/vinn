@@ -60,9 +60,9 @@ Rule IDs are stable. `engine/ta/confirm_rules.py` and `engine/ta/confirm_params.
 | `MACD_FAST_PERIOD` | 12 | MOM-01 | FIXED |
 | `MACD_SLOW_PERIOD` | 26 | MOM-01 | FIXED |
 | `MACD_SIGNAL_PERIOD` | 9 | MOM-01 | FIXED |
-| `MOMENTUM_SLOPE_BARS_DAILY` | 3 | MOM-04, CFL-07 | ASSUMED |
-| `MOMENTUM_SLOPE_BARS_WEEKLY` | 3 | MOM-04, CFL-07 | ASSUMED |
-| `MOMENTUM_SLOPE_BARS_MONTHLY` | 2 | MOM-04, CFL-07 | ASSUMED |
+| `MOMENTUM_SLOPE_BARS_DAILY` | 3 | MOM-04, CFL-07 | APPROVED |
+| `MOMENTUM_SLOPE_BARS_WEEKLY` | 3 | MOM-04, CFL-07 | APPROVED |
+| `MOMENTUM_SLOPE_BARS_MONTHLY` | 2 | MOM-04, CFL-07 | APPROVED |
 | `VOL_OBV_BARS_DAILY` | 10 | VOL-02 | APPROVED |
 | `VOL_OBV_BARS_WEEKLY` | 4 | VOL-02 | APPROVED |
 | `VOL_OBV_BARS_MONTHLY` | 3 | VOL-02 | APPROVED |
@@ -78,55 +78,55 @@ Rule IDs are stable. `engine/ta/confirm_rules.py` and `engine/ta/confirm_params.
 | `CONTRACTION_BARS_DAILY` | 20 | VOL-06 | APPROVED |
 | `CONTRACTION_BARS_WEEKLY` | 10 | VOL-06 | APPROVED |
 | `CONTRACTION_BARS_MONTHLY` | 6 | VOL-06 | APPROVED |
-| `DIV_MIN_SPAN_BARS_DAILY` | 5 | DIV-01 | ASSUMED |
-| `DIV_MIN_SPAN_BARS_WEEKLY` | 3 | DIV-01 | ASSUMED |
-| `DIV_MIN_SPAN_BARS_MONTHLY` | 2 | DIV-01 | ASSUMED |
-| `DIV_MAX_SPAN_BARS_DAILY` | 130 | DIV-01 | ASSUMED |
-| `DIV_MAX_SPAN_BARS_WEEKLY` | 52 | DIV-01 | ASSUMED |
-| `DIV_MAX_SPAN_BARS_MONTHLY` | 24 | DIV-01 | ASSUMED |
-| `DIV_PRICE_MIN_ATR` | 0.10 | DIV-03 | ASSUMED |
-| `DIV_RSI_MIN_DELTA` | 3.0 | DIV-03 | ASSUMED |
-| `DIV_MACD_MIN_DELTA_ATR` | 0.10 | DIV-03 | ASSUMED |
-| `DIV_MAX_AGE_BARS_DAILY` | 60 | DIV-06 | ASSUMED |
-| `DIV_MAX_AGE_BARS_WEEKLY` | 26 | DIV-06 | ASSUMED |
-| `DIV_MAX_AGE_BARS_MONTHLY` | 12 | DIV-06 | ASSUMED |
-| `MAX_DIVERGENCES_REPORTED` | 4 | DIV-07 | ASSUMED |
-| `DIV_CONFIRMED_LIVE_BARS_DAILY` | 10 | DIV-08, CFL-03 | ASSUMED |
-| `DIV_CONFIRMED_LIVE_BARS_WEEKLY` | 4 | DIV-08, CFL-03 | ASSUMED |
-| `DIV_CONFIRMED_LIVE_BARS_MONTHLY` | 3 | DIV-08, CFL-03 | ASSUMED |
+| `DIV_MIN_SPAN_BARS_DAILY` | 5 | DIV-01 | APPROVED |
+| `DIV_MIN_SPAN_BARS_WEEKLY` | 3 | DIV-01 | APPROVED |
+| `DIV_MIN_SPAN_BARS_MONTHLY` | 2 | DIV-01 | APPROVED |
+| `DIV_MAX_SPAN_BARS_DAILY` | 130 | DIV-01 | APPROVED |
+| `DIV_MAX_SPAN_BARS_WEEKLY` | 52 | DIV-01 | APPROVED |
+| `DIV_MAX_SPAN_BARS_MONTHLY` | 24 | DIV-01 | APPROVED |
+| `DIV_PRICE_MIN_ATR` | 0.10 | DIV-03 | APPROVED |
+| `DIV_RSI_MIN_DELTA` | 3.0 | DIV-03 | APPROVED |
+| `DIV_MACD_MIN_DELTA_ATR` | 0.10 | DIV-03 | APPROVED |
+| `DIV_MAX_AGE_BARS_DAILY` | 60 | DIV-06 | APPROVED |
+| `DIV_MAX_AGE_BARS_WEEKLY` | 26 | DIV-06 | APPROVED |
+| `DIV_MAX_AGE_BARS_MONTHLY` | 12 | DIV-06 | APPROVED |
+| `MAX_DIVERGENCES_REPORTED` | 4 | DIV-07 | APPROVED |
+| `DIV_CONFIRMED_LIVE_BARS_DAILY` | 10 | DIV-08, CFL-03 | APPROVED |
+| `DIV_CONFIRMED_LIVE_BARS_WEEKLY` | 4 | DIV-08, CFL-03 | APPROVED |
+| `DIV_CONFIRMED_LIVE_BARS_MONTHLY` | 3 | DIV-08, CFL-03 | APPROVED |
 | `FAIL_LATE_WINDOW_BARS_DAILY` | 10 | FAIL-02 | APPROVED |
 | `FAIL_LATE_WINDOW_BARS_WEEKLY` | 4 | FAIL-02 | APPROVED |
 | `FAIL_LATE_WINDOW_BARS_MONTHLY` | 3 | FAIL-02 | APPROVED |
 | `MAX_FAILURES_REPORTED` | 3 | FAIL-05 | APPROVED |
-| `EXTENSION_SMA200_PCT` | 25 | CFL-06 | ASSUMED |
-| `FAILED_MOVE_LIVE_BARS_DAILY` | 10 | CFL-05 | ASSUMED |
-| `FAILED_MOVE_LIVE_BARS_WEEKLY` | 4 | CFL-05 | ASSUMED |
-| `FAILED_MOVE_LIVE_BARS_MONTHLY` | 3 | CFL-05 | ASSUMED |
-| `WEAK_VOLUME_CONFLICT_RATIO_MAX` | 1.0 | CFL-04 | ASSUMED |
+| `EXTENSION_SMA200_PCT` | 25 | CFL-06 | APPROVED |
+| `FAILED_MOVE_LIVE_BARS_DAILY` | 10 | CFL-05 | APPROVED |
+| `FAILED_MOVE_LIVE_BARS_WEEKLY` | 4 | CFL-05 | APPROVED |
+| `FAILED_MOVE_LIVE_BARS_MONTHLY` | 3 | CFL-05 | APPROVED |
+| `WEAK_VOLUME_CONFLICT_RATIO_MAX` | 1.0 | CFL-04 | APPROVED |
 
 ## Decisions
 
-- **D-23-01**: (divergence anchors): anchors are consecutive same-kind SETTLED reversal-scale swings from PatternContext.reversal (SWING-04); the provisional tail and raw adjacent bars are never anchors. Detection lags until the second swing settles; plan 23-09 measures raw-pivot anchors as the alternative. [ASSUMED, pending operator sign-off]
-- **D-23-02**: (divergence status): detected on the second anchor's settled_on; invalidated by a later close beyond the second anchor's price against the divergence; confirmed by a later Tier 1 BOS/CHoCH in the divergence's direction, or failing that a Tier 1 breakout trigger in that direction; expired after DIV_MAX_AGE_BARS bars; invalidation is checked before confirmation on the same bar. Encodes "supporting evidence, not an automatic signal". [ASSUMED, pending operator sign-off]
-- **D-23-03**: (indicators): RSI14 and the MACD line (12/26/9, not the histogram), same TA-Lib calls as the stored daily indicators row; hidden divergence is out of scope. [ASSUMED, pending operator sign-off]
-- **D-23-04**: (volume ladder): quality reuses params.BREAKOUT_VOL_RATIO_MIN (1.5) and pattern_params.CONF_VOL_RATIO_HIGH (2.0) read at call time; no third volume threshold set exists. [ASSUMED, pending operator sign-off]
+- **D-23-01**: (divergence anchors): anchors are consecutive same-kind SETTLED reversal-scale swings from PatternContext.reversal (SWING-04); the provisional tail and raw adjacent bars are never anchors. Detection lags until the second swing settles; plan 23-09 measures raw-pivot anchors as the alternative. [APPROVED 2026-10-10]
+- **D-23-02**: (divergence status): detected on the second anchor's settled_on; invalidated by a later close beyond the second anchor's price against the divergence; confirmed by a later Tier 1 BOS/CHoCH in the divergence's direction, or failing that a Tier 1 breakout trigger in that direction; expired after DIV_MAX_AGE_BARS bars; invalidation is checked before confirmation on the same bar. Encodes "supporting evidence, not an automatic signal". [APPROVED 2026-10-10]
+- **D-23-03**: (indicators): RSI14 and the MACD line (12/26/9, not the histogram), same TA-Lib calls as the stored daily indicators row; hidden divergence is out of scope. [APPROVED 2026-10-10]
+- **D-23-04**: (volume ladder): quality reuses params.BREAKOUT_VOL_RATIO_MIN (1.5) and pattern_params.CONF_VOL_RATIO_HIGH (2.0) read at call time; no third volume threshold set exists. [APPROVED 2026-10-10]
 - **D-23-05**: (liquidity): adtv20_idr is reported on daily only as liquidity context (median of RAW value). No low_liquidity flag: policy/IPS.md defines liquidity relative to position value (RISK-02, T_VALUE_DRY), never as an absolute threshold. [APPROVED 2026-10-10]
 - **D-23-06**: (failed breakouts): additive over Tier 1; Tier 1 statuses and D-21-04 are unchanged; a confirmed or weak breakout fails late on the first close at or inside the edge within FAIL_LATE_WINDOW_BARS bars after the follow-through window. [APPROVED 2026-10-10]
 - **D-23-07**: (exhaustion): a volume climax bar (vol_ratio >= EXHAUST_VOL_RATIO_MIN, range >= EXHAUST_RANGE_ATR_MIN x prior ATR14, close moving with the bar's bullish or bearish trend) is the only exhaustion evidence. [APPROVED 2026-10-10]
 - **D-23-08**: (contraction): mean vol_ratio over the window <= CONTRACTION_VOL_RATIO_MAX and second-half mean <= first-half mean, over developing triangles, wedges, flags and pennants, and over the last CONTRACTION_BARS bars of a sideways trend. [APPROVED 2026-10-10]
 - **D-23-09**: (trend volume): OBV sign agreement plus with-trend vs against-trend mean vol_ratio over TREND_VOLUME_BARS bars. [APPROVED 2026-10-10]
-- **D-23-10**: (extension metric): percent distance of the close from SMA200 (the same quantity as the stored dist_to_sma200_pct), daily only, threshold EXTENSION_SMA200_PCT; mirrored below SMA200 for a bearish structure. [ASSUMED, pending operator sign-off]
-- **D-23-11**: (momentum direction): improving = MACD histogram rising on each of the last MOMENTUM_SLOPE_BARS bars and RSI14 higher than MOMENTUM_SLOPE_BARS bars earlier; deteriorating is the mirror. Every structure conflict in the operator's request has its mirror, so the vocabulary has no directional asymmetry. [ASSUMED, pending operator sign-off]
-- **D-23-12**: (conflicts): closed vocabulary of 12 names, per timeframe, listed in vocabulary order and never ranked or resolved (PAT-06 precedent); cross-timeframe trend conflicts remain MTF-04 in Alignment. [ASSUMED, pending operator sign-off]
+- **D-23-10**: (extension metric): percent distance of the close from SMA200 (the same quantity as the stored dist_to_sma200_pct), daily only, threshold EXTENSION_SMA200_PCT; mirrored below SMA200 for a bearish structure. [APPROVED 2026-10-10]
+- **D-23-11**: (momentum direction): improving = MACD histogram rising on each of the last MOMENTUM_SLOPE_BARS bars and RSI14 higher than MOMENTUM_SLOPE_BARS bars earlier; deteriorating is the mirror. Every structure conflict in the operator's request has its mirror, so the vocabulary has no directional asymmetry. [APPROVED 2026-10-10]
+- **D-23-12**: (conflicts): closed vocabulary of 12 names, per timeframe, listed in vocabulary order and never ranked or resolved (PAT-06 precedent); cross-timeframe trend conflicts remain MTF-04 in Alignment. [APPROVED 2026-10-10]
 - **D-23-13**: (persistence and version): computed on demand, never persisted (D-21-01). TA_ENGINE_VER 1.2.1 -> 1.3.0 in plan 23-08 (minor: outputs added). Re-stamping live ta_pivots is an operator step in plan 23-10. [APPROVED 2026-10-10]
 - **D-23-14**: (separate files): Tier 3 rules, parameters and policy live in confirm_rules.py, confirm_params.py and policy/ta-confirmation.md so the Tier 1 and Tier 2 parity tests are untouched. Rule prefixes MOM, VOL, DIV, FAIL, CFL (CONF is Tier 2's). [APPROVED 2026-10-10]
 - **D-23-15**: (timeframes): computed on daily, weekly and monthly; short monthly history yields unavailable values and empty tuples, never an error; no threshold is tuned to monthly. [APPROVED 2026-10-10]
 - **D-23-16**: (pattern access): engine.ta.patterns.pattern_analysis returns (context, records, pattern set) from ONE detector run; pattern_evidence keeps its signature and output; Tier 3 reads PatternRecord.confirmed_index and PatternContext.reversal from it. [APPROVED 2026-10-10]
-- **D-23-17**: (instrumentation): scripts/ta_tier3_report.py flags IMPLAUSIBLE above DIVERGENCE_ACTIVE_SHARE_MAX = 0.40, CLIMAX_BAR_SHARE_MAX = 0.05, CONFLICT_ACTIVE_SHARE_MAX = 0.30, ANY_CONFLICT_ACTIVE_SHARE_MAX = 0.60 and FAILURE_SHARE_MAX = 0.80; a threshold edit after the first measurement requires a TA_ENGINE_VER bump and a sensitivity entry. [ASSUMED, pending operator sign-off]
-- **D-23-18**: (divergence liveness, gap closure for the 23-10 veto "divergence persistence"): a reported divergence keeps its fact and terminal status (DIV-06, DIV-07 unchanged) but is live only while detected, or for DIV_CONFIRMED_LIVE_BARS bars (10 daily, 4 weekly, 3 monthly) after its confirmation bar; invalidated and expired are never live. CFL-03 and the report's divergence active share (D-23-17) count live divergences only. Rationale: a confirmation is a Tier 1 BOS/CHoCH or trigger in the divergence's direction, so Tier 1 already carries it; the window reuses the FAIL_LATE_WINDOW_BARS post-resolution horizon approved in D-23-06. Amends D-23-02 and D-23-17. [ASSUMED, pending operator sign-off]
-- **D-23-19**: (weak-volume conflict lifetime, gap closure for the 23-10 veto "conflict carry-over"): CFL-04 lists a weak-volume breakout or breakdown only while its Tier 1 status is developing; once Tier 1 resolves it, Tier 1's status and the VOL-02 quality carry the outcome. Replaces the CONFLICT_RECENT_BARS window for CFL-04. Amends D-23-12. [ASSUMED, pending operator sign-off]
-- **D-23-20**: (weak-volume conflict threshold, gap closure for the 23-10 veto "weak-volume threshold"): CFL-04 uses Tier 3's own WEAK_VOLUME_CONFLICT_RATIO_MAX = 1.0 (strict below), i.e. trigger-bar volume below its 20-bar average, which is evidence against the move; 1.0 to 1.5 is unconfirmed volume already labelled by Tier 1 status weak and VOL-01 quality weak. BREAKOUT_VOL_RATIO_MIN (1.5), CONF_VOL_RATIO_HIGH and VOL-01 are unchanged (Tier 1/2 frozen); the floor never exceeds BREAKOUT_VOL_RATIO_MIN. Amends D-23-04 for CFL-04 only. [ASSUMED, pending operator sign-off]
-- **D-23-21**: (failed-move conflict lifetime, gap closure for the 23-10 veto "conflict carry-over"): CFL-05 lists a failed move while its failure date is within the last FAILED_MOVE_LIVE_BARS bars (10 daily, 4 weekly, 3 monthly: the FAIL_LATE_WINDOW_BARS horizon approved in D-23-06) and the as-of close is still at or back inside the failed edge; CONFLICT_RECENT_BARS_* is removed. Amends D-23-12. [ASSUMED, pending operator sign-off]
+- **D-23-17**: (instrumentation): scripts/ta_tier3_report.py flags IMPLAUSIBLE above DIVERGENCE_ACTIVE_SHARE_MAX = 0.40, CLIMAX_BAR_SHARE_MAX = 0.05, CONFLICT_ACTIVE_SHARE_MAX = 0.30, ANY_CONFLICT_ACTIVE_SHARE_MAX = 0.60 and FAILURE_SHARE_MAX = 0.80; a threshold edit after the first measurement requires a TA_ENGINE_VER bump and a sensitivity entry. [APPROVED 2026-10-10]
+- **D-23-18**: (divergence liveness, gap closure for the 23-10 veto "divergence persistence"): a reported divergence keeps its fact and terminal status (DIV-06, DIV-07 unchanged) but is live only while detected, or for DIV_CONFIRMED_LIVE_BARS bars (10 daily, 4 weekly, 3 monthly) after its confirmation bar; invalidated and expired are never live. CFL-03 and the report's divergence active share (D-23-17) count live divergences only. Rationale: a confirmation is a Tier 1 BOS/CHoCH or trigger in the divergence's direction, so Tier 1 already carries it; the window reuses the FAIL_LATE_WINDOW_BARS post-resolution horizon approved in D-23-06. Amends D-23-02 and D-23-17. [APPROVED 2026-10-10]
+- **D-23-19**: (weak-volume conflict lifetime, gap closure for the 23-10 veto "conflict carry-over"): CFL-04 lists a weak-volume breakout or breakdown only while its Tier 1 status is developing; once Tier 1 resolves it, Tier 1's status and the VOL-02 quality carry the outcome. Replaces the CONFLICT_RECENT_BARS window for CFL-04. Amends D-23-12. [APPROVED 2026-10-10]
+- **D-23-20**: (weak-volume conflict threshold, gap closure for the 23-10 veto "weak-volume threshold"): CFL-04 uses Tier 3's own WEAK_VOLUME_CONFLICT_RATIO_MAX = 1.0 (strict below), i.e. trigger-bar volume below its 20-bar average, which is evidence against the move; 1.0 to 1.5 is unconfirmed volume already labelled by Tier 1 status weak and VOL-01 quality weak. BREAKOUT_VOL_RATIO_MIN (1.5), CONF_VOL_RATIO_HIGH and VOL-01 are unchanged (Tier 1/2 frozen); the floor never exceeds BREAKOUT_VOL_RATIO_MIN. Amends D-23-04 for CFL-04 only. [APPROVED 2026-10-10]
+- **D-23-21**: (failed-move conflict lifetime, gap closure for the 23-10 veto "conflict carry-over"): CFL-05 lists a failed move while its failure date is within the last FAILED_MOVE_LIVE_BARS bars (10 daily, 4 weekly, 3 monthly: the FAIL_LATE_WINDOW_BARS horizon approved in D-23-06) and the as-of close is still at or back inside the failed edge; CONFLICT_RECENT_BARS_* is removed. Amends D-23-12. [APPROVED 2026-10-10]
 
 ## Instrumentation
 
@@ -163,3 +163,13 @@ Rule IDs are stable. `engine/ta/confirm_rules.py` and `engine/ta/confirm_params.
 - Flags accepted: none. The 24 IMPLAUSIBLE flags in 23-TIER3-MEASUREMENTS.md ## Flags are NOT accepted; they stand until gap closure (`/gsd-plan-phase 23 --gaps`).
 - Status handling (conservative): APPROVED only for rules, parameters and decisions outside the vetoed areas. Left ASSUMED because they feed, or may feed, the vetoed or flagged behaviour: all DIV_* parameters, MAX_DIVERGENCES_REPORTED, CONFLICT_RECENT_BARS_*, MOMENTUM_SLOPE_BARS_* and EXTENSION_SMA200_PCT (inputs to the any-conflict flags), and decisions D-23-01, D-23-02, D-23-03, D-23-04, D-23-10, D-23-11, D-23-12, D-23-17.
 - No engine code or rule text changed; TA_ENGINE_VER unchanged. Live ta_pivots re-stamp (plan task 3) deferred to gap closure.
+
+- Re-review 23-14: 2026-10-10, option approve-all
+- Operator reply, verbatim: "approve-all"
+- Interpretation: the operator did not separately comment on the DIV-08 note that confirmed divergences stay LISTED in the reported set (DIV-07) after they stop being live; approve-all is taken as accepting that. Recorded as an interpretation, not a separate statement.
+- Resolved veto: divergence persistence -> DIV-08, D-23-18 (23-11)
+- Resolved veto: conflict carry-over via CONFLICT_RECENT_BARS -> D-23-19, D-23-21 (23-12)
+- Resolved veto: weak-volume conflict threshold -> D-23-20 (23-12)
+- Flags accepted: none. ## Flags in 23-TIER3-MEASUREMENTS.md reads "none" at TA_ENGINE_VER 1.4.1, so there are no Accepted flag lines.
+- All parameters and decisions previously ASSUMED (D-23-01..04, 10..12, 17..21, DIV_*, MOMENTUM_SLOPE_BARS_*, EXTENSION_SMA200_PCT, FAILED_MOVE_LIVE_BARS_*, WEAK_VOLUME_CONFLICT_RATIO_MAX, MAX_DIVERGENCES_REPORTED) are now APPROVED. The 23-10 Vetoed lines above are kept as history.
+- No engine code or rule text changed; TA_ENGINE_VER stays 1.4.1. Live ta_pivots re-stamp (plan task 3) deferred: no explicit operator go-ahead.

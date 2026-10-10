@@ -40,7 +40,7 @@
 - [x] **Phase 20: TA Foundation — Confirmed Pivots, Timeframes & Test Harness** - The anti-repainting and versioning decisions every later tier inherits are settled and proven before any TA output ships (completed 2026-10-06)
 - [x] **Phase 21: TA Tier 1 — Market Structure & Levels** - Structure labelling, BOS/CHoCH, clustered S/R zones, breakout classification and cross-timeframe alignment (completed 2026-10-07)
 - [x] **Phase 22: TA Tier 2 — Chart Patterns** - Thirteen pattern families with explicit numeric criteria, decomposable confidence, and a firing-rate metric that makes a miscalibrated detector visible (completed 2026-10-08)
-- [ ] **Phase 23: TA Tier 3 — Confirmation Signals** - Volume confirmation, RSI/MACD divergence over confirmed swings, failed breakouts and momentum/structure conflicts
+- [ ] **Phase 23: TA Tier 3 — Confirmation Signals** - Volume confirmation, RSI/MACD divergence over confirmed swings, failed breakouts and momentum/structure conflicts (plans 10/10 executed; gap closure pending: operator vetoed divergence persistence, conflict carry-over, weak-volume threshold)
 - [ ] **Phase 24: TA Tier 4 — Setup Synthesis** - Setups, scenarios and zones composed purely from lower-tier evidence, with the composite score shipping only under its documentation condition
 - [ ] **Phase 25: A2 Integration with TA Evidence** - A2 consumes the new TA evidence through two bundled tools, remaining evidence-tier only under extended citation and length discipline
 - [ ] **Phase 26: Mobile & Push Delivery** - The daily brief, weekly digest and screener output reach the operator's phone; the mobile connector is read-only by written allowlist
@@ -285,7 +285,7 @@ Plans:
 - [x] 23-07-PLAN.md — engine/ta/conflicts.py truth table + engine/ta/confirmation.py assembler + AST no-verdict and consumer scans (TA-18) [wave 4]
 - [x] 23-08-PLAN.md — evidence wiring, TA_ENGINE_VER 1.3.0 + snapshots, whole-set walk-forward and leak mutant [wave 5]
 - [x] 23-09-PLAN.md — scripts/ta_tier3_report.py, first-run 23-TIER3-MEASUREMENTS.md (anchor comparison, distributions, sensitivity), rule->marker->test scans [wave 6]
-- [ ] 23-10-PLAN.md — operator sign-off of Tier 3 definitions/thresholds, value changes under a patch bump, zero-unreviewed-flags regression, live re-stamp [wave 7, checkpoint]
+- [x] 23-10-PLAN.md — operator sign-off of Tier 3 definitions/thresholds, value changes under a patch bump, zero-unreviewed-flags regression, live re-stamp [wave 7, checkpoint resolved: veto-rule 2026-10-10; live re-stamp deferred; gap closure required]
 
 ### Phase 24: TA Tier 4 — Setup Synthesis
 **Goal**: Technical setups, scenarios and zones composed purely from lower-tier deterministic evidence, with the composite score gated behind its documentation condition rather than shipped by default.
@@ -347,7 +347,7 @@ Plans:
 | 20. TA Foundation — Confirmed Pivots, Timeframes & Test Harness | 9/9 | Complete    | 2026-10-06 |
 | 21. TA Tier 1 — Market Structure & Levels | 12/12 | Complete    | 2026-10-08 |
 | 22. TA Tier 2 — Chart Patterns | 16/16 | Complete    | 2026-10-08 |
-| 23. TA Tier 3 — Confirmation Signals | 9/10 | In Progress|  |
+| 23. TA Tier 3 — Confirmation Signals | 10/10 | In Progress (gaps pending) | - |
 | 24. TA Tier 4 — Setup Synthesis | 0/TBD | Not started | - |
 | 25. A2 Integration with TA Evidence | 0/TBD | Not started | - |
 | 26. Mobile & Push Delivery | 0/TBD | Not started | - |

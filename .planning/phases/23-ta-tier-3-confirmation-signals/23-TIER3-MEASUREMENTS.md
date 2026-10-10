@@ -1,7 +1,7 @@
 # Phase 23 Tier 3 firing-rate measurements
 
-Generated: 2026-09-10  
-TA_ENGINE_VER: 1.3.0  
+Generated: 2026-09-10
+TA_ENGINE_VER: 1.4.1
 Sampled as-of dates are every 5th of the last 250 daily dates; divergence, failure and distribution figures use full history.
 
 Fixture windows:
@@ -48,14 +48,18 @@ Parameters (sign-off status lives in policy/ta-confirmation.md):
 | `DIV_MAX_AGE_BARS_WEEKLY` | 26 |
 | `DIV_MAX_AGE_BARS_MONTHLY` | 12 |
 | `MAX_DIVERGENCES_REPORTED` | 4 |
+| `DIV_CONFIRMED_LIVE_BARS_DAILY` | 10 |
+| `DIV_CONFIRMED_LIVE_BARS_WEEKLY` | 4 |
+| `DIV_CONFIRMED_LIVE_BARS_MONTHLY` | 3 |
 | `FAIL_LATE_WINDOW_BARS_DAILY` | 10 |
 | `FAIL_LATE_WINDOW_BARS_WEEKLY` | 4 |
 | `FAIL_LATE_WINDOW_BARS_MONTHLY` | 3 |
 | `MAX_FAILURES_REPORTED` | 3 |
 | `EXTENSION_SMA200_PCT` | 25 |
-| `CONFLICT_RECENT_BARS_DAILY` | 20 |
-| `CONFLICT_RECENT_BARS_WEEKLY` | 8 |
-| `CONFLICT_RECENT_BARS_MONTHLY` | 4 |
+| `FAILED_MOVE_LIVE_BARS_DAILY` | 10 |
+| `FAILED_MOVE_LIVE_BARS_WEEKLY` | 4 |
+| `FAILED_MOVE_LIVE_BARS_MONTHLY` | 3 |
+| `WEAK_VOLUME_CONFLICT_RATIO_MAX` | 1.0 |
 
 ## Divergence anchors
 
@@ -108,28 +112,28 @@ Daily, full history. vol_ratio share is bars at or above EXHAUST_VOL_RATIO_MIN; 
 
 ## Divergences
 
-Share of sampled as-of dates (every 5th of the last 250 daily dates) with at least one detected or confirmed divergence; statuses are detected/confirmed/invalidated/expired at the last date.
+Share of sampled as-of dates (every 5th of the last 250 daily dates) with at least one reported divergence of any status (fact exists) and with at least one live divergence (DIV-08, the flagged figure); statuses are detected/confirmed/invalidated/expired at the last date.
 
-| Ticker | TF | Indicator | Active share | Status at last date |
-|--------|----|-----------|--------------|---------------------|
-| BBCA | daily | rsi | 100.0% | 0/2/1/0 |
-| BBCA | daily | macd | 100.0% | 0/1/0/0 |
-| BBCA | weekly | rsi | 20.0% | 0/1/0/0 |
-| BBCA | weekly | macd | 24.0% | 0/0/2/0 |
-| BBCA | monthly | rsi | 0.0% | 0/0/0/0 |
-| BBCA | monthly | macd | 0.0% | 0/0/0/0 |
-| BBRI | daily | rsi | 56.0% | 0/2/0/0 |
-| BBRI | daily | macd | 100.0% | 0/2/0/0 |
-| BBRI | weekly | rsi | 16.0% | 0/0/2/0 |
-| BBRI | weekly | macd | 100.0% | 0/1/1/0 |
-| BBRI | monthly | rsi | 0.0% | 0/0/0/0 |
-| BBRI | monthly | macd | 0.0% | 0/0/0/0 |
-| CBDK | daily | rsi | 84.0% | 0/1/0/0 |
-| CBDK | daily | macd | 32.0% | 0/1/1/0 |
-| CBDK | weekly | rsi | 0.0% | 0/0/0/0 |
-| CBDK | weekly | macd | 0.0% | 0/0/0/0 |
-| CBDK | monthly | rsi | 0.0% | 0/0/0/0 |
-| CBDK | monthly | macd | 0.0% | 0/0/0/0 |
+| Ticker | TF | Indicator | Reported share (any status) | Active share (live, DIV-08) | Status at last date |
+|--------|----|-----------|-----------------------------|-----------------------------|---------------------|
+| BBCA | daily | rsi | 100.0% | 8.0% | 0/2/1/0 |
+| BBCA | daily | macd | 100.0% | 0.0% | 0/1/0/0 |
+| BBCA | weekly | rsi | 20.0% | 20.0% | 0/1/0/0 |
+| BBCA | weekly | macd | 100.0% | 24.0% | 0/0/2/0 |
+| BBCA | monthly | rsi | 0.0% | 0.0% | 0/0/0/0 |
+| BBCA | monthly | macd | 0.0% | 0.0% | 0/0/0/0 |
+| BBRI | daily | rsi | 56.0% | 18.0% | 0/2/0/0 |
+| BBRI | daily | macd | 100.0% | 8.0% | 0/2/0/0 |
+| BBRI | weekly | rsi | 100.0% | 16.0% | 0/0/2/0 |
+| BBRI | weekly | macd | 100.0% | 20.0% | 0/1/1/0 |
+| BBRI | monthly | rsi | 0.0% | 0.0% | 0/0/0/0 |
+| BBRI | monthly | macd | 0.0% | 0.0% | 0/0/0/0 |
+| CBDK | daily | rsi | 84.0% | 6.0% | 0/1/0/0 |
+| CBDK | daily | macd | 40.0% | 20.0% | 0/1/1/0 |
+| CBDK | weekly | rsi | 0.0% | 0.0% | 0/0/0/0 |
+| CBDK | weekly | macd | 0.0% | 0.0% | 0/0/0/0 |
+| CBDK | monthly | rsi | 0.0% | 0.0% | 0/0/0/0 |
+| CBDK | monthly | macd | 0.0% | 0.0% | 0/0/0/0 |
 
 ## Volume
 
@@ -169,183 +173,217 @@ Share of sampled as-of dates on which the conflict is listed; names with no acti
 
 | Ticker | TF | Conflict | Active share |
 |--------|----|----------|--------------|
-| BBCA | daily | any conflict | 84.0% |
-| BBCA | daily | bullish_structure_vs_bearish_rsi_divergence | 10.0% |
-| BBCA | daily | bullish_structure_vs_bearish_macd_divergence | 28.0% |
-| BBCA | daily | bearish_structure_vs_bullish_rsi_divergence | 42.0% |
-| BBCA | daily | bullish_breakout_vs_weak_volume | 32.0% |
-| BBCA | daily | bearish_breakdown_vs_weak_volume | 22.0% |
-| BBCA | daily | bullish_structure_vs_failed_breakout | 20.0% |
-| BBCA | daily | bearish_structure_vs_failed_breakdown | 42.0% |
+| BBCA | daily | any conflict | 44.0% |
+| BBCA | daily | bearish_structure_vs_bullish_rsi_divergence | 4.0% |
+| BBCA | daily | bullish_breakout_vs_weak_volume | 2.0% |
+| BBCA | daily | bearish_breakdown_vs_weak_volume | 2.0% |
+| BBCA | daily | bullish_structure_vs_failed_breakout | 10.0% |
+| BBCA | daily | bearish_structure_vs_failed_breakdown | 22.0% |
 | BBCA | daily | bearish_structure_vs_extended_below_sma200 | 2.0% |
 | BBCA | daily | bearish_structure_vs_improving_momentum | 12.0% |
 | BBCA | daily | bullish_structure_vs_deteriorating_momentum | 12.0% |
-| BBCA | weekly | any conflict | 68.0% |
+| BBCA | weekly | any conflict | 28.0% |
 | BBCA | weekly | bearish_structure_vs_bullish_rsi_divergence | 4.0% |
 | BBCA | weekly | bearish_structure_vs_bullish_macd_divergence | 12.0% |
 | BBCA | weekly | bullish_breakout_vs_weak_volume | 4.0% |
-| BBCA | weekly | bearish_breakdown_vs_weak_volume | 36.0% |
-| BBCA | weekly | bearish_structure_vs_failed_breakdown | 18.0% |
+| BBCA | weekly | bearish_breakdown_vs_weak_volume | 4.0% |
+| BBCA | weekly | bearish_structure_vs_failed_breakdown | 2.0% |
 | BBCA | weekly | bearish_structure_vs_improving_momentum | 12.0% |
-| BBCA | monthly | any conflict | 62.0% |
-| BBCA | monthly | bearish_breakdown_vs_weak_volume | 32.0% |
-| BBCA | monthly | bearish_structure_vs_failed_breakdown | 26.0% |
+| BBCA | monthly | any conflict | 20.0% |
+| BBCA | monthly | bearish_structure_vs_failed_breakdown | 16.0% |
 | BBCA | monthly | bearish_structure_vs_improving_momentum | 12.0% |
-| BBRI | daily | any conflict | 90.0% |
-| BBRI | daily | bullish_structure_vs_bearish_macd_divergence | 24.0% |
-| BBRI | daily | bearish_structure_vs_bullish_rsi_divergence | 16.0% |
-| BBRI | daily | bearish_structure_vs_bullish_macd_divergence | 16.0% |
-| BBRI | daily | bullish_breakout_vs_weak_volume | 32.0% |
-| BBRI | daily | bearish_breakdown_vs_weak_volume | 52.0% |
-| BBRI | daily | bullish_structure_vs_failed_breakout | 24.0% |
-| BBRI | daily | bearish_structure_vs_failed_breakdown | 26.0% |
+| BBRI | daily | any conflict | 52.0% |
+| BBRI | daily | bearish_structure_vs_bullish_rsi_divergence | 4.0% |
+| BBRI | daily | bullish_breakout_vs_weak_volume | 8.0% |
+| BBRI | daily | bearish_breakdown_vs_weak_volume | 12.0% |
+| BBRI | daily | bullish_structure_vs_failed_breakout | 12.0% |
+| BBRI | daily | bearish_structure_vs_failed_breakdown | 18.0% |
 | BBRI | daily | bearish_structure_vs_extended_below_sma200 | 2.0% |
 | BBRI | daily | bearish_structure_vs_improving_momentum | 12.0% |
 | BBRI | daily | bullish_structure_vs_deteriorating_momentum | 12.0% |
-| BBRI | weekly | any conflict | 62.0% |
-| BBRI | weekly | bearish_structure_vs_bullish_macd_divergence | 20.0% |
+| BBRI | weekly | any conflict | 22.0% |
 | BBRI | weekly | bullish_breakout_vs_weak_volume | 6.0% |
-| BBRI | weekly | bearish_breakdown_vs_weak_volume | 38.0% |
-| BBRI | weekly | bullish_structure_vs_failed_breakout | 6.0% |
-| BBRI | weekly | bearish_structure_vs_failed_breakdown | 8.0% |
+| BBRI | weekly | bearish_breakdown_vs_weak_volume | 10.0% |
+| BBRI | weekly | bearish_structure_vs_failed_breakdown | 2.0% |
 | BBRI | weekly | bearish_structure_vs_improving_momentum | 4.0% |
-| BBRI | monthly | any conflict | 68.0% |
-| BBRI | monthly | bearish_breakdown_vs_weak_volume | 40.0% |
+| BBRI | monthly | any conflict | 52.0% |
+| BBRI | monthly | bearish_breakdown_vs_weak_volume | 24.0% |
 | BBRI | monthly | bearish_structure_vs_improving_momentum | 28.0% |
-| CBDK | daily | any conflict | 88.0% |
-| CBDK | daily | bullish_structure_vs_bearish_rsi_divergence | 26.0% |
+| CBDK | daily | any conflict | 52.0% |
+| CBDK | daily | bullish_structure_vs_bearish_rsi_divergence | 2.0% |
 | CBDK | daily | bearish_structure_vs_bullish_macd_divergence | 6.0% |
-| CBDK | daily | bullish_breakout_vs_weak_volume | 14.0% |
-| CBDK | daily | bearish_breakdown_vs_weak_volume | 58.0% |
-| CBDK | daily | bullish_structure_vs_failed_breakout | 30.0% |
-| CBDK | daily | bearish_structure_vs_failed_breakdown | 18.0% |
+| CBDK | daily | bullish_breakout_vs_weak_volume | 4.0% |
+| CBDK | daily | bearish_breakdown_vs_weak_volume | 12.0% |
+| CBDK | daily | bullish_structure_vs_failed_breakout | 16.0% |
+| CBDK | daily | bearish_structure_vs_failed_breakdown | 10.0% |
 | CBDK | daily | bullish_structure_vs_extended_above_sma200 | 6.0% |
 | CBDK | daily | bearish_structure_vs_extended_below_sma200 | 8.0% |
 | CBDK | daily | bearish_structure_vs_improving_momentum | 10.0% |
 | CBDK | daily | bullish_structure_vs_deteriorating_momentum | 8.0% |
-| CBDK | weekly | any conflict | 50.0% |
-| CBDK | weekly | bearish_breakdown_vs_weak_volume | 42.0% |
+| CBDK | weekly | any conflict | 18.0% |
+| CBDK | weekly | bearish_breakdown_vs_weak_volume | 8.0% |
 | CBDK | weekly | bullish_structure_vs_failed_breakout | 8.0% |
 | CBDK | weekly | bearish_structure_vs_improving_momentum | 2.0% |
 | CBDK | weekly | bullish_structure_vs_deteriorating_momentum | 2.0% |
 | CBDK | monthly | any conflict | 0.0% |
 
-Conflict names that never fired: none
+Conflict names that never fired: `bullish_structure_vs_bearish_macd_divergence`
 
 ## Flags
 
-- IMPLAUSIBLE: BBCA daily rsi divergence active on 100.0% of sampled dates
-- IMPLAUSIBLE: BBCA daily macd divergence active on 100.0% of sampled dates
-- IMPLAUSIBLE: BBCA daily any conflict active on 84.0% of sampled dates
-- IMPLAUSIBLE: BBCA daily conflict bearish_structure_vs_bullish_rsi_divergence active on 42.0% of sampled dates
-- IMPLAUSIBLE: BBCA daily conflict bullish_breakout_vs_weak_volume active on 32.0% of sampled dates
-- IMPLAUSIBLE: BBCA daily conflict bearish_structure_vs_failed_breakdown active on 42.0% of sampled dates
-- IMPLAUSIBLE: BBCA weekly any conflict active on 68.0% of sampled dates
-- IMPLAUSIBLE: BBCA weekly conflict bearish_breakdown_vs_weak_volume active on 36.0% of sampled dates
-- IMPLAUSIBLE: BBCA monthly any conflict active on 62.0% of sampled dates
-- IMPLAUSIBLE: BBCA monthly conflict bearish_breakdown_vs_weak_volume active on 32.0% of sampled dates
-- IMPLAUSIBLE: BBRI daily rsi divergence active on 56.0% of sampled dates
-- IMPLAUSIBLE: BBRI daily macd divergence active on 100.0% of sampled dates
-- IMPLAUSIBLE: BBRI daily any conflict active on 90.0% of sampled dates
-- IMPLAUSIBLE: BBRI daily conflict bullish_breakout_vs_weak_volume active on 32.0% of sampled dates
-- IMPLAUSIBLE: BBRI daily conflict bearish_breakdown_vs_weak_volume active on 52.0% of sampled dates
-- IMPLAUSIBLE: BBRI weekly macd divergence active on 100.0% of sampled dates
-- IMPLAUSIBLE: BBRI weekly any conflict active on 62.0% of sampled dates
-- IMPLAUSIBLE: BBRI weekly conflict bearish_breakdown_vs_weak_volume active on 38.0% of sampled dates
-- IMPLAUSIBLE: BBRI monthly any conflict active on 68.0% of sampled dates
-- IMPLAUSIBLE: BBRI monthly conflict bearish_breakdown_vs_weak_volume active on 40.0% of sampled dates
-- IMPLAUSIBLE: CBDK daily rsi divergence active on 84.0% of sampled dates
-- IMPLAUSIBLE: CBDK daily any conflict active on 88.0% of sampled dates
-- IMPLAUSIBLE: CBDK daily conflict bearish_breakdown_vs_weak_volume active on 58.0% of sampled dates
-- IMPLAUSIBLE: CBDK weekly conflict bearish_breakdown_vs_weak_volume active on 42.0% of sampled dates
+- none
 
 ## Sensitivity
 
 Each row changes exactly one parameter and holds the rest at the confirm_params.py values. Conflict-active share is over every 25th of the last 250 dates.
 
-| Parameter | Value | TF | Divergence facts (full history) | Failures (full history) | Any-conflict active share | Extension-conflict active share | Contracting active share | Distinct climax dates |
-|-----------|-------|----|---------------------------------|-------------------------|---------------------------|---------------------------------|--------------------------|-----------------------|
-| `DIV_RSI_MIN_DELTA` | 2.0 | daily | 21 | 365 | 86.7% | 3.3% | 13.3% | 5 |
-| `DIV_RSI_MIN_DELTA` | 2.0 | weekly | 10 | 62 | 66.7% | 0.0% | 16.7% | 1 |
-| `DIV_RSI_MIN_DELTA` | 2.0 | monthly | 0 | 9 | 46.7% | 0.0% | 0.0% | 0 |
-| `DIV_RSI_MIN_DELTA` | 3.0 (current) | daily | 19 | 365 | 86.7% | 3.3% | 13.3% | 5 |
-| `DIV_RSI_MIN_DELTA` | 3.0 (current) | weekly | 8 | 62 | 66.7% | 0.0% | 16.7% | 1 |
-| `DIV_RSI_MIN_DELTA` | 3.0 (current) | monthly | 0 | 9 | 46.7% | 0.0% | 0.0% | 0 |
-| `DIV_RSI_MIN_DELTA` | 5.0 | daily | 16 | 365 | 86.7% | 3.3% | 13.3% | 5 |
-| `DIV_RSI_MIN_DELTA` | 5.0 | weekly | 7 | 62 | 66.7% | 0.0% | 16.7% | 1 |
-| `DIV_RSI_MIN_DELTA` | 5.0 | monthly | 0 | 9 | 46.7% | 0.0% | 0.0% | 0 |
-| `DIV_MAX_SPAN_BARS_DAILY` | 60 | daily | 16 | 365 | 86.7% | 3.3% | 13.3% | 5 |
-| `DIV_MAX_SPAN_BARS_DAILY` | 60 | weekly | 8 | 62 | 66.7% | 0.0% | 16.7% | 1 |
-| `DIV_MAX_SPAN_BARS_DAILY` | 60 | monthly | 0 | 9 | 46.7% | 0.0% | 0.0% | 0 |
-| `DIV_MAX_SPAN_BARS_DAILY` | 130 (current) | daily | 19 | 365 | 86.7% | 3.3% | 13.3% | 5 |
-| `DIV_MAX_SPAN_BARS_DAILY` | 130 (current) | weekly | 8 | 62 | 66.7% | 0.0% | 16.7% | 1 |
-| `DIV_MAX_SPAN_BARS_DAILY` | 130 (current) | monthly | 0 | 9 | 46.7% | 0.0% | 0.0% | 0 |
-| `DIV_MAX_SPAN_BARS_DAILY` | 200 | daily | 19 | 365 | 86.7% | 3.3% | 13.3% | 5 |
-| `DIV_MAX_SPAN_BARS_DAILY` | 200 | weekly | 8 | 62 | 66.7% | 0.0% | 16.7% | 1 |
-| `DIV_MAX_SPAN_BARS_DAILY` | 200 | monthly | 0 | 9 | 46.7% | 0.0% | 0.0% | 0 |
-| `EXHAUST_VOL_RATIO_MIN` | 2.5 | daily | 19 | 365 | 86.7% | 3.3% | 13.3% | 6 |
-| `EXHAUST_VOL_RATIO_MIN` | 2.5 | weekly | 8 | 62 | 66.7% | 0.0% | 16.7% | 1 |
-| `EXHAUST_VOL_RATIO_MIN` | 2.5 | monthly | 0 | 9 | 46.7% | 0.0% | 0.0% | 0 |
-| `EXHAUST_VOL_RATIO_MIN` | 3.0 (current) | daily | 19 | 365 | 86.7% | 3.3% | 13.3% | 5 |
-| `EXHAUST_VOL_RATIO_MIN` | 3.0 (current) | weekly | 8 | 62 | 66.7% | 0.0% | 16.7% | 1 |
-| `EXHAUST_VOL_RATIO_MIN` | 3.0 (current) | monthly | 0 | 9 | 46.7% | 0.0% | 0.0% | 0 |
-| `EXHAUST_VOL_RATIO_MIN` | 4.0 | daily | 19 | 365 | 86.7% | 3.3% | 13.3% | 2 |
-| `EXHAUST_VOL_RATIO_MIN` | 4.0 | weekly | 8 | 62 | 66.7% | 0.0% | 16.7% | 0 |
-| `EXHAUST_VOL_RATIO_MIN` | 4.0 | monthly | 0 | 9 | 46.7% | 0.0% | 0.0% | 0 |
-| `CONTRACTION_VOL_RATIO_MAX` | 0.7 | daily | 19 | 365 | 86.7% | 3.3% | 13.3% | 5 |
-| `CONTRACTION_VOL_RATIO_MAX` | 0.7 | weekly | 8 | 62 | 66.7% | 0.0% | 10.0% | 1 |
-| `CONTRACTION_VOL_RATIO_MAX` | 0.7 | monthly | 0 | 9 | 46.7% | 0.0% | 0.0% | 0 |
-| `CONTRACTION_VOL_RATIO_MAX` | 0.8 (current) | daily | 19 | 365 | 86.7% | 3.3% | 13.3% | 5 |
-| `CONTRACTION_VOL_RATIO_MAX` | 0.8 (current) | weekly | 8 | 62 | 66.7% | 0.0% | 16.7% | 1 |
-| `CONTRACTION_VOL_RATIO_MAX` | 0.8 (current) | monthly | 0 | 9 | 46.7% | 0.0% | 0.0% | 0 |
-| `CONTRACTION_VOL_RATIO_MAX` | 0.9 | daily | 19 | 365 | 86.7% | 3.3% | 23.3% | 5 |
-| `CONTRACTION_VOL_RATIO_MAX` | 0.9 | weekly | 8 | 62 | 66.7% | 0.0% | 23.3% | 1 |
-| `CONTRACTION_VOL_RATIO_MAX` | 0.9 | monthly | 0 | 9 | 46.7% | 0.0% | 0.0% | 0 |
-| `EXTENSION_SMA200_PCT` | 15 | daily | 19 | 365 | 86.7% | 13.3% | 13.3% | 5 |
-| `EXTENSION_SMA200_PCT` | 15 | weekly | 8 | 62 | 66.7% | 0.0% | 16.7% | 1 |
-| `EXTENSION_SMA200_PCT` | 15 | monthly | 0 | 9 | 46.7% | 0.0% | 0.0% | 0 |
-| `EXTENSION_SMA200_PCT` | 25 (current) | daily | 19 | 365 | 86.7% | 3.3% | 13.3% | 5 |
-| `EXTENSION_SMA200_PCT` | 25 (current) | weekly | 8 | 62 | 66.7% | 0.0% | 16.7% | 1 |
-| `EXTENSION_SMA200_PCT` | 25 (current) | monthly | 0 | 9 | 46.7% | 0.0% | 0.0% | 0 |
-| `EXTENSION_SMA200_PCT` | 35 | daily | 19 | 365 | 86.7% | 3.3% | 13.3% | 5 |
-| `EXTENSION_SMA200_PCT` | 35 | weekly | 8 | 62 | 66.7% | 0.0% | 16.7% | 1 |
-| `EXTENSION_SMA200_PCT` | 35 | monthly | 0 | 9 | 46.7% | 0.0% | 0.0% | 0 |
-| `FAIL_LATE_WINDOW_BARS_DAILY` | 5 | daily | 19 | 340 | 83.3% | 3.3% | 13.3% | 5 |
-| `FAIL_LATE_WINDOW_BARS_DAILY` | 5 | weekly | 8 | 62 | 66.7% | 0.0% | 16.7% | 1 |
-| `FAIL_LATE_WINDOW_BARS_DAILY` | 5 | monthly | 0 | 9 | 46.7% | 0.0% | 0.0% | 0 |
-| `FAIL_LATE_WINDOW_BARS_DAILY` | 10 (current) | daily | 19 | 365 | 86.7% | 3.3% | 13.3% | 5 |
-| `FAIL_LATE_WINDOW_BARS_DAILY` | 10 (current) | weekly | 8 | 62 | 66.7% | 0.0% | 16.7% | 1 |
-| `FAIL_LATE_WINDOW_BARS_DAILY` | 10 (current) | monthly | 0 | 9 | 46.7% | 0.0% | 0.0% | 0 |
-| `FAIL_LATE_WINDOW_BARS_DAILY` | 15 | daily | 19 | 378 | 86.7% | 3.3% | 13.3% | 5 |
-| `FAIL_LATE_WINDOW_BARS_DAILY` | 15 | weekly | 8 | 62 | 66.7% | 0.0% | 16.7% | 1 |
-| `FAIL_LATE_WINDOW_BARS_DAILY` | 15 | monthly | 0 | 9 | 46.7% | 0.0% | 0.0% | 0 |
+| Parameter | Value | TF | Divergence facts (full history) | Failures (full history) | Any-conflict active share | Divergence live share | Weak-volume conflict share | Failed-move conflict share | Extension-conflict active share | Contracting active share | Distinct climax dates |
+|-----------|-------|----|---------------------------------|-------------------------|---------------------------|-----------------------|----------------------------|----------------------------|---------------------------------|--------------------------|-----------------------|
+| `DIV_RSI_MIN_DELTA` | 2.0 | daily | 21 | 365 | 63.3% | 20.0% | 23.3% | 30.0% | 3.3% | 13.3% | 5 |
+| `DIV_RSI_MIN_DELTA` | 2.0 | weekly | 10 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `DIV_RSI_MIN_DELTA` | 2.0 | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
+| `DIV_RSI_MIN_DELTA` | 3.0 (current) | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 13.3% | 5 |
+| `DIV_RSI_MIN_DELTA` | 3.0 (current) | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `DIV_RSI_MIN_DELTA` | 3.0 (current) | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
+| `DIV_RSI_MIN_DELTA` | 5.0 | daily | 16 | 365 | 60.0% | 13.3% | 23.3% | 30.0% | 3.3% | 13.3% | 5 |
+| `DIV_RSI_MIN_DELTA` | 5.0 | weekly | 7 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `DIV_RSI_MIN_DELTA` | 5.0 | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
+| `DIV_MAX_SPAN_BARS_DAILY` | 60 | daily | 16 | 365 | 60.0% | 13.3% | 23.3% | 30.0% | 3.3% | 13.3% | 5 |
+| `DIV_MAX_SPAN_BARS_DAILY` | 60 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `DIV_MAX_SPAN_BARS_DAILY` | 60 | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
+| `DIV_MAX_SPAN_BARS_DAILY` | 130 (current) | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 13.3% | 5 |
+| `DIV_MAX_SPAN_BARS_DAILY` | 130 (current) | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `DIV_MAX_SPAN_BARS_DAILY` | 130 (current) | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
+| `DIV_MAX_SPAN_BARS_DAILY` | 200 | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 13.3% | 5 |
+| `DIV_MAX_SPAN_BARS_DAILY` | 200 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `DIV_MAX_SPAN_BARS_DAILY` | 200 | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
+| `EXHAUST_VOL_RATIO_MIN` | 2.5 | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 13.3% | 6 |
+| `EXHAUST_VOL_RATIO_MIN` | 2.5 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `EXHAUST_VOL_RATIO_MIN` | 2.5 | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
+| `EXHAUST_VOL_RATIO_MIN` | 3.0 (current) | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 13.3% | 5 |
+| `EXHAUST_VOL_RATIO_MIN` | 3.0 (current) | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `EXHAUST_VOL_RATIO_MIN` | 3.0 (current) | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
+| `EXHAUST_VOL_RATIO_MIN` | 4.0 | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 13.3% | 2 |
+| `EXHAUST_VOL_RATIO_MIN` | 4.0 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 0 |
+| `EXHAUST_VOL_RATIO_MIN` | 4.0 | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
+| `CONTRACTION_VOL_RATIO_MAX` | 0.7 | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 13.3% | 5 |
+| `CONTRACTION_VOL_RATIO_MAX` | 0.7 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 10.0% | 1 |
+| `CONTRACTION_VOL_RATIO_MAX` | 0.7 | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
+| `CONTRACTION_VOL_RATIO_MAX` | 0.8 (current) | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 13.3% | 5 |
+| `CONTRACTION_VOL_RATIO_MAX` | 0.8 (current) | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `CONTRACTION_VOL_RATIO_MAX` | 0.8 (current) | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
+| `CONTRACTION_VOL_RATIO_MAX` | 0.9 | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 23.3% | 5 |
+| `CONTRACTION_VOL_RATIO_MAX` | 0.9 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 23.3% | 1 |
+| `CONTRACTION_VOL_RATIO_MAX` | 0.9 | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
+| `EXTENSION_SMA200_PCT` | 15 | daily | 19 | 365 | 66.7% | 16.7% | 23.3% | 30.0% | 13.3% | 13.3% | 5 |
+| `EXTENSION_SMA200_PCT` | 15 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `EXTENSION_SMA200_PCT` | 15 | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
+| `EXTENSION_SMA200_PCT` | 25 (current) | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 13.3% | 5 |
+| `EXTENSION_SMA200_PCT` | 25 (current) | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `EXTENSION_SMA200_PCT` | 25 (current) | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
+| `EXTENSION_SMA200_PCT` | 35 | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 13.3% | 5 |
+| `EXTENSION_SMA200_PCT` | 35 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `EXTENSION_SMA200_PCT` | 35 | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
+| `FAIL_LATE_WINDOW_BARS_DAILY` | 5 | daily | 19 | 340 | 63.3% | 16.7% | 23.3% | 26.7% | 3.3% | 13.3% | 5 |
+| `FAIL_LATE_WINDOW_BARS_DAILY` | 5 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `FAIL_LATE_WINDOW_BARS_DAILY` | 5 | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
+| `FAIL_LATE_WINDOW_BARS_DAILY` | 10 (current) | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 13.3% | 5 |
+| `FAIL_LATE_WINDOW_BARS_DAILY` | 10 (current) | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `FAIL_LATE_WINDOW_BARS_DAILY` | 10 (current) | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
+| `FAIL_LATE_WINDOW_BARS_DAILY` | 15 | daily | 19 | 378 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 13.3% | 5 |
+| `FAIL_LATE_WINDOW_BARS_DAILY` | 15 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `FAIL_LATE_WINDOW_BARS_DAILY` | 15 | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
+| `DIV_CONFIRMED_LIVE_BARS_DAILY` | 0 | daily | 19 | 365 | 63.3% | 10.0% | 23.3% | 30.0% | 3.3% | 13.3% | 5 |
+| `DIV_CONFIRMED_LIVE_BARS_DAILY` | 0 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `DIV_CONFIRMED_LIVE_BARS_DAILY` | 0 | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
+| `DIV_CONFIRMED_LIVE_BARS_DAILY` | 10 (current) | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 13.3% | 5 |
+| `DIV_CONFIRMED_LIVE_BARS_DAILY` | 10 (current) | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `DIV_CONFIRMED_LIVE_BARS_DAILY` | 10 (current) | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
+| `DIV_CONFIRMED_LIVE_BARS_DAILY` | 20 | daily | 19 | 365 | 63.3% | 23.3% | 23.3% | 30.0% | 3.3% | 13.3% | 5 |
+| `DIV_CONFIRMED_LIVE_BARS_DAILY` | 20 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `DIV_CONFIRMED_LIVE_BARS_DAILY` | 20 | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
+| `DIV_CONFIRMED_LIVE_BARS_DAILY` | 1300 | daily | 19 | 365 | 73.3% | 96.7% | 23.3% | 30.0% | 3.3% | 13.3% | 5 |
+| `DIV_CONFIRMED_LIVE_BARS_DAILY` | 1300 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `DIV_CONFIRMED_LIVE_BARS_DAILY` | 1300 | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
+| `FAILED_MOVE_LIVE_BARS_DAILY` | 4 | daily | 19 | 365 | 60.0% | 16.7% | 23.3% | 26.7% | 3.3% | 13.3% | 5 |
+| `FAILED_MOVE_LIVE_BARS_DAILY` | 4 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `FAILED_MOVE_LIVE_BARS_DAILY` | 4 | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
+| `FAILED_MOVE_LIVE_BARS_DAILY` | 10 (current) | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 13.3% | 5 |
+| `FAILED_MOVE_LIVE_BARS_DAILY` | 10 (current) | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `FAILED_MOVE_LIVE_BARS_DAILY` | 10 (current) | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
+| `FAILED_MOVE_LIVE_BARS_DAILY` | 20 | daily | 19 | 365 | 66.7% | 16.7% | 23.3% | 40.0% | 3.3% | 13.3% | 5 |
+| `FAILED_MOVE_LIVE_BARS_DAILY` | 20 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `FAILED_MOVE_LIVE_BARS_DAILY` | 20 | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
+| `WEAK_VOLUME_CONFLICT_RATIO_MAX` | 0.8 | daily | 19 | 365 | 56.7% | 16.7% | 13.3% | 30.0% | 3.3% | 13.3% | 5 |
+| `WEAK_VOLUME_CONFLICT_RATIO_MAX` | 0.8 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `WEAK_VOLUME_CONFLICT_RATIO_MAX` | 0.8 | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
+| `WEAK_VOLUME_CONFLICT_RATIO_MAX` | 1.0 (current) | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 13.3% | 5 |
+| `WEAK_VOLUME_CONFLICT_RATIO_MAX` | 1.0 (current) | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `WEAK_VOLUME_CONFLICT_RATIO_MAX` | 1.0 (current) | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
+| `WEAK_VOLUME_CONFLICT_RATIO_MAX` | 1.2 | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 13.3% | 5 |
+| `WEAK_VOLUME_CONFLICT_RATIO_MAX` | 1.2 | weekly | 8 | 62 | 36.7% | 20.0% | 13.3% | 6.7% | 0.0% | 16.7% | 1 |
+| `WEAK_VOLUME_CONFLICT_RATIO_MAX` | 1.2 | monthly | 0 | 9 | 40.0% | 0.0% | 20.0% | 6.7% | 0.0% | 0.0% | 0 |
+| `WEAK_VOLUME_CONFLICT_RATIO_MAX` | 1.5 | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 13.3% | 5 |
+| `WEAK_VOLUME_CONFLICT_RATIO_MAX` | 1.5 | weekly | 8 | 62 | 36.7% | 20.0% | 13.3% | 6.7% | 0.0% | 16.7% | 1 |
+| `WEAK_VOLUME_CONFLICT_RATIO_MAX` | 1.5 | monthly | 0 | 9 | 40.0% | 0.0% | 20.0% | 6.7% | 0.0% | 0.0% | 0 |
 
 ## Reviewer notes
 
-Factual only. No threshold was changed; values change only in 23-10 after the operator decides. The sensitivity grid is pooled across the three fixtures (every 25th sampled date), so it cannot show a per-ticker flag clearing; it can only show whether a pooled figure moves.
+Factual record of the 1.3.0 -> 1.4.1 gap closure. Baseline: this file as committed in 1371770
+(TA_ENGINE_VER 1.3.0). No threshold or cap was changed after measurement.
 
-Flags and the grid:
-- Divergence active share flags (BBCA daily rsi 100.0%, BBCA daily macd 100.0%, BBRI daily rsi 56.0%, BBRI daily macd 100.0%, BBRI weekly macd 100.0%, CBDK daily rsi 84.0%): the grid reports full-history divergence fact counts, not active share, so no grid row measures these flags. Pooled daily fact counts across the three tickers are 16 (`DIV_RSI_MIN_DELTA` 5.0), 19 (3.0), 21 (2.0) and 16 / 19 / 19 for `DIV_MAX_SPAN_BARS_DAILY` 60 / 130 / 200. Active share counts detected and confirmed divergences in the reported set (last `MAX_DIVERGENCES_REPORTED` = 4); a confirmed divergence is terminal. At the last date BBCA daily rsi shows 0 detected, 2 confirmed, 1 invalidated, 0 expired (statuses detected/confirmed/invalidated/expired = 0/2/1/0), consistent with confirmed divergences remaining in the set. This persistence was not isolated by a dedicated measurement.
-- Conflict `bearish_structure_vs_bullish_rsi_divergence` (BBCA daily 42.0%) derives from the same live-status set (detected or confirmed) and is covered by the previous bullet.
-- Any-conflict flags (daily 84.0% / 90.0% / 88.0%, weekly BBCA 68.0% and BBRI 62.0%, monthly BBCA 62.0% and BBRI 68.0% against a cap of 60%): pooled any-conflict share is 86.7% daily, 66.7% weekly, 46.7% monthly at every grid value, except `FAIL_LATE_WINDOW_BARS_DAILY` = 5 which gives 83.3% daily. No grid value brings the pooled daily or weekly share under 60%. The pooled monthly share (46.7%) is below 60% at every grid value, while BBCA and BBRI monthly are individually 62.0% and 68.0% (CBDK monthly 0.0%).
-- Weak-volume conflicts (`bullish_breakout_vs_weak_volume` BBCA daily 32.0% and BBRI daily 32.0%; `bearish_breakdown_vs_weak_volume` BBCA weekly 36.0%, BBCA monthly 32.0%, BBRI daily 52.0%, BBRI weekly 38.0%, BBRI monthly 40.0%, CBDK daily 58.0%, CBDK weekly 42.0%): the weak-volume quality threshold is the Tier 1/2 `BREAKOUT_VOL_RATIO_MIN`, which is not in the grid; no grid value clears these.
-- Conflict `bearish_structure_vs_failed_breakdown` (BBCA daily 42.0%): the grid does not report this conflict by name. `FAIL_LATE_WINDOW_BARS_DAILY` 5 / 10 / 15 gives 340 / 365 / 378 pooled failures and 83.3% / 86.7% / 86.7% pooled daily any-conflict share; no grid value clears the flag.
+Each of the 24 flags of the 1.3.0 baseline. The 1.4.1 share is the live (divergence) or active
+(conflict) share over the same sampled dates; "Still flagged" compares it with the unchanged cap
+(divergence 40%, any-conflict 60%, single conflict 30%).
 
-Open Q1, settled-swing versus raw-pivot anchors (full history, count of divergences):
-- Daily rsi: settled 8 / 2 / 1 against raw 11 / 7 / 1 for BBCA / BBRI / CBDK (totals 11 and 19). Daily macd: settled 4 / 2 / 2 against raw 10 / 8 / 4 (totals 8 and 22).
-- Weekly rsi: settled 1 / 3 / 0 against raw 3 / 6 / 1 (totals 4 and 10). Weekly macd: settled 2 / 2 / 0 against raw 1 / 3 / 2 (totals 4 and 6); BBCA weekly macd has more settled (2) than raw (1) divergences.
-- Monthly: settled 0 everywhere; raw 1 for BBCA rsi and 1 for BBRI rsi.
-- Settled same-kind pairs above `DIV_MAX_SPAN_BARS`: BBRI daily 6.8% of 44 pairs (max span 154 bars against a limit of 130); every other ticker and timeframe 0.0% of its pairs (BBCA daily 38 pairs, max 119; CBDK daily 21 pairs, max 50; weekly 11 / 11 / 1 pairs); monthly has no settled pairs.
+| 1.3.0 flag | 1.3.0 share | 1.4.1 share | Still flagged |
+|------------|-------------|-------------|---------------|
+| IMPLAUSIBLE: BBCA daily rsi divergence active on 100.0% of sampled dates | 100.0% | 8.0% live (100.0% reported) | no |
+| IMPLAUSIBLE: BBCA daily macd divergence active on 100.0% of sampled dates | 100.0% | 0.0% live (100.0% reported) | no |
+| IMPLAUSIBLE: BBCA daily any conflict active on 84.0% of sampled dates | 84.0% | 44.0% | no |
+| IMPLAUSIBLE: BBCA daily conflict bearish_structure_vs_bullish_rsi_divergence active on 42.0% of sampled dates | 42.0% | 4.0% | no |
+| IMPLAUSIBLE: BBCA daily conflict bullish_breakout_vs_weak_volume active on 32.0% of sampled dates | 32.0% | 2.0% | no |
+| IMPLAUSIBLE: BBCA daily conflict bearish_structure_vs_failed_breakdown active on 42.0% of sampled dates | 42.0% | 22.0% | no |
+| IMPLAUSIBLE: BBCA weekly any conflict active on 68.0% of sampled dates | 68.0% | 28.0% | no |
+| IMPLAUSIBLE: BBCA weekly conflict bearish_breakdown_vs_weak_volume active on 36.0% of sampled dates | 36.0% | 4.0% | no |
+| IMPLAUSIBLE: BBCA monthly any conflict active on 62.0% of sampled dates | 62.0% | 20.0% | no |
+| IMPLAUSIBLE: BBCA monthly conflict bearish_breakdown_vs_weak_volume active on 32.0% of sampled dates | 32.0% | 0.0% (not listed) | no |
+| IMPLAUSIBLE: BBRI daily rsi divergence active on 56.0% of sampled dates | 56.0% | 18.0% live (56.0% reported) | no |
+| IMPLAUSIBLE: BBRI daily macd divergence active on 100.0% of sampled dates | 100.0% | 8.0% live (100.0% reported) | no |
+| IMPLAUSIBLE: BBRI daily any conflict active on 90.0% of sampled dates | 90.0% | 52.0% | no |
+| IMPLAUSIBLE: BBRI daily conflict bullish_breakout_vs_weak_volume active on 32.0% of sampled dates | 32.0% | 8.0% | no |
+| IMPLAUSIBLE: BBRI daily conflict bearish_breakdown_vs_weak_volume active on 52.0% of sampled dates | 52.0% | 12.0% | no |
+| IMPLAUSIBLE: BBRI weekly macd divergence active on 100.0% of sampled dates | 100.0% | 20.0% live (100.0% reported) | no |
+| IMPLAUSIBLE: BBRI weekly any conflict active on 62.0% of sampled dates | 62.0% | 22.0% | no |
+| IMPLAUSIBLE: BBRI weekly conflict bearish_breakdown_vs_weak_volume active on 38.0% of sampled dates | 38.0% | 10.0% | no |
+| IMPLAUSIBLE: BBRI monthly any conflict active on 68.0% of sampled dates | 68.0% | 52.0% | no |
+| IMPLAUSIBLE: BBRI monthly conflict bearish_breakdown_vs_weak_volume active on 40.0% of sampled dates | 40.0% | 24.0% | no |
+| IMPLAUSIBLE: CBDK daily rsi divergence active on 84.0% of sampled dates | 84.0% | 6.0% live (84.0% reported) | no |
+| IMPLAUSIBLE: CBDK daily any conflict active on 88.0% of sampled dates | 88.0% | 52.0% | no |
+| IMPLAUSIBLE: CBDK daily conflict bearish_breakdown_vs_weak_volume active on 58.0% of sampled dates | 58.0% | 12.0% | no |
+| IMPLAUSIBLE: CBDK weekly conflict bearish_breakdown_vs_weak_volume active on 42.0% of sampled dates | 42.0% | 8.0% | no |
 
-Open Q2 distributions (daily):
-- vol_ratio p99 is 3.11 (BBCA), 2.71 (BBRI), 4.01 (CBDK); the share of bars at or above `EXHAUST_VOL_RATIO_MIN` is 1.2%, 0.6%, 3.2%. Distinct climax dates in the sampled window: BBCA 0, BBRI 0, CBDK 5 (2.0%) daily and 1 (1.9%) weekly; no climax flag fired. Pooled distinct climax dates for `EXHAUST_VOL_RATIO_MIN` 2.5 / 3.0 / 4.0: 6 / 5 / 2 daily.
-- Percent distance from SMA200 p10 / p50 / p90: BBCA -15.09 / 0.66 / 8.03, BBRI -16.86 / -2.38 / 10.64, CBDK -41.16 / -26.26 / 31.69. Pooled daily extension-conflict share for `EXTENSION_SMA200_PCT` 15 / 25 / 35: 13.3% / 3.3% / 3.3%.
-- Contraction: one contracting volume window at the last date (BBRI weekly). Pooled contracting-active share for `CONTRACTION_VOL_RATIO_MAX` 0.7 / 0.8 / 0.9: daily 13.3% / 13.3% / 23.3%, weekly 10.0% / 16.7% / 23.3%.
-- Late failures (after_follow_through) for `FAIL_LATE_WINDOW_BARS_DAILY` 5 / 10 / 15: BBCA 35 / 43 / 50, BBRI 42 / 54 / 58, CBDK 8 / 13 / 15.
+New flags at 1.4.1: none. The ## Flags section reads "none" (24 flags at 1.3.0).
 
-Failures and Tier 1 trigger volume (measured, not judged):
-- Failure share is 57.1% to 80.0% where triggers exist; no failure flag fired (BBCA monthly is 4 of 5 triggers, exactly 80.0%, and the cap is strictly greater than 0.80). The failure count is high relative to history: BBCA daily has 212 Tier 1 triggers over 1141 daily bars (about one per 5.4 bars) and 164 of them are reported as failures (77.4%); BBRI daily 223 triggers and 165 failures (74.0%). The trigger count is produced by Tier 1 detection, which this plan does not change.
+Changes, decision -> rule -> measured effect:
 
-Conflict names that never fired: none. All 12 names fired on at least one ticker and timeframe; only 3 tickers were sampled, so this does not show every name fires broadly.
+- D-23-18 / DIV-08: a confirmed divergence stays live for DIV_CONFIRMED_LIVE_BARS bars; the
+  Divergences table now shows the reported share (fact exists, any status) beside the live share.
+  Every flagged divergence fact is still reported on the same share of dates (for example BBCA daily
+  macd reported 100.0%, live 0.0%); only the live share fell. In the sensitivity grid (daily, pooled),
+  DIV_CONFIRMED_LIVE_BARS_DAILY 0 / 10 (current) / 20 / 1300 give divergence live share
+  10.0% / 16.7% / 23.3% / 96.7% and any-conflict share 63.3% / 63.3% / 63.3% / 73.3%; 1300
+  reproduces 1.3.0 persistence of confirmed divergences.
+- D-23-19: CFL-04 is developing-only. This is not a parameter, so it is compared against the
+  1.3.0 baseline only (the weak-volume rows in the table above).
+- D-23-20: WEAK_VOLUME_CONFLICT_RATIO_MAX 0.8 / 1.0 (current) / 1.2 / 1.5 give daily weak-volume
+  conflict share 13.3% / 23.3% / 23.3% / 23.3% and any-conflict share 56.7% / 63.3% / 63.3% / 63.3%
+  (pooled). The 1.5 row equals the old BREAKOUT_VOL_RATIO_MIN threshold; at the sampled dates it
+  does not differ from 1.0 on the daily timeframe.
+- D-23-21: FAILED_MOVE_LIVE_BARS_DAILY 4 / 10 (current) / 20 give daily failed-move conflict
+  share 26.7% / 30.0% / 40.0% and any-conflict share 60.0% / 63.3% / 66.7% (pooled). The 20 row
+  equals the old CONFLICT_RECENT_BARS_DAILY window length.
 
-Data limits: CBDK has 390 daily bars, so SMA200 exists for about 191 of them and monthly structure is mostly insufficient.
+The sensitivity grid is pooled over every 25th sampled date of the last 250 daily dates, summed across
+the three fixtures; it cannot show a per-ticker flag clearing, which is why the per-flag table above
+uses the every-5th-date Divergences and Conflicts tables.

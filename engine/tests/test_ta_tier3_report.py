@@ -262,6 +262,7 @@ def test_sensitivity_has_gap_closure_columns() -> None:
     text = report.build_sensitivity(
         _fixture(), confirm=_silent, grid={"WEAK_VOLUME_CONFLICT_RATIO_MAX": (Decimal("1.0"),)}
     )
-    for col in ("Divergence live share", "Weak-volume conflict share", "Failed-move conflict share"):
+    cols = ("Divergence live share", "Weak-volume conflict share", "Failed-move conflict share")
+    for col in cols:
         assert col in text, col
     assert Decimal("1.0") == confirm_params.WEAK_VOLUME_CONFLICT_RATIO_MAX

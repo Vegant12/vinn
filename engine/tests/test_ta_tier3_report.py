@@ -72,6 +72,23 @@ def _every_conflict(_f: report.Fixture, d: dt.date) -> Mapping[Timeframe, Confir
     return out
 
 
+def _expired_only(_f: report.Fixture, d: dt.date) -> Mapping[Timeframe, ConfirmationSet]:
+    out: dict[Timeframe, ConfirmationSet] = {}
+    for tf in TIMEFRAMES:
+        fact = DivergenceFact(
+            tf, "rsi", "bearish", d, d, 0, 10, Decimal(100), Decimal(110), Decimal(70),
+            Decimal(60), 10, d,
+        )
+        out[tf] = ConfirmationSet(
+            MomentumState(None, None, None, None, 0, 0, None, None),
+            VolumeSet(None, None, (), (), None, (), ()),
+            (DivergenceEvent(fact, "expired", d, None, None, False),),
+            (),
+            (),
+        )
+    return out
+
+
 def _flags(text: str) -> str:
     return text.split("## Flags", 1)[1].split("\n## ", 1)[0].strip()
 
@@ -219,3 +236,32 @@ def test_unreviewed_flags_bite_on_every_conflict_fake() -> None:
         if ln.startswith("- IMPLAUSIBLE: ")
     )
     assert unreviewed_flags(text, accepted) == []
+
+
+def test_reported_vs_live_divergence_columns() -> None:
+    """Reported share counts any status; active share counts live divergences only (DIV-08)."""
+    text = report.build_report(_fixture(), confirm=_expired_only, step=50)
+    assert "Reported share (any status)" in text
+    assert re.search(r"\| BBCA \| daily \| rsi \| 100\.0% \| 0\.0% \|", text)
+    assert "BBCA daily rsi divergence active on" not in _flags(text)
+
+
+def test_sensitivity_grid_covers_gap_closure_params() -> None:
+    grid = report.SENSITIVITY_GRID
+    for name in grid:
+        assert name in vars(confirm_params), name
+    assert grid["DIV_CONFIRMED_LIVE_BARS_DAILY"] == (0, 10, 20, 1300)
+    assert grid["FAILED_MOVE_LIVE_BARS_DAILY"] == (4, 10, 20)
+    assert grid["WEAK_VOLUME_CONFLICT_RATIO_MAX"] == (
+        Decimal("0.8"), Decimal("1.0"), Decimal("1.2"), Decimal("1.5"),
+    )
+    assert "DIV_RSI_MIN_DELTA" in grid and len(grid) == 9
+
+
+def test_sensitivity_has_gap_closure_columns() -> None:
+    text = report.build_sensitivity(
+        _fixture(), confirm=_silent, grid={"WEAK_VOLUME_CONFLICT_RATIO_MAX": (Decimal("1.0"),)}
+    )
+    for col in ("Divergence live share", "Weak-volume conflict share", "Failed-move conflict share"):
+        assert col in text, col
+    assert Decimal("1.0") == confirm_params.WEAK_VOLUME_CONFLICT_RATIO_MAX

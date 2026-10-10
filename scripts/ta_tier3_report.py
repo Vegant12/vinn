@@ -24,6 +24,7 @@ from unittest import mock
 from engine.compute.adjust import AdjustedBar
 from engine.compute.version import TA_ENGINE_VER
 from engine.ta import confirm_params
+from engine.ta import params as tier1_params
 from engine.ta.breakouts import detect_breakouts
 from engine.ta.divergence import _anchors, divergence_facts, pair_divergence
 from engine.ta.evidence import compute_ta_evidence
@@ -66,7 +67,8 @@ SENSITIVITY_GRID: Final[dict[str, tuple[Decimal | int, ...]]] = {
     "FAIL_LATE_WINDOW_BARS_DAILY": (5, 10, 15),
     "DIV_CONFIRMED_LIVE_BARS_DAILY": (0, 10, 20, 1300),  # 1300: confirmed live forever (1.3.0)
     "FAILED_MOVE_LIVE_BARS_DAILY": (4, 10, 20),  # 20: old CONFLICT_RECENT_BARS_DAILY
-    "WEAK_VOLUME_CONFLICT_RATIO_MAX": (  # 1.5: old BREAKOUT_VOL_RATIO_MIN threshold
+    "WEAK_VOLUME_CONFLICT_RATIO_MAX": (
+        # 1.5 = BREAKOUT_VOL_RATIO_MIN: the CFL-04 ceiling (1.3.0 threshold)
         Decimal("0.8"), Decimal("1.0"), Decimal("1.2"), Decimal("1.5"),
     ),
 }
@@ -441,6 +443,13 @@ def build_sensitivity(
     unknown = [k for k in grid if k not in vars(confirm_params)]
     if unknown:
         raise ValueError(f"unknown parameter(s) in sensitivity grid: {unknown}")
+    ceiling = tier1_params.BREAKOUT_VOL_RATIO_MIN
+    over = [v for v in grid.get("WEAK_VOLUME_CONFLICT_RATIO_MAX", ()) if v > ceiling]
+    if over:
+        raise ValueError(
+            f"CFL-04: WEAK_VOLUME_CONFLICT_RATIO_MAX grid value(s) {over} "
+            f"above BREAKOUT_VOL_RATIO_MIN {ceiling}"
+        )
     pre = {(f[0], tf): tier3_inputs(f, tf) for f in fixtures for tf in TIMEFRAMES}
     rows: list[str] = []
     for name, values in grid.items():
@@ -475,7 +484,7 @@ def build_sensitivity(
                             contr_n[tf] += (
                                 1 if any(c.contracting for c in cs.volume.contractions) else 0
                             )
-                            live_n[tf] += 1 if any(d.live for d in cs.divergences) else 0
+                            live_n[tf] += 1 if any(dv.live for dv in cs.divergences) else 0
                             weak_n[tf] += (
                                 1 if any(c.name in _WEAK_VOLUME_CONFLICTS for c in cs.conflicts)
                                 else 0

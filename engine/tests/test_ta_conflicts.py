@@ -274,6 +274,21 @@ def test_weak_volume_floor_never_above_tier1_floor() -> None:
     assert not hasattr(cp, "CONFLICT_RECENT_BARS_DAILY")
 
 
+def test_weak_volume_ceiling_never_flags_adequate_volume(monkeypatch: pytest.MonkeyPatch) -> None:
+    """CFL-04: at the ceiling WEAK_VOLUME_CONFLICT_RATIO_MAX == BREAKOUT_VOL_RATIO_MIN, a developing breakout VOL-01 grades adequate never conflicts (strict below)."""  # noqa: E501
+    from engine.ta import params
+    from engine.ta.volume import volume_quality
+
+    assert volume_quality(params.BREAKOUT_VOL_RATIO_MIN) == "adequate"
+    monkeypatch.setattr(cp, "WEAK_VOLUME_CONFLICT_RATIO_MAX", params.BREAKOUT_VOL_RATIO_MIN)
+    at_floor = _volume(
+        _bv("breakout", RECENT, quality="adequate", vol_ratio=params.BREAKOUT_VOL_RATIO_MIN)
+    )
+    assert _run(volume=at_floor) == ()
+    below = _volume(_bv("breakout", RECENT, vol_ratio=D("1.49")))
+    assert [c.name for c in _run(volume=below)] == ["bullish_breakout_vs_weak_volume"]
+
+
 def test_failed_move_window_reads_param_at_call_time(monkeypatch: pytest.MonkeyPatch) -> None:
     """CFL-05: FAILED_MOVE_LIVE_BARS is read at call time."""
     fails = (_fail("failed_breakout", RECENT),)

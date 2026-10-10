@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from engine.compute.version import TA_ENGINE_VER
-from engine.ta import confirm_params
+from engine.ta import confirm_params, params
 from engine.ta.types import (
     CONFLICT_NAMES,
     TIMEFRAMES,
@@ -266,3 +266,28 @@ def test_sensitivity_has_gap_closure_columns() -> None:
     for col in cols:
         assert col in text, col
     assert Decimal("1.0") == confirm_params.WEAK_VOLUME_CONFLICT_RATIO_MAX
+
+
+def test_sensitivity_grid_rejects_weak_volume_above_tier1_floor() -> None:
+    """CFL-04: the sensitivity grid never sets WEAK_VOLUME_CONFLICT_RATIO_MAX above BREAKOUT_VOL_RATIO_MIN."""  # noqa: E501
+    with pytest.raises(ValueError, match=r"^CFL-04"):
+        report.build_sensitivity(
+            _fixture(),
+            confirm=_silent,
+            grid={"WEAK_VOLUME_CONFLICT_RATIO_MAX": (Decimal("1.6"),)},
+        )
+    assert Decimal("1.0") == confirm_params.WEAK_VOLUME_CONFLICT_RATIO_MAX
+    text = report.build_sensitivity(
+        _fixture(),
+        confirm=_silent,
+        grid={"WEAK_VOLUME_CONFLICT_RATIO_MAX": (params.BREAKOUT_VOL_RATIO_MIN,)},
+    )
+    assert "Weak-volume conflict share" in text
+
+
+def test_sensitivity_grid_weak_volume_values_within_ceiling() -> None:
+    """CFL-04: every grid value for WEAK_VOLUME_CONFLICT_RATIO_MAX is at most BREAKOUT_VOL_RATIO_MIN."""  # noqa: E501
+    assert all(
+        v <= params.BREAKOUT_VOL_RATIO_MIN
+        for v in report.SENSITIVITY_GRID["WEAK_VOLUME_CONFLICT_RATIO_MAX"]
+    )

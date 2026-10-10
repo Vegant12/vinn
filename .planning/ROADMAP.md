@@ -291,7 +291,7 @@ Plans:
 - [x] 23-13-PLAN.md — gap closure: reported-vs-live divergence shares, sensitivity grid over the new parameters, 23-TIER3-MEASUREMENTS.md at 1.4.1 with before/after notes [wave 10]
 - [x] 23-14-PLAN.md — operator re-sign-off of D-23-18..21 and remaining ASSUMED items, xfail lifted, validation signed, live ta_pivots re-stamp [wave 11, checkpoint]
 - [x] 23-15-PLAN.md — gap closure (review WR-01): VOL-06 contracting uses the whole-window mean as the approved rule states, TA_ENGINE_VER 1.4.2, measurements regenerated [wave 12]
-- [ ] 23-16-PLAN.md — gap closure (review WR-02, IN-01, IN-03): CFL-04 ceiling enforced on the sensitivity grid, descriptive divergence error, TA-15..18 traceability Complete [wave 13]
+- [x] 23-16-PLAN.md — gap closure (review WR-02, IN-01, IN-03): CFL-04 ceiling enforced on the sensitivity grid, descriptive divergence error, TA-15..18 traceability Complete [wave 13]
 
 ### Phase 24: TA Tier 4 — Setup Synthesis
 **Goal**: Technical setups, scenarios and zones composed purely from lower-tier deterministic evidence, with the composite score gated behind its documentation condition rather than shipped by default.
@@ -353,7 +353,7 @@ Plans:
 | 20. TA Foundation — Confirmed Pivots, Timeframes & Test Harness | 9/9 | Complete    | 2026-10-06 |
 | 21. TA Tier 1 — Market Structure & Levels | 12/12 | Complete    | 2026-10-08 |
 | 22. TA Tier 2 — Chart Patterns | 16/16 | Complete    | 2026-10-08 |
-| 23. TA Tier 3 — Confirmation Signals | 15/16 | In Progress|  |
+| 23. TA Tier 3 — Confirmation Signals | 16/16 | Complete   | 2026-10-10 |
 | 24. TA Tier 4 — Setup Synthesis | 0/TBD | Not started | - |
 | 25. A2 Integration with TA Evidence | 0/TBD | Not started | - |
 | 26. Mobile & Push Delivery | 0/TBD | Not started | - |

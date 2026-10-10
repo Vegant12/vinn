@@ -1,7 +1,7 @@
 # Phase 23 Tier 3 firing-rate measurements
 
 Generated: 2026-09-10
-TA_ENGINE_VER: 1.4.1
+TA_ENGINE_VER: 1.4.2
 Sampled as-of dates are every 5th of the last 250 daily dates; divergence, failure and distribution figures use full history.
 
 Fixture windows:
@@ -145,7 +145,7 @@ Climax share is distinct climax dates over the timeframe's bars in the sampled w
 | BBCA | weekly | 0 | 0.0% | 0 | 0/1/8/0 |
 | BBCA | monthly | 0 | 0.0% | 0 | 1/2/2/0 |
 | BBRI | daily | 0 | 0.0% | 0 | 5/13/48/0 |
-| BBRI | weekly | 0 | 0.0% | 1 | 0/3/10/0 |
+| BBRI | weekly | 0 | 0.0% | 0 | 0/3/10/0 |
 | BBRI | monthly | 0 | 0.0% | 0 | 0/1/4/0 |
 | CBDK | daily | 5 | 2.0% | 0 | 12/8/22/0 |
 | CBDK | weekly | 1 | 1.9% | 0 | 3/0/4/0 |
@@ -239,95 +239,96 @@ Each row changes exactly one parameter and holds the rest at the confirm_params.
 
 | Parameter | Value | TF | Divergence facts (full history) | Failures (full history) | Any-conflict active share | Divergence live share | Weak-volume conflict share | Failed-move conflict share | Extension-conflict active share | Contracting active share | Distinct climax dates |
 |-----------|-------|----|---------------------------------|-------------------------|---------------------------|-----------------------|----------------------------|----------------------------|---------------------------------|--------------------------|-----------------------|
-| `DIV_RSI_MIN_DELTA` | 2.0 | daily | 21 | 365 | 63.3% | 20.0% | 23.3% | 30.0% | 3.3% | 13.3% | 5 |
-| `DIV_RSI_MIN_DELTA` | 2.0 | weekly | 10 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `DIV_RSI_MIN_DELTA` | 2.0 | daily | 21 | 365 | 63.3% | 20.0% | 23.3% | 30.0% | 3.3% | 3.3% | 5 |
+| `DIV_RSI_MIN_DELTA` | 2.0 | weekly | 10 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 6.7% | 1 |
 | `DIV_RSI_MIN_DELTA` | 2.0 | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
-| `DIV_RSI_MIN_DELTA` | 3.0 (current) | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 13.3% | 5 |
-| `DIV_RSI_MIN_DELTA` | 3.0 (current) | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `DIV_RSI_MIN_DELTA` | 3.0 (current) | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 3.3% | 5 |
+| `DIV_RSI_MIN_DELTA` | 3.0 (current) | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 6.7% | 1 |
 | `DIV_RSI_MIN_DELTA` | 3.0 (current) | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
-| `DIV_RSI_MIN_DELTA` | 5.0 | daily | 16 | 365 | 60.0% | 13.3% | 23.3% | 30.0% | 3.3% | 13.3% | 5 |
-| `DIV_RSI_MIN_DELTA` | 5.0 | weekly | 7 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `DIV_RSI_MIN_DELTA` | 5.0 | daily | 16 | 365 | 60.0% | 13.3% | 23.3% | 30.0% | 3.3% | 3.3% | 5 |
+| `DIV_RSI_MIN_DELTA` | 5.0 | weekly | 7 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 6.7% | 1 |
 | `DIV_RSI_MIN_DELTA` | 5.0 | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
-| `DIV_MAX_SPAN_BARS_DAILY` | 60 | daily | 16 | 365 | 60.0% | 13.3% | 23.3% | 30.0% | 3.3% | 13.3% | 5 |
-| `DIV_MAX_SPAN_BARS_DAILY` | 60 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `DIV_MAX_SPAN_BARS_DAILY` | 60 | daily | 16 | 365 | 60.0% | 13.3% | 23.3% | 30.0% | 3.3% | 3.3% | 5 |
+| `DIV_MAX_SPAN_BARS_DAILY` | 60 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 6.7% | 1 |
 | `DIV_MAX_SPAN_BARS_DAILY` | 60 | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
-| `DIV_MAX_SPAN_BARS_DAILY` | 130 (current) | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 13.3% | 5 |
-| `DIV_MAX_SPAN_BARS_DAILY` | 130 (current) | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `DIV_MAX_SPAN_BARS_DAILY` | 130 (current) | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 3.3% | 5 |
+| `DIV_MAX_SPAN_BARS_DAILY` | 130 (current) | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 6.7% | 1 |
 | `DIV_MAX_SPAN_BARS_DAILY` | 130 (current) | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
-| `DIV_MAX_SPAN_BARS_DAILY` | 200 | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 13.3% | 5 |
-| `DIV_MAX_SPAN_BARS_DAILY` | 200 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `DIV_MAX_SPAN_BARS_DAILY` | 200 | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 3.3% | 5 |
+| `DIV_MAX_SPAN_BARS_DAILY` | 200 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 6.7% | 1 |
 | `DIV_MAX_SPAN_BARS_DAILY` | 200 | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
-| `EXHAUST_VOL_RATIO_MIN` | 2.5 | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 13.3% | 6 |
-| `EXHAUST_VOL_RATIO_MIN` | 2.5 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `EXHAUST_VOL_RATIO_MIN` | 2.5 | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 3.3% | 6 |
+| `EXHAUST_VOL_RATIO_MIN` | 2.5 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 6.7% | 1 |
 | `EXHAUST_VOL_RATIO_MIN` | 2.5 | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
-| `EXHAUST_VOL_RATIO_MIN` | 3.0 (current) | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 13.3% | 5 |
-| `EXHAUST_VOL_RATIO_MIN` | 3.0 (current) | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `EXHAUST_VOL_RATIO_MIN` | 3.0 (current) | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 3.3% | 5 |
+| `EXHAUST_VOL_RATIO_MIN` | 3.0 (current) | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 6.7% | 1 |
 | `EXHAUST_VOL_RATIO_MIN` | 3.0 (current) | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
-| `EXHAUST_VOL_RATIO_MIN` | 4.0 | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 13.3% | 2 |
-| `EXHAUST_VOL_RATIO_MIN` | 4.0 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 0 |
+| `EXHAUST_VOL_RATIO_MIN` | 4.0 | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 3.3% | 2 |
+| `EXHAUST_VOL_RATIO_MIN` | 4.0 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 6.7% | 0 |
 | `EXHAUST_VOL_RATIO_MIN` | 4.0 | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
-| `CONTRACTION_VOL_RATIO_MAX` | 0.7 | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 13.3% | 5 |
-| `CONTRACTION_VOL_RATIO_MAX` | 0.7 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 10.0% | 1 |
+| `CONTRACTION_VOL_RATIO_MAX` | 0.7 | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 3.3% | 5 |
+| `CONTRACTION_VOL_RATIO_MAX` | 0.7 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 6.7% | 1 |
 | `CONTRACTION_VOL_RATIO_MAX` | 0.7 | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
-| `CONTRACTION_VOL_RATIO_MAX` | 0.8 (current) | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 13.3% | 5 |
-| `CONTRACTION_VOL_RATIO_MAX` | 0.8 (current) | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `CONTRACTION_VOL_RATIO_MAX` | 0.8 (current) | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 3.3% | 5 |
+| `CONTRACTION_VOL_RATIO_MAX` | 0.8 (current) | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 6.7% | 1 |
 | `CONTRACTION_VOL_RATIO_MAX` | 0.8 (current) | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
-| `CONTRACTION_VOL_RATIO_MAX` | 0.9 | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 23.3% | 5 |
-| `CONTRACTION_VOL_RATIO_MAX` | 0.9 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 23.3% | 1 |
+| `CONTRACTION_VOL_RATIO_MAX` | 0.9 | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 13.3% | 5 |
+| `CONTRACTION_VOL_RATIO_MAX` | 0.9 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 10.0% | 1 |
 | `CONTRACTION_VOL_RATIO_MAX` | 0.9 | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
-| `EXTENSION_SMA200_PCT` | 15 | daily | 19 | 365 | 66.7% | 16.7% | 23.3% | 30.0% | 13.3% | 13.3% | 5 |
-| `EXTENSION_SMA200_PCT` | 15 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `EXTENSION_SMA200_PCT` | 15 | daily | 19 | 365 | 66.7% | 16.7% | 23.3% | 30.0% | 13.3% | 3.3% | 5 |
+| `EXTENSION_SMA200_PCT` | 15 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 6.7% | 1 |
 | `EXTENSION_SMA200_PCT` | 15 | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
-| `EXTENSION_SMA200_PCT` | 25 (current) | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 13.3% | 5 |
-| `EXTENSION_SMA200_PCT` | 25 (current) | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `EXTENSION_SMA200_PCT` | 25 (current) | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 3.3% | 5 |
+| `EXTENSION_SMA200_PCT` | 25 (current) | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 6.7% | 1 |
 | `EXTENSION_SMA200_PCT` | 25 (current) | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
-| `EXTENSION_SMA200_PCT` | 35 | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 13.3% | 5 |
-| `EXTENSION_SMA200_PCT` | 35 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `EXTENSION_SMA200_PCT` | 35 | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 3.3% | 5 |
+| `EXTENSION_SMA200_PCT` | 35 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 6.7% | 1 |
 | `EXTENSION_SMA200_PCT` | 35 | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
-| `FAIL_LATE_WINDOW_BARS_DAILY` | 5 | daily | 19 | 340 | 63.3% | 16.7% | 23.3% | 26.7% | 3.3% | 13.3% | 5 |
-| `FAIL_LATE_WINDOW_BARS_DAILY` | 5 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `FAIL_LATE_WINDOW_BARS_DAILY` | 5 | daily | 19 | 340 | 63.3% | 16.7% | 23.3% | 26.7% | 3.3% | 3.3% | 5 |
+| `FAIL_LATE_WINDOW_BARS_DAILY` | 5 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 6.7% | 1 |
 | `FAIL_LATE_WINDOW_BARS_DAILY` | 5 | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
-| `FAIL_LATE_WINDOW_BARS_DAILY` | 10 (current) | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 13.3% | 5 |
-| `FAIL_LATE_WINDOW_BARS_DAILY` | 10 (current) | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `FAIL_LATE_WINDOW_BARS_DAILY` | 10 (current) | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 3.3% | 5 |
+| `FAIL_LATE_WINDOW_BARS_DAILY` | 10 (current) | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 6.7% | 1 |
 | `FAIL_LATE_WINDOW_BARS_DAILY` | 10 (current) | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
-| `FAIL_LATE_WINDOW_BARS_DAILY` | 15 | daily | 19 | 378 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 13.3% | 5 |
-| `FAIL_LATE_WINDOW_BARS_DAILY` | 15 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `FAIL_LATE_WINDOW_BARS_DAILY` | 15 | daily | 19 | 378 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 3.3% | 5 |
+| `FAIL_LATE_WINDOW_BARS_DAILY` | 15 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 6.7% | 1 |
 | `FAIL_LATE_WINDOW_BARS_DAILY` | 15 | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
-| `DIV_CONFIRMED_LIVE_BARS_DAILY` | 0 | daily | 19 | 365 | 63.3% | 10.0% | 23.3% | 30.0% | 3.3% | 13.3% | 5 |
-| `DIV_CONFIRMED_LIVE_BARS_DAILY` | 0 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `DIV_CONFIRMED_LIVE_BARS_DAILY` | 0 | daily | 19 | 365 | 63.3% | 10.0% | 23.3% | 30.0% | 3.3% | 3.3% | 5 |
+| `DIV_CONFIRMED_LIVE_BARS_DAILY` | 0 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 6.7% | 1 |
 | `DIV_CONFIRMED_LIVE_BARS_DAILY` | 0 | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
-| `DIV_CONFIRMED_LIVE_BARS_DAILY` | 10 (current) | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 13.3% | 5 |
-| `DIV_CONFIRMED_LIVE_BARS_DAILY` | 10 (current) | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `DIV_CONFIRMED_LIVE_BARS_DAILY` | 10 (current) | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 3.3% | 5 |
+| `DIV_CONFIRMED_LIVE_BARS_DAILY` | 10 (current) | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 6.7% | 1 |
 | `DIV_CONFIRMED_LIVE_BARS_DAILY` | 10 (current) | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
-| `DIV_CONFIRMED_LIVE_BARS_DAILY` | 20 | daily | 19 | 365 | 63.3% | 23.3% | 23.3% | 30.0% | 3.3% | 13.3% | 5 |
-| `DIV_CONFIRMED_LIVE_BARS_DAILY` | 20 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `DIV_CONFIRMED_LIVE_BARS_DAILY` | 20 | daily | 19 | 365 | 63.3% | 23.3% | 23.3% | 30.0% | 3.3% | 3.3% | 5 |
+| `DIV_CONFIRMED_LIVE_BARS_DAILY` | 20 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 6.7% | 1 |
 | `DIV_CONFIRMED_LIVE_BARS_DAILY` | 20 | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
-| `DIV_CONFIRMED_LIVE_BARS_DAILY` | 1300 | daily | 19 | 365 | 73.3% | 96.7% | 23.3% | 30.0% | 3.3% | 13.3% | 5 |
-| `DIV_CONFIRMED_LIVE_BARS_DAILY` | 1300 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `DIV_CONFIRMED_LIVE_BARS_DAILY` | 1300 | daily | 19 | 365 | 73.3% | 96.7% | 23.3% | 30.0% | 3.3% | 3.3% | 5 |
+| `DIV_CONFIRMED_LIVE_BARS_DAILY` | 1300 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 6.7% | 1 |
 | `DIV_CONFIRMED_LIVE_BARS_DAILY` | 1300 | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
-| `FAILED_MOVE_LIVE_BARS_DAILY` | 4 | daily | 19 | 365 | 60.0% | 16.7% | 23.3% | 26.7% | 3.3% | 13.3% | 5 |
-| `FAILED_MOVE_LIVE_BARS_DAILY` | 4 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `FAILED_MOVE_LIVE_BARS_DAILY` | 4 | daily | 19 | 365 | 60.0% | 16.7% | 23.3% | 26.7% | 3.3% | 3.3% | 5 |
+| `FAILED_MOVE_LIVE_BARS_DAILY` | 4 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 6.7% | 1 |
 | `FAILED_MOVE_LIVE_BARS_DAILY` | 4 | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
-| `FAILED_MOVE_LIVE_BARS_DAILY` | 10 (current) | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 13.3% | 5 |
-| `FAILED_MOVE_LIVE_BARS_DAILY` | 10 (current) | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `FAILED_MOVE_LIVE_BARS_DAILY` | 10 (current) | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 3.3% | 5 |
+| `FAILED_MOVE_LIVE_BARS_DAILY` | 10 (current) | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 6.7% | 1 |
 | `FAILED_MOVE_LIVE_BARS_DAILY` | 10 (current) | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
-| `FAILED_MOVE_LIVE_BARS_DAILY` | 20 | daily | 19 | 365 | 66.7% | 16.7% | 23.3% | 40.0% | 3.3% | 13.3% | 5 |
-| `FAILED_MOVE_LIVE_BARS_DAILY` | 20 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `FAILED_MOVE_LIVE_BARS_DAILY` | 20 | daily | 19 | 365 | 66.7% | 16.7% | 23.3% | 40.0% | 3.3% | 3.3% | 5 |
+| `FAILED_MOVE_LIVE_BARS_DAILY` | 20 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 6.7% | 1 |
 | `FAILED_MOVE_LIVE_BARS_DAILY` | 20 | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
-| `WEAK_VOLUME_CONFLICT_RATIO_MAX` | 0.8 | daily | 19 | 365 | 56.7% | 16.7% | 13.3% | 30.0% | 3.3% | 13.3% | 5 |
-| `WEAK_VOLUME_CONFLICT_RATIO_MAX` | 0.8 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `WEAK_VOLUME_CONFLICT_RATIO_MAX` | 0.8 | daily | 19 | 365 | 56.7% | 16.7% | 13.3% | 30.0% | 3.3% | 3.3% | 5 |
+| `WEAK_VOLUME_CONFLICT_RATIO_MAX` | 0.8 | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 6.7% | 1 |
 | `WEAK_VOLUME_CONFLICT_RATIO_MAX` | 0.8 | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
-| `WEAK_VOLUME_CONFLICT_RATIO_MAX` | 1.0 (current) | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 13.3% | 5 |
-| `WEAK_VOLUME_CONFLICT_RATIO_MAX` | 1.0 (current) | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 16.7% | 1 |
+| `WEAK_VOLUME_CONFLICT_RATIO_MAX` | 1.0 (current) | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 3.3% | 5 |
+| `WEAK_VOLUME_CONFLICT_RATIO_MAX` | 1.0 (current) | weekly | 8 | 62 | 33.3% | 20.0% | 10.0% | 6.7% | 0.0% | 6.7% | 1 |
 | `WEAK_VOLUME_CONFLICT_RATIO_MAX` | 1.0 (current) | monthly | 0 | 9 | 30.0% | 0.0% | 10.0% | 6.7% | 0.0% | 0.0% | 0 |
-| `WEAK_VOLUME_CONFLICT_RATIO_MAX` | 1.2 | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 13.3% | 5 |
-| `WEAK_VOLUME_CONFLICT_RATIO_MAX` | 1.2 | weekly | 8 | 62 | 36.7% | 20.0% | 13.3% | 6.7% | 0.0% | 16.7% | 1 |
+| `WEAK_VOLUME_CONFLICT_RATIO_MAX` | 1.2 | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 3.3% | 5 |
+| `WEAK_VOLUME_CONFLICT_RATIO_MAX` | 1.2 | weekly | 8 | 62 | 36.7% | 20.0% | 13.3% | 6.7% | 0.0% | 6.7% | 1 |
 | `WEAK_VOLUME_CONFLICT_RATIO_MAX` | 1.2 | monthly | 0 | 9 | 40.0% | 0.0% | 20.0% | 6.7% | 0.0% | 0.0% | 0 |
-| `WEAK_VOLUME_CONFLICT_RATIO_MAX` | 1.5 | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 13.3% | 5 |
-| `WEAK_VOLUME_CONFLICT_RATIO_MAX` | 1.5 | weekly | 8 | 62 | 36.7% | 20.0% | 13.3% | 6.7% | 0.0% | 16.7% | 1 |
+| `WEAK_VOLUME_CONFLICT_RATIO_MAX` | 1.5 | daily | 19 | 365 | 63.3% | 16.7% | 23.3% | 30.0% | 3.3% | 3.3% | 5 |
+| `WEAK_VOLUME_CONFLICT_RATIO_MAX` | 1.5 | weekly | 8 | 62 | 36.7% | 20.0% | 13.3% | 6.7% | 0.0% | 6.7% | 1 |
 | `WEAK_VOLUME_CONFLICT_RATIO_MAX` | 1.5 | monthly | 0 | 9 | 40.0% | 0.0% | 20.0% | 6.7% | 0.0% | 0.0% | 0 |
 
 ## Reviewer notes
+
 
 Factual record of the 1.3.0 -> 1.4.1 gap closure. Baseline: this file as committed in 1371770
 (TA_ENGINE_VER 1.3.0). No threshold or cap was changed after measurement.
@@ -387,3 +388,75 @@ Changes, decision -> rule -> measured effect:
 The sensitivity grid is pooled over every 25th sampled date of the last 250 daily dates, summed across
 the three fixtures; it cannot show a per-ticker flag clearing, which is why the per-flag table above
 uses the every-5th-date Divergences and Conflicts tables.
+
+
+### 1.4.1 -> 1.4.2 (23-15, review WR-01)
+
+VOL-06 `contracting` now tests the whole-window mean vol_ratio against CONTRACTION_VOL_RATIO_MAX,
+as approved rule VOL-06 and D-23-08 state; 1.4.1 tested the second-half mean. No rule text,
+parameter or cap changed. Contraction feeds no conflict, divergence or flag, so only contraction
+figures moved.
+
+| Section | Row | 1.4.1 | 1.4.2 |
+|---------|-----|-------|-------|
+| Volume | BBRI weekly Contracting at last date | 1 | 0 |
+| Sensitivity | `DIV_RSI_MIN_DELTA` 2.0 daily Contracting active share | 13.3% | 3.3% |
+| Sensitivity | `DIV_RSI_MIN_DELTA` 2.0 weekly Contracting active share | 16.7% | 6.7% |
+| Sensitivity | `DIV_RSI_MIN_DELTA` 3.0 (current) daily Contracting active share | 13.3% | 3.3% |
+| Sensitivity | `DIV_RSI_MIN_DELTA` 3.0 (current) weekly Contracting active share | 16.7% | 6.7% |
+| Sensitivity | `DIV_RSI_MIN_DELTA` 5.0 daily Contracting active share | 13.3% | 3.3% |
+| Sensitivity | `DIV_RSI_MIN_DELTA` 5.0 weekly Contracting active share | 16.7% | 6.7% |
+| Sensitivity | `DIV_MAX_SPAN_BARS_DAILY` 60 daily Contracting active share | 13.3% | 3.3% |
+| Sensitivity | `DIV_MAX_SPAN_BARS_DAILY` 60 weekly Contracting active share | 16.7% | 6.7% |
+| Sensitivity | `DIV_MAX_SPAN_BARS_DAILY` 130 (current) daily Contracting active share | 13.3% | 3.3% |
+| Sensitivity | `DIV_MAX_SPAN_BARS_DAILY` 130 (current) weekly Contracting active share | 16.7% | 6.7% |
+| Sensitivity | `DIV_MAX_SPAN_BARS_DAILY` 200 daily Contracting active share | 13.3% | 3.3% |
+| Sensitivity | `DIV_MAX_SPAN_BARS_DAILY` 200 weekly Contracting active share | 16.7% | 6.7% |
+| Sensitivity | `EXHAUST_VOL_RATIO_MIN` 2.5 daily Contracting active share | 13.3% | 3.3% |
+| Sensitivity | `EXHAUST_VOL_RATIO_MIN` 2.5 weekly Contracting active share | 16.7% | 6.7% |
+| Sensitivity | `EXHAUST_VOL_RATIO_MIN` 3.0 (current) daily Contracting active share | 13.3% | 3.3% |
+| Sensitivity | `EXHAUST_VOL_RATIO_MIN` 3.0 (current) weekly Contracting active share | 16.7% | 6.7% |
+| Sensitivity | `EXHAUST_VOL_RATIO_MIN` 4.0 daily Contracting active share | 13.3% | 3.3% |
+| Sensitivity | `EXHAUST_VOL_RATIO_MIN` 4.0 weekly Contracting active share | 16.7% | 6.7% |
+| Sensitivity | `CONTRACTION_VOL_RATIO_MAX` 0.7 daily Contracting active share | 13.3% | 3.3% |
+| Sensitivity | `CONTRACTION_VOL_RATIO_MAX` 0.7 weekly Contracting active share | 10.0% | 6.7% |
+| Sensitivity | `CONTRACTION_VOL_RATIO_MAX` 0.8 (current) daily Contracting active share | 13.3% | 3.3% |
+| Sensitivity | `CONTRACTION_VOL_RATIO_MAX` 0.8 (current) weekly Contracting active share | 16.7% | 6.7% |
+| Sensitivity | `CONTRACTION_VOL_RATIO_MAX` 0.9 daily Contracting active share | 23.3% | 13.3% |
+| Sensitivity | `CONTRACTION_VOL_RATIO_MAX` 0.9 weekly Contracting active share | 23.3% | 10.0% |
+| Sensitivity | `EXTENSION_SMA200_PCT` 15 daily Contracting active share | 13.3% | 3.3% |
+| Sensitivity | `EXTENSION_SMA200_PCT` 15 weekly Contracting active share | 16.7% | 6.7% |
+| Sensitivity | `EXTENSION_SMA200_PCT` 25 (current) daily Contracting active share | 13.3% | 3.3% |
+| Sensitivity | `EXTENSION_SMA200_PCT` 25 (current) weekly Contracting active share | 16.7% | 6.7% |
+| Sensitivity | `EXTENSION_SMA200_PCT` 35 daily Contracting active share | 13.3% | 3.3% |
+| Sensitivity | `EXTENSION_SMA200_PCT` 35 weekly Contracting active share | 16.7% | 6.7% |
+| Sensitivity | `FAIL_LATE_WINDOW_BARS_DAILY` 5 daily Contracting active share | 13.3% | 3.3% |
+| Sensitivity | `FAIL_LATE_WINDOW_BARS_DAILY` 5 weekly Contracting active share | 16.7% | 6.7% |
+| Sensitivity | `FAIL_LATE_WINDOW_BARS_DAILY` 10 (current) daily Contracting active share | 13.3% | 3.3% |
+| Sensitivity | `FAIL_LATE_WINDOW_BARS_DAILY` 10 (current) weekly Contracting active share | 16.7% | 6.7% |
+| Sensitivity | `FAIL_LATE_WINDOW_BARS_DAILY` 15 daily Contracting active share | 13.3% | 3.3% |
+| Sensitivity | `FAIL_LATE_WINDOW_BARS_DAILY` 15 weekly Contracting active share | 16.7% | 6.7% |
+| Sensitivity | `DIV_CONFIRMED_LIVE_BARS_DAILY` 0 daily Contracting active share | 13.3% | 3.3% |
+| Sensitivity | `DIV_CONFIRMED_LIVE_BARS_DAILY` 0 weekly Contracting active share | 16.7% | 6.7% |
+| Sensitivity | `DIV_CONFIRMED_LIVE_BARS_DAILY` 10 (current) daily Contracting active share | 13.3% | 3.3% |
+| Sensitivity | `DIV_CONFIRMED_LIVE_BARS_DAILY` 10 (current) weekly Contracting active share | 16.7% | 6.7% |
+| Sensitivity | `DIV_CONFIRMED_LIVE_BARS_DAILY` 20 daily Contracting active share | 13.3% | 3.3% |
+| Sensitivity | `DIV_CONFIRMED_LIVE_BARS_DAILY` 20 weekly Contracting active share | 16.7% | 6.7% |
+| Sensitivity | `DIV_CONFIRMED_LIVE_BARS_DAILY` 1300 daily Contracting active share | 13.3% | 3.3% |
+| Sensitivity | `DIV_CONFIRMED_LIVE_BARS_DAILY` 1300 weekly Contracting active share | 16.7% | 6.7% |
+| Sensitivity | `FAILED_MOVE_LIVE_BARS_DAILY` 4 daily Contracting active share | 13.3% | 3.3% |
+| Sensitivity | `FAILED_MOVE_LIVE_BARS_DAILY` 4 weekly Contracting active share | 16.7% | 6.7% |
+| Sensitivity | `FAILED_MOVE_LIVE_BARS_DAILY` 10 (current) daily Contracting active share | 13.3% | 3.3% |
+| Sensitivity | `FAILED_MOVE_LIVE_BARS_DAILY` 10 (current) weekly Contracting active share | 16.7% | 6.7% |
+| Sensitivity | `FAILED_MOVE_LIVE_BARS_DAILY` 20 daily Contracting active share | 13.3% | 3.3% |
+| Sensitivity | `FAILED_MOVE_LIVE_BARS_DAILY` 20 weekly Contracting active share | 16.7% | 6.7% |
+| Sensitivity | `WEAK_VOLUME_CONFLICT_RATIO_MAX` 0.8 daily Contracting active share | 13.3% | 3.3% |
+| Sensitivity | `WEAK_VOLUME_CONFLICT_RATIO_MAX` 0.8 weekly Contracting active share | 16.7% | 6.7% |
+| Sensitivity | `WEAK_VOLUME_CONFLICT_RATIO_MAX` 1.0 (current) daily Contracting active share | 13.3% | 3.3% |
+| Sensitivity | `WEAK_VOLUME_CONFLICT_RATIO_MAX` 1.0 (current) weekly Contracting active share | 16.7% | 6.7% |
+| Sensitivity | `WEAK_VOLUME_CONFLICT_RATIO_MAX` 1.2 daily Contracting active share | 13.3% | 3.3% |
+| Sensitivity | `WEAK_VOLUME_CONFLICT_RATIO_MAX` 1.2 weekly Contracting active share | 16.7% | 6.7% |
+| Sensitivity | `WEAK_VOLUME_CONFLICT_RATIO_MAX` 1.5 daily Contracting active share | 13.3% | 3.3% |
+| Sensitivity | `WEAK_VOLUME_CONFLICT_RATIO_MAX` 1.5 weekly Contracting active share | 16.7% | 6.7% |
+
+Flags at 1.4.2: none.

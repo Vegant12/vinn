@@ -236,8 +236,8 @@ def _contraction(
     if len(window) >= _MIN_CONTRACTION_BARS:
         half = len(window) // 2
         mean, first, second = _mean(window), _mean(window[:half]), _mean(window[half:])
-        if first is not None and second is not None:
-            contracting = second <= first and second <= cp.CONTRACTION_VOL_RATIO_MAX  # VOL-06
+        if mean is not None and first is not None and second is not None:
+            contracting = mean <= cp.CONTRACTION_VOL_RATIO_MAX and second <= first  # VOL-06
     return VolumeContraction(
         basis=basis,
         family=family,

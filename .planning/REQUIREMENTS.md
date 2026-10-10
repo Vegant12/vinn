@@ -49,7 +49,7 @@
 ### Technical Analysis — Tier 3, Confirmation (TA)
 
 - [x] **TA-15**: Volume confirmation evaluates breakouts, breakdowns, pattern confirmations, trend strength, exhaustion and consolidation contraction, reusing existing `vol_ma20` / `vol_ratio` / `obv` / `adtv20_idr` rather than recomputing them
-- [ ] **TA-16**: Bullish and bearish RSI and MACD divergence are detected over confirmed swing points, never adjacent candles
+- [x] **TA-16**: Bullish and bearish RSI and MACD divergence are detected over confirmed swing points, never adjacent candles
 - [x] **TA-17**: Failed breakouts and breakdowns are detected and linked back to the level and structure engines
 - [x] **TA-18**: Momentum-versus-structure conflicts are exposed as structured evidence and never resolved into a directional verdict
 

@@ -288,7 +288,7 @@ Plans:
 - [x] 23-10-PLAN.md — operator sign-off of Tier 3 definitions/thresholds, value changes under a patch bump, zero-unreviewed-flags regression, live re-stamp [wave 7, checkpoint resolved: veto-rule 2026-10-10; live re-stamp deferred; gap closure required]
 - [x] 23-11-PLAN.md — gap closure: DIV-08 divergence liveness (confirmed live for DIV_CONFIRMED_LIVE_BARS 10/4/3 bars, fact and status kept), CFL-03 live-only, TA_ENGINE_VER 1.4.0 [wave 8]
 - [x] 23-12-PLAN.md — gap closure: CFL-04 developing-only with Tier 3 WEAK_VOLUME_CONFLICT_RATIO_MAX 1.0, CFL-05 within FAILED_MOVE_LIVE_BARS while the close stays inside the failed edge, CONFLICT_RECENT_BARS removed, TA_ENGINE_VER 1.4.1 [wave 9]
-- [ ] 23-13-PLAN.md — gap closure: reported-vs-live divergence shares, sensitivity grid over the new parameters, 23-TIER3-MEASUREMENTS.md at 1.4.1 with before/after notes [wave 10]
+- [x] 23-13-PLAN.md — gap closure: reported-vs-live divergence shares, sensitivity grid over the new parameters, 23-TIER3-MEASUREMENTS.md at 1.4.1 with before/after notes [wave 10]
 - [ ] 23-14-PLAN.md — operator re-sign-off of D-23-18..21 and remaining ASSUMED items, xfail lifted, validation signed, live ta_pivots re-stamp [wave 11, checkpoint]
 
 ### Phase 24: TA Tier 4 — Setup Synthesis
@@ -351,7 +351,7 @@ Plans:
 | 20. TA Foundation — Confirmed Pivots, Timeframes & Test Harness | 9/9 | Complete    | 2026-10-06 |
 | 21. TA Tier 1 — Market Structure & Levels | 12/12 | Complete    | 2026-10-08 |
 | 22. TA Tier 2 — Chart Patterns | 16/16 | Complete    | 2026-10-08 |
-| 23. TA Tier 3 — Confirmation Signals | 12/14 | In Progress|  |
+| 23. TA Tier 3 — Confirmation Signals | 13/14 | In Progress|  |
 | 24. TA Tier 4 — Setup Synthesis | 0/TBD | Not started | - |
 | 25. A2 Integration with TA Evidence | 0/TBD | Not started | - |
 | 26. Mobile & Push Delivery | 0/TBD | Not started | - |

@@ -65,7 +65,7 @@ def _every_conflict(_f: report.Fixture, d: dt.date) -> Mapping[Timeframe, Confir
             VolumeSet(
                 None, None, (), (), None, (VolumeClimax(d, "bullish", Decimal(4), Decimal(2)),), ()
             ),
-            (DivergenceEvent(fact, "detected", None, None, None),),
+            (DivergenceEvent(fact, "detected", None, None, None, True),),
             (),
             tuple(Conflict(name, tf, (d,)) for name in CONFLICT_NAMES),
         )

@@ -43,8 +43,8 @@ def test_rule_counts_by_prefix() -> None:
     for rule_id in parsed:
         prefix = rule_id.split("-")[0]
         counts[prefix] = counts.get(prefix, 0) + 1
-    assert counts == {"MOM": 4, "VOL": 6, "DIV": 7, "FAIL": 5, "CFL": 8}
-    assert len(parsed) == 30
+    assert counts == {"MOM": 4, "VOL": 6, "DIV": 8, "FAIL": 5, "CFL": 8}
+    assert len(parsed) == 31
 
 
 def test_policy_rules_equal_registry() -> None:
@@ -53,7 +53,7 @@ def test_policy_rules_equal_registry() -> None:
 
 def test_policy_params_equal_code() -> None:
     doc = parse_params(_text())
-    assert len(doc) == 43
+    assert len(doc) == 46
     assert set(doc) == set(code_params())
     assert param_mismatches(doc, code_params()) == []
 
@@ -116,7 +116,7 @@ def test_policy_structure() -> None:
         assert f"\n{heading}\n" in text, heading
     assert "never carries BUY, SELL or HOLD, a rating" in text
     assert "Conflicts are listed, never resolved" in text
-    for n in range(1, 18):
+    for n in range(1, 19):
         assert f"**D-23-{n:02d}**" in text
     for line in (
         "`DIVERGENCE_ACTIVE_SHARE_MAX` = 0.40",

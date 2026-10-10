@@ -281,7 +281,7 @@ def _tier3_instances() -> list[object]:
         T.VolumeClimax(D, "bullish", Decimal(3), Decimal(2)),
         T.VolumeContraction("pattern", "bull_flag", D, 5, None, None, None, None),
         vs, _fact(),
-        T.DivergenceEvent(_fact(), "detected", None, None, None),
+        T.DivergenceEvent(_fact(), "detected", None, None, None, True),
         T.FailedBreakout(
             "failed_breakout", "within_follow_through", _trig(), D, 2, Decimal(1),
             "bullish", None, None,
@@ -316,11 +316,11 @@ def test_tier3_dataclasses_frozen_and_hashable() -> None:
 
 def test_divergence_event_invariants() -> None:
     f = _fact()
-    T.DivergenceEvent(f, "detected", None, None, None)
-    T.DivergenceEvent(f, "confirmed", D, _sref(), None)
-    T.DivergenceEvent(f, "confirmed", D, None, _trig())
-    T.DivergenceEvent(f, "invalidated", D, None, None)
-    T.DivergenceEvent(f, "expired", D, None, None)
+    T.DivergenceEvent(f, "detected", None, None, None, True)
+    T.DivergenceEvent(f, "confirmed", D, _sref(), None, True)
+    T.DivergenceEvent(f, "confirmed", D, None, _trig(), True)
+    T.DivergenceEvent(f, "invalidated", D, None, None, False)
+    T.DivergenceEvent(f, "expired", D, None, None, False)
     bad = [
         ("detected", D, None, None), ("detected", None, _sref(), None),
         ("confirmed", None, _sref(), None), ("confirmed", D, None, None),
@@ -329,7 +329,22 @@ def test_divergence_event_invariants() -> None:
     ]
     for status, res, sref, trig in bad:
         with pytest.raises(ValueError, match="^DIV-06"):
-            T.DivergenceEvent(f, status, res, sref, trig)  # type: ignore[arg-type]
+            T.DivergenceEvent(  # type: ignore[arg-type]
+                f, status, res, sref, trig, status in ("detected", "confirmed")
+            )
+
+
+def test_divergence_event_live_invariant() -> None:
+    """DIV-08: detected is always live; invalidated and expired never are; confirmed may be either."""
+    f = _fact()
+    with pytest.raises(ValueError, match="^DIV-08"):
+        T.DivergenceEvent(f, "detected", None, None, None, False)
+    with pytest.raises(ValueError, match="^DIV-08"):
+        T.DivergenceEvent(f, "invalidated", D, None, None, True)
+    with pytest.raises(ValueError, match="^DIV-08"):
+        T.DivergenceEvent(f, "expired", D, None, None, True)
+    for live in (True, False):
+        T.DivergenceEvent(f, "confirmed", D, _sref(), None, live)
 
 
 def test_failed_breakout_move_matches_trigger() -> None:

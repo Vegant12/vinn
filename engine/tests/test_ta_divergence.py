@@ -15,6 +15,7 @@ from engine.compute.adjust import AdjustedBar
 from engine.ta import confirm_params as cp
 from engine.ta.breakouts import detect_breakouts
 from engine.ta.divergence import (
+    _live,
     _resolve,
     detect_divergences,
     divergence_facts,
@@ -504,3 +505,33 @@ def test_divergence_tests_are_not_integration_marked() -> None:
     """The divergence tests are hermetic and carry no integration mark."""
     src = Path(__file__).read_text(encoding="utf-8")
     assert "pytest.mark." + "integration" not in src
+
+
+def test_div08_live_window(monkeypatch: pytest.MonkeyPatch) -> None:
+    """DIV-08: a confirmed divergence is live for DIV_CONFIRMED_LIVE_BARS bars from its confirmation bar, the as-of bar included; detected is live; invalidated and expired are not."""
+    bars = [_tbar(i, 150) for i in range(30)]
+    n = cp.DIV_CONFIRMED_LIVE_BARS_DAILY
+    assert _live("confirmed", bars[-n].closed_on, bars, "daily") is True
+    assert _live("confirmed", bars[-n - 1].closed_on, bars, "daily") is False
+    assert _live("detected", None, bars, "daily") is True
+    assert _live("invalidated", bars[-1].closed_on, bars, "daily") is False
+    assert _live("expired", bars[-1].closed_on, bars, "daily") is False
+    monkeypatch.setattr(cp, "DIV_CONFIRMED_LIVE_BARS_DAILY", 0)
+    assert _live("confirmed", bars[-1].closed_on, bars, "daily") is False
+
+
+def test_div08_liveness_never_changes_fact_or_status(monkeypatch: pytest.MonkeyPatch) -> None:
+    """DIV-08: liveness never removes a divergence from the reported set or changes its status."""
+    def run(n: int) -> tuple[DivergenceEvent, ...]:
+        monkeypatch.setattr(cp, "DIV_CONFIRMED_LIVE_BARS_DAILY", n)
+        return _events_for([*_BASE_PTS, 100], [*_BASE_LEGS, 10])
+
+    off, on = run(0), run(100000)
+    assert off and len(off) == len(on)
+
+    def key(e: DivergenceEvent) -> tuple[object, ...]:
+        return (e.fact, e.status, e.resolved_on, e.confirmed_by_structure, e.confirmed_by_trigger)
+
+    assert [key(e) for e in off] == [key(e) for e in on]
+    assert all(e.status == "confirmed" for e in off)
+    assert not any(e.live for e in off) and all(e.live for e in on)

@@ -69,7 +69,12 @@ def _bv(
 
 
 def _div(
-    kind: str, indicator: str, detected: dt.date, status: str = "detected", gap: int = 10
+    kind: str,
+    indicator: str,
+    detected: dt.date,
+    status: str = "detected",
+    gap: int = 10,
+    live: bool | None = None,
 ) -> DivergenceEvent:
     fact = DivergenceFact(
         "daily", indicator, kind, TFB[5].closed_on, TFB[10].closed_on, 5, 10,  # type: ignore[arg-type]
@@ -77,7 +82,9 @@ def _div(
     )
     resolved = None if status == "detected" else LAST
     trig = _trigger("breakout", LAST) if status == "confirmed" else None
-    return DivergenceEvent(fact, status, resolved, None, trig)  # type: ignore[arg-type]
+    if live is None:
+        live = status in ("detected", "confirmed")
+    return DivergenceEvent(fact, status, resolved, None, trig, live)  # type: ignore[arg-type]
 
 
 def _fail(move: str, on: dt.date) -> FailedBreakout:
@@ -138,7 +145,7 @@ def test_cfl02_non_directional_structure_has_no_structure_conflict(trend: Trend)
     ],
 )
 def test_cfl03_divergence_against_structure(trend: Trend, kind: str, ind: str, name: str) -> None:
-    """CFL-03: structure vs opposing divergence; invalidated/expired do not count."""
+    """CFL-03: structure vs opposing live divergence; invalidated/expired/not-live do not count."""
     for status in ("detected", "confirmed"):
         out = _run(trend=trend, divergences=(_div(kind, ind, OLD, status),))
         assert _names(out) == [name] and out[0].evidence_on == (OLD,)
@@ -146,6 +153,10 @@ def test_cfl03_divergence_against_structure(trend: Trend, kind: str, ind: str, n
         assert _run(trend=trend, divergences=(_div(kind, ind, OLD, status),)) == ()
     other = "bullish" if kind == "bearish" else "bearish"
     assert _run(trend=trend, divergences=(_div(other, ind, OLD),)) == ()
+    stale = _run(trend=trend, divergences=(_div(kind, ind, OLD, "confirmed", live=False),))
+    assert stale == ()
+    fresh = _run(trend=trend, divergences=(_div(kind, ind, OLD, "confirmed", live=True),))
+    assert _names(fresh) == [name]
 
 
 def test_cfl04_weak_volume_breakout_and_breakdown() -> None:

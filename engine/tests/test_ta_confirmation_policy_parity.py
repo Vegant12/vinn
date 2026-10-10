@@ -53,7 +53,7 @@ def test_policy_rules_equal_registry() -> None:
 
 def test_policy_params_equal_code() -> None:
     doc = parse_params(_text())
-    assert len(doc) == 46
+    assert len(doc) == 47
     assert set(doc) == set(code_params())
     assert param_mismatches(doc, code_params()) == []
 
@@ -116,7 +116,7 @@ def test_policy_structure() -> None:
         assert f"\n{heading}\n" in text, heading
     assert "never carries BUY, SELL or HOLD, a rating" in text
     assert "Conflicts are listed, never resolved" in text
-    for n in range(1, 19):
+    for n in range(1, 22):
         assert f"**D-23-{n:02d}**" in text
     for line in (
         "`DIVERGENCE_ACTIVE_SHARE_MAX` = 0.40",

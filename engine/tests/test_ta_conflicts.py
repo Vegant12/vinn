@@ -52,19 +52,22 @@ def _volume(*breakouts: BreakoutVolume) -> VolumeSet:
     return VolumeSet(None, None, tuple(breakouts), (), None, (), ())
 
 
-def _trigger(direction: BreakoutDirection, on: dt.date) -> BreakoutTrigger:
+def _trigger(
+    direction: BreakoutDirection, on: dt.date, edge: Decimal | None = None
+) -> BreakoutTrigger:
+    default = D(101) if direction == "breakout" else D(99)
     return BreakoutTrigger(
-        "daily", direction, on, D(99), D(101), (), D(101) if direction == "breakout" else D(99),
+        "daily", direction, on, D(99), D(101), (), default if edge is None else edge,
         D(100), None, None, "sideways",
     )
 
 
 def _bv(
     direction: BreakoutDirection, on: dt.date, quality: VolumeQuality = "weak",
-    status: str = "confirmed",
+    status: str = "developing", vol_ratio: Decimal | None = D("0.9"),
 ) -> BreakoutVolume:
     return BreakoutVolume(
-        _trigger(direction, on), status, None, None, None, quality, None,  # type: ignore[arg-type]
+        _trigger(direction, on), status, None, None, vol_ratio, quality, None,  # type: ignore[arg-type]
     )
 
 
@@ -87,10 +90,10 @@ def _div(
     return DivergenceEvent(fact, status, resolved, None, trig, live)  # type: ignore[arg-type]
 
 
-def _fail(move: str, on: dt.date) -> FailedBreakout:
+def _fail(move: str, on: dt.date, edge: Decimal | None = None) -> FailedBreakout:
     direction: BreakoutDirection = "breakout" if move == "failed_breakout" else "breakdown"
     return FailedBreakout(
-        move, "within_follow_through", _trigger(direction, TFB[-8].closed_on), on, 5,  # type: ignore[arg-type]
+        move, "within_follow_through", _trigger(direction, TFB[-8].closed_on, edge), on, 5,  # type: ignore[arg-type]
         D(100), "bullish", None, None,
     )
 
@@ -160,26 +163,33 @@ def test_cfl03_divergence_against_structure(trend: Trend, kind: str, ind: str, n
 
 
 def test_cfl04_weak_volume_breakout_and_breakdown() -> None:
-    """CFL-04: recent non-failed weak breakout/breakdown, independent of trend."""
+    """CFL-04: a developing Tier 1 breakout/breakdown whose trigger vol_ratio is below WEAK_VOLUME_CONFLICT_RATIO_MAX conflicts, independent of trend; resolved statuses and the 1.0-1.5 band do not."""
     out = _run(trend="bearish", volume=_volume(_bv("breakout", RECENT)))
     assert _names(out) == ["bullish_breakout_vs_weak_volume"]
     assert out[0].evidence_on == (RECENT,)
-    out = _run(volume=_volume(_bv("breakdown", RECENT, status="weak")))
+    out = _run(volume=_volume(_bv("breakdown", RECENT)))
     assert _names(out) == ["bearish_breakdown_vs_weak_volume"]
-    assert _run(volume=_volume(_bv("breakout", RECENT, quality="adequate"))) == ()
-    assert _run(volume=_volume(_bv("breakout", RECENT, status="failed"))) == ()
-    assert _run(volume=_volume(_bv("breakout", OLD))) == ()
+    for status in ("confirmed", "weak", "failed"):
+        assert _run(volume=_volume(_bv("breakout", RECENT, status=status))) == ()
+    assert _run(volume=_volume(_bv("breakout", RECENT, vol_ratio=cp.WEAK_VOLUME_CONFLICT_RATIO_MAX))) == ()
+    assert _run(volume=_volume(_bv("breakout", RECENT, vol_ratio=D("1.2")))) == ()
+    assert _run(volume=_volume(_bv("breakout", RECENT, vol_ratio=None))) == ()
 
 
 def test_cfl05_failed_move_same_side_as_structure() -> None:
-    """CFL-05: failed breakout vs bullish, failed breakdown vs bearish, recent only."""
+    """CFL-05: a same-side failed move conflicts within FAILED_MOVE_LIVE_BARS bars while the close is at or inside the failed edge."""
+    n = cp.FAILED_MOVE_LIVE_BARS_DAILY
     out = _run(trend="bullish", failures=(_fail("failed_breakout", RECENT),))
     assert _names(out) == ["bullish_structure_vs_failed_breakout"]
+    assert _run(trend="bullish", failures=(_fail("failed_breakout", TFB[-n].closed_on),)) != ()
+    assert _run(trend="bullish", failures=(_fail("failed_breakout", TFB[-n - 1].closed_on),)) == ()
     assert _run(trend="bullish", failures=(_fail("failed_breakdown", RECENT),)) == ()
     out = _run(trend="bearish", failures=(_fail("failed_breakdown", RECENT),))
     assert _names(out) == ["bearish_structure_vs_failed_breakdown"]
     assert _run(trend="bearish", failures=(_fail("failed_breakout", RECENT),)) == ()
     assert _run(trend="bullish", failures=(_fail("failed_breakout", OLD),)) == ()
+    assert _run(trend="bullish", failures=(_fail("failed_breakout", RECENT, edge=D(95)),)) == ()
+    assert _run(trend="bearish", failures=(_fail("failed_breakdown", RECENT, edge=D(105)),)) == ()
 
 
 def test_cfl06_extension_threshold_and_timeframe(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -243,12 +253,29 @@ def test_cfl08_evidence_is_non_empty_and_ascending() -> None:
         Conflict("bullish_breakout_vs_weak_volume", "daily", (LAST, OLD))
 
 
-def test_recent_window_reads_param_at_call_time(monkeypatch: pytest.MonkeyPatch) -> None:
-    """CFL-04: CONFLICT_RECENT_BARS is read at call time."""
+def test_weak_volume_floor_reads_param_at_call_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    """CFL-04: WEAK_VOLUME_CONFLICT_RATIO_MAX is read at call time."""
     vol = _volume(_bv("breakout", RECENT))
     assert _run(volume=vol) != ()
-    monkeypatch.setattr(cp, "CONFLICT_RECENT_BARS_DAILY", 1)
+    monkeypatch.setattr(cp, "WEAK_VOLUME_CONFLICT_RATIO_MAX", D("0.5"))
     assert _run(volume=vol) == ()
+
+
+def test_weak_volume_floor_never_above_tier1_floor() -> None:
+    """CFL-04: the Tier 3 floor never exceeds BREAKOUT_VOL_RATIO_MIN, which stays 1.5."""
+    from engine.ta import params
+
+    assert params.BREAKOUT_VOL_RATIO_MIN == D("1.5")
+    assert cp.WEAK_VOLUME_CONFLICT_RATIO_MAX <= params.BREAKOUT_VOL_RATIO_MIN
+    assert not hasattr(cp, "CONFLICT_RECENT_BARS_DAILY")
+
+
+def test_failed_move_window_reads_param_at_call_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    """CFL-05: FAILED_MOVE_LIVE_BARS is read at call time."""
+    fails = (_fail("failed_breakout", RECENT),)
+    assert _run(trend="bullish", failures=fails) != ()
+    monkeypatch.setattr(cp, "FAILED_MOVE_LIVE_BARS_DAILY", 1)
+    assert _run(trend="bullish", failures=fails) == ()
 
 
 _CASES: dict[str, dict[str, object]] = {

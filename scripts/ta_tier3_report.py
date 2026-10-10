@@ -64,6 +64,11 @@ SENSITIVITY_GRID: Final[dict[str, tuple[Decimal | int, ...]]] = {
     "CONTRACTION_VOL_RATIO_MAX": (Decimal("0.7"), Decimal("0.8"), Decimal("0.9")),
     "EXTENSION_SMA200_PCT": (Decimal("15"), Decimal("25"), Decimal("35")),
     "FAIL_LATE_WINDOW_BARS_DAILY": (5, 10, 15),
+    "DIV_CONFIRMED_LIVE_BARS_DAILY": (0, 10, 20, 1300),  # 1300: confirmed live forever (1.3.0)
+    "FAILED_MOVE_LIVE_BARS_DAILY": (4, 10, 20),  # 20: old CONFLICT_RECENT_BARS_DAILY
+    "WEAK_VOLUME_CONFLICT_RATIO_MAX": (  # 1.5: old BREAKOUT_VOL_RATIO_MIN threshold
+        Decimal("0.8"), Decimal("1.0"), Decimal("1.2"), Decimal("1.5"),
+    ),
 }
 LATE_WINDOW_VALUES: Final = (5, 10, 15)
 
@@ -73,6 +78,12 @@ _EXTENSION_CONFLICTS: Final = frozenset(
         "bullish_structure_vs_extended_above_sma200",
         "bearish_structure_vs_extended_below_sma200",
     }
+)
+_WEAK_VOLUME_CONFLICTS: Final = frozenset(
+    {"bullish_breakout_vs_weak_volume", "bearish_breakdown_vs_weak_volume"}
+)
+_FAILED_MOVE_CONFLICTS: Final = frozenset(
+    {"bullish_structure_vs_failed_breakout", "bearish_structure_vs_failed_breakdown"}
 )
 ConfirmFn = Callable[[Fixture, dt.date], Mapping[Timeframe, ConfirmationSet]]
 
@@ -170,12 +181,16 @@ def build_report(
             last_set = sets[-1] if sets else None
             for ind_name in DIVERGENCE_INDICATORS:
                 active = sum(1 for cs in sets if ind_name in _live_divergence_inds(cs))
+                reported = sum(
+                    1 for cs in sets if any(d.fact.indicator == ind_name for d in cs.divergences)
+                )
                 status: Counter[str] = Counter(
                     d.status for d in (last_set.divergences if last_set else ())
                     if d.fact.indicator == ind_name
                 )
                 div_rows.append(
-                    f"| {ticker} | {tf} | {ind_name} | {_pct(active, len(sets))} | "
+                    f"| {ticker} | {tf} | {ind_name} | {_pct(reported, len(sets))} | "
+                    f"{_pct(active, len(sets))} | "
                     f"{status['detected']}/{status['confirmed']}/{status['invalidated']}/"
                     f"{status['expired']} |"
                 )
@@ -256,11 +271,14 @@ def build_report(
         "## Divergences",
         "",
         f"Share of sampled as-of dates (every {step}th of the last {WINDOW} daily dates) with at "
-        "least one live divergence (DIV-08); statuses are detected/confirmed/"
+        "least one reported divergence of any status (fact exists) and with at least one live "
+        "divergence (DIV-08, the flagged figure); statuses are detected/confirmed/"
         "invalidated/expired at the last date.",
         "",
-        "| Ticker | TF | Indicator | Active share | Status at last date |",
-        "|--------|----|-----------|--------------|---------------------|",
+        "| Ticker | TF | Indicator | Reported share (any status) | Active share (live, DIV-08) "
+        "| Status at last date |",
+        "|--------|----|-----------|-----------------------------|-----------------------------"
+        "|---------------------|",
         *div_rows,
         "",
         "## Volume",
@@ -436,6 +454,9 @@ def build_sensitivity(
                 contr_n = Counter[Timeframe]()
                 climax_n = Counter[Timeframe]()
                 samples = Counter[Timeframe]()
+                live_n = Counter[Timeframe]()
+                weak_n = Counter[Timeframe]()
+                moved_n = Counter[Timeframe]()
                 for fixture in fixtures:
                     for tf in TIMEFRAMES:
                         inp = pre[(fixture[0], tf)]
@@ -454,6 +475,15 @@ def build_sensitivity(
                             contr_n[tf] += (
                                 1 if any(c.contracting for c in cs.volume.contractions) else 0
                             )
+                            live_n[tf] += 1 if any(d.live for d in cs.divergences) else 0
+                            weak_n[tf] += (
+                                1 if any(c.name in _WEAK_VOLUME_CONFLICTS for c in cs.conflicts)
+                                else 0
+                            )
+                            moved_n[tf] += (
+                                1 if any(c.name in _FAILED_MOVE_CONFLICTS for c in cs.conflicts)
+                                else 0
+                            )
                             climax_on[tf].update(c.on for c in cs.volume.climaxes)
                     for tf in TIMEFRAMES:
                         climax_n[tf] += len(climax_on[tf])
@@ -461,7 +491,9 @@ def build_sensitivity(
             for tf in TIMEFRAMES:
                 rows.append(
                     f"| `{name}` | {label} | {tf} | {div_n[tf]} | {fail_n[tf]} | "
-                    f"{_pct(cfl_n[tf], samples[tf])} | {_pct(ext_n[tf], samples[tf])} | "
+                    f"{_pct(cfl_n[tf], samples[tf])} | {_pct(live_n[tf], samples[tf])} | "
+                    f"{_pct(weak_n[tf], samples[tf])} | {_pct(moved_n[tf], samples[tf])} | "
+                    f"{_pct(ext_n[tf], samples[tf])} | "
                     f"{_pct(contr_n[tf], samples[tf])} | {climax_n[tf]} |"
                 )
     return "\n".join(
@@ -473,10 +505,14 @@ def build_sensitivity(
             "",
             "| Parameter | Value | TF | Divergence facts (full history) "
             "| Failures (full history) | Any-conflict active share "
+            "| Divergence live share | Weak-volume conflict share "
+            "| Failed-move conflict share "
             "| Extension-conflict active share | Contracting active share "
             "| Distinct climax dates |",
             "|-----------|-------|----|---------------------------------"
             "|-------------------------|---------------------------"
+            "|-----------------------|----------------------------"
+            "|----------------------------"
             "|---------------------------------|--------------------------"
             "|-----------------------|",
             *rows,

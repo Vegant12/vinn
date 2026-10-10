@@ -49,10 +49,8 @@ def find_conflicts(
         return ()
     found: dict[ConflictName, list[dt.date]] = {}
     index_of = {b.closed_on: i for i, b in enumerate(tf_bars)}
-    recent_from = len(tf_bars) - cp.per_timeframe("CONFLICT_RECENT_BARS", timeframe)
-
-    def is_recent(d: dt.date) -> bool:
-        return index_of.get(d, -1) >= recent_from
+    live_from = len(tf_bars) - cp.per_timeframe("FAILED_MOVE_LIVE_BARS", timeframe)
+    close = tf_bars[-1].close
 
     def add(name: ConflictName, on: dt.date) -> None:
         found.setdefault(name, []).append(on)
@@ -68,7 +66,7 @@ def find_conflicts(
             name = _DIVERGENCE_CONFLICTS.get((trend, d.fact.kind, d.fact.indicator))
             if name is not None:
                 add(name, d.fact.detected_on)
-        # CFL-05: failed move on the same side as the structure, recent
+        # CFL-05: failed move on the same side as the structure, live and not undone
         wanted = "failed_breakout" if trend == "bullish" else "failed_breakdown"
         fname: ConflictName = (
             "bullish_structure_vs_failed_breakout"
@@ -76,7 +74,11 @@ def find_conflicts(
             else "bearish_structure_vs_failed_breakdown"
         )
         for f in failures:
-            if f.move == wanted and is_recent(f.failed_on):
+            if f.move != wanted or index_of.get(f.failed_on, -1) < live_from:
+                continue
+            edge = f.trigger.edge
+            still_failed = close <= edge if f.move == "failed_breakout" else close >= edge
+            if still_failed:  # CFL-05
                 add(fname, f.failed_on)
         # CFL-06: extension from SMA200, daily only (dist is None elsewhere)
         dist = momentum.dist_to_sma200_pct
@@ -94,12 +96,12 @@ def find_conflicts(
             if trend == "bullish" and momentum.hist_falling_bars >= slope_n and change < 0:
                 add("bullish_structure_vs_deteriorating_momentum", last)
 
-    # CFL-04: recent Tier 1 breakout/breakdown on weak volume (independent of trend)
+    # CFL-04: developing Tier 1 breakout/breakdown below the Tier 3 volume floor (any trend)
     for bv in volume.breakouts:
         trig = bv.trigger
-        if bv.quality != "weak" or bv.tier1_status == "failed":
+        if bv.tier1_status != "developing":
             continue
-        if not is_recent(trig.trigger_date):
+        if bv.vol_ratio is None or not bv.vol_ratio < cp.WEAK_VOLUME_CONFLICT_RATIO_MAX:
             continue
         if trig.direction == "breakout":
             add("bullish_breakout_vs_weak_volume", trig.trigger_date)

@@ -199,10 +199,8 @@ def test_real_report_runs_under_budget() -> None:
     assert time.monotonic() - start < 120
 
 
-@pytest.mark.xfail(strict=True, reason="pending 23 gap closure")
 def test_committed_fixtures_have_no_unreviewed_flags() -> None:
-    """Criterion: a flag the operator has not accepted by name fails the build. Xfail until
-    gap closure fixes (or the operator accepts) the vetoed rules' flags (plan 23-10)."""
+    """Criterion: a flag the operator has not accepted by name fails the build."""
     fixtures = [load_deep_fixture(p) for p in deep_fixture_paths()]
     start = time.monotonic()
     text = report.build_report(fixtures, step=report.REPORT_STEP)

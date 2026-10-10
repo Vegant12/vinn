@@ -99,4 +99,5 @@ RATIO_ENGINE_VER = "1.1.0"
 # confirmation, RSI/MACD divergence, failed breakouts, conflicts (minor: outputs added; pivots,
 # Tier 1 and Tier 2 outputs unchanged).
 # 1.4.0 (Phase 23 / 23-11, gap closure): DivergenceEvent.live added (DIV-08, DIV_CONFIRMED_LIVE_BARS); CFL-03 lists live divergences only (minor: output added; pivots, Tier 1 and Tier 2 outputs unchanged).
-TA_ENGINE_VER = "1.4.0"
+# 1.4.1 (Phase 23 / 23-12, gap closure): CFL-04 lists only developing Tier 1 breakouts below WEAK_VOLUME_CONFLICT_RATIO_MAX; CFL-05 uses FAILED_MOVE_LIVE_BARS and ends when the close moves back beyond the edge; CONFLICT_RECENT_BARS_* removed (patch: correction to existing conflict outputs; pivots, Tier 1 and Tier 2 outputs unchanged).
+TA_ENGINE_VER = "1.4.1"

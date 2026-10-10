@@ -46,8 +46,8 @@ Rule IDs are stable. `engine/ta/confirm_rules.py` and `engine/ta/confirm_params.
 - **CFL-01**: Conflict names come from a closed vocabulary and are listed in vocabulary order, at most once each; conflicts are listed, never ranked, weighted, netted or resolved, and no code maps a conflict to a direction or trend.
 - **CFL-02**: The structure side is the trend at the as-of bar; a sideways or insufficient_data trend produces no structure conflict.
 - **CFL-03**: A structure-versus-divergence conflict exists when a reported RSI or MACD divergence of the opposite kind to a bullish or bearish structure is live (DIV-08).
-- **CFL-04**: A breakout-versus-weak-volume conflict exists when a reported Tier 1 breakout (breakdown) whose status is not failed has weak volume quality and its trigger date lies within the last CONFLICT_RECENT_BARS bars.
-- **CFL-05**: A structure-versus-failed-move conflict exists when a bullish structure has a failed_breakout, or a bearish structure a failed_breakdown, whose failure date lies within the last CONFLICT_RECENT_BARS bars.
+- **CFL-04**: A breakout-versus-weak-volume conflict exists while a reported Tier 1 breakout (breakdown) is developing and its trigger bar's vol_ratio is below WEAK_VOLUME_CONFLICT_RATIO_MAX, a Tier 3 threshold never above BREAKOUT_VOL_RATIO_MIN; the volume quality ladder (VOL-01) and the Tier 1 status are unchanged.
+- **CFL-05**: A structure-versus-failed-move conflict exists when a bullish structure has a failed_breakout, or a bearish structure a failed_breakdown, whose failure date lies within the last FAILED_MOVE_LIVE_BARS bars and whose trigger edge the as-of close is still at or back inside; a close back beyond the edge ends the conflict.
 - **CFL-06**: On the daily timeframe only, a bullish structure conflicts with a close at least EXTENSION_SMA200_PCT percent above SMA200, and a bearish structure with a close at least that percent below it.
 - **CFL-07**: A bearish structure conflicts with improving momentum, a MACD histogram that rose on each of the last MOMENTUM_SLOPE_BARS bars with RSI14 above its value MOMENTUM_SLOPE_BARS bars earlier; a bullish structure conflicts with the mirror, deteriorating momentum.
 - **CFL-08**: Every conflict carries the dates of the evidence that produced it (detection, trigger, failure or as-of bar dates), so each listed conflict is traceable to Tier 1-3 evidence.
@@ -99,9 +99,10 @@ Rule IDs are stable. `engine/ta/confirm_rules.py` and `engine/ta/confirm_params.
 | `FAIL_LATE_WINDOW_BARS_MONTHLY` | 3 | FAIL-02 | APPROVED |
 | `MAX_FAILURES_REPORTED` | 3 | FAIL-05 | APPROVED |
 | `EXTENSION_SMA200_PCT` | 25 | CFL-06 | ASSUMED |
-| `CONFLICT_RECENT_BARS_DAILY` | 20 | CFL-04, CFL-05 | ASSUMED |
-| `CONFLICT_RECENT_BARS_WEEKLY` | 8 | CFL-04, CFL-05 | ASSUMED |
-| `CONFLICT_RECENT_BARS_MONTHLY` | 4 | CFL-04, CFL-05 | ASSUMED |
+| `FAILED_MOVE_LIVE_BARS_DAILY` | 10 | CFL-05 | ASSUMED |
+| `FAILED_MOVE_LIVE_BARS_WEEKLY` | 4 | CFL-05 | ASSUMED |
+| `FAILED_MOVE_LIVE_BARS_MONTHLY` | 3 | CFL-05 | ASSUMED |
+| `WEAK_VOLUME_CONFLICT_RATIO_MAX` | 1.0 | CFL-04 | ASSUMED |
 
 ## Decisions
 
@@ -123,6 +124,9 @@ Rule IDs are stable. `engine/ta/confirm_rules.py` and `engine/ta/confirm_params.
 - **D-23-16**: (pattern access): engine.ta.patterns.pattern_analysis returns (context, records, pattern set) from ONE detector run; pattern_evidence keeps its signature and output; Tier 3 reads PatternRecord.confirmed_index and PatternContext.reversal from it. [APPROVED 2026-10-10]
 - **D-23-17**: (instrumentation): scripts/ta_tier3_report.py flags IMPLAUSIBLE above DIVERGENCE_ACTIVE_SHARE_MAX = 0.40, CLIMAX_BAR_SHARE_MAX = 0.05, CONFLICT_ACTIVE_SHARE_MAX = 0.30, ANY_CONFLICT_ACTIVE_SHARE_MAX = 0.60 and FAILURE_SHARE_MAX = 0.80; a threshold edit after the first measurement requires a TA_ENGINE_VER bump and a sensitivity entry. [ASSUMED, pending operator sign-off]
 - **D-23-18**: (divergence liveness, gap closure for the 23-10 veto "divergence persistence"): a reported divergence keeps its fact and terminal status (DIV-06, DIV-07 unchanged) but is live only while detected, or for DIV_CONFIRMED_LIVE_BARS bars (10 daily, 4 weekly, 3 monthly) after its confirmation bar; invalidated and expired are never live. CFL-03 and the report's divergence active share (D-23-17) count live divergences only. Rationale: a confirmation is a Tier 1 BOS/CHoCH or trigger in the divergence's direction, so Tier 1 already carries it; the window reuses the FAIL_LATE_WINDOW_BARS post-resolution horizon approved in D-23-06. Amends D-23-02 and D-23-17. [ASSUMED, pending operator sign-off]
+- **D-23-19**: (weak-volume conflict lifetime, gap closure for the 23-10 veto "conflict carry-over"): CFL-04 lists a weak-volume breakout or breakdown only while its Tier 1 status is developing; once Tier 1 resolves it, Tier 1's status and the VOL-02 quality carry the outcome. Replaces the CONFLICT_RECENT_BARS window for CFL-04. Amends D-23-12. [ASSUMED, pending operator sign-off]
+- **D-23-20**: (weak-volume conflict threshold, gap closure for the 23-10 veto "weak-volume threshold"): CFL-04 uses Tier 3's own WEAK_VOLUME_CONFLICT_RATIO_MAX = 1.0 (strict below), i.e. trigger-bar volume below its 20-bar average, which is evidence against the move; 1.0 to 1.5 is unconfirmed volume already labelled by Tier 1 status weak and VOL-01 quality weak. BREAKOUT_VOL_RATIO_MIN (1.5), CONF_VOL_RATIO_HIGH and VOL-01 are unchanged (Tier 1/2 frozen); the floor never exceeds BREAKOUT_VOL_RATIO_MIN. Amends D-23-04 for CFL-04 only. [ASSUMED, pending operator sign-off]
+- **D-23-21**: (failed-move conflict lifetime, gap closure for the 23-10 veto "conflict carry-over"): CFL-05 lists a failed move while its failure date is within the last FAILED_MOVE_LIVE_BARS bars (10 daily, 4 weekly, 3 monthly: the FAIL_LATE_WINDOW_BARS horizon approved in D-23-06) and the as-of close is still at or back inside the failed edge; CONFLICT_RECENT_BARS_* is removed. Amends D-23-12. [ASSUMED, pending operator sign-off]
 
 ## Instrumentation
 
@@ -138,6 +142,7 @@ Rule IDs are stable. `engine/ta/confirm_rules.py` and `engine/ta/confirm_params.
 - Monthly history is mostly too short for MACD (34 bars), so monthly MACD values and divergences are usually unavailable.
 - vol_ratio on thin names is dominated by single block trades, which is why adtv20_idr is reported beside it.
 - Percent extension from SMA200 is not volatility-normalised.
+- CFL-04 is visible only while a Tier 1 breakout is developing (FOLLOW_THROUGH_BARS bars), so a weak-volume breakout that Tier 1 later labels weak shows through its BreakoutVolume quality, not as a conflict.
 
 ## Out of scope
 

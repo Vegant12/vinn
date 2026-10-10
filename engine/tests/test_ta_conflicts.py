@@ -62,9 +62,12 @@ def _trigger(
     )
 
 
+_WEAK = D("0.9")
+
+
 def _bv(
     direction: BreakoutDirection, on: dt.date, quality: VolumeQuality = "weak",
-    status: str = "developing", vol_ratio: Decimal | None = D("0.9"),
+    status: str = "developing", vol_ratio: Decimal | None = _WEAK,
 ) -> BreakoutVolume:
     return BreakoutVolume(
         _trigger(direction, on), status, None, None, vol_ratio, quality, None,  # type: ignore[arg-type]
@@ -163,7 +166,7 @@ def test_cfl03_divergence_against_structure(trend: Trend, kind: str, ind: str, n
 
 
 def test_cfl04_weak_volume_breakout_and_breakdown() -> None:
-    """CFL-04: a developing Tier 1 breakout/breakdown whose trigger vol_ratio is below WEAK_VOLUME_CONFLICT_RATIO_MAX conflicts, independent of trend; resolved statuses and the 1.0-1.5 band do not."""
+    """CFL-04: a developing Tier 1 breakout/breakdown whose trigger vol_ratio is below WEAK_VOLUME_CONFLICT_RATIO_MAX conflicts, independent of trend; resolved statuses and the 1.0-1.5 band do not."""  # noqa: E501
     out = _run(trend="bearish", volume=_volume(_bv("breakout", RECENT)))
     assert _names(out) == ["bullish_breakout_vs_weak_volume"]
     assert out[0].evidence_on == (RECENT,)
@@ -171,13 +174,14 @@ def test_cfl04_weak_volume_breakout_and_breakdown() -> None:
     assert _names(out) == ["bearish_breakdown_vs_weak_volume"]
     for status in ("confirmed", "weak", "failed"):
         assert _run(volume=_volume(_bv("breakout", RECENT, status=status))) == ()
-    assert _run(volume=_volume(_bv("breakout", RECENT, vol_ratio=cp.WEAK_VOLUME_CONFLICT_RATIO_MAX))) == ()
+    at_floor = _bv("breakout", RECENT, vol_ratio=cp.WEAK_VOLUME_CONFLICT_RATIO_MAX)
+    assert _run(volume=_volume(at_floor)) == ()
     assert _run(volume=_volume(_bv("breakout", RECENT, vol_ratio=D("1.2")))) == ()
     assert _run(volume=_volume(_bv("breakout", RECENT, vol_ratio=None))) == ()
 
 
 def test_cfl05_failed_move_same_side_as_structure() -> None:
-    """CFL-05: a same-side failed move conflicts within FAILED_MOVE_LIVE_BARS bars while the close is at or inside the failed edge."""
+    """CFL-05: a same-side failed move conflicts within FAILED_MOVE_LIVE_BARS bars while the close is at or inside the failed edge."""  # noqa: E501
     n = cp.FAILED_MOVE_LIVE_BARS_DAILY
     out = _run(trend="bullish", failures=(_fail("failed_breakout", RECENT),))
     assert _names(out) == ["bullish_structure_vs_failed_breakout"]
@@ -265,8 +269,8 @@ def test_weak_volume_floor_never_above_tier1_floor() -> None:
     """CFL-04: the Tier 3 floor never exceeds BREAKOUT_VOL_RATIO_MIN, which stays 1.5."""
     from engine.ta import params
 
-    assert params.BREAKOUT_VOL_RATIO_MIN == D("1.5")
-    assert cp.WEAK_VOLUME_CONFLICT_RATIO_MAX <= params.BREAKOUT_VOL_RATIO_MIN
+    assert D("1.5") == params.BREAKOUT_VOL_RATIO_MIN  # noqa: SIM300
+    assert params.BREAKOUT_VOL_RATIO_MIN >= cp.WEAK_VOLUME_CONFLICT_RATIO_MAX
     assert not hasattr(cp, "CONFLICT_RECENT_BARS_DAILY")
 
 

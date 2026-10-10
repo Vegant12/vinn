@@ -175,7 +175,7 @@ Blocked on ledger maturity, not engineering: 3 predictions, 0 graded, first matu
 | TA-01, TA-06, TA-23, TA-24 | Phase 20 (TA Foundation) | Complete |
 | TA-02, TA-03, TA-04, TA-05, TA-07 | Phase 21 (Tier 1) | Complete |
 | TA-08..TA-14, TA-25, TA-26 | Phase 22 (Tier 2) | Complete |
-| TA-15, TA-16, TA-17, TA-18 | Phase 23 (Tier 3) | Pending |
+| TA-15, TA-16, TA-17, TA-18 | Phase 23 (Tier 3) | Complete |
 | TA-19, TA-20, TA-21, TA-22 | Phase 24 (Tier 4) | Pending |
 | PIPE-19..22 | Phase 25 | Pending |
 | DELIV-05..09, INT-03 | Phase 26 | Pending |

@@ -536,3 +536,9 @@ def test_div08_liveness_never_changes_fact_or_status(monkeypatch: pytest.MonkeyP
     assert [key(e) for e in off] == [key(e) for e in on]
     assert all(e.status == "confirmed" for e in off)
     assert not any(e.live for e in off) and all(e.live for e in on)
+
+
+def test_div06_unknown_detection_date_is_a_value_error() -> None:
+    """DIV-06: a detection date that is not a bar of the timeframe raises a descriptive ValueError, never a bare KeyError."""  # noqa: E501
+    with pytest.raises(ValueError, match=r"^divergence: detected_on 1999-01-01 not in tf_bars"):
+        _resolve(_fact(dt.date(1999, 1, 1)), [_tbar(i, 150) for i in range(30)], (), ())

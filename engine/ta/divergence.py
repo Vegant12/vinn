@@ -132,7 +132,9 @@ def _resolve(
     """DIV-06: bar-by-bar replay from the detection bar. Invalidation first, then a named Tier 1
     structure event, then a Tier 1 breakout trigger; the first resolution is terminal."""
     index_of = {b.closed_on: i for i, b in enumerate(tf_bars)}
-    d = index_of[fact.detected_on]
+    d = index_of.get(fact.detected_on)
+    if d is None:
+        raise ValueError(f"divergence: detected_on {fact.detected_on} not in tf_bars")
     max_age = cp.per_timeframe("DIV_MAX_AGE_BARS", fact.timeframe)
     end = d + max_age
     last = min(end, len(tf_bars) - 1)

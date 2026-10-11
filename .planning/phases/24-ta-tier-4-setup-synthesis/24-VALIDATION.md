@@ -1,9 +1,9 @@
 ---
 phase: 24
 slug: ta-tier-4-setup-synthesis
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: approved
+nyquist_compliant: true
+wave_0_complete: true
 created: 2026-10-11
 ---
 
@@ -38,22 +38,22 @@ created: 2026-10-11
 
 | Requirement | Behavior | Test Type | Automated Command | File Exists | Status |
 |-------------|----------|-----------|-------------------|-------------|--------|
-| TA-19 | 10 setups fire/reject on synthetic fixtures; EvidenceRefs resolve; policy rules == registry; code markers | unit + parity | `uv run pytest engine/tests/test_ta_setups.py engine/tests/test_ta_synth_policy_parity.py` | ❌ W0 | ⬜ pending |
-| TA-19 | Walk-forward no repainting | golden | `uv run pytest engine/tests/test_ta_synth_walk_forward.py` | ❌ W0 | ⬜ pending |
-| TA-20 | Always 3 scenarios; template-only text; banned vocab scan | unit | `uv run pytest engine/tests/test_ta_scenarios.py engine/tests/test_ta_synth_vocab.py` | ❌ W0 | ⬜ pending |
-| TA-21 | Zones low<high, reuse Tier 1 bounds, no single price, no sizing/order tokens | unit | `uv run pytest engine/tests/test_ta_synth_zones.py` | ❌ W0 | ⬜ pending |
-| TA-22 | No composite field/token; 8 components; policy Decisions records non-shipment | unit | `uv run pytest engine/tests/test_ta_synth_vocab.py -k composite` | ❌ W0 | ⬜ pending |
-| Carry | TA_ENGINE_VER 1.5.0 + snapshots; CFL-01 scanners green | snapshot | `uv run pytest engine/tests/test_ta_engine_ver.py engine/tests/test_ta_confirmation_vocab.py` | ✅ (update) | ⬜ pending |
+| TA-19 | 10 setups fire/reject on synthetic fixtures; EvidenceRefs resolve; policy rules == registry; code markers | unit + parity | `uv run pytest engine/tests/test_ta_setups.py engine/tests/test_ta_synth_policy_parity.py` | ✅ | ✅ green |
+| TA-19 | Walk-forward no repainting | golden | `uv run pytest engine/tests/test_ta_synth_walk_forward.py` | ✅ | ✅ green |
+| TA-20 | Always 3 scenarios; template-only text; banned vocab scan | unit | `uv run pytest engine/tests/test_ta_scenarios.py engine/tests/test_ta_synth_vocab.py` | ✅ | ✅ green |
+| TA-21 | Zones low<high, reuse Tier 1 bounds, no single price, no sizing/order tokens | unit | `uv run pytest engine/tests/test_ta_synth_zones.py` | ✅ | ✅ green |
+| TA-22 | No composite field/token; 8 components; policy Decisions records non-shipment | unit | `uv run pytest engine/tests/test_ta_synth_vocab.py -k composite` | ✅ | ✅ green |
+| Carry | TA_ENGINE_VER 1.5.0 + snapshots; CFL-01 scanners green | snapshot | `uv run pytest engine/tests/test_ta_engine_ver.py engine/tests/test_ta_confirmation_vocab.py` | ✅ (update) | ✅ green |
 
-*Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
+*Status: ✅ green · ✅ green · ❌ red · ⚠️ flaky*
 
 ---
 
 ## Wave 0 Requirements
 
-- [ ] `engine/tests/test_ta_setups.py`, `test_ta_scenarios.py`, `test_ta_synth_zones.py`, `test_ta_synth_vocab.py`, `test_ta_synth_policy_parity.py`, `test_ta_synth_walk_forward.py`
-- [ ] Synthetic fixtures per setup (extend `engine/tests/ta_fixtures.py` conventions)
-- [ ] `policy/ta-setups.md` skeleton (parity tests read it)
+- [x] `engine/tests/test_ta_setups.py`, `test_ta_scenarios.py`, `test_ta_synth_zones.py`, `test_ta_synth_vocab.py`, `test_ta_synth_policy_parity.py`, `test_ta_synth_walk_forward.py`
+- [x] Synthetic fixtures per setup (extend `engine/tests/ta_fixtures.py` conventions)
+- [x] `policy/ta-setups.md` skeleton (parity tests read it)
 
 ---
 
@@ -65,11 +65,11 @@ All phase behaviors have automated verification. Operator sign-off on taxonomy t
 
 ## Validation Sign-Off
 
-- [ ] All tasks have automated verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency < 60s
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have automated verify or Wave 0 dependencies
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify
+- [x] Wave 0 covers all MISSING references
+- [x] No watch-mode flags
+- [x] Feedback latency < 60s
+- [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** approved 2026-10-11

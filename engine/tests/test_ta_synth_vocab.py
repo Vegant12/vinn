@@ -173,7 +173,7 @@ def _synthesis_json(
 
 
 def test_emitted_synthesis_clean_on_synthetic_cases() -> None:
-    """SCN-04: every key and string emitted for each synthetic setup case is free of banned words."""
+    """SCN-04: every key and string emitted per synthetic setup case is free of banned words."""
     from engine.ta.evidence import _jsonable
     from engine.ta.synthesis import synthesize
     from engine.tests.test_ta_setups import SETUP_CASES

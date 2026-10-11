@@ -58,7 +58,7 @@ Rule IDs are stable. `engine/ta/synth_rules.py` and `engine/ta/synth_params.py` 
 
 | Name | Value | Rules | Status |
 |---|---|---|---|
-| `SETUP_LIVE_BARS` | 10 | SYN-03 | ASSUMED |
+| `SETUP_LIVE_BARS` | 10 | SYN-03 | APPROVED 2026-10-11 |
 
 Reused parameters, read at call time from their own files and never redefined: `FOLLOW_THROUGH_BARS`, `RETEST_WINDOW_BARS`, `MTF_NEAR_ATR`, `BREAKOUT_VOL_RATIO_MIN` and `RATIO_QUANT_DP` (engine/ta/params.py), `FAILED_MOVE_LIVE_BARS_DAILY` and `MOMENTUM_SLOPE_BARS_DAILY` (engine/ta/confirm_params.py).
 
@@ -76,7 +76,7 @@ Reused parameters, read at call time from their own files and never redefined: `
 
 ## Decisions
 
-- **D-24-01**: (scope, research A1): synthesis is daily-anchored; weekly and monthly evidence is used only through the Tier 1 Alignment (CMP-06, SET-07), whose higher-timeframe inputs may be provisional between period closes and disclose that through TimeframeState.provisional; per-timeframe setups are out of scope. [ASSUMED]
+- **D-24-01**: (scope, research A1): synthesis is daily-anchored; weekly and monthly evidence is used only through the Tier 1 Alignment (CMP-06, SET-07), whose higher-timeframe inputs may be provisional between period closes and disclose that through TimeframeState.provisional; per-timeframe setups are out of scope. [APPROVED 2026-10-11]
 - **D-24-02**: (scenario text, operator D-01): scenarios are enum-coded; the engine emits condition and implication enums plus numeric parameters, and wording comes only from the fixed SCENARIO_TEMPLATES table; no ad hoc sentence building. [APPROVED 2026-10-11]
 - **D-24-03**: (language ban, operator D-02): engine/tests/test_ta_synth_vocab.py walks every Tier 4 Literal value, field name, template and emitted string on synthetic and real fixtures and fails on BUY/SELL/HOLD, valuation, rating, sizing and order vocabulary; entry and target appear only as the exact identifiers entry_zone, target_zone and target_zones. [APPROVED 2026-10-11]
 - **D-24-04**: (scenario shape, operator D-03): bullish, neutral and bearish scenarios are always all reported; an unformable one is unavailable with a reason code, never dropped (SCN-01). [APPROVED 2026-10-11]
@@ -84,14 +84,14 @@ Reused parameters, read at call time from their own files and never redefined: `
 - **D-24-06**: (invalidation, operator D-05): every setup type has a defined invalidation source (ZON-03); when none can be derived the setup still ships with its entry and target zones unavailable (ZON-04). [APPROVED 2026-10-11]
 - **D-24-07**: (zone shape, operator D-06): zones reuse Tier 1 bounds with traceable zone references, with no ATR padding and no new zone tunable; an entry zone exists only for a pullback or retest setup and breakouts get none (ZON-01, ZON-05). [APPROVED 2026-10-11]
 - **D-24-08**: (distances and ratio, operator D-07): zone distances are exposed in percent and ATR multiples (ZON-08); the operator's reward/risk ratio ships as zone_distance_ratio, a descriptive ratio of zone distances only, never an input to sizing, orders or ratings, and tests prove no output field carries sizing or order semantics and no production code reads the ratio (ZON-09); the field name is ASSUMED (research A5). [APPROVED 2026-10-11]
-- **D-24-09**: (taxonomy, research default): the ten setups of the operator brief section 11 are rule-based (SET-01..SET-06); reversals activate only on a CHoCH or the brief's reversal families (double_top, double_bottom, head_and_shoulders, inverse_head_and_shoulders), continuation only on a BOS or the brief's continuation families (ascending_triangle, descending_triangle, symmetrical_triangle, bull_flag, bear_flag, pennant); rising_wedge, falling_wedge and cup_and_handle are cited by breakout setups but activate no setup on their own. [ASSUMED]
-- **D-24-10**: (activation windows, research A2): live breakouts reuse the Tier 1 observation window FOLLOW_THROUGH_BARS plus RETEST_WINDOW_BARS (SYN-02), live failed moves reuse the approved CFL-05 window FAILED_MOVE_LIVE_BARS (SYN-04), and pattern confirmations, BOS and CHoCH use the one new Tier 4 parameter SETUP_LIVE_BARS = 10 daily bars, the approved 10-bar daily horizon of D-23-18 and D-23-21 (SYN-03). [ASSUMED]
-- **D-24-11**: (pullback proximity, research A6 and Open Question 3): a pullback qualifies inside a contested zone, on a tested_held retest, or with the nearest support (resistance) zone within MTF_NEAR_ATR ATR14 of the close, reusing the Tier 1 MTF-03 proximity parameter instead of a new tunable; the zone itself is never padded (SET-05). [ASSUMED]
-- **D-24-12**: (primary precedence, research A3): primary is the first active setup in SETUP_TYPES order, failed moves first, then reversals, breakouts and breakdowns, pullbacks, continuation and range (SET-08); an ordering, never a weight. [ASSUMED]
-- **D-24-13**: (conflicts, CFL-01): Tier 3 conflicts are copied verbatim onto every setup as risk factors together with opposite live divergences and opposing alignment labels (SET-07); they never demote, rank, select or remove a setup, Tier 4 never imports engine.ta.conflicts, and only CMP-07 counts them. [ASSUMED]
-- **D-24-14**: (single prices, research Open Question 1): a pattern level, swing price or measured-move projection becomes a zone only through the reported daily Tier 1 zone that contains it, otherwise it is unavailable with reason no_zone_at_level or no_zone_at_projection (ZON-02); no projected price is emitted on its own. [ASSUMED]
-- **D-24-15**: (TA-22, research default): A composite technical evidence score is deliberately not shipped: no weighting is documented, so only the decomposed components ship, as eight ordinal readings with their evidence references (CMP-01..CMP-07); this is a deliberate decision, not an omission, revisited only when a fully documented weighting exists. [ASSUMED]
-- **D-24-16**: (instrumentation): scripts/ta_tier4_report.py flags IMPLAUSIBLE above SETUP_ACTIVE_SHARE_MAX = 0.50, NO_SETUP_SHARE_MAX = 0.90 and NO_INVALIDATION_SHARE_MAX = 0.50; a threshold edit after the first measurement requires a TA_ENGINE_VER bump and a sensitivity entry. [ASSUMED]
+- **D-24-09**: (taxonomy, research default): the ten setups of the operator brief section 11 are rule-based (SET-01..SET-06); reversals activate only on a CHoCH or the brief's reversal families (double_top, double_bottom, head_and_shoulders, inverse_head_and_shoulders), continuation only on a BOS or the brief's continuation families (ascending_triangle, descending_triangle, symmetrical_triangle, bull_flag, bear_flag, pennant); rising_wedge, falling_wedge and cup_and_handle are cited by breakout setups but activate no setup on their own. [APPROVED 2026-10-11]
+- **D-24-10**: (activation windows, research A2): live breakouts reuse the Tier 1 observation window FOLLOW_THROUGH_BARS plus RETEST_WINDOW_BARS (SYN-02), live failed moves reuse the approved CFL-05 window FAILED_MOVE_LIVE_BARS (SYN-04), and pattern confirmations, BOS and CHoCH use the one new Tier 4 parameter SETUP_LIVE_BARS = 10 daily bars, the approved 10-bar daily horizon of D-23-18 and D-23-21 (SYN-03). [APPROVED 2026-10-11]
+- **D-24-11**: (pullback proximity, research A6 and Open Question 3): a pullback qualifies inside a contested zone, on a tested_held retest, or with the nearest support (resistance) zone within MTF_NEAR_ATR ATR14 of the close, reusing the Tier 1 MTF-03 proximity parameter instead of a new tunable; the zone itself is never padded (SET-05). [APPROVED 2026-10-11]
+- **D-24-12**: (primary precedence, research A3): primary is the first active setup in SETUP_TYPES order, failed moves first, then reversals, breakouts and breakdowns, pullbacks, continuation and range (SET-08); an ordering, never a weight. [APPROVED 2026-10-11]
+- **D-24-13**: (conflicts, CFL-01): Tier 3 conflicts are copied verbatim onto every setup as risk factors together with opposite live divergences and opposing alignment labels (SET-07); they never demote, rank, select or remove a setup, Tier 4 never imports engine.ta.conflicts, and only CMP-07 counts them. [APPROVED 2026-10-11]
+- **D-24-14**: (single prices, research Open Question 1): a pattern level, swing price or measured-move projection becomes a zone only through the reported daily Tier 1 zone that contains it, otherwise it is unavailable with reason no_zone_at_level or no_zone_at_projection (ZON-02); no projected price is emitted on its own. [APPROVED 2026-10-11]
+- **D-24-15**: (TA-22, research default): A composite technical evidence score is deliberately not shipped: no weighting is documented, so only the decomposed components ship, as eight ordinal readings with their evidence references (CMP-01..CMP-07); this is a deliberate decision, not an omission, revisited only when a fully documented weighting exists. [APPROVED 2026-10-11]
+- **D-24-16**: (instrumentation): scripts/ta_tier4_report.py flags IMPLAUSIBLE above SETUP_ACTIVE_SHARE_MAX = 0.50, NO_SETUP_SHARE_MAX = 0.90 and NO_INVALIDATION_SHARE_MAX = 0.50; a threshold edit after the first measurement requires a TA_ENGINE_VER bump and a sensitivity entry. [APPROVED 2026-10-11]
 - **D-24-17**: (version): Tier 4 adds TAEvidence.synthesis and bumps TA_ENGINE_VER 1.4.2 -> 1.5.0 (minor: outputs added; pivots and Tier 1-3 outputs unchanged). [APPROVED by the engine/compute/version.py rule]
 
 ## Instrumentation
@@ -120,4 +120,9 @@ Reused parameters, read at call time from their own files and never redefined: `
 
 ## Operator sign-off
 
-Pending plan 24-10.
+- Sign-off 24-10 (2026-10-11): option approve-all
+- Operator reply (verbatim): "approve-all"
+- Accepted flags: none (## Flags read `none` at TA_ENGINE_VER 1.5.0)
+- Value changes: none
+- Vetoed: none
+- Live re-stamp: deferred (2026-10-11, reason: operator gave no re-stamp choice; production write not performed)

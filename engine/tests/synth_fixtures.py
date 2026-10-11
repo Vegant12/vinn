@@ -8,7 +8,10 @@ from decimal import Decimal
 from typing import Final
 
 from engine.ta import params
+from engine.ta.pattern_confidence import build_event
 from engine.ta.types import (
+    CONFIDENCE_COMPONENTS,
+    TEXTBOOK_BIAS,
     Alignment,
     AlignmentLabel,
     BandBasis,
@@ -16,27 +19,52 @@ from engine.ta.types import (
     BreakoutEvent,
     BreakoutStatus,
     BreakoutTrigger,
+    BreakoutVolume,
     ConfirmationSet,
+    Conflict,
+    ConflictName,
     Direction,
+    DivergenceEvent,
+    DivergenceFact,
+    DivergenceIndicator,
+    DivergenceKind,
+    DivergenceStatus,
+    FailedBreakout,
+    FailedMove,
+    FailureKind,
     LabeledSwing,
+    LevelSide,
     MomentumState,
+    PatternCandidate,
+    PatternEvent,
+    PatternFamily,
+    PatternLevel,
     PatternSet,
+    PatternStatus,
     PivotKind,
     RetestStatus,
     StructureEvent,
     StructureEventType,
+    StructureRef,
     SwingLabel,
     Timeframe,
     TimeframeEvidence,
     TimeframeState,
     Trend,
+    TrendVolume,
+    TrendVolumeLabel,
+    VolumeQuality,
     VolumeSet,
     Zone,
     ZoneSource,
     ZoneStrength,
+    ZoneType,
 )
 
 D0: Final = dt.date(2026, 1, 5)  # a Monday
+NECKLINE_FAMILIES: Final = (
+    "double_top", "double_bottom", "head_and_shoulders", "inverse_head_and_shoulders",
+)
 
 
 def _d(x: Decimal | str | int) -> Decimal:
@@ -75,6 +103,7 @@ def mk_zone(
     """Zone with ZONE-04 type and ZONE-07 distances."""
     lo, hi, c = _d(low), _d(high), _d(close)
     q = Decimal(1).scaleb(-params.RATIO_QUANT_DP)
+    ztype: ZoneType
     if hi < c:
         ztype, num = "support", hi - c
     elif lo > c:
@@ -161,9 +190,112 @@ def mk_momentum(
     )
 
 
-def mk_confirmation(*, momentum: MomentumState | None = None) -> ConfirmationSet:
+def mk_breakout_volume(
+    trigger: BreakoutTrigger,
+    *,
+    tier1_status: BreakoutStatus = "developing",
+    quality: VolumeQuality = "strong",
+    vol_ratio: Decimal | None = None,
+) -> BreakoutVolume:
+    return BreakoutVolume(
+        trigger, tier1_status, None, None,
+        trigger.vol_ratio if vol_ratio is None else vol_ratio, quality, None,
+    )
+
+
+def mk_trend_volume(label: TrendVolumeLabel, *, trend: Trend = "bullish") -> TrendVolume:
+    return TrendVolume(trend, 20, None, None, None, None, label)
+
+
+def mk_divergence(
+    kind: DivergenceKind,
+    *,
+    detected_on: dt.date,
+    indicator: DivergenceIndicator = "rsi",
+    status: DivergenceStatus = "detected",
+    resolved_on: dt.date | None = None,
+    live: bool = True,
+    first_price: Decimal | str | int = "1000",
+    second_price: Decimal | str | int = "1010",
+) -> DivergenceEvent:
+    fact = DivergenceFact(
+        "daily", indicator, kind, detected_on - dt.timedelta(days=20),
+        detected_on - dt.timedelta(days=5), 0, 15, _d(first_price), _d(second_price),
+        Decimal(70), Decimal(60), 15, detected_on,
+    )
+    ref = None
+    if status == "confirmed":
+        bearish = kind == "bearish"
+        ref = StructureRef(
+            "BOS", "bearish" if bearish else "bullish", "low" if bearish else "high",
+            detected_on - dt.timedelta(days=30), resolved_on or detected_on,
+        )
+    return DivergenceEvent(fact, status, resolved_on, ref, None, live)
+
+
+def mk_failure(
+    move: FailedMove,
+    *,
+    trigger: BreakoutTrigger,
+    failed_on: dt.date,
+    failure_close: Decimal | str | int,
+    kind: FailureKind = "within_follow_through",
+    trend: Trend = "bullish",
+) -> FailedBreakout:
+    return FailedBreakout(
+        move, kind, trigger, failed_on, 2, _d(failure_close), trend, None, None
+    )
+
+
+def mk_conflict(name: ConflictName, *, on: dt.date) -> Conflict:
+    return Conflict(name, "daily", (on,))
+
+
+def mk_confirmation(
+    *,
+    momentum: MomentumState | None = None,
+    breakout_volumes: Sequence[BreakoutVolume] = (),
+    trend_volume: TrendVolume | None = None,
+    divergences: Sequence[DivergenceEvent] = (),
+    failures: Sequence[FailedBreakout] = (),
+    conflicts: Sequence[Conflict] = (),
+) -> ConfirmationSet:
     return ConfirmationSet(
-        momentum or mk_momentum(), VolumeSet(None, None, (), (), None, (), ()), (), (), ()
+        momentum or mk_momentum(),
+        VolumeSet(None, None, tuple(breakout_volumes), (), trend_volume, (), ()),
+        tuple(divergences), tuple(failures), tuple(conflicts),
+    )
+
+
+def mk_pattern(
+    family: PatternFamily,
+    *,
+    confirmed_on: dt.date,
+    side: LevelSide = "up",
+    trigger_price: Decimal | str | int,
+    invalidation_price: Decimal | str | int,
+    height: Decimal | str | int,
+    status: PatternStatus = "confirmed",
+    created_on: dt.date | None = None,
+) -> PatternEvent:
+    """Built via build_event, the only PatternEvent constructor (CONF-04)."""
+    candidate = PatternCandidate(
+        "daily", family, TEXTBOOK_BIAS[family], (), (), (),
+        created_on or confirmed_on - dt.timedelta(days=30), 0, Decimal(20), _d(height),
+        tuple((c, 1) for c in CONFIDENCE_COMPONENTS[:5]),
+    )
+    levels = (
+        PatternLevel(
+            "neckline" if family in NECKLINE_FAMILIES else "breakout", side, _d(trigger_price)
+        ),
+        PatternLevel("invalidation", side, _d(invalidation_price)),
+    )
+    confirmed = status == "confirmed"
+    return build_event(
+        candidate, status=status,
+        confirmed_on=confirmed_on if confirmed else None,
+        confirmed_side=side if confirmed else None,
+        invalidated_on=None, levels=levels, breakout_points=0,
     )
 
 
@@ -177,7 +309,7 @@ def mk_daily(
     events: Sequence[StructureEvent] = (),
     zones: Sequence[Zone] = (),
     breakouts: Sequence[BreakoutEvent] = (),
-    patterns: Sequence[object] = (),
+    patterns: Sequence[PatternEvent] = (),
     confirmation: ConfirmationSet | None = None,
 ) -> TimeframeEvidence:
     ds = tuple(dates) if dates is not None else bar_dates(60)
@@ -194,7 +326,7 @@ def mk_daily(
         evs[-1] if evs else None,
         tuple(zones),
         tuple(breakouts),
-        PatternSet(tuple(patterns), (), 0, 0),  # type: ignore[arg-type]
+        PatternSet(tuple(patterns), (), 0, 0),
         confirmation if confirmation is not None else mk_confirmation(),
     )
 

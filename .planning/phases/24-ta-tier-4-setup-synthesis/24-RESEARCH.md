@@ -225,15 +225,19 @@ Not applicable externally; internal evolution: Tier 3 (1.4.2) -> Tier 4 adds `TA
 | A5 | Field naming (`zone_distance_ratio`, `components`) to dodge banned tokens | Zones | Cosmetic; vocab policy decides |
 | A6 | Pullback "near support" uses Tier 1 zone `distance_atr` <= MTF_NEAR_ATR-like threshold | Taxonomy | New tunable required, conflicts with spirit of D-06 if padded |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **Measured-move target as a zone**
    - Known: `PatternCandidate.height` and breakout/neckline `PatternLevel` give a projected price; zones need two bounds.
    - Unclear: how to produce bounds without ATR padding (D-06).
    - Recommendation: expose the projection as a single-sided reached/not-reached boundary only if a Tier 1 zone overlaps it; otherwise emit measured_move with `status=unavailable, reason=no_zone_at_projection`. Planner should ask the operator or pick this default and log it in policy Decisions.
+   - RESOLVED: D-24-14 / ZON-02 (plan 24-01).
 2. **Which timeframe(s)** to synthesise on (see A1). Default daily.
+   - RESOLVED: daily-anchored (D-24-01).
 3. **Pullback proximity definition** without a new tunable (A6). Default: price inside the support zone, or the Tier 1 breakout `retest` is `pending`/`tested_held`.
+   - RESOLVED: D-24-11, reusing MTF_NEAR_ATR.
 4. **Real-fixture coverage:** confirm `deep_fixture_paths()` includes enough tickers where each of the 10 setups fires; otherwise synthetic fixtures (TA-25 style) must be hand-built per setup. Firing-rate report (like TA-26) recommended.
+   - RESOLVED: synthetic builders (plan 24-02) plus firing-rate report (plan 24-09).
 
 ## Environment Availability
 

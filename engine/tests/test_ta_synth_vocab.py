@@ -9,8 +9,11 @@ import typing
 from collections.abc import Iterable
 from pathlib import Path
 
+import pytest
+
 from engine.ta import synth_rules
 from engine.ta import types as T
+from engine.tests.ta_fixtures import deep_fixture_paths, load_deep_fixture
 from engine.tests.test_ta_confirmation_vocab import tokens
 from engine.tests.test_ta_evidence import BANNED
 
@@ -133,3 +136,87 @@ def test_tier4_vocab_scanner_bites() -> None:
     assert t4_offenders(["composite_total"], COMPOSITE_TOKENS) == ["composite_total"]
     assert t4_offenders(["target_zones"], ADVICE_TOKENS) == []
     assert json_strings({"a": ["b", {"c": "d"}]}) == ["a", "b", "c", "d"]
+
+
+ALL_TOKENS = ADVICE_TOKENS | SIZING_TOKENS | COMPOSITE_TOKENS
+
+
+def emitted_offenders(j: object) -> list[str]:
+    """Banned tokens in any emitted key or string, plus BANNED regex hits on the joined text."""
+    strings = json_strings(j)
+    out = t4_offenders(strings, ALL_TOKENS)
+    for s in strings:
+        if s in ALLOWED_IDENTIFIERS or s in out:
+            continue
+        words = {w.strip(".,;:!?()[]{}\"'").lower() for w in s.split()}
+        if words & ALL_TOKENS:
+            out.append(s)
+    if BANNED.search(" ".join(strings)):
+        out.append("BANNED")
+    return out
+
+
+def _synth_dates(bars: list[typing.Any], step: int) -> list[typing.Any]:
+    from engine.tests.walk_forward import decimate, walk_forward_dates
+
+    dates = decimate(walk_forward_dates(bars), step=step)
+    return sorted({bars[-1].ts, *dates})
+
+
+def _synthesis_json(
+    ticker: str, bars: list[typing.Any], days: list[typing.Any], d: typing.Any
+) -> dict[str, typing.Any]:
+    from engine.ta.evidence import compute_ta_evidence, evidence_to_jsonable
+
+    ev = compute_ta_evidence(ticker, [b for b in bars if b.ts <= d], days, d)
+    return typing.cast("dict[str, typing.Any]", evidence_to_jsonable(ev)["synthesis"])
+
+
+def test_emitted_synthesis_clean_on_synthetic_cases() -> None:
+    """SCN-04: every key and string emitted for each synthetic setup case is free of banned words."""
+    from engine.ta.evidence import _jsonable
+    from engine.ta.synthesis import synthesize
+    from engine.tests.test_ta_setups import SETUP_CASES
+
+    assert len(SETUP_CASES) == 10
+    for t, build in SETUP_CASES.items():
+        c = build()
+        j = _jsonable(
+            dataclasses.asdict(synthesize(c.timeframes, c.alignment, bar_dates=c.bar_dates))
+        )
+        assert emitted_offenders(j) == [], t
+
+
+@pytest.mark.parametrize("path", deep_fixture_paths(), ids=lambda p: p.stem)
+def test_emitted_synthesis_clean_on_real_fixtures(path: Path) -> None:
+    """SCN-04: every emitted synthesis key and string on real fixtures is free of banned words."""
+    ticker, bars, days = load_deep_fixture(path)
+    for d in _synth_dates(bars, 50):
+        assert emitted_offenders(_synthesis_json(ticker, bars, days, d)) == [], (path.stem, d)
+
+
+def test_scenario_text_only_from_templates_on_real_fixtures() -> None:
+    """SCN-04: scenario text equals the template filled with the scenario's own numbers."""
+    seen = 0
+    for path in deep_fixture_paths():
+        ticker, bars, days = load_deep_fixture(path)
+        for d in _synth_dates(bars, 50):
+            for sc in _synthesis_json(ticker, bars, days, d)["scenarios"]:
+                if sc["text"] is None:
+                    continue
+                tpl = synth_rules.SCENARIO_TEMPLATES[(sc["condition"], sc["implication"])]
+                vmin = sc["vol_ratio_min"]
+                expected = tpl.format(
+                    price_low=sc["price_low"],
+                    price_high=sc["price_high"],
+                    vol_ratio_min="" if vmin is None else vmin,
+                )
+                assert sc["text"] == expected, (path.stem, d)
+                seen += 1
+    assert seen > 0
+
+
+def test_emitted_scanner_bites() -> None:
+    assert emitted_offenders({"position_size": "1", "text": "buy now"}) != []
+    assert emitted_offenders({"text": "price may hold above support"}) != []
+    assert emitted_offenders({"entry_zone": {"role": "entry_zone"}}) == []

@@ -306,7 +306,7 @@ Plans:
 Plans:
 - [x] 24-01-PLAN.md — Tier 4 contracts: synth_rules.py (33 rules + 7 scenario templates), synth_params.py, policy/ta-setups.md (D-24-01..17, composite deliberately not shipped), Tier 4 types with invariants, parity and vocabulary tests [wave 1]
 - [x] 24-02-PLAN.md — engine/tests/synth_fixtures.py: keyword builders of Tier 1-3 evidence for Tier 4 unit tests [wave 1]
-- [ ] 24-03-PLAN.md — engine/ta/synth_evidence.py: daily view, liveness (SYN-01..04), evidence/zone references and resolver (SYN-05), Activation contract [wave 2]
+- [x] 24-03-PLAN.md — engine/ta/synth_evidence.py: daily view, liveness (SYN-01..04), evidence/zone references and resolver (SYN-05), Activation contract [wave 2]
 - [ ] 24-04-PLAN.md — engine/ta/synth_zones.py: entry/target/invalidation zones from Tier 1 bounds, measured move, distances, descriptive ratio (TA-21) [wave 3]
 - [ ] 24-05-PLAN.md — engine/ta/setups.py: ten rule-based setups, precedence, risk factors under CFL-01 (TA-19) [wave 3]
 - [ ] 24-06-PLAN.md — engine/ta/scenarios.py and components.py: template-only scenarios (TA-20) and eight decomposed components, no composite (TA-22) [wave 3]
@@ -365,7 +365,7 @@ Plans:
 | 21. TA Tier 1 — Market Structure & Levels | 12/12 | Complete    | 2026-10-08 |
 | 22. TA Tier 2 — Chart Patterns | 16/16 | Complete    | 2026-10-08 |
 | 23. TA Tier 3 — Confirmation Signals | 16/16 | Complete   | 2026-10-10 |
-| 24. TA Tier 4 — Setup Synthesis | 2/10 | In Progress|  |
+| 24. TA Tier 4 — Setup Synthesis | 3/10 | In Progress|  |
 | 25. A2 Integration with TA Evidence | 0/TBD | Not started | - |
 | 26. Mobile & Push Delivery | 0/TBD | Not started | - |
 | 27. Weekly Digest & Screener | 0/TBD | Not started | - |

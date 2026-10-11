@@ -311,8 +311,8 @@ Plans:
 - [x] 24-05-PLAN.md — engine/ta/setups.py: ten rule-based setups, precedence, risk factors under CFL-01 (TA-19) [wave 3]
 - [x] 24-06-PLAN.md — engine/ta/scenarios.py and components.py: template-only scenarios (TA-20) and eight decomposed components, no composite (TA-22) [wave 3]
 - [x] 24-07-PLAN.md — engine/ta/synthesis.py assembler, TAEvidence.synthesis wiring, TA_ENGINE_VER 1.5.0 + snapshots, real-fixture traceability [wave 4]
-- [ ] 24-08-PLAN.md — walk-forward future invariance, leak mutant, non-vacuity, emitted-string vocabulary walk [wave 5]
-- [ ] 24-09-PLAN.md — scripts/ta_tier4_report.py, first-run 24-TIER4-MEASUREMENTS.md, rule->marker->test and hidden-tunable scans [wave 5]
+- [x] 24-08-PLAN.md — walk-forward future invariance, leak mutant, non-vacuity, emitted-string vocabulary walk [wave 5]
+- [x] 24-09-PLAN.md — scripts/ta_tier4_report.py, first-run 24-TIER4-MEASUREMENTS.md, rule->marker->test and hidden-tunable scans [wave 5]
 - [ ] 24-10-PLAN.md — operator sign-off of Tier 4 rules, thresholds and firing rates; value changes under a patch bump; live ta_pivots re-stamp [wave 6, checkpoint]
 
 ### Phase 25: A2 Integration with TA Evidence
@@ -365,7 +365,7 @@ Plans:
 | 21. TA Tier 1 — Market Structure & Levels | 12/12 | Complete    | 2026-10-08 |
 | 22. TA Tier 2 — Chart Patterns | 16/16 | Complete    | 2026-10-08 |
 | 23. TA Tier 3 — Confirmation Signals | 16/16 | Complete   | 2026-10-10 |
-| 24. TA Tier 4 — Setup Synthesis | 7/10 | In Progress|  |
+| 24. TA Tier 4 — Setup Synthesis | 9/10 | In Progress|  |
 | 25. A2 Integration with TA Evidence | 0/TBD | Not started | - |
 | 26. Mobile & Push Delivery | 0/TBD | Not started | - |
 | 27. Weekly Digest & Screener | 0/TBD | Not started | - |

@@ -3,9 +3,15 @@ Hermetic: reads files only.
 """
 from __future__ import annotations
 
+import ast
+import datetime as dt
+import inspect
 import re
+from collections.abc import Callable
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
@@ -21,6 +27,7 @@ from engine.ta import (
 )
 from engine.tests.test_ta_policy_parity import (
     NAME_RE,
+    missing_markers,
     param_mismatches,
     parse_params,
     parse_rules,
@@ -146,3 +153,108 @@ def test_policy_structure() -> None:
         "`NO_INVALIDATION_SHARE_MAX` = 0.50",
     ):
         assert line in text, line
+
+
+# ---------------------------------------------------------------------------------------------
+# Plan 24-09: rule -> code marker -> test coverage, and no hidden tunables.
+# ---------------------------------------------------------------------------------------------
+
+SYNTH_MODULES = (
+    "synth_evidence", "synth_zones", "setups", "scenarios", "components", "synthesis",
+)
+TESTS_DIR = Path(__file__).resolve().parent
+
+
+def test_every_synth_rule_marked_in_its_module() -> None:
+    by_module: dict[str, list[str]] = {}
+    for rule_id in synth_rules.SYNTH_RULES:
+        by_module.setdefault(
+            synth_rules.SYNTH_RULE_MODULES[rule_id.split("-")[0]], []
+        ).append(rule_id)
+    missing: list[str] = []
+    for rel, ids in by_module.items():
+        text = (REPO_ROOT / rel).read_text("utf-8")
+        missing += [f"{rel}: {r}" for r in missing_markers(ids, text)]
+    assert missing == []
+
+
+def test_every_synth_rule_has_a_test() -> None:
+    skip = {
+        "test_ta_policy_parity.py",
+        "test_ta_pattern_policy_parity.py",
+        "test_ta_confirmation_policy_parity.py",
+        "test_ta_synth_policy_parity.py",
+    }
+    texts = [
+        p.read_text("utf-8") for p in sorted(TESTS_DIR.glob("test_ta_*.py")) if p.name not in skip
+    ]
+    untested = [
+        r for r in synth_rules.SYNTH_RULES
+        if not any(re.search(rf'"""{re.escape(r)}(?!\d)', t) for t in texts)
+    ]
+    assert untested == []
+
+
+def test_no_fractional_literals_in_synth_modules() -> None:
+    offenders: list[str] = []
+    for name in SYNTH_MODULES:
+        path = REPO_ROOT / "engine" / "ta" / f"{name}.py"
+        tree = ast.parse(path.read_text("utf-8"))
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id == "Decimal"
+                and node.args
+                and isinstance(node.args[0], ast.Constant)
+                and isinstance(node.args[0].value, str)
+                and re.fullmatch(r"\d+\.\d+", node.args[0].value)
+            ):
+                offenders.append(f"{name}.py:{node.lineno} Decimal({node.args[0].value!r})")
+            if (
+                isinstance(node, ast.Assign)
+                and isinstance(node.value, ast.Constant)
+                and isinstance(node.value.value, float)
+            ):
+                for target in node.targets:
+                    if isinstance(target, ast.Name) and NAME_RE.match(target.id):
+                        offenders.append(f"{name}.py:{node.lineno} {target.id} = float")
+    assert offenders == []
+
+
+def test_synth_public_signatures_have_no_tunables() -> None:
+    from engine.ta import components, scenarios, setups, synth_evidence, synth_zones, synthesis
+
+    expected: dict[Callable[..., object], list[str]] = {
+        synth_evidence.daily_evidence: ["timeframes"],
+        synth_evidence.is_recent: ["bar_dates", "on", "window"],
+        synth_evidence.live_breakout: ["daily", "direction"],
+        synth_evidence.live_patterns: ["daily", "bar_dates", "side", "families"],
+        synth_evidence.live_break: ["daily", "bar_dates", "type_", "direction"],
+        synth_evidence.live_failure: ["daily", "bar_dates", "move"],
+        synth_evidence.resolve_evidence: ["ref", "daily", "alignment"],
+        synth_zones.distances: ["price_low", "price_high", "close", "atr"],
+        synth_zones.zone_at_price: ["daily", "price"],
+        synth_zones.setup_zones: ["act", "daily"],
+        synth_zones.distance_ratio: ["targets", "invalidation"],
+        setups.activations: ["daily", "bar_dates"],
+        setups.risk_factors: ["daily", "alignment", "side"],
+        scenarios.scenarios: ["daily"],
+        scenarios.render: ["condition", "implication", "price_low", "price_high", "vol_ratio_min"],
+        components.components: ["daily", "alignment", "bar_dates"],
+        synthesis.synthesize: ["timeframes", "alignment", "bar_dates"],
+    }
+    for fn, names in expected.items():
+        assert list(inspect.signature(fn).parameters) == names, fn.__name__
+
+
+def test_synth_params_read_at_call_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    """SYN-03: SETUP_LIVE_BARS is read at call time, so patching it changes liveness."""
+    from engine.ta import synth_evidence
+
+    dates = [dt.date(2026, 1, 1) + dt.timedelta(days=i) for i in range(30)]
+    brk = SimpleNamespace(type="BOS", direction="bullish", broken_on=dates[-2])
+    daily: Any = SimpleNamespace(last_break=brk)
+    assert synth_evidence.live_break(daily, dates, "BOS", "bullish") is brk
+    monkeypatch.setattr(synth_params, "SETUP_LIVE_BARS", 1)
+    assert synth_evidence.live_break(daily, dates, "BOS", "bullish") is None

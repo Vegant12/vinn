@@ -254,12 +254,14 @@ class Alignment:
 
 @dataclass(frozen=True)
 class TAEvidence:
-    """Tier 1 evidence for one ticker at one as_of. Evidence only, never a rating."""
+    """Tier 1-4 evidence for one ticker at one as_of. Evidence only, never a rating."""
     ticker: str
     as_of: dt.date
     ta_engine_ver: str
     timeframes: tuple[TimeframeEvidence, ...]
     alignment: Alignment
+    # Phase 24 Tier 4 (TA-19..22); None only for direct constructions in tests
+    synthesis: SynthesisSet | None = None
 
 
 # Phase 22 -- Tier 2 chart-pattern types (TA-08..TA-14). Enum-only labels: no prose fields and no

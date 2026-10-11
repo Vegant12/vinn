@@ -1,4 +1,4 @@
-"""engine/ta/evidence.py -- Phase 21-23 Tier 1, Tier 2 and Tier 3 evidence (TA-02..18).
+"""engine/ta/evidence.py -- Phase 21-24 Tier 1-4 evidence (TA-02..22).
 
 A pure function (`compute_ta_evidence`), a thin I/O shell (`compute_ta_evidence_for`) and a CLI
 (`python -m engine.ta.evidence`). D-21-01: computed on demand, nothing is persisted. The output is
@@ -39,6 +39,7 @@ from engine.ta.store import (
     pivots_as_of,
 )
 from engine.ta.structure import analyze_structure
+from engine.ta.synthesis import synthesize
 from engine.ta.timeframes import to_timeframe
 from engine.ta.types import (
     TIMEFRAMES,
@@ -65,8 +66,11 @@ def compute_ta_evidence(
     _validate_as_of(as_of)
     days = [d for d in trading_days if d <= as_of]
     per_tf: list[TimeframeEvidence] = []
+    daily_dates: tuple[dt.date, ...] = ()
     for tf in TIMEFRAMES:
         tf_bars = to_timeframe(bars, timeframe=tf, as_of=as_of, trading_days=days)
+        if tf == "daily":
+            daily_dates = tuple(b.closed_on for b in tf_bars)
         pv = (
             confirmed_as_of(pivots[tf], as_of)
             if pivots is not None
@@ -98,8 +102,10 @@ def compute_ta_evidence(
             )
         )
     daily_close = per_tf[0].close
+    alignment = align(per_tf, price=daily_close)
     return TAEvidence(
-        ticker, as_of, TA_ENGINE_VER, tuple(per_tf), align(per_tf, price=daily_close)
+        ticker, as_of, TA_ENGINE_VER, tuple(per_tf), alignment,
+        synthesis=synthesize(per_tf, alignment, bar_dates=daily_dates),
     )
 
 
@@ -148,7 +154,7 @@ def compute_ta_evidence_for(
 def _parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="python -m engine.ta.evidence",
-        description="Phase 21-23: print Tier 1-3 TA evidence as JSON (nothing is persisted).",
+        description="Phase 21-24: print Tier 1-4 TA evidence as JSON (nothing is persisted).",
     )
     parser.add_argument("--tickers", type=str, default=None,
                         help="comma-separated ticker codes, default: universe/tracked.yml")

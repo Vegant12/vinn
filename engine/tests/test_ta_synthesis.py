@@ -142,6 +142,8 @@ def test_refs_resolve_on_real_fixtures() -> None:
             assert len(resolve_evidence(ref, daily, ev.alignment)) == 1, (ev.ticker, ev.as_of, ref)
         zones = {zone_ref(z) for z in daily.zones}
         trig = {trigger_ref(b.trigger) for b in daily.breakouts}
+        if daily.confirmation is not None:
+            trig |= {trigger_ref(f.trigger) for f in daily.confirmation.failures}
         for zr in _zone_refs(s):
             if zr.origin == "tier1_zone":
                 assert zr in zones, (ev.ticker, ev.as_of, zr)

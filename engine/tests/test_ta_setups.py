@@ -1,15 +1,17 @@
 """Phase 24 / 24-05: Tier 4 setup activations (SET-01..SET-08) and SYN-05 traceability."""
 from __future__ import annotations
 
+import ast
 import datetime as dt
 from collections.abc import Callable
 from decimal import Decimal
+from pathlib import Path
 from typing import NamedTuple
 
 import pytest
 
 from engine.ta import params
-from engine.ta.setups import activations
+from engine.ta.setups import activations, risk_factors
 from engine.ta.synth_evidence import resolve_evidence
 from engine.ta.types import SETUP_TYPES, Alignment, SetupType, TimeframeEvidence
 from engine.tests.synth_fixtures import (
@@ -19,7 +21,9 @@ from engine.tests.synth_fixtures import (
     mk_breakout,
     mk_breakout_volume,
     mk_confirmation,
+    mk_conflict,
     mk_daily,
+    mk_divergence,
     mk_failure,
     mk_pattern,
     mk_swing,
@@ -27,6 +31,7 @@ from engine.tests.synth_fixtures import (
     mk_trigger,
     mk_zone,
 )
+from engine.tests.test_ta_confirmation_vocab import verdict_offenders
 
 
 class Case(NamedTuple):
@@ -400,3 +405,95 @@ def test_set08_precedence_and_uniqueness() -> None:
     assert types == ["failed_breakout", "bullish_breakout", "range_bound"]
     assert len(set(types)) == len(types)
     assert types == sorted(types, key=SETUP_TYPES.index)
+
+
+def _rf_daily() -> TimeframeEvidence:
+    return mk_daily(
+        close=1000,
+        confirmation=mk_confirmation(
+            conflicts=(
+                mk_conflict("bullish_breakout_vs_weak_volume", on=D[-1]),
+                mk_conflict("bullish_structure_vs_deteriorating_momentum", on=D[-1]),
+            ),
+            divergences=(
+                mk_divergence("bearish", detected_on=D[-3]),
+                mk_divergence(
+                    "bearish", detected_on=D[-30], status="expired", resolved_on=D[-20], live=False
+                ),
+                mk_divergence("bullish", detected_on=D[-2], indicator="macd"),
+            ),
+        ),
+    )
+
+
+def test_set07_risk_factors_bullish() -> None:
+    """SET-07: conflicts verbatim, live bearish divergences, then the opposing alignment."""
+    daily = _rf_daily()
+    al = mk_alignment("daily_counter_trend_to_higher_timeframe")
+    rf = risk_factors(daily, al, "bullish")
+    kinds = [r.kind for r in rf]
+    assert kinds == ["conflict", "conflict", "divergence", "alignment"]
+    assert rf[2].name == "rsi_bearish"
+    al2 = mk_alignment("bullish_short_term_with_higher_timeframe_resistance")
+    assert [r.kind for r in risk_factors(daily, al2, "bullish")][-1] == "alignment"
+    assert "alignment" not in [
+        r.kind for r in risk_factors(daily, mk_alignment("aligned_bullish"), "bullish")
+    ]
+
+
+def test_set07_risk_factors_bearish_and_neutral() -> None:
+    """SET-07: bearish mirrors divergences and labels; neutral lists conflicts only."""
+    daily = _rf_daily()
+    rf = risk_factors(daily, mk_alignment("bearish_short_term_with_higher_timeframe_support"),
+                      "bearish")
+    assert [r.kind for r in rf] == ["conflict", "conflict", "divergence", "alignment"]
+    assert rf[2].name == "macd_bullish"
+    al = mk_alignment("daily_counter_trend_to_higher_timeframe")
+    assert [r.kind for r in risk_factors(daily, al, "neutral")] == ["conflict", "conflict"][:2] + [
+        "alignment"
+    ]
+
+
+def test_set07_risk_factors_never_change_activations() -> None:
+    """SET-07: CFL-01 risk inputs never demote, rank, select or remove a setup."""
+    for t, build in SETUP_CASES.items():
+        c = build()
+        base = activations(c.timeframes[0], c.bar_dates)
+        d = c.timeframes[0]
+        noisy = mk_daily(
+            close=d.close, atr=d.atr14, trend=d.trend, dates=c.bar_dates,
+            swings=d.swings, events=d.structure_events, zones=d.zones, breakouts=d.breakouts,
+            patterns=d.patterns.events if d.patterns else (),
+            confirmation=mk_confirmation(
+                breakout_volumes=d.confirmation.volume.breakouts if d.confirmation else (),
+                failures=d.confirmation.failures if d.confirmation else (),
+                conflicts=(mk_conflict("bullish_breakout_vs_weak_volume", on=D[-1]),),
+                divergences=(mk_divergence("bearish", detected_on=D[-2]),),
+            ),
+        )
+        assert activations(noisy, c.bar_dates) == base, t
+
+
+def _fn_mentions(name: str) -> set[str]:
+    tree = ast.parse(Path("engine/ta/setups.py").read_text("utf-8"))
+    hits: set[str] = set()
+    for fn in ast.walk(tree):
+        if isinstance(fn, ast.FunctionDef):
+            idents = {n.id for n in ast.walk(fn) if isinstance(n, ast.Name)}
+            idents |= {n.attr for n in ast.walk(fn) if isinstance(n, ast.Attribute)}
+            idents |= {a.arg for a in (*fn.args.args, *fn.args.kwonlyargs)}
+            if name in idents:
+                hits.add(fn.name)
+    return hits
+
+
+def test_only_risk_factors_reads_conflicts() -> None:
+    """CFL-01: risk_factors is the only function in setups.py that touches conflicts."""
+    assert _fn_mentions("conflicts") == {"risk_factors"}
+    assert "engine.ta.conflicts" not in Path("engine/ta/setups.py").read_text("utf-8")
+
+
+def test_setups_source_has_no_verdict_offenders() -> None:
+    """CFL-01: no function in setups.py reads conflicts and returns a directional type."""
+    text = Path("engine/ta/setups.py").read_text("utf-8")
+    assert verdict_offenders(text, "engine/ta/setups.py") == []

@@ -22,9 +22,12 @@ from engine.ta.synth_evidence import (
     live_patterns,
     nearest_above,
     nearest_below,
+    ref_alignment,
     ref_break,
     ref_breakout,
     ref_breakout_volume,
+    ref_conflict,
+    ref_divergence,
     ref_failure,
     ref_pattern,
     ref_swing,
@@ -33,9 +36,11 @@ from engine.ta.synth_evidence import (
 )
 from engine.ta.types import (
     SETUP_TYPES,
+    Alignment,
     EvidenceRef,
     FailedMove,
     PatternFamily,
+    SynthSide,
     TimeframeEvidence,
 )
 
@@ -245,4 +250,30 @@ def _failed(
     )
 
 
-__all__ = ["CONTINUATION_FAMILIES", "REVERSAL_DOWN", "REVERSAL_UP", "activations"]
+def risk_factors(
+    daily: TimeframeEvidence, alignment: Alignment, side: SynthSide
+) -> tuple[EvidenceRef, ...]:
+    """SET-07: conflicts verbatim, opposite live divergences, opposing alignment labels.
+
+    Listing only: the result never feeds `activations` (CFL-01).
+    """
+    cs = daily.confirmation
+    out: list[EvidenceRef] = []
+    if cs is not None:
+        out.extend(ref_conflict(c) for c in cs.conflicts)  # SET-07
+        if side != "neutral":
+            opposite = "bearish" if side == "bullish" else "bullish"
+            out.extend(
+                ref_divergence(d) for d in cs.divergences if d.live and d.fact.kind == opposite
+            )
+    label = alignment.label
+    if (
+        label == "daily_counter_trend_to_higher_timeframe"
+        or (side == "bullish" and label == "bullish_short_term_with_higher_timeframe_resistance")
+        or (side == "bearish" and label == "bearish_short_term_with_higher_timeframe_support")
+    ):
+        out.append(ref_alignment(alignment))
+    return tuple(out)
+
+
+__all__ = ["CONTINUATION_FAMILIES", "REVERSAL_DOWN", "REVERSAL_UP", "activations", "risk_factors"]

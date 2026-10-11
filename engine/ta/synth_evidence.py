@@ -1,8 +1,8 @@
 """engine/ta/synth_evidence.py -- TA-19 Tier 4 evidence layer (SYN-01..SYN-05).
 
 Pure functions over Tier 1-3 outputs: the daily view, liveness, references and the Activation
-contract between setups.py and synth_zones.py. Reads, never recomputes; never imports
-engine.ta.conflicts (CFL-01).
+contract between setups.py and synth_zones.py. Reads, never recomputes; never imports the
+conflicts module (CFL-01).
 """
 from __future__ import annotations
 

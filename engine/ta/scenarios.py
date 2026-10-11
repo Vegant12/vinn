@@ -42,7 +42,7 @@ def render(
     vol_ratio_min: Decimal | None,
 ) -> str:
     """SCN-04: the only text source is the fixed template table, read at call time."""
-    return sr.SCENARIO_TEMPLATES[(condition, implication)].format(
+    return sr.SCENARIO_TEMPLATES[(condition, implication)].format(  # SCN-04
         price_low=str(price_low),
         price_high=str(price_high),
         vol_ratio_min="" if vol_ratio_min is None else str(vol_ratio_min),

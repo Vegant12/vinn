@@ -88,6 +88,9 @@ CONFLICT_TOKENS = frozenset({
 DIRECTIONAL_RETURN_TOKENS = frozenset({
     "Direction", "Trend", "TextbookBias", "BreakoutDirection", "AlignmentLabel",
     "DivergenceKind", "LevelSide",
+    # Tier 4 (T-24-03): no conflict-reading function may return a Tier 4 directional type.
+    "SetupType", "SynthSide", "ScenarioCondition", "ScenarioImplication", "ComponentReading",
+    "Activation", "Setup",
 })
 
 
@@ -153,6 +156,8 @@ def test_verdict_scanner_bites() -> None:
     assert len(verdict_offenders(bad, "x.py")) == 1
     near = "def f(conflicts: tuple[Conflict, ...]) -> TrendVolume:\n    return None\n"
     assert verdict_offenders(near, "x.py") == []
+    tier4 = "def pick(conflicts: tuple[Conflict, ...]) -> SetupType:\n    return 'range_bound'\n"
+    assert len(verdict_offenders(tier4, "x.py")) == 1
 
 
 def _imports_conflicts(tree: ast.AST) -> bool:

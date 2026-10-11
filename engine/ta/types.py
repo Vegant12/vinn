@@ -696,3 +696,352 @@ class ConfirmationSet:
     divergences: tuple[DivergenceEvent, ...]
     failures: tuple[FailedBreakout, ...]
     conflicts: tuple[Conflict, ...]
+
+
+# ---------------------------------------------------------------------------------------------
+# Phase 24 -- Tier 4 setup synthesis (TA-19..TA-22). Deterministic evidence composed from Tiers
+# 1-3: closed enums only, zones never single prices, no rating/order/size/composite vocabulary
+# (T-24-01, D-24-03). Entry and target appear only as the identifiers entry_zone, target_zone(s).
+# ---------------------------------------------------------------------------------------------
+SetupType = Literal[
+    "failed_breakout", "failed_breakdown", "bullish_reversal", "bearish_reversal",
+    "bullish_breakout", "bearish_breakdown", "pullback_bullish_trend", "pullback_bearish_trend",
+    "trend_continuation", "range_bound",
+]
+SETUP_TYPES: Final[tuple[SetupType, ...]] = (  # SET-08 precedence
+    "failed_breakout", "failed_breakdown", "bullish_reversal", "bearish_reversal",
+    "bullish_breakout", "bearish_breakdown", "pullback_bullish_trend", "pullback_bearish_trend",
+    "trend_continuation", "range_bound",
+)
+
+SynthSide = Literal["bullish", "neutral", "bearish"]
+SYNTH_SIDES: Final[tuple[SynthSide, ...]] = ("bullish", "neutral", "bearish")  # SCN-01 order
+
+Availability = Literal["available", "unavailable"]
+AVAILABILITIES: Final[tuple[Availability, ...]] = ("available", "unavailable")
+
+ReasonCode = Literal[
+    "no_daily_evidence", "insufficient_trend_data", "no_resistance_zone", "no_support_zone",
+    "no_range_zones", "not_defined_for_setup", "no_invalidation", "no_zone_at_level",
+    "no_qualifying_swing", "no_zone_beyond_price", "no_zone_at_projection",
+]
+REASON_CODES: Final[tuple[ReasonCode, ...]] = (
+    "no_daily_evidence", "insufficient_trend_data", "no_resistance_zone", "no_support_zone",
+    "no_range_zones", "not_defined_for_setup", "no_invalidation", "no_zone_at_level",
+    "no_qualifying_swing", "no_zone_beyond_price", "no_zone_at_projection",
+)
+
+EvidenceKind = Literal[
+    "trend", "structure_event", "swing", "zone", "breakout", "breakout_volume", "trend_volume",
+    "pattern", "momentum", "divergence", "failed_move", "conflict", "alignment",
+]
+EVIDENCE_KINDS: Final[tuple[EvidenceKind, ...]] = (
+    "trend", "structure_event", "swing", "zone", "breakout", "breakout_volume", "trend_volume",
+    "pattern", "momentum", "divergence", "failed_move", "conflict", "alignment",
+)
+
+ZoneRole = Literal["entry_zone", "target_zone", "invalidation_zone"]
+ZONE_ROLES: Final[tuple[ZoneRole, ...]] = ("entry_zone", "target_zone", "invalidation_zone")
+
+ZoneLabel = Literal[
+    "level", "next_level", "measured_move", "broken_level", "pattern_boundary", "last_pivot",
+    "range_bounds",
+]
+ZONE_LABELS: Final[tuple[ZoneLabel, ...]] = (
+    "level", "next_level", "measured_move", "broken_level", "pattern_boundary", "last_pivot",
+    "range_bounds",
+)
+
+ZoneOrigin = Literal["tier1_zone", "breakout_trigger"]
+ZONE_ORIGINS: Final[tuple[ZoneOrigin, ...]] = ("tier1_zone", "breakout_trigger")
+
+ScenarioCondition = Literal[
+    "close_above_resistance_with_volume", "price_stays_between_support_and_resistance",
+    "close_below_support",
+]
+SCENARIO_CONDITIONS: Final[tuple[ScenarioCondition, ...]] = (
+    "close_above_resistance_with_volume", "price_stays_between_support_and_resistance",
+    "close_below_support",
+)
+
+ScenarioImplication = Literal[
+    "bullish_continuation_evidence_strengthens", "range_upside_break_evidence_strengthens",
+    "bearish_structure_weakens", "consolidation_continues", "bullish_structure_weakens",
+    "range_downside_break_evidence_strengthens", "bearish_continuation_evidence_strengthens",
+]
+SCENARIO_IMPLICATIONS: Final[tuple[ScenarioImplication, ...]] = (
+    "bullish_continuation_evidence_strengthens", "range_upside_break_evidence_strengthens",
+    "bearish_structure_weakens", "consolidation_continues", "bullish_structure_weakens",
+    "range_downside_break_evidence_strengthens", "bearish_continuation_evidence_strengthens",
+)
+
+ComponentName = Literal[
+    "trend_structure", "pattern", "volume_confirmation", "momentum", "support_resistance",
+    "divergence", "multi_timeframe_alignment", "conflicts",
+]
+COMPONENT_NAMES: Final[tuple[ComponentName, ...]] = (  # CMP-01 order
+    "trend_structure", "pattern", "volume_confirmation", "momentum", "support_resistance",
+    "divergence", "multi_timeframe_alignment", "conflicts",
+)
+
+ComponentReading = Literal[
+    "bullish", "bearish", "neutral", "mixed", "listed", "none_listed", "unavailable"
+]
+COMPONENT_READINGS: Final[tuple[ComponentReading, ...]] = (
+    "bullish", "bearish", "neutral", "mixed", "listed", "none_listed", "unavailable",
+)
+
+CONFLICT_COMPONENT_READINGS: Final[tuple[ComponentReading, ...]] = (
+    "listed", "none_listed", "unavailable",
+)
+DIRECTIONAL_COMPONENT_READINGS: Final[tuple[ComponentReading, ...]] = (
+    "bullish", "bearish", "neutral", "mixed", "unavailable",
+)
+PULLBACK_SETUPS: Final[tuple[SetupType, ...]] = ("pullback_bullish_trend", "pullback_bearish_trend")
+SETUP_FIXED_SIDES: Final[dict[SetupType, SynthSide | None]] = {
+    "failed_breakout": "bearish",
+    "failed_breakdown": "bullish",
+    "bullish_reversal": "bullish",
+    "bearish_reversal": "bearish",
+    "bullish_breakout": "bullish",
+    "bearish_breakdown": "bearish",
+    "pullback_bullish_trend": "bullish",
+    "pullback_bearish_trend": "bearish",
+    "trend_continuation": None,
+    "range_bound": "neutral",
+}
+DIVERGENCE_REF_NAMES: Final[tuple[str, ...]] = (
+    "rsi_bullish", "rsi_bearish", "macd_bullish", "macd_bearish",
+)
+REF_NAMES: Final[dict[EvidenceKind, tuple[str, ...]]] = {
+    "trend": TRENDS,
+    "structure_event": ("BOS", "CHoCH"),
+    "swing": (*SWING_LABELS, *PIVOT_KINDS),
+    "zone": ZONE_TYPES,
+    "breakout": BREAKOUT_DIRECTIONS,
+    "breakout_volume": VOLUME_QUALITIES,
+    "trend_volume": TREND_VOLUME_LABELS,
+    "pattern": PATTERN_FAMILIES,
+    "momentum": ("momentum_state",),
+    "divergence": DIVERGENCE_REF_NAMES,
+    "failed_move": FAILED_MOVES,
+    "conflict": CONFLICT_NAMES,
+    "alignment": ALIGNMENT_LABELS,
+}
+
+
+@dataclass(frozen=True)
+class EvidenceRef:
+    """SYN-05: one Tier 1-3 object a setup or component was composed from."""
+    kind: EvidenceKind
+    timeframe: Timeframe
+    name: str
+    dates: tuple[dt.date, ...]
+    prices: tuple[Decimal, ...]
+
+    def __post_init__(self) -> None:
+        if self.name not in REF_NAMES[self.kind]:
+            raise ValueError(f"SYN-05: {self.name!r} is not a {self.kind} reference name")
+        if any(a > b for a, b in zip(self.dates, self.dates[1:], strict=False)):
+            raise ValueError("SYN-05: reference dates must be ascending")
+
+
+@dataclass(frozen=True)
+class ZoneRef:
+    """ZON-01: a Tier 1 bound (zone or breakout trigger band) reused verbatim."""
+    origin: ZoneOrigin
+    timeframe: Timeframe
+    zone_type: ZoneType | None
+    price_low: Decimal
+    price_high: Decimal
+    sources: tuple[ZoneSource, ...]
+    on: dt.date | None
+
+    def __post_init__(self) -> None:
+        if not self.price_low < self.price_high:
+            raise ValueError("ZON-01: a zone reference is never a single price")
+        trigger = self.origin == "breakout_trigger"
+        if trigger != (self.zone_type is None) or trigger != (self.on is not None):
+            raise ValueError("ZON-01: inconsistent zone reference origin")
+
+
+@dataclass(frozen=True)
+class SetupZone:
+    role: ZoneRole
+    label: ZoneLabel | None
+    status: Availability
+    reason: ReasonCode | None
+    refs: tuple[ZoneRef, ...]
+    price_low: Decimal | None
+    price_high: Decimal | None
+    distance_pct: Decimal | None
+    distance_atr: Decimal | None
+
+    def __post_init__(self) -> None:
+        if self.status == "available":
+            ok = (
+                self.reason is None
+                and self.label is not None
+                and len(self.refs) > 0
+                and self.price_low is not None
+                and self.price_high is not None
+                and self.price_low < self.price_high
+                and self.distance_pct is not None
+            )
+        else:
+            ok = (
+                self.reason is not None
+                and self.refs == ()
+                and self.price_low is None
+                and self.price_high is None
+                and self.distance_pct is None
+                and self.distance_atr is None
+            )
+        if not ok:
+            raise ValueError(f"ZON-01: inconsistent {self.status} {self.role}")
+
+
+@dataclass(frozen=True)
+class Setup:
+    type: SetupType
+    side: SynthSide
+    primary: bool
+    activated_on: dt.date
+    evidence: tuple[EvidenceRef, ...]
+    risk_factors: tuple[EvidenceRef, ...]
+    entry_zone: SetupZone
+    target_zones: tuple[SetupZone, ...]
+    invalidation_zone: SetupZone
+    zone_distance_ratio: Decimal | None
+
+    def __post_init__(self) -> None:
+        if not self.evidence:
+            raise ValueError("SYN-05: a setup must cite its evidence")
+        fixed = SETUP_FIXED_SIDES[self.type]
+        if fixed is not None:
+            if self.side != fixed:
+                raise ValueError(f"SET-08: {self.type} has side {fixed}")
+        elif self.side not in ("bullish", "bearish"):
+            raise ValueError(f"SET-08: {self.type} has a bullish or bearish side")
+        if (
+            self.entry_zone.role != "entry_zone"
+            or self.invalidation_zone.role != "invalidation_zone"
+            or not 1 <= len(self.target_zones) <= 2
+            or any(z.role != "target_zone" for z in self.target_zones)
+            or self.target_zones[0].label != "next_level"
+            or (len(self.target_zones) == 2 and self.target_zones[1].label != "measured_move")
+        ):
+            raise ValueError("ZON-06: inconsistent setup zone roles or target labels")
+        if self.type not in PULLBACK_SETUPS and not (
+            self.entry_zone.status == "unavailable"
+            and self.entry_zone.reason == "not_defined_for_setup"
+        ):
+            raise ValueError("ZON-05: only a pullback setup has an entry zone")
+        if self.invalidation_zone.status == "unavailable" and (
+            self.entry_zone.status == "available"
+            or any(
+                z.status == "available" or z.reason != "no_invalidation"
+                for z in self.target_zones
+            )
+        ):
+            raise ValueError("ZON-04: no invalidation means no entry zone and no target zone")
+        if self.zone_distance_ratio is not None and (
+            self.zone_distance_ratio < 0
+            or self.invalidation_zone.status != "available"
+            or not any(z.status == "available" for z in self.target_zones)
+        ):
+            raise ValueError("ZON-09: inconsistent zone_distance_ratio")
+
+
+@dataclass(frozen=True)
+class Scenario:
+    side: SynthSide
+    status: Availability
+    reason: ReasonCode | None
+    condition: ScenarioCondition | None
+    implication: ScenarioImplication | None
+    zone_refs: tuple[ZoneRef, ...]
+    price_low: Decimal | None
+    price_high: Decimal | None
+    vol_ratio_min: Decimal | None
+    text: str | None
+
+    def __post_init__(self) -> None:
+        if self.status == "available":
+            ok = (
+                self.reason is None
+                and self.condition is not None
+                and self.implication is not None
+                and self.text is not None
+                and len(self.zone_refs) > 0
+                and self.price_low is not None
+                and self.price_high is not None
+                and self.price_low < self.price_high
+                and (self.vol_ratio_min is not None)
+                == (self.condition == "close_above_resistance_with_volume")
+            )
+        else:
+            ok = (
+                self.reason is not None
+                and self.condition is None
+                and self.implication is None
+                and self.price_low is None
+                and self.price_high is None
+                and self.vol_ratio_min is None
+                and self.text is None
+                and self.zone_refs == ()
+            )
+        if not ok:
+            raise ValueError(f"SCN-01: inconsistent {self.status} {self.side} scenario")
+
+
+@dataclass(frozen=True)
+class EvidenceComponent:
+    name: ComponentName
+    reading: ComponentReading
+    evidence: tuple[EvidenceRef, ...]
+
+    def __post_init__(self) -> None:
+        allowed = (
+            CONFLICT_COMPONENT_READINGS if self.name == "conflicts"
+            else DIRECTIONAL_COMPONENT_READINGS
+        )
+        if self.reading not in allowed:
+            raise ValueError(f"CMP-01: {self.name} cannot read {self.reading!r}")
+
+
+@dataclass(frozen=True)
+class SynthesisSet:
+    """Tier 4 output for the daily timeframe. Decomposed components only, never a composite."""
+    timeframe: Timeframe
+    status: Availability
+    reason: ReasonCode | None
+    setups: tuple[Setup, ...]
+    scenarios: tuple[Scenario, ...]
+    components: tuple[EvidenceComponent, ...]
+
+    def __post_init__(self) -> None:
+        if self.timeframe != "daily":
+            raise ValueError("SYN-01: Tier 4 reads the daily timeframe only")
+        if tuple(s.side for s in self.scenarios) != SYNTH_SIDES:
+            raise ValueError("SCN-01: exactly three scenarios in bullish, neutral, bearish order")
+        if tuple(c.name for c in self.components) != COMPONENT_NAMES:
+            raise ValueError("CMP-01: eight components in brief order")
+        idx = [SETUP_TYPES.index(s.type) for s in self.setups]
+        if any(a >= b for a, b in zip(idx, idx[1:], strict=False)):
+            raise ValueError("SET-08: at most one setup per type, in SETUP_TYPES order")
+        if tuple(s.primary for s in self.setups) != tuple(i == 0 for i in range(len(idx))):
+            raise ValueError("SET-08: the first setup, and only it, is primary")
+        if self.status == "available":
+            if self.reason is not None:
+                raise ValueError("SYN-01: an available synthesis has no reason")
+        elif (
+            self.reason != "no_daily_evidence"
+            or self.setups
+            or any(
+                s.status != "unavailable" or s.reason != "no_daily_evidence"
+                for s in self.scenarios
+            )
+            or any(c.reading != "unavailable" for c in self.components)
+        ):
+            raise ValueError("SYN-01: an unavailable synthesis reports nothing")

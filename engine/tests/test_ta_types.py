@@ -397,3 +397,210 @@ def test_conflict_names_vocabulary() -> None:
     for n in names:
         assert re.fullmatch(r"(bullish|bearish)_(structure|breakout|breakdown)_vs_[a-z0-9_]+", n)
         assert _mirror(n) in names, n
+
+
+# ---- Phase 24 Tier 4 types (TA-19..TA-22) ----
+def _zref(low: str = "10", high: str = "11") -> T.ZoneRef:
+    return T.ZoneRef(
+        "tier1_zone", "daily", "support", Decimal(low), Decimal(high), ("pivot_low",), None
+    )
+
+
+def _szone(
+    role: T.ZoneRole = "target_zone", label: T.ZoneLabel | None = "next_level"
+) -> T.SetupZone:
+    return T.SetupZone(
+        role, label, "available", None, (_zref(),), Decimal(10), Decimal(11), Decimal(1), None
+    )
+
+
+def _uzone(
+    role: T.ZoneRole = "target_zone",
+    label: T.ZoneLabel | None = "next_level",
+    reason: T.ReasonCode = "no_zone_beyond_price",
+) -> T.SetupZone:
+    return T.SetupZone(role, label, "unavailable", reason, (), None, None, None, None)
+
+
+def _eref() -> T.EvidenceRef:
+    return T.EvidenceRef("trend", "daily", "bullish", (D,), ())
+
+
+def _setup(**kw: object) -> T.Setup:
+    base: dict[str, object] = {
+        "type": "bullish_breakout", "side": "bullish", "primary": True, "activated_on": D,
+        "evidence": (_eref(),), "risk_factors": (),
+        "entry_zone": _uzone("entry_zone", None, "not_defined_for_setup"),
+        "target_zones": (_szone(),),
+        "invalidation_zone": _szone("invalidation_zone", "broken_level"),
+        "zone_distance_ratio": None,
+    }
+    base.update(kw)
+    return T.Setup(**base)  # type: ignore[arg-type]
+
+
+def _scn(side: T.SynthSide, reason: T.ReasonCode = "no_daily_evidence") -> T.Scenario:
+    return T.Scenario(side, "unavailable", reason, None, None, (), None, None, None, None)
+
+
+def _cmps(reading: T.ComponentReading = "unavailable") -> tuple[T.EvidenceComponent, ...]:
+    return tuple(
+        T.EvidenceComponent(
+            n, ("none_listed" if n == "conflicts" and reading != "unavailable" else reading), ()
+        )
+        for n in T.COMPONENT_NAMES
+    )
+
+
+def _synth(**kw: object) -> T.SynthesisSet:
+    base: dict[str, object] = {
+        "timeframe": "daily", "status": "unavailable", "reason": "no_daily_evidence",
+        "setups": (), "scenarios": tuple(_scn(s) for s in T.SYNTH_SIDES),
+        "components": _cmps(),
+    }
+    base.update(kw)
+    return T.SynthesisSet(**base)  # type: ignore[arg-type]
+
+
+def test_tier4_literal_twins_match_literals() -> None:
+    pairs = [
+        (T.SETUP_TYPES, T.SetupType), (T.SYNTH_SIDES, T.SynthSide),
+        (T.AVAILABILITIES, T.Availability), (T.REASON_CODES, T.ReasonCode),
+        (T.EVIDENCE_KINDS, T.EvidenceKind), (T.ZONE_ROLES, T.ZoneRole),
+        (T.ZONE_LABELS, T.ZoneLabel), (T.ZONE_ORIGINS, T.ZoneOrigin),
+        (T.SCENARIO_CONDITIONS, T.ScenarioCondition),
+        (T.SCENARIO_IMPLICATIONS, T.ScenarioImplication),
+        (T.COMPONENT_NAMES, T.ComponentName), (T.COMPONENT_READINGS, T.ComponentReading),
+    ]
+    assert len(pairs) == 12
+    for twin, lit in pairs:
+        assert twin == typing.get_args(lit)
+
+
+def test_tier4_constant_tables() -> None:
+    assert tuple(T.REF_NAMES) == T.EVIDENCE_KINDS
+    assert tuple(T.SETUP_FIXED_SIDES) == T.SETUP_TYPES
+    assert set(T.PULLBACK_SETUPS) <= set(T.SETUP_TYPES)
+
+
+def test_tier4_dataclasses_frozen_and_hashable() -> None:
+    objs = [
+        _eref(), _zref(), _szone(), _setup(), _scn("bullish"),
+        T.EvidenceComponent("trend_structure", "bullish", ()), _synth(),
+    ]
+    assert len(objs) == 7
+    for obj in objs:
+        assert hash(obj) is not None
+        field = dataclasses.fields(obj)[0].name  # type: ignore[arg-type]
+        with pytest.raises(FrozenInstanceError):
+            setattr(obj, field, None)
+
+
+def test_zone_never_a_single_price() -> None:
+    """ZON-01: an available zone has price_low strictly below price_high."""
+    with pytest.raises(ValueError, match="^ZON-01"):
+        _zref("11", "11")
+    with pytest.raises(ValueError, match="^ZON-01"):
+        T.SetupZone(
+            "target_zone", "next_level", "available", None, (_zref(),),
+            Decimal(11), Decimal(10), Decimal(1), None,
+        )
+    with pytest.raises(ValueError, match="^ZON-01"):
+        T.SetupZone(
+            "target_zone", "next_level", "unavailable", "no_zone_beyond_price", (),
+            Decimal(10), None, None, None,
+        )
+    with pytest.raises(ValueError, match="^ZON-01"):
+        T.SetupZone("target_zone", "next_level", "unavailable", None, (), None, None, None, None)
+    with pytest.raises(ValueError, match="^ZON-01"):
+        T.ZoneRef("breakout_trigger", "daily", "support", Decimal(1), Decimal(2), (), D)
+
+
+def test_evidence_ref_name_in_vocabulary() -> None:
+    """SYN-05: a reference name must belong to its kind's closed vocabulary."""
+    with pytest.raises(ValueError, match="^SYN-05"):
+        T.EvidenceRef("trend", "daily", "BOS", (D,), ())
+    with pytest.raises(ValueError, match="^SYN-05"):
+        _setup(evidence=())
+
+
+def test_setup_entry_and_invalidation_invariants() -> None:
+    """ZON-05: only a pullback has an entry zone; ZON-04: no invalidation voids targets."""
+    with pytest.raises(ValueError, match="^ZON-05"):
+        _setup(entry_zone=_szone("entry_zone", "level"))
+    _setup(type="pullback_bullish_trend", entry_zone=_szone("entry_zone", "level"))
+    with pytest.raises(ValueError, match="^ZON-04"):
+        _setup(invalidation_zone=_uzone("invalidation_zone", "broken_level", "no_invalidation"))
+    _setup(
+        invalidation_zone=_uzone("invalidation_zone", "broken_level", "no_invalidation"),
+        target_zones=(_uzone(reason="no_invalidation"),),
+    )
+    with pytest.raises(ValueError, match="^ZON-09"):
+        _setup(zone_distance_ratio=Decimal(-1))
+    with pytest.raises(ValueError, match="^ZON-09"):
+        _setup(target_zones=(_uzone(),), zone_distance_ratio=Decimal(1))
+
+
+def test_setup_side_invariants() -> None:
+    """SET-08: a fixed-side type keeps its side; trend_continuation is bullish or bearish."""
+    with pytest.raises(ValueError, match="^SET-08"):
+        _setup(side="bearish")
+    with pytest.raises(ValueError, match="^SET-08"):
+        _setup(type="trend_continuation", side="neutral")
+    _setup(type="trend_continuation", side="bearish")
+
+
+def test_scenario_invariants() -> None:
+    """SCN-01: available needs text and bounds; unavailable carries only a reason."""
+    with pytest.raises(ValueError, match="^SCN-01"):
+        T.Scenario(
+            "bullish", "available", None, "close_below_support", "bearish_structure_weakens",
+            (_zref(),), Decimal(1), Decimal(2), None, None,
+        )
+    with pytest.raises(ValueError, match="^SCN-01"):
+        T.Scenario(
+            "bearish", "unavailable", "no_support_zone", "close_below_support", None,
+            (), None, None, None, None,
+        )
+    T.Scenario(
+        "bearish", "available", None, "close_below_support",
+        "bearish_continuation_evidence_strengthens", (_zref(),), Decimal(1), Decimal(2),
+        None, "text",
+    )
+
+
+def test_component_invariants() -> None:
+    """CMP-01: conflicts reads listed/none_listed; every other component is directional."""
+    with pytest.raises(ValueError, match="^CMP-01"):
+        T.EvidenceComponent("conflicts", "bullish", ())
+    with pytest.raises(ValueError, match="^CMP-01"):
+        T.EvidenceComponent("momentum", "listed", ())
+
+
+def test_synthesis_set_invariants() -> None:
+    """SCN-01 / CMP-01 / SET-08 / SYN-01: ordering, primary and unavailable-state invariants."""
+    with pytest.raises(ValueError, match="^SCN-01"):
+        _synth(scenarios=(_scn("bullish"), _scn("neutral")))
+    with pytest.raises(ValueError, match="^SCN-01"):
+        _synth(scenarios=(_scn("neutral"), _scn("bullish"), _scn("bearish")))
+    with pytest.raises(ValueError, match="^CMP-01"):
+        _synth(components=tuple(reversed(_cmps())))
+    first = _setup(type="failed_breakdown", side="bullish")
+    second = _setup(primary=False)
+    avail: dict[str, object] = {
+        "status": "available", "reason": None, "components": _cmps("neutral"),
+    }
+    ok = _synth(setups=(first, second), **avail)
+    assert ok.setups[0].primary
+    with pytest.raises(ValueError, match="^SET-08"):
+        _synth(setups=(first, first), **avail)
+    with pytest.raises(ValueError, match="^SET-08"):
+        _synth(setups=(_setup(primary=False),), **avail)
+    with pytest.raises(ValueError, match="^SET-08"):
+        _synth(setups=(second, first), **avail)
+    with pytest.raises(ValueError, match="^SYN-01"):
+        _synth(setups=(first,))
+    with pytest.raises(ValueError, match="^SYN-01"):
+        _synth(timeframe="weekly")
+    with pytest.raises(ValueError, match="^SYN-01"):
+        _synth(status="available", reason="no_daily_evidence", components=_cmps("neutral"))

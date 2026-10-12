@@ -655,3 +655,105 @@ def test_post_analyst_check_not_called_for_failed_analyst(
         post_analyst_check=check,
     )
     assert calls == []
+
+
+# ---------------------------------------------------------------------------
+# Phase 25 gap WR-01 -- verified agent_ids filter and post_synthesis_check
+# ---------------------------------------------------------------------------
+
+
+def test_build_r3_prompt_names_verified_agent_ids() -> None:
+    both = build_r3_prompt(ticker="BBCA", day=DAY, analysts_run=("A2", "A4"), cooling_off=None)
+    assert 'agent_ids=["a2", "a4"]' in both
+    only_a4 = build_r3_prompt(ticker="BBCA", day=DAY, analysts_run=("A4",), cooling_off=None)
+    assert 'agent_ids=["a4"]' in only_a4
+    assert "a2" not in only_a4 and "A2" not in only_a4
+    assert "read_analysis_artifacts" in only_a4
+    assert "Finding" not in only_a4
+
+
+def test_r3_prompt_filters_out_analyst_that_failed_check(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    recorded = _fake_recording(monkeypatch)
+    dispatch(
+        DispatchPlan(day=DAY, tickers=(_td(("A2", "A4")),)), repo_root=tmp_path,
+        ceilings=_ceilings(), specs=_test_specs(), triggers_by_ticker={"BBCA": ()},
+        post_analyst_check=lambda t, a, d: ("PIPE-20 MISMATCH: x",) if a == "A2" else (),
+    )
+    r3_prompt = _prompt_from_argv(recorded[2])
+    assert 'agent_ids=["a4"]' in r3_prompt
+    assert "a2" not in r3_prompt
+
+
+def test_post_synthesis_check_problem_marks_r3_not_ok(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _fake_recording(monkeypatch)
+    msg = "PIPE-20 R3 cited excluded analyst(s) ['A2']: x"
+    outcome = dispatch(
+        DispatchPlan(day=DAY, tickers=(_td(("A2", "A4")),)), repo_root=tmp_path,
+        ceilings=_ceilings(), specs=_test_specs(), triggers_by_ticker={"BBCA": ()},
+        post_synthesis_check=lambda t, d, c: (msg,),
+    )
+    r3 = next(c for c in outcome.calls if c.agent_id == "R3")
+    assert not r3.ok and r3.error is not None and "PIPE-20 R3 cited excluded" in r3.error
+    assert f"BBCA/R3: {msg}" in outcome.errors
+    assert outcome.total_tokens == 3_000
+
+
+def test_post_synthesis_check_receives_citable_ids(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _fake_recording(monkeypatch)
+    seen: list[tuple[str, dt.date, tuple[str, ...]]] = []
+
+    def audit(ticker: str, day: dt.date, citable: tuple[str, ...]) -> tuple[str, ...]:
+        seen.append((ticker, day, citable))
+        return ()
+
+    outcome = dispatch(
+        DispatchPlan(day=DAY, tickers=(_td(("A2", "A4")),)), repo_root=tmp_path,
+        ceilings=_ceilings(), specs=_test_specs(), triggers_by_ticker={"BBCA": ()},
+        post_analyst_check=lambda t, a, d: ("PIPE-20 MISMATCH: x",) if a == "A2" else (),
+        post_synthesis_check=audit,
+    )
+    assert seen == [("BBCA", DAY, ("A4",))]
+    assert next(c for c in outcome.calls if c.agent_id == "R3").ok
+
+
+def test_post_synthesis_check_exception_fails_closed(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _fake_recording(monkeypatch)
+
+    def audit(ticker: str, day: dt.date, citable: tuple[str, ...]) -> tuple[str, ...]:
+        raise RuntimeError("git down")
+
+    outcome = dispatch(
+        DispatchPlan(day=DAY, tickers=(_td(("A4",)),)), repo_root=tmp_path,
+        ceilings=_ceilings(), specs=_test_specs(), triggers_by_ticker={"BBCA": ()},
+        post_synthesis_check=audit,
+    )
+    r3 = next(c for c in outcome.calls if c.agent_id == "R3")
+    assert not r3.ok and r3.error is not None
+    assert "PIPE-20 R3 citation audit could not run: RuntimeError: git down" in r3.error
+
+
+def test_post_synthesis_check_not_called_when_r3_not_dispatched(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _fake_recording(monkeypatch)
+    seen: list[str] = []
+
+    def audit(ticker: str, day: dt.date, citable: tuple[str, ...]) -> tuple[str, ...]:
+        seen.append(ticker)
+        return ()
+
+    dispatch(
+        DispatchPlan(day=DAY, tickers=(_td(("A2",)),)), repo_root=tmp_path,
+        ceilings=_ceilings(), specs=_test_specs(), triggers_by_ticker={"BBCA": ()},
+        post_analyst_check=lambda t, a, d: ("PIPE-20 MISMATCH: x",),
+        post_synthesis_check=audit,
+    )
+    assert seen == []

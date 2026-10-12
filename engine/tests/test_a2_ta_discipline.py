@@ -21,7 +21,7 @@ from engine.schema.analysis_artifact import (
 )
 from engine.ta.catalog import full_catalog, setup_rows
 from engine.ta.evidence import compute_ta_evidence
-from engine.ta.finding_grammar import ta_source
+from engine.ta.finding_grammar import TA_LABEL_RE, TA_SCALAR_VALUE_RE, is_ta_label, ta_source
 from engine.ta.synth_rules import SCENARIO_TEMPLATES
 from engine.tests.ta_fixtures import (
     deep_fixture_paths,
@@ -334,3 +334,34 @@ def test_maximal_conforming_a2_artifact_accepted(bbca_ev: Any) -> None:
     assert len(narrative) == A2_NARRATIVE_MAX
     art = _build(findings=findings, narrative=narrative)
     assert len(art.findings) == A2_FINDINGS_MAX
+
+
+@pytest.mark.parametrize(
+    ("label", "expected"),
+    [
+        ("TA daily close", True),
+        (" TA daily close", True),
+        ("ta daily close", True),
+        ("Ta daily close", True),
+        ("TA\tdaily close", True),
+        ("\nTA daily close", True),
+        ("TA  daily close", True),
+        ("close", False),
+        ("Tax rate", False),
+        ("TAX daily close", False),
+        ("data TA daily close", False),
+        ("TA", False),
+        ("", False),
+    ],
+)
+def test_is_ta_label_normalises_whitespace_and_case(label: str, expected: bool) -> None:
+    assert is_ta_label(label) is expected
+
+
+def test_grammar_rejects_trailing_newline() -> None:
+    assert TA_LABEL_RE.match("TA daily close\n") is None
+    assert TA_LABEL_RE.match("TA daily close") is not None
+    for bad in ("123\n", "2026-07-31\n", "bullish\n"):
+        assert TA_SCALAR_VALUE_RE.match(bad) is None
+    for good in ("6,218.75", "2026-07-31", "bullish"):
+        assert TA_SCALAR_VALUE_RE.match(good) is not None

@@ -45,6 +45,12 @@ created: 2026-10-12
 | 25-06 T1 | 25-06 | 4 | PIPE-19, PIPE-20 | post_analyst_check hook in dispatch() | unit | `uv run pytest engine/tests -q -k dispatch` | ✅ | ✅ green |
 | 25-06 T2 | 25-06 | 4 | PIPE-20 | _a2_ta_check wiring in daily_engine, fail closed | unit | `uv run pytest engine/tests/test_daily_pipeline_steps.py -q` | ✅ | ✅ green |
 | 25-06 T3 | 25-06 | 4 | PIPE-19 | ta_pivots refresh ordering before LLM dispatch; no-ingest gap flagged | unit | `uv run pytest engine/tests/test_daily_pipeline_steps.py -q` | ✅ | ✅ green |
+| 25-08 T1 | 25-08 | 1 | PIPE-20 | Normalised is_ta_label; \Z grammar anchors | unit | `uv run pytest engine/tests/test_a2_ta_discipline.py -q && uv run ruff check engine/ta/finding_grammar.py engine/tests/test_a2_ta_discipline.py && uv run mypy engine/ta/finding_grammar.py` | ✅ | ✅ green |
+| 25-08 T2 | 25-08 | 1 | PIPE-19, PIPE-20, PIPE-22 | Near-miss TA labels refused; zero tolerance on collapsed citation label | unit | `uv run pytest engine/tests/test_a2_ta_discipline.py engine/tests/test_citation_resolver.py engine/tests/test_analysis_artifact.py engine/tests/test_agent_definitions.py -q && uv run python -m engine.checks.analysis_artifacts && uv run ruff check engine/schema/analysis_artifact.py engine/analysis/citation_resolver.py engine/tests/test_a2_ta_discipline.py engine/tests/test_citation_resolver.py && uv run mypy engine/schema/analysis_artifact.py engine/analysis/citation_resolver.py` | ✅ | ✅ green |
+| 25-09 T1 | 25-09 | 1 | PIPE-20 | Catalog defect -> CATALOG-ERROR, not stale; _tf ValueError; typed _zone_slot | unit | `uv run pytest engine/tests/test_ta_catalog.py engine/tests/test_ta_evidence_check.py -q && uv run ruff check engine/ta/catalog.py engine/analysis/ta_evidence_check.py engine/tests/test_ta_catalog.py engine/tests/test_ta_evidence_check.py && uv run mypy engine/ta/catalog.py engine/analysis/ta_evidence_check.py` | ✅ | ✅ green |
+| 25-09 T2 | 25-09 | 1 | PIPE-19 | TA tools: data gap -> envelope, catalog defect -> named ToolError | unit | `uv run pytest engine/tests/test_technical_tools.py engine/tests/test_agent_definitions.py engine/tests/test_ta_catalog.py -q && uv run ruff check mcp_servers/idx_data/tools/technical.py engine/tests/test_technical_tools.py && uv run mypy mcp_servers/idx_data/tools/technical.py` | ✅ | ✅ green |
+| 25-10 T1 | 25-10 | 1 | PIPE-20 | R3 prompt names verified agent_ids; post_synthesis_check fails closed | unit | `uv run pytest engine/tests/test_dispatch.py engine/tests/test_agent_definitions.py -q && uv run ruff check engine/analysis/dispatch.py engine/tests/test_dispatch.py && uv run mypy engine/analysis/dispatch.py` | ✅ | ✅ green |
+| 25-10 T2 | 25-10 | 1 | PIPE-20 | _r3_citation_audit wired in daily_engine | unit | `uv run pytest engine/tests/test_daily_engine.py engine/tests/test_daily_pipeline_steps.py engine/tests/test_dispatch.py -q && uv run ruff check scripts/daily_engine.py engine/tests/test_daily_engine.py && uv run mypy scripts/daily_engine.py` | ✅ | ✅ green |
 
 ## Wave 0 Requirements
 
@@ -60,12 +66,12 @@ created: 2026-10-12
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency < 120s
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies (every map row has a command)
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify (every map row has a command, so no gap)
+- [x] Wave 0 covers all MISSING references (all File Exists cells are ✅; Wave 0 boxes [x])
+- [x] No watch-mode flags (grep: 0 watch flags in map commands)
+- [x] Feedback latency < 120s (quick run 26.7s, exit 0, 2026-10-12)
+- [x] `nyquist_compliant: true` set in frontmatter (frontmatter has nyquist_compliant: true)
 
 **Approval:** automated gate signed (Task 1); operator sign-off recorded (see below)
 
@@ -86,6 +92,13 @@ No StalePivotsError for any of the three. Note: latest OHLCV date is 2026-09-10 
 ### Integration tests
 
 `IDX_POSTGRES_TEST_DSN` is defined in `.env` (127.0.0.1:5433/idx_test) but nothing is listening: `uv run pytest engine/tests/test_technical_tools.py engine/tests/test_ta_evidence_check.py engine/tests/test_ta_evidence.py --run-integration` errored with `psycopg.OperationalError: connection refused`. Result: NOT RUN (test DB down). Start the local Postgres on 5433 and rerun.
+
+### Integration tests (gap closure, 2026-10-12)
+
+Test Postgres on 127.0.0.1:5433 accepting connections (pg_isready); `.env` loaded explicitly, DSN not recorded.
+
+- Run 1: `pytest engine/tests/test_technical_tools.py engine/tests/test_ta_evidence_check.py engine/tests/test_ta_evidence.py engine/tests/test_dispatch.py engine/tests/test_daily_engine.py --run-integration -q`: 135 passed in 47.75s, exit 0.
+- Run 2 (snapshot question): `pytest engine/tests/test_indicators.py engine/tests/test_ta_engine_ver.py --run-integration -q`: 62 passed, exit 0; syrupy still prints "2 snapshots failed. 11 snapshots passed." in its report summary while the exit code is 0. Which two snapshots fail was not identified; `--snapshot-update` was not run and no `.ambr` file changed. Pre-existing, outside gap scope, left as is.
 
 ### Full gate
 
@@ -115,4 +128,15 @@ No constant or policy changed; no gap-closure plan required for these.
 ### Recorded caveats
 
 - ruff (17 errors) and mypy (432 errors) were NOT diffed against the pre-phase baseline; it is unknown how many are pre-existing.
-- DB-backed integration tests did NOT run (test DB at 127.0.0.1:5433 down).
+- DB-backed integration tests did NOT run in 25-07 (test DB at 127.0.0.1:5433 down). Superseded 2026-10-12: they ran in gap closure 25-11, 135 passed, exit 0 (see Integration tests (gap closure)).
+
+## Gap closure (25-08..25-10)
+
+Cross-plan regression 2026-10-12: 10 gap-related test files, 304 passed, 32 skipped (integration), exit 0; `python -m engine.checks.analysis_artifacts` OK; ruff on the 8 touched production files: all checks passed.
+
+- WR-01 closed by 25-10 (option A: verified agent_ids + post_synthesis_check; option B tombstone rejected). Commits: c6a8e35, 7a45da7, bc28125, 35fd69d.
+- WR-02 + IN-01 closed by 25-08. Commits: 510fc69, 591f9e2, 88f71e8, 9dfed27.
+- WR-03 + IN-03 closed by 25-09. Commits: fefadf7, 85a99d0, bce3931, d03aea4.
+- IN-02, IN-04, IN-05: not addressed (out of gap scope).
+
+Traceability: PIPE-19..22 set to Complete in REQUIREMENTS.md (25-08/09/10 SUMMARYs Self-Check PASSED; gap-closure integration run exit 0).

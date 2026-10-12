@@ -70,13 +70,39 @@ def _gone(role: str, reason: str) -> SetupZone:
     )
 
 
-def _setup(t: SetupType, d: dt.date, *, primary: bool, invalidation: bool) -> Setup:
+def _inside_invalidation() -> SetupZone:
+    ref = ZoneRef("tier1_zone", "daily", "resistance", Decimal(100), Decimal(110), (), None)
+    return SetupZone(
+        "invalidation_zone", "last_pivot", "available", None, (ref,),
+        Decimal(100), Decimal(110), Decimal(0), Decimal(0),
+    )
+
+
+def _setup(
+    t: SetupType,
+    d: dt.date,
+    *,
+    primary: bool,
+    invalidation: bool,
+    inside: bool = False,
+) -> Setup:
     fixed = SETUP_FIXED_SIDES[t]
     side = fixed if fixed is not None else "bullish"
     ev = EvidenceRef("trend", "daily", "bullish", (), ())
     entry = _gone("entry_zone", "not_defined_for_setup")
     ratio: Decimal | None = Decimal(1)
     ratio_reason: ReasonCode | None = None
+    if inside:
+        targets = (
+            SetupZone(
+                "target_zone", "next_level", "unavailable", "not_defined_for_setup",
+                (), None, None, None, None,
+            ),
+        )
+        return Setup(
+            t, side, primary, d, (ev,), (), entry, targets, _inside_invalidation(),
+            None, "close_inside_invalidation_zone",
+        )
     if invalidation:
         targets = (_avail("target_zone", "next_level"),)
         inval = _avail("invalidation_zone", "last_pivot")
@@ -110,6 +136,27 @@ def _silent(_f: report.Fixture, d: dt.date) -> SynthesisSet:
 
 def _no_invalidation(_f: report.Fixture, d: dt.date) -> SynthesisSet:
     return _synthesis(("bullish_breakout",), d, invalidation=False)
+
+
+def _range_bound_inside(_f: report.Fixture, d: dt.date) -> SynthesisSet:
+    setups = (_setup("range_bound", d, primary=True, invalidation=True, inside=True),)
+    return SynthesisSet("daily", "available", None, setups, _scenarios(), _components())
+
+
+def _zone_rows(text: str, setup_type: str) -> list[str]:
+    body = text.split("## Zones", 1)[1].split("## Scenarios", 1)[0]
+    return [ln for ln in body.splitlines() if ln.startswith(f"| BBCA | {setup_type} |")]
+
+
+def test_bite_ratio_reason_is_counted() -> None:
+    inside = report.build_report(_fixture(), synth=_range_bound_inside, step=5)
+    rows = _zone_rows(inside, "range_bound")
+    assert rows
+    assert "zone_distance_ratio:close_inside_invalidation_zone=" in rows[0]
+    none = report.build_report(_fixture(), synth=_no_invalidation, step=5)
+    assert "zone_distance_ratio:no_invalidation=" in _zone_rows(none, "bullish_breakout")[0]
+    every = report.build_report(_fixture(), synth=_every_setup, step=5)
+    assert "zone_distance_ratio:" not in every
 
 
 def _flags(text: str) -> str:

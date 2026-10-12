@@ -139,6 +139,9 @@ def build_report(
                 for z in (x.invalidation_zone, *x.target_zones):
                     if z.status == "unavailable" and z.reason is not None:
                         reasons[f"{z.role}:{z.reason}"] += 1
+                why = x.zone_distance_ratio_reason  # ZON-09 marker, not the ratio itself (D-24-08)
+                if why is not None:
+                    reasons[f"zone_distance_ratio:{why}"] += 1
             zone_rows.append(
                 f"| {ticker} | {t} | {m} | {_pct(entry_av, m)} | {_pct(inval_av, m)} | "
                 f"{_pct(nxt_av, m)} | {_pct(len(mm), m)} | {_pct(mm_av, m)} | "
@@ -180,7 +183,8 @@ def build_report(
         "Over every active occurrence at the sampled dates: availability of the entry zone, "
         "invalidation zone and next_level target, presence and availability of the measured_move "
         "target, presence of zone_distance_ratio, and the reason codes of unavailable "
-        "invalidation and target zones.",
+        "invalidation and target zones and of an "
+        "unavailable zone_distance_ratio (zone_distance_ratio_reason).",
         "",
         "| Ticker | Setup type | Occurrences | Entry available | Invalidation available "
         "| next_level available | measured_move present | measured_move available "

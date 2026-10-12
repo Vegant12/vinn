@@ -336,7 +336,7 @@ Plans:
 - [x] 25-03-PLAN.md — get_technical_setup / get_technical_levels on idx-data: on-demand compute, explicit null gap on stale pivots, SRC_TA, bounded closed-vocabulary payload (PIPE-19, PIPE-21) [wave 2]
 - [x] 25-04-PLAN.md — engine/analysis/ta_evidence_check.py exact-Decimal verifier + live shell; zero tolerance for TA citations in resolve_citations (PIPE-20) [wave 3]
 - [x] 25-05-PLAN.md — a2.md tools grant, preserved call order, Technical evidence section; agent-definition parity tests (PIPE-19, PIPE-21, PIPE-22) [wave 3]
-- [ ] 25-06-PLAN.md — fail-closed post-A2 numeric-equality check in dispatch, daily_engine wiring, pivot-refresh ordering test and flagged no-ingest gap (PIPE-19, PIPE-20) [wave 4]
+- [x] 25-06-PLAN.md — fail-closed post-A2 numeric-equality check in dispatch, daily_engine wiring, pivot-refresh ordering test and flagged no-ingest gap (PIPE-19, PIPE-20) [wave 4]
 - [ ] 25-07-PLAN.md — latency measurement, integration run, validation sign-off, operator-run live A2 and decisions (PIPE-19..22) [wave 5, checkpoint]
 
 ### Phase 26: Mobile & Push Delivery
@@ -379,7 +379,7 @@ Plans:
 | 22. TA Tier 2 — Chart Patterns | 16/16 | Complete    | 2026-10-08 |
 | 23. TA Tier 3 — Confirmation Signals | 16/16 | Complete   | 2026-10-10 |
 | 24. TA Tier 4 — Setup Synthesis | 15/15 | Complete    | 2026-10-12 |
-| 25. A2 Integration with TA Evidence | 5/7 | In Progress|  |
+| 25. A2 Integration with TA Evidence | 6/7 | In Progress|  |
 | 26. Mobile & Push Delivery | 0/TBD | Not started | - |
 | 27. Weekly Digest & Screener | 0/TBD | Not started | - |
 

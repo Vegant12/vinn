@@ -41,7 +41,7 @@
 - [x] **Phase 21: TA Tier 1 — Market Structure & Levels** - Structure labelling, BOS/CHoCH, clustered S/R zones, breakout classification and cross-timeframe alignment (completed 2026-10-07)
 - [x] **Phase 22: TA Tier 2 — Chart Patterns** - Thirteen pattern families with explicit numeric criteria, decomposable confidence, and a firing-rate metric that makes a miscalibrated detector visible (completed 2026-10-08)
 - [x] **Phase 23: TA Tier 3 — Confirmation Signals** - Volume confirmation, RSI/MACD divergence over confirmed swings, failed breakouts and momentum/structure conflicts (plans 10/10 executed; gap closure pending: operator vetoed divergence persistence, conflict carry-over, weak-volume threshold) (completed 2026-10-10)
-- [ ] **Phase 24: TA Tier 4 — Setup Synthesis** - Setups, scenarios and zones composed purely from lower-tier evidence, with the composite score shipping only under its documentation condition
+- [x] **Phase 24: TA Tier 4 — Setup Synthesis** - Setups, scenarios and zones composed purely from lower-tier evidence, with the composite score shipping only under its documentation condition (completed 2026-10-12)
 - [ ] **Phase 25: A2 Integration with TA Evidence** - A2 consumes the new TA evidence through two bundled tools, remaining evidence-tier only under extended citation and length discipline
 - [ ] **Phase 26: Mobile & Push Delivery** - The daily brief, weekly digest and screener output reach the operator's phone; the mobile connector is read-only by written allowlist
 - [ ] **Phase 27: Weekly Digest & Screener** - A zero-token weekly rollup ships alongside the ~963-ticker screener, gated by an empirically sized cadence and a `nothing_qualified` circuit breaker proven to fire
@@ -313,7 +313,7 @@ Plans:
 - [x] 24-07-PLAN.md — engine/ta/synthesis.py assembler, TAEvidence.synthesis wiring, TA_ENGINE_VER 1.5.0 + snapshots, real-fixture traceability [wave 4]
 - [x] 24-08-PLAN.md — walk-forward future invariance, leak mutant, non-vacuity, emitted-string vocabulary walk [wave 5]
 - [x] 24-09-PLAN.md — scripts/ta_tier4_report.py, first-run 24-TIER4-MEASUREMENTS.md, rule->marker->test and hidden-tunable scans [wave 5]
-- [ ] 24-10-PLAN.md — operator sign-off of Tier 4 rules, thresholds and firing rates; value changes under a patch bump; live ta_pivots re-stamp [wave 6, checkpoint]
+- [x] 24-10-PLAN.md — operator sign-off of Tier 4 rules, thresholds and firing rates; value changes under a patch bump; live ta_pivots re-stamp [wave 6, checkpoint]
 
 ### Phase 25: A2 Integration with TA Evidence
 **Goal**: A2 consumes the new TA evidence through bundled MCP tools and remains structurally evidence-tier only, validating the TA engine against real daily use before the much larger screener consumer depends on it.
@@ -365,7 +365,7 @@ Plans:
 | 21. TA Tier 1 — Market Structure & Levels | 12/12 | Complete    | 2026-10-08 |
 | 22. TA Tier 2 — Chart Patterns | 16/16 | Complete    | 2026-10-08 |
 | 23. TA Tier 3 — Confirmation Signals | 16/16 | Complete   | 2026-10-10 |
-| 24. TA Tier 4 — Setup Synthesis | 9/10 | In Progress|  |
+| 24. TA Tier 4 — Setup Synthesis | 10/10 | Complete    | 2026-10-12 |
 | 25. A2 Integration with TA Evidence | 0/TBD | Not started | - |
 | 26. Mobile & Push Delivery | 0/TBD | Not started | - |
 | 27. Weekly Digest & Screener | 0/TBD | Not started | - |

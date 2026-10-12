@@ -125,4 +125,4 @@ Reused parameters, read at call time from their own files and never redefined: `
 - Accepted flags: none (## Flags read `none` at TA_ENGINE_VER 1.5.0)
 - Value changes: none
 - Vetoed: none
-- Live re-stamp: deferred (2026-10-11, reason: operator gave no re-stamp choice; production write not performed)
+- Live re-stamp: done (2026-10-12, ta_engine_ver 1.5.0, 7 tickers; run by operator; BBCA synthesis status available, 4 setups)

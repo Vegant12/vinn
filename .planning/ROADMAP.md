@@ -302,7 +302,7 @@ Plans:
   2. Bullish, neutral and bearish scenarios are expressed as condition → implication, and no output carries BUY/SELL/HOLD or valuation language
   3. Entry, target and invalidation zones are exposed where technically justified, as zones rather than single values, and never as portfolio orders or position sizes
   4. The composite technical evidence score ships only if every component and weighting is documented in policy — otherwise only decomposed sub-scores ship, and that outcome is recorded as a deliberate decision rather than an omission
-**Plans**: 10 plans in 6 waves (24-10 is the operator sign-off gate, preceded by the 24-09 measurement run)
+**Plans**: 15 plans in 11 waves (24-10 is the operator sign-off gate, preceded by the 24-09 measurement run; 24-11..24-15 close review warnings WR-01..WR-03)
 Plans:
 - [x] 24-01-PLAN.md — Tier 4 contracts: synth_rules.py (33 rules + 7 scenario templates), synth_params.py, policy/ta-setups.md (D-24-01..17, composite deliberately not shipped), Tier 4 types with invariants, parity and vocabulary tests [wave 1]
 - [x] 24-02-PLAN.md — engine/tests/synth_fixtures.py: keyword builders of Tier 1-3 evidence for Tier 4 unit tests [wave 1]
@@ -314,6 +314,11 @@ Plans:
 - [x] 24-08-PLAN.md — walk-forward future invariance, leak mutant, non-vacuity, emitted-string vocabulary walk [wave 5]
 - [x] 24-09-PLAN.md — scripts/ta_tier4_report.py, first-run 24-TIER4-MEASUREMENTS.md, rule->marker->test and hidden-tunable scans [wave 5]
 - [x] 24-10-PLAN.md — operator sign-off of Tier 4 rules, thresholds and firing rates; value changes under a patch bump; live ta_pivots re-stamp [wave 6, checkpoint]
+- [ ] 24-11-PLAN.md — gap closure WR-02: bar_dates mismatch degrades to an unavailable synthesis (bar_dates_mismatch), explicit close guard replaces assert, SYN-01 amended [wave 7]
+- [ ] 24-12-PLAN.md — gap closure WR-01 + WR-03: measured_move must lie beyond the close and differ from next_level (ZON-07); zone_distance_ratio_reason with close_inside_invalidation_zone (ZON-09); D-24-18; TA_ENGINE_VER 1.6.0 + snapshots [wave 8]
+- [ ] 24-13-PLAN.md — report counts ratio reasons; 24-TIER4-MEASUREMENTS.md regenerated at 1.6.0 with before/after note [wave 9]
+- [ ] 24-14-PLAN.md — operator re-sign-off of the amended rules, D-24-18 and version 1.6.0; review resolution recorded [wave 10, checkpoint]
+- [ ] 24-15-PLAN.md — operator-run live ta_pivots re-stamp at 1.6.0 (or recorded deferral); human-UAT test 2 [wave 11, checkpoint]
 
 ### Phase 25: A2 Integration with TA Evidence
 **Goal**: A2 consumes the new TA evidence through bundled MCP tools and remains structurally evidence-tier only, validating the TA engine against real daily use before the much larger screener consumer depends on it.

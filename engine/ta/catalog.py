@@ -25,6 +25,7 @@ from engine.ta.finding_grammar import (
 from engine.ta.types import (
     PATTERN_FAMILIES,
     TIMEFRAMES,
+    SetupZone,
     TAEvidence,
     TimeframeEvidence,
     Zone,
@@ -201,10 +202,7 @@ def _confirmation_rows(tf: TimeframeEvidence) -> list[CatalogRow]:
     return rows
 
 
-def _zone_slot(stem: str, role: str, z: object) -> list[CatalogRow]:
-    from engine.ta.types import SetupZone
-
-    assert isinstance(z, SetupZone)
+def _zone_slot(stem: str, role: str, z: SetupZone) -> list[CatalogRow]:
     if z.status == "available" and z.price_low is not None and z.price_high is not None:
         rows = [
             _row(f"{stem} {role} price_low", z.price_low),
@@ -261,7 +259,10 @@ def _synthesis_rows(ev: TAEvidence) -> list[CatalogRow]:
 
 
 def _tf(ev: TAEvidence, timeframe: str) -> TimeframeEvidence:
-    return next(t for t in ev.timeframes if t.timeframe == timeframe)
+    for t in ev.timeframes:
+        if t.timeframe == timeframe:
+            return t
+    raise ValueError(f"PIPE-20: TA evidence for {ev.ticker} has no {timeframe!r} timeframe")
 
 
 def setup_rows(ev: TAEvidence, timeframe: str) -> tuple[CatalogRow, ...]:

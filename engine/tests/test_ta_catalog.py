@@ -271,3 +271,13 @@ def test_projection_size_bounds(case_ev) -> None:  # type: ignore[no-untyped-def
 
 def test_ta_engine_ver_unchanged() -> None:
     assert TA_ENGINE_VER == "1.6.0"
+
+
+def test_missing_timeframe_raises_value_error(bbca):  # type: ignore[no-untyped-def]
+    ev2 = dataclasses.replace(
+        bbca, timeframes=tuple(t for t in bbca.timeframes if t.timeframe != "weekly")
+    )
+    with pytest.raises(ValueError, match="no 'weekly' timeframe"):
+        cat.setup_rows(ev2, "weekly")
+    with pytest.raises(ValueError, match="no 'weekly' timeframe"):
+        cat.levels_rows(ev2, "weekly")

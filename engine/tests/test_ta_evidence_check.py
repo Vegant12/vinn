@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import logging
 from decimal import Decimal
 from typing import Any
 
@@ -169,6 +170,49 @@ def test_live_shell_with_monkeypatched_compute(
 
     monkeypatch.setattr(mod, "compute_ta_evidence_for", lambda *a, **k: ev)
     assert verify_ta_findings_live(None, art) == []  # type: ignore[arg-type]
+
+
+def test_live_shell_catalog_defect_is_not_reported_as_stale(
+    monkeypatch: pytest.MonkeyPatch, ev: Any, caplog: pytest.LogCaptureFixture
+) -> None:
+    art = _a2_with([_f(PENNANT_BREAKOUT, "6218.7500", ev), _f(PENNANT_INVALIDATION, "6140", ev)])
+    monkeypatch.setattr(mod, "compute_ta_evidence_for", lambda *a, **k: ev)
+
+    def broken(_ev: Any) -> Any:
+        raise ValueError("PIPE-20: catalog label collision 'TA daily close': '1' vs '2'")
+
+    monkeypatch.setattr(mod, "full_catalog", broken)
+    with caplog.at_level(logging.ERROR, logger="engine.analysis.ta_evidence_check"):
+        problems = verify_ta_findings_live(None, art)  # type: ignore[arg-type]
+    assert len(problems) == 2
+    assert all(p.startswith("PIPE-20 CATALOG-ERROR") for p in problems)
+    assert not any("stale pivots" in p for p in problems)
+    assert any(
+        r.levelno == logging.ERROR and "PIPE-20 CATALOG-ERROR" in r.getMessage()
+        for r in caplog.records
+    )
+
+
+def test_live_shell_no_bars_value_error_is_unverifiable(
+    monkeypatch: pytest.MonkeyPatch, ev: Any
+) -> None:
+    art = _a2_with([_f(PENNANT_BREAKOUT, "6218.7500", ev), _f(PENNANT_INVALIDATION, "6140", ev)])
+
+    def nobars(*a: Any, **k: Any) -> Any:
+        raise ValueError("BBCA: no ohlcv rows on or before 2026-07-31")
+
+    monkeypatch.setattr(mod, "compute_ta_evidence_for", nobars)
+    problems = verify_ta_findings_live(None, art)  # type: ignore[arg-type]
+    assert len(problems) == 2
+    assert all(p.startswith("PIPE-20 UNVERIFIABLE") for p in problems)
+
+
+def test_pure_verifier_reports_catalog_errors(ev: Any) -> None:
+    art = _a2_with([_f(PENNANT_BREAKOUT, "6218.7500", ev), _f(PENNANT_INVALIDATION, "6140", ev)])
+    problems = verify_ta_findings(art, {}, catalog_errors={ev.as_of: "boom"})
+    assert problems
+    assert all(p.startswith("PIPE-20 CATALOG-ERROR") and "boom" in p for p in problems)
+    assert all(p.startswith("PIPE-20 UNVERIFIABLE") for p in verify_ta_findings(art, {}))
 
 
 @pytest.mark.integration

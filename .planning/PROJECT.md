@@ -147,6 +147,13 @@ Validated in Phase 24: TA Tier 4 Setup Synthesis (2026-10-12):
 - Open: `24-REVIEW.md` has 2 info items (IN-01 unreachable `dt.date.min` fallback in `synth_evidence.py`; IN-02 ZON-09 wording is dense, rewording needs re-approval); `/gsd-secure-phase 24` not yet run
 - See `24-VERIFICATION.md` (4/4), `24-REVIEW.md`, `24-HUMAN-UAT.md`
 
+Validated in Phase 25: A2 Integration with TA Evidence (2026-10-12):
+
+- [x] PIPE-19, PIPE-20, PIPE-21, PIPE-22 — A2 reads TA through two bundled on-demand tools (`get_technical_setup`, `get_technical_levels`; 18 idx-data tools), every citeable TA figure has one home in `engine/ta/catalog.py`, A2 TA findings are exact-Decimal verified against the engine (CI fixtures, live check in dispatch, fail-closed D-25-05), and A2 is capped on narrative/findings/hedging with status-inflation refused. Gap closure (25-08..25-11) fixed review WR-01 (R3 reads only verified `agent_ids` plus a read-only post-R3 citation audit), WR-02 (normalised `is_ta_label`, `\Z` anchors) and WR-03 (catalog defects fail loudly as `PIPE-20 CATALOG-ERROR`, not as stale pivots)
+- Live proof: BBCA 2026-09-10 A2 run (`0b770f4`) passed `verify_ta_findings_live` with zero problems; the first write was refused at 44 findings vs cap 40 and A2 self-corrected. On-demand compute 2.5-2.8 s per ticker on Neon. DB-backed integration suites green against the local test Postgres
+- Accepted limits: T-25-51 (uncited prose reuse of an excluded A2 artifact is undetectable; flagged, not reverted), D-25-08 (narrative numbers not equality-checked), D-25-11 (`--no-ingest`/historical runs do not refresh `ta_pivots`), cap calibration rests on one real run
+- See `25-VERIFICATION.md` (4/4), `25-REVIEW.md`, `25-VALIDATION.md`
+
 ### Active
 
 **Milestone v2.0 (started 2026-09-12)** — see `## Current Milestone` below for the goal and target features, and `.planning/REQUIREMENTS.md` for the scoped requirement list with REQ-IDs once defined. Seven feature groups: remote MCP on Cloud Run, pull-and-push mobile delivery, four tiers of technical analysis, the weekly digest plus screener, the reflection/lessons agent, concentration-cap removal, and SEED-002/SEED-003.
@@ -349,3 +356,5 @@ The full per-phase Validated entries and dated evolution log above (2026-08-05 t
 *Last updated: 2026-10-06 — Phase 20 (TA Foundation) complete: TA-01/TA-06/TA-23/TA-24 validated. Confirmed-date pivots (engine/ta), closed-only weekly/monthly series, TA_ENGINE_VER two-snapshot gate and a walk-forward harness with leaky-mutant proofs are in; ta_pivots applied live on Neon. A1 closed-period rule approved by operator. Code review: 0 critical, 2 warnings (WR-01 explicit --as-of past latest ohlcv; WR-02 leading-period drop uses first weekday) left as follow-up.*
 
 *Last updated: 2026-10-12 — Phase 24 (TA Tier 4 Setup Synthesis) complete: TA-19..TA-22 validated at TA_ENGINE_VER 1.6.0. Gap closure fixed review WR-01..WR-03; operator approved D-24-18 and re-stamped live ta_pivots. Code review: 0 critical, 0 warning, 2 info left as follow-up.*
+
+*Last updated: 2026-10-12 — Phase 25 (A2 Integration with TA Evidence) complete: PIPE-19..PIPE-22 validated. Gap closure fixed review WR-01..WR-03; operator approved D-25-05/07/08/11. Code review: 0 critical, 0 warning after gap closure (IN-02/04/05 left as follow-up).*

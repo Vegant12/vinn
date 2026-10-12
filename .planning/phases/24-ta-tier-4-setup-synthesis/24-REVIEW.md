@@ -105,3 +105,11 @@ This is spec-conformant, and the report's `Ratio present` column will show it. I
 _Reviewed: 2026-10-11_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_
+
+## Resolution
+
+- WR-01 -> fixed in 24-12 (ZON-07 guard: projection_not_beyond_price, projection_zone_is_next_level).
+- WR-02 -> fixed in 24-11 (bar_dates_mismatch unavailable synthesis; explicit close guard; no-assert scan).
+- WR-03 -> fixed in 24-12 (zone_distance_ratio_reason, close_inside_invalidation_zone, Known limitations).
+
+Shipped at TA_ENGINE_VER 1.6.0; operator sign-off 24-14 (2026-10-12, option approve-all). Info items remain open.

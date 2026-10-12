@@ -93,7 +93,7 @@ Reused parameters, read at call time from their own files and never redefined: `
 - **D-24-15**: (TA-22, research default): A composite technical evidence score is deliberately not shipped: no weighting is documented, so only the decomposed components ship, as eight ordinal readings with their evidence references (CMP-01..CMP-07); this is a deliberate decision, not an omission, revisited only when a fully documented weighting exists. [APPROVED 2026-10-11]
 - **D-24-16**: (instrumentation): scripts/ta_tier4_report.py flags IMPLAUSIBLE above SETUP_ACTIVE_SHARE_MAX = 0.50, NO_SETUP_SHARE_MAX = 0.90 and NO_INVALIDATION_SHARE_MAX = 0.50; a threshold edit after the first measurement requires a TA_ENGINE_VER bump and a sensitivity entry. [APPROVED 2026-10-11]
 - **D-24-17**: (version): Tier 4 adds TAEvidence.synthesis and bumps TA_ENGINE_VER 1.4.2 -> 1.5.0 (minor: outputs added; pivots and Tier 1-3 outputs unchanged). [APPROVED by the engine/compute/version.py rule]
-- **D-24-18**: (code review 24-REVIEW.md WR-01..WR-03, gap closure 24-11 and 24-12): a measured_move zone must lie wholly beyond the close on its side and differ from the next_level zone (ZON-07); a bar_dates mismatch makes the synthesis unavailable with reason bar_dates_mismatch instead of discarding the Tier 1-3 evidence, and activations report no setup without a daily close instead of asserting (SYN-01); an unavailable zone_distance_ratio carries zone_distance_ratio_reason, so the zero-distance case reads close_inside_invalidation_zone and not missing data (ZON-09); TA_ENGINE_VER 1.5.0 -> 1.6.0 (minor: an output field added; pivots and Tier 1-3 outputs unchanged). [ASSUMED]
+- **D-24-18**: (code review 24-REVIEW.md WR-01..WR-03, gap closure 24-11 and 24-12): a measured_move zone must lie wholly beyond the close on its side and differ from the next_level zone (ZON-07); a bar_dates mismatch makes the synthesis unavailable with reason bar_dates_mismatch instead of discarding the Tier 1-3 evidence, and activations report no setup without a daily close instead of asserting (SYN-01); an unavailable zone_distance_ratio carries zone_distance_ratio_reason, so the zero-distance case reads close_inside_invalidation_zone and not missing data (ZON-09); TA_ENGINE_VER 1.5.0 -> 1.6.0 (minor: an output field added; pivots and Tier 1-3 outputs unchanged). [APPROVED 2026-10-12]
 
 ## Instrumentation
 
@@ -129,3 +129,10 @@ Reused parameters, read at call time from their own files and never redefined: `
 - Value changes: none
 - Vetoed: none
 - Live re-stamp: done (2026-10-12, ta_engine_ver 1.5.0, 7 tickers; run by operator; BBCA synthesis status available, 4 setups)
+
+- Sign-off 24-14 (2026-10-12): option approve-all (review gap closure WR-01..WR-03, TA_ENGINE_VER 1.6.0)
+- Operator reply (verbatim): "approve-all"
+- Accepted flags: none (## Flags read `none` at TA_ENGINE_VER 1.6.0)
+- Amended rules: SYN-01, ZON-07, ZON-09 (approved)
+- Vetoed: none
+- Re-stamp choice: now (executed or recorded by 24-15)

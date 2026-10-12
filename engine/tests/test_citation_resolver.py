@@ -421,3 +421,40 @@ def test_citation_result_and_report_are_frozen_dataclasses() -> None:
     )
     report = CitationReport(results=(result,))
     assert report.all_resolved is True
+
+
+# --- Phase 25 D-25-04: TA-labelled citations resolve with zero tolerance ---------------------
+
+_TA_LABEL = "TA daily pattern pennant 2026-07-13 breakout up"
+
+
+def _ta_resolve(cited: str, source: str = "6218.7500") -> CitationStatus:
+    a2 = _artifact(
+        "A2",
+        [
+            Finding(
+                label=_TA_LABEL,
+                value=source,
+                as_of=dt.date(2026, 8, 25),
+                source="computed:ta_engine@1.6.0",
+            )
+        ],
+    )
+    cit = Citation(agent_id="A2", label=_TA_LABEL, value=cited)
+    return resolve_citations([cit], artifacts={"A2": a2}).results[0].status
+
+
+def test_ta_citation_formatting_only_is_ok() -> None:
+    assert _ta_resolve("6,218.75") is CitationStatus.OK
+
+
+def test_ta_citation_zero_tolerance() -> None:
+    assert _ta_resolve("6218.751") is CitationStatus.MISMATCH
+
+
+def test_non_ta_citation_keeps_default_tolerance() -> None:
+    a2 = _artifact(
+        "A2", [Finding(label="close", value="8000000", as_of=dt.date(2026, 8, 25), source="x")]
+    )
+    cit = Citation(agent_id="A2", label="close", value="8000000.5")
+    assert resolve_citations([cit], artifacts={"A2": a2}).results[0].status is CitationStatus.OK

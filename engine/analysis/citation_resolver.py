@@ -20,6 +20,7 @@ from enum import StrEnum
 from typing import NamedTuple
 
 from engine.schema.analysis_artifact import AnalysisArtifact, Citation
+from engine.ta.finding_grammar import is_ta_label
 
 DEFAULT_REL_TOLERANCE = Decimal("0.000001")  # effectively exact: R3 restates a figure, it
                                               # does not re-derive one. Loosen only with a
@@ -181,7 +182,9 @@ def resolve_citations(
                 f"(cited {citation.value!r}, source {found.value!r})"
             )
         else:
-            tolerance = rel_tolerance * max(abs(cited.amount), abs(src.amount), Decimal(1))
+            # D-25-04: TA evidence is restated, never re-derived -- zero tolerance
+            effective = Decimal(0) if is_ta_label(citation.label) else rel_tolerance
+            tolerance = effective * max(abs(cited.amount), abs(src.amount), Decimal(1))
             if abs(cited.amount - src.amount) <= tolerance:
                 status = CitationStatus.OK
                 reason = "numeric match within tolerance"
@@ -189,7 +192,7 @@ def resolve_citations(
                 status = CitationStatus.MISMATCH
                 reason = (
                     f"cited amount {cited.amount} does not match source amount {src.amount} "
-                    f"within relative tolerance {rel_tolerance}"
+                    f"within relative tolerance {effective}"
                 )
 
         results.append(

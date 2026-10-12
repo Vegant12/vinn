@@ -71,8 +71,8 @@
 
 - [x] **PIPE-19**: A2 reaches the new TA evidence through bundled MCP tools, preserving its existing tool order and evidence-only contract
 - [x] **PIPE-20**: A2's citation-resolution CI check extends to every new evidence type by numeric equality, not mere presence
-- [ ] **PIPE-21**: A2 remains structurally unable to emit BUY/SELL/HOLD or valuation language despite the far richer payload
-- [ ] **PIPE-22**: A2's output length and hedge language are bounded, so richer evidence does not simply become longer and more confident-sounding prose
+- [x] **PIPE-21**: A2 remains structurally unable to emit BUY/SELL/HOLD or valuation language despite the far richer payload
+- [x] **PIPE-22**: A2's output length and hedge language are bounded, so richer evidence does not simply become longer and more confident-sounding prose
 
 ### Risk — Concentration Cap Removal (RISK — continues from RISK-06)
 

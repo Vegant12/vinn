@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v2.0
 milestone_name: Cloud, Technical Depth & Idea Generation
 status: executing
-stopped_at: Completed 25-01-PLAN.md
-last_updated: "2026-10-12T07:11:31.366Z"
+stopped_at: Completed 25-02-PLAN.md
+last_updated: "2026-10-12T07:34:55.140Z"
 last_activity: 2026-10-12
 progress:
   total_phases: 15
   completed_phases: 12
   total_plans: 128
-  completed_plans: 122
-  percent: 95
+  completed_plans: 123
+  percent: 96
 ---
 
 # Project State
@@ -26,7 +26,7 @@ See: .planning/PROJECT.md (updated 2026-08-05)
 ## Current Position
 
 Phase: 25 (a2-integration-with-ta-evidence) — EXECUTING
-Plan: 2 of 7
+Plan: 3 of 7
 Status: Ready to execute
 Last activity: 2026-10-12
 
@@ -118,6 +118,7 @@ Progress: [████████░░] 90%
 | Phase 24 P14 | 5min | 2 tasks | 2 files |
 | Phase 24 P15 | 5min | 2 tasks | 2 files |
 | Phase 25 P01 | 25min | 2 tasks | 3 files |
+| Phase 25 P02 | 20min | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -174,6 +175,7 @@ Recent decisions affecting current work:
 - [Phase 24]: TA_ENGINE_VER 1.6.0 (minor: Setup.zone_distance_ratio_reason added) rather than 1.5.1; D-24-18 recorded
 - [Phase 24]: D-24-18 approved; Sign-off 24-14 approve-all at TA_ENGINE_VER 1.6.0; re-stamp now via 24-15
 - [Phase 25]: D-25-03/06/09: TA catalog is single home of citeable TA rows; TA findings prefixed 'TA '; zones ranked R/S/C
+- [Phase 25]: D-25-07/08/10: A2 caps single-home tunable; status inflation adopted, number-equality rule not; TA findings A2-only
 
 ### Pending Todos
 
@@ -229,8 +231,8 @@ Items acknowledged and deferred at v1.0 milestone close on 2026-09-12 (see `.pla
 
 ## Session Continuity
 
-Last session: 2026-10-12T07:11:31.360Z
-Stopped at: Completed 25-01-PLAN.md
+Last session: 2026-10-12T07:34:55.136Z
+Stopped at: Completed 25-02-PLAN.md
 Resume file: None
 
 Next action: on the Mac, diagnose/re-register `com.idxresearch.dailyengine` (RUNBOOK Phase 7 alert

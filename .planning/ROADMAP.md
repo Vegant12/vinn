@@ -332,7 +332,7 @@ Plans:
 **Plans**: 7 plans in 5 waves (25-07 is the operator checkpoint: one real A2 run plus sign-off of D-25-05/07/08/11)
 Plans:
 - [x] 25-01-PLAN.md — engine/ta/finding_grammar.py + engine/ta/catalog.py: single home of citeable TA rows (label grammar, ranked zones, Tier 1-4 rows, full_catalog), size bounds, no TA_ENGINE_VER move (PIPE-19, PIPE-20) [wave 1]
-- [ ] 25-02-PLAN.md — A2 schema discipline: A2_* caps (OPERATOR-TUNABLE), hedge/certainty lexicons, status-inflation rule, TA-finding shape and unique labels, PIPE-21 drift guard (PIPE-20, PIPE-21, PIPE-22) [wave 2]
+- [x] 25-02-PLAN.md — A2 schema discipline: A2_* caps (OPERATOR-TUNABLE), hedge/certainty lexicons, status-inflation rule, TA-finding shape and unique labels, PIPE-21 drift guard (PIPE-20, PIPE-21, PIPE-22) [wave 2]
 - [ ] 25-03-PLAN.md — get_technical_setup / get_technical_levels on idx-data: on-demand compute, explicit null gap on stale pivots, SRC_TA, bounded closed-vocabulary payload (PIPE-19, PIPE-21) [wave 2]
 - [ ] 25-04-PLAN.md — engine/analysis/ta_evidence_check.py exact-Decimal verifier + live shell; zero tolerance for TA citations in resolve_citations (PIPE-20) [wave 3]
 - [ ] 25-05-PLAN.md — a2.md tools grant, preserved call order, Technical evidence section; agent-definition parity tests (PIPE-19, PIPE-21, PIPE-22) [wave 3]
@@ -379,7 +379,7 @@ Plans:
 | 22. TA Tier 2 — Chart Patterns | 16/16 | Complete    | 2026-10-08 |
 | 23. TA Tier 3 — Confirmation Signals | 16/16 | Complete   | 2026-10-10 |
 | 24. TA Tier 4 — Setup Synthesis | 15/15 | Complete    | 2026-10-12 |
-| 25. A2 Integration with TA Evidence | 1/7 | In Progress|  |
+| 25. A2 Integration with TA Evidence | 2/7 | In Progress|  |
 | 26. Mobile & Push Delivery | 0/TBD | Not started | - |
 | 27. Weekly Digest & Screener | 0/TBD | Not started | - |
 

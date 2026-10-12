@@ -13,6 +13,8 @@ from typing import Annotated, Generic, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from engine.ta.finding_grammar import TA_SOURCE_PREFIX
+
 T = TypeVar("T")
 
 # The single ticker constraint for this phase. Identical to the pattern already used on
@@ -42,6 +44,9 @@ SRC_FUNDAMENTAL_RATIOS = "postgres:fundamental_ratios"
 # Phase 19 / DATA-19. OPERATOR-ENTERED disclosed KPIs (ledger/manual_kpis.jsonl, loaded into
 # Postgres) -- neither filed XBRL (SRC_FINANCIALS) nor computed (SRC_FUNDAMENTAL_RATIOS).
 SRC_MANUAL_KPIS = "postgres:manual_kpis"
+# Phase 25 / PIPE-19. COMPUTED on demand from postgres:ohlcv + ta_pivots by engine.ta;
+# tools append "@<TA_ENGINE_VER>".
+SRC_TA = TA_SOURCE_PREFIX
 SRC_ANNOUNCEMENTS = "postgres:announcements"
 SRC_CORPORATE_ACTIONS = "postgres:corporate_actions"
 SRC_TRIGGERS = "postgres:trigger_runs+triggers"

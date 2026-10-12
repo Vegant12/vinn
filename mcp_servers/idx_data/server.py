@@ -60,6 +60,7 @@ def _register_all() -> None:
         manual_kpis,
         market,
         peers,
+        technical,
         triggers_risk,
     )
 
@@ -68,6 +69,7 @@ def _register_all() -> None:
     fundamental_ratios.register(mcp)
     manual_kpis.register(mcp)
     peers.register(mcp)
+    technical.register(mcp)
     triggers_risk.register(mcp)
 
 

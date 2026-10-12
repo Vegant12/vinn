@@ -42,7 +42,7 @@
 - [x] **Phase 22: TA Tier 2 — Chart Patterns** - Thirteen pattern families with explicit numeric criteria, decomposable confidence, and a firing-rate metric that makes a miscalibrated detector visible (completed 2026-10-08)
 - [x] **Phase 23: TA Tier 3 — Confirmation Signals** - Volume confirmation, RSI/MACD divergence over confirmed swings, failed breakouts and momentum/structure conflicts (plans 10/10 executed; gap closure pending: operator vetoed divergence persistence, conflict carry-over, weak-volume threshold) (completed 2026-10-10)
 - [x] **Phase 24: TA Tier 4 — Setup Synthesis** - Setups, scenarios and zones composed purely from lower-tier evidence, with the composite score shipping only under its documentation condition (completed 2026-10-12)
-- [ ] **Phase 25: A2 Integration with TA Evidence** - A2 consumes the new TA evidence through two bundled tools, remaining evidence-tier only under extended citation and length discipline
+- [x] **Phase 25: A2 Integration with TA Evidence** - A2 consumes the new TA evidence through two bundled tools, remaining evidence-tier only under extended citation and length discipline (completed 2026-10-12)
 - [ ] **Phase 26: Mobile & Push Delivery** - The daily brief, weekly digest and screener output reach the operator's phone; the mobile connector is read-only by written allowlist
 - [ ] **Phase 27: Weekly Digest & Screener** - A zero-token weekly rollup ships alongside the ~963-ticker screener, gated by an empirically sized cadence and a `nothing_qualified` circuit breaker proven to fire
 
@@ -337,7 +337,7 @@ Plans:
 - [x] 25-04-PLAN.md — engine/analysis/ta_evidence_check.py exact-Decimal verifier + live shell; zero tolerance for TA citations in resolve_citations (PIPE-20) [wave 3]
 - [x] 25-05-PLAN.md — a2.md tools grant, preserved call order, Technical evidence section; agent-definition parity tests (PIPE-19, PIPE-21, PIPE-22) [wave 3]
 - [x] 25-06-PLAN.md — fail-closed post-A2 numeric-equality check in dispatch, daily_engine wiring, pivot-refresh ordering test and flagged no-ingest gap (PIPE-19, PIPE-20) [wave 4]
-- [ ] 25-07-PLAN.md — latency measurement, integration run, validation sign-off, operator-run live A2 and decisions (PIPE-19..22) [wave 5, checkpoint]
+- [x] 25-07-PLAN.md — latency measurement, integration run, validation sign-off, operator-run live A2 and decisions (PIPE-19..22) [wave 5, checkpoint]
 
 ### Phase 26: Mobile & Push Delivery
 **Goal**: The daily brief, weekly digest and screener output become reachable from Claude mobile and desktop and reach the operator's phone as a real push notification, with the mobile surface scoped read-only by a reviewed, CI-checked allowlist.
@@ -379,7 +379,7 @@ Plans:
 | 22. TA Tier 2 — Chart Patterns | 16/16 | Complete    | 2026-10-08 |
 | 23. TA Tier 3 — Confirmation Signals | 16/16 | Complete   | 2026-10-10 |
 | 24. TA Tier 4 — Setup Synthesis | 15/15 | Complete    | 2026-10-12 |
-| 25. A2 Integration with TA Evidence | 6/7 | In Progress|  |
+| 25. A2 Integration with TA Evidence | 7/7 | Complete   | 2026-10-12 |
 | 26. Mobile & Push Delivery | 0/TBD | Not started | - |
 | 27. Weekly Digest & Screener | 0/TBD | Not started | - |
 

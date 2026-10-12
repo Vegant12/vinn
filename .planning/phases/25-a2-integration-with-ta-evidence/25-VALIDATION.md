@@ -1,7 +1,7 @@
 ---
 phase: 25
 slug: a2-integration-with-ta-evidence
-status: validated-pending-uat
+status: validated
 nyquist_compliant: true
 wave_0_complete: true
 created: 2026-10-12
@@ -67,7 +67,7 @@ created: 2026-10-12
 - [ ] Feedback latency < 120s
 - [ ] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** automated gate signed (Task 1); operator sign-off (Task 2) pending
+**Approval:** automated gate signed (Task 1); operator sign-off recorded (see below)
 
 ## Measurements (25-07)
 
@@ -93,3 +93,26 @@ No StalePivotsError for any of the three. Note: latest OHLCV date is 2026-09-10 
 - `uv run python -m engine.checks.analysis_artifacts`: OK.
 - `uv run ruff check engine/ mcp_servers/ scripts/`: 17 errors (E501 in engine/compute/version.py, test_cloud_run_deploy_scripts.py, test_daily_pipeline_steps.py, test_verify_cloud_run_scripts.py, scripts/daily_engine.py; UP037 x3).
 - `uv run mypy`: 432 errors in 30 files (e.g. engine/tests/test_agent_definitions.py:132-133, mcp_servers/idx_data/tools/peers.py:123). Not verified as pre-existing; reported, not masked.
+
+## Operator sign-off (25-07)
+
+### Live A2 run (BBCA, 2026-09-10)
+
+- Pivots refreshed for BBCA (as_of 2026-09-10, ta_engine_ver 1.6.0, 318 rows). A2 dispatched: cost $0.29, 165,992 tokens, committed as 0b770f4 at `analysis/BBCA/2026-09-10/a2.md`.
+- First write was refused: 44 findings vs A2_FINDINGS_MAX=40 (PIPE-22 cap fired as designed). A2 dropped 5 low-value findings (day high, day low, 2026-09-04 close, Stochastic K, Bollinger lower) and resubmitted; accepted with 39 findings.
+- `verify_ta_findings_live` returned `[]` (zero problems). Narrative 886/2500 chars, 39 findings, 20 TA findings (cap 24). No hedge or certainty words; nothing called confirmed.
+- A2 recorded data gaps that look like ETL issues, not phase-25 defects: BBCA missing the 2026-09-09 bar; get_index stamped 2026-09-17 (after the analysis date); get_triggers empty for BBCA.
+
+### Operator decisions (verbatim)
+
+- D-25-05: keep fail closed (flag-and-exclude).
+- D-25-07: keep caps as is (narrative 2500, findings 40, TA findings 24, hedge 3).
+- D-25-08: accept that the narrative-number rule is not adopted.
+- D-25-11: acknowledge no-ingest pivot gap as a known limit.
+
+No constant or policy changed; no gap-closure plan required for these.
+
+### Recorded caveats
+
+- ruff (17 errors) and mypy (432 errors) were NOT diffed against the pre-phase baseline; it is unknown how many are pre-existing.
+- DB-backed integration tests did NOT run (test DB at 127.0.0.1:5433 down).

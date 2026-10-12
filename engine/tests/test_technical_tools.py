@@ -5,6 +5,7 @@ import contextlib
 import dataclasses
 import datetime as dt
 import json
+import logging
 import os
 from collections.abc import Iterator
 from decimal import Decimal
@@ -14,6 +15,7 @@ import anyio
 import psycopg
 import pytest
 from fastmcp import Client
+from fastmcp.exceptions import ToolError
 
 from engine.compute.version import TA_ENGINE_VER
 from engine.config import get_settings
@@ -118,6 +120,44 @@ def test_stale_pivots_return_explicit_gap(
     _patch_compute(monkeypatch, exc)
     assert call_tool(offline_server, "get_technical_setup", ticker="BBCA") == _gap()
     assert call_tool(offline_server, "get_technical_levels", ticker="BBCA") == _gap()
+
+
+@pytest.mark.parametrize(
+    ("tool", "target"),
+    [("get_technical_setup", "setup_rows"), ("get_technical_levels", "levels_rows")],
+)
+def test_catalog_defect_is_loud_not_a_gap(
+    offline_server: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    bbca_ev: TAEvidence,
+    tool: str,
+    target: str,
+) -> None:
+    _patch_compute(monkeypatch, bbca_ev)
+
+    def broken(*a: Any, **k: Any) -> Any:
+        raise ValueError("PIPE-20: catalog label 'TA daily x' breaks TA_LABEL_RE")
+
+    monkeypatch.setattr(f"{TECH}.{target}", broken)
+    with caplog.at_level(logging.ERROR, logger=TECH):
+        with pytest.raises(ToolError, match="PIPE-20 CATALOG-ERROR"):
+            call_tool(offline_server, tool, ticker="BBCA")
+    assert any(
+        r.levelno == logging.ERROR and "PIPE-20 CATALOG-ERROR" in r.getMessage()
+        for r in caplog.records
+    )
+
+
+def test_missing_timeframe_is_catalog_error(
+    offline_server: Any, monkeypatch: pytest.MonkeyPatch, bbca_ev: TAEvidence
+) -> None:
+    ev2 = dataclasses.replace(
+        bbca_ev, timeframes=tuple(t for t in bbca_ev.timeframes if t.timeframe != "weekly")
+    )
+    _patch_compute(monkeypatch, ev2)
+    with pytest.raises(ToolError, match="PIPE-20 CATALOG-ERROR.*no 'weekly' timeframe"):
+        call_tool(offline_server, "get_technical_setup", ticker="BBCA", timeframe="weekly")
 
 
 def test_no_ohlcv_is_gap_without_compute(

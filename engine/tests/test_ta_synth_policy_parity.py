@@ -145,7 +145,7 @@ def test_policy_structure() -> None:
     assert "never carries BUY, SELL or HOLD, a rating" in text
     assert "Conflicts are listed, never resolved" in text
     assert "A composite technical evidence score is deliberately not shipped" in text
-    for n in range(1, 18):
+    for n in range(1, 19):
         assert f"**D-24-{n:02d}**" in text
     for line in (
         "`SETUP_ACTIVE_SHARE_MAX` = 0.50",
@@ -237,6 +237,7 @@ def test_synth_public_signatures_have_no_tunables() -> None:
         synth_zones.zone_at_price: ["daily", "price"],
         synth_zones.setup_zones: ["act", "daily"],
         synth_zones.distance_ratio: ["targets", "invalidation"],
+        synth_zones.distance_ratio_reason: ["targets", "invalidation"],
         setups.activations: ["daily", "bar_dates"],
         setups.risk_factors: ["daily", "alignment", "side"],
         scenarios.scenarios: ["daily"],

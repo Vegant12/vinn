@@ -136,3 +136,4 @@ Reused parameters, read at call time from their own files and never redefined: `
 - Amended rules: SYN-01, ZON-07, ZON-09 (approved)
 - Vetoed: none
 - Re-stamp choice: now (executed or recorded by 24-15)
+- Live re-stamp 24-15: done (2026-10-12, ta_engine_ver 1.6.0, 7 tickers; run by operator; BBCA synthesis status available, 4 setups)

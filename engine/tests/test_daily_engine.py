@@ -954,6 +954,7 @@ def test_triggered_day_dispatches_once_with_plan_and_cooling_off(
     assert TICKER in kwargs["cooling_off"]
     assert kwargs["triggers_by_ticker"][TICKER][0].trigger_id == "T_MOVE"
     assert callable(kwargs["post_analyst_check"])  # PIPE-20 guard wired (plan 25-06)
+    assert callable(kwargs["post_synthesis_check"])  # WR-01 R3 citation audit wired (plan 25-10)
     assert outcome.committed is True
 
 
@@ -1236,3 +1237,65 @@ def test_a2_ta_check_delegates_to_live_verifier(monkeypatch: pytest.MonkeyPatch)
     check = de._a2_ta_check(None, Path("/tmp/repo"))
     assert check("BBCA", "A2", DAY) == ("PIPE-20 MISMATCH: y",)
     assert backend.reads == [(f"analysis/BBCA/{DAY.isoformat()}/a2.md", "HEAD")]
+
+
+def _r3_raw(citations: list[dict[str, str]]) -> bytes:
+    from engine.analysis.artifact_io import render_artifact
+    from engine.schema.analysis_artifact import AnalysisArtifact
+
+    art = AnalysisArtifact.model_validate(
+        {
+            "schema_version": 1,
+            "ticker": "BBCA",
+            "date": DAY.isoformat(),
+            "data_asof": DAY.isoformat(),
+            "agent_id": "R3",
+            "data_confidence": 4,
+            "sources": [f"analysis/BBCA/{DAY.isoformat()}/a4.md"],
+            "findings": [
+                {
+                    "label": "synthesis note", "value": "n/a",
+                    "as_of": DAY.isoformat(), "source": "analysis",
+                }
+            ],
+            "narrative": "Thesis holds on the analyst evidence.",
+            "changes_since_last_run": "None.",
+            "data_gaps": [{"tier": "STRUCTURAL", "detail": "No gaps"}],
+            "thesis_status": "INTACT",
+            "disconfirming_evidence": "None found.",
+            "citations": citations,
+        }
+    )
+    return render_artifact(art).encode("utf-8")
+
+
+_CITE_A4 = {"agent_id": "A4", "label": "net income", "value": "1,000"}
+_CITE_A2 = {"agent_id": "A2", "label": "TA daily close", "value": "9,000"}
+
+
+def test_r3_citation_audit_clean(monkeypatch: pytest.MonkeyPatch) -> None:
+    backend = _RecordingBackend(_r3_raw([_CITE_A4]))
+    monkeypatch.setattr(de, "_journal_backend", lambda repo_root: backend)
+    assert de._r3_citation_audit(Path("/tmp/repo"))("BBCA", DAY, ("A4",)) == ()
+    assert backend.reads == [(f"analysis/BBCA/{DAY.isoformat()}/r3.md", "HEAD")]
+
+
+def test_r3_citation_audit_flags_excluded_analyst(monkeypatch: pytest.MonkeyPatch) -> None:
+    backend = _RecordingBackend(_r3_raw([_CITE_A4, _CITE_A2]))
+    monkeypatch.setattr(de, "_journal_backend", lambda repo_root: backend)
+    problems = de._r3_citation_audit(Path("/tmp/repo"))("BBCA", DAY, ("A4",))
+    assert len(problems) == 1
+    assert "PIPE-20 R3 cited excluded analyst(s) ['A2']" in problems[0]
+    assert f"analysis/BBCA/{DAY.isoformat()}/r3.md" in problems[0]
+
+
+def test_r3_citation_audit_allows_verified_a2(monkeypatch: pytest.MonkeyPatch) -> None:
+    backend = _RecordingBackend(_r3_raw([_CITE_A2]))
+    monkeypatch.setattr(de, "_journal_backend", lambda repo_root: backend)
+    assert de._r3_citation_audit(Path("/tmp/repo"))("BBCA", DAY, ("A2", "A4")) == ()
+
+
+def test_r3_citation_audit_missing_artifact_is_clean(monkeypatch: pytest.MonkeyPatch) -> None:
+    backend = _RecordingBackend(None)
+    monkeypatch.setattr(de, "_journal_backend", lambda repo_root: backend)
+    assert de._r3_citation_audit(Path("/tmp/repo"))("BBCA", DAY, ("A4",)) == ()

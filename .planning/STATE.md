@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v2.0
 milestone_name: Cloud, Technical Depth & Idea Generation
-status: verifying
-stopped_at: Completed 24-15-PLAN.md
-last_updated: "2026-10-12T06:02:11.306Z"
+status: executing
+stopped_at: Completed 25-01-PLAN.md
+last_updated: "2026-10-12T07:11:31.366Z"
 last_activity: 2026-10-12
 progress:
   total_phases: 15
   completed_phases: 12
-  total_plans: 121
-  completed_plans: 121
-  percent: 100
+  total_plans: 128
+  completed_plans: 122
+  percent: 95
 ---
 
 # Project State
@@ -21,13 +21,13 @@ progress:
 See: .planning/PROJECT.md (updated 2026-08-05)
 
 **Core value:** Never lose a thesis or the reasoning behind it — every position has a written, falsifiable rationale in git, and every rated call is logged so decision quality becomes measurable rather than remembered.
-**Current focus:** Phase 24 — ta-tier-4-setup-synthesis
+**Current focus:** Phase 25 — a2-integration-with-ta-evidence
 
 ## Current Position
 
-Phase: 25
-Plan: Not started
-Status: Phase complete — awaiting verification
+Phase: 25 (a2-integration-with-ta-evidence) — EXECUTING
+Plan: 2 of 7
+Status: Ready to execute
 Last activity: 2026-10-12
 
 Blocker for CLOUD-07 (new finding, supersedes 14-09's "baseline unhealthy" framing): the ihsg
@@ -117,6 +117,7 @@ Progress: [████████░░] 90%
 | Phase 24 P13 | 20min | 2 tasks | 3 files |
 | Phase 24 P14 | 5min | 2 tasks | 2 files |
 | Phase 24 P15 | 5min | 2 tasks | 2 files |
+| Phase 25 P01 | 25min | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -172,6 +173,7 @@ Recent decisions affecting current work:
 - [Phase 23]: 23-14: operator approve-all; D-23-18..21 and remaining ASSUMED items APPROVED; live re-stamp deferred
 - [Phase 24]: TA_ENGINE_VER 1.6.0 (minor: Setup.zone_distance_ratio_reason added) rather than 1.5.1; D-24-18 recorded
 - [Phase 24]: D-24-18 approved; Sign-off 24-14 approve-all at TA_ENGINE_VER 1.6.0; re-stamp now via 24-15
+- [Phase 25]: D-25-03/06/09: TA catalog is single home of citeable TA rows; TA findings prefixed 'TA '; zones ranked R/S/C
 
 ### Pending Todos
 
@@ -227,8 +229,8 @@ Items acknowledged and deferred at v1.0 milestone close on 2026-09-12 (see `.pla
 
 ## Session Continuity
 
-Last session: 2026-10-12T05:46:05.228Z
-Stopped at: Completed 24-15-PLAN.md
+Last session: 2026-10-12T07:11:31.360Z
+Stopped at: Completed 25-01-PLAN.md
 Resume file: None
 
 Next action: on the Mac, diagnose/re-register `com.idxresearch.dailyengine` (RUNBOOK Phase 7 alert

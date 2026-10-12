@@ -1,112 +1,72 @@
 ---
 phase: 24-ta-tier-4-setup-synthesis
-reviewed: 2026-10-11T00:00:00Z
+reviewed: 2026-10-12T00:00:00Z
 depth: standard
-files_reviewed: 13
+files_reviewed: 15
 files_reviewed_list:
   - engine/compute/version.py
-  - engine/ta/components.py
-  - engine/ta/evidence.py
-  - engine/ta/scenarios.py
   - engine/ta/setups.py
   - engine/ta/synth_evidence.py
-  - engine/ta/synth_params.py
   - engine/ta/synth_rules.py
   - engine/ta/synth_zones.py
   - engine/ta/synthesis.py
   - engine/ta/types.py
-  - scripts/ta_tier4_report.py
+  - engine/tests/test_ta_setups.py
+  - engine/tests/test_ta_synth_policy_parity.py
+  - engine/tests/test_ta_synth_zones.py
+  - engine/tests/test_ta_synthesis.py
+  - engine/tests/test_ta_tier4_report.py
+  - engine/tests/test_ta_types.py
   - policy/ta-setups.md
+  - scripts/ta_tier4_report.py
 findings:
   critical: 0
-  warning: 3
-  info: 5
-  total: 8
+  warning: 0
+  info: 2
+  total: 2
 status: issues_found
 ---
 
-# Phase 24: Code Review Report
+# Phase 24: Code Review Report (re-review of gap closure 24-11..24-13)
 
-**Reviewed:** 2026-10-11
+**Reviewed:** 2026-10-12
 **Depth:** standard
-**Files Reviewed:** 13
-**Status:** issues_found
+**Files Reviewed:** 15
+**Status:** issues_found (info only)
 
 ## Summary
 
-Tier 4 is pure and deterministic. It reads only confirmed Tier 1-3 outputs (swings, patterns, failures and breakouts as of the as-of bar), so I found no look-ahead. It emits no rating, order or size vocabulary. Risk factors and conflicts never feed setup selection, and `engine.ta.conflicts` is never imported (CFL-01). Parameters are read at call time through `sp.` and `params.`, so the sensitivity grid patch works. The implementation matches the SYN/SET/ZON/SCN/CMP rule text on every point I checked. There are no security issues. The findings below are edge-case correctness and robustness items.
+Prior WR-01, WR-02 and WR-03 are fixed correctly and completely. The related tests pass.
 
-## Warnings
+- **WR-01 (measured_move):** `target_zones` now compares the projection zone with the close. An up side needs `price_low > close` and a down side needs `price_high < close`, which is the same strict, wholly-beyond rule `nearest_above` and `nearest_below` use. A zone that contains the close gives `projection_not_beyond_price`. A zone equal to the available next_level zone, compared by `refs`, gives `projection_zone_is_next_level`. `_close` cannot raise here because `synthesize` has already rejected a missing close. The down-side case works.
+- **WR-02 (bar_dates mismatch):** `synthesize` returns an unavailable set with reason `bar_dates_mismatch`. `SynthesisSet.__post_init__` now requires every scenario reason to equal the set reason and accepts only `SYNTHESIS_UNAVAILABLE_REASONS`. The bare asserts in `activations` and `live_patterns` are replaced by explicit code. `bar_dates_match` returns False for empty `bar_dates`, so that case does not raise either.
+- **WR-03 (zone_distance_ratio_reason):** `distance_ratio` and `distance_ratio_reason` take the same branches in the same order (no_invalidation, zero distance, then no available target). The `Setup._check_ratio_reason` invariant is consistent with the producer. It enforces exactly one of ratio and reason, and rejects a ratio with a zero invalidation distance. It also requires `no_invalidation` if and only if the invalidation zone is unavailable, and it ties the reason to the first target zone's reason. `target_zones` always has at least one entry, so `target_zones[0]` is safe. The `zone_distance_ratio:*` counter is added to the report script without disturbing the ratio itself.
+- **Policy parity:** SYN-01, ZON-07 and ZON-09 in `synth_rules.py` match `policy/ta-setups.md`, and the parity test passes. The version string, D-24-18 and the sensitivity notes are consistent with TA_ENGINE_VER 1.6.0.
 
-### WR-01: measured_move target is not checked to lie beyond the close
-
-**File:** `engine/ta/synth_zones.py:196-205`
-**Issue:** The measured-move projection (`level.price +/- height`) is resolved to whichever Tier 1 zone contains it. Nothing checks that this zone lies on the target side of the close, or that it differs from the `next_level` zone. A live pattern confirmed up to 10 bars ago can have a projection that price has already passed, or that falls in the same zone as `next_level`. The output can then show a "target" behind price, or a duplicated target. ZON-07 as written permits this, but the field is presented as a target zone. The check is cheap, and the rule text would need a matching amendment.
-**Fix:** Either add the guard and amend ZON-07, or accept and document it as a known limitation.
-```python
-z = zone_at_price(daily, projection)
-beyond = z is not None and (
-    z.price_low > close if act.side == "bullish" else z.price_high < close
-)
-if not beyond:
-    out.append(_unavailable(role, "measured_move", "no_zone_at_projection"))
-```
-
-### WR-02: A Tier 4 consistency check aborts the entire TA evidence computation
-
-**File:** `engine/ta/synthesis.py:31-32` (called from `engine/ta/evidence.py:108`); `engine/ta/setups.py:63`
-**Issue:** If `bar_dates` does not end at the daily as-of bar, `synthesize` raises `ValueError`. `compute_ta_evidence` calls it unguarded, so Tier 1-3 evidence for that ticker is lost. `setups.activations` also uses a bare `assert daily.close is not None`, which is stripped under `python -O`. The CLI loop in `evidence.py:main` swallows the exception per ticker, but a Tier 4 internal invariant should not discard valid Tier 1-3 output.
-**Fix:** The error can only come from an internal bug, since `daily_dates` and `state.as_of_bar` come from the same bars. Either keep it fail-loud on purpose and document that, or degrade to an unavailable synthesis. Replace the `assert` with an explicit `if daily.close is None: return ()`.
-
-### WR-03: `distance_pct` and `distance_atr` on zones take their sign from the zone, not from the target direction
-
-**File:** `engine/ta/synth_zones.py:38-51`
-**Issue:** `distances()` returns signed distance to the nearest edge, and 0 when the close is inside the zone. Two cases follow:
-- For `range_bound` (support low to resistance high) and for a pullback whose entry zone is the contested zone, the invalidation distance is always 0.
-- The invalidation of a pullback is its entry zone, so `zone_distance_ratio` is structurally `None` for contested-entry pullbacks (ZON-09 zero-distance branch) and for every `range_bound`.
-
-This is spec-conformant, and the report's `Ratio present` column will show it. It is worth noting so the instrumentation reader does not treat it as a bug. It is also a Phase 25 consumer trap, because a `None` ratio looks like missing data and not a defined absence.
-**Fix:** No code change required. Add a line to the "Known limitations" section of `policy/ta-setups.md`, and consider a distinct reason code when the invalidation distance is zero.
+No bugs, regressions or security issues found in the changed code.
 
 ## Info
 
-### IN-01: `resolve_evidence` does not guarantee "exactly one object" (SYN-05)
+### IN-01: dt.date.min fallback in the live_patterns sort key
 
-**File:** `engine/ta/synth_evidence.py:297-344`
-**Issue:** The rebuilt references are keyed on kind, timeframe, name, dates and prices. Two Tier 1 zones of the same type with identical bounds, or two identical conflicts, would resolve to more than one object. This is unlikely in practice, but the docstring claim is stronger than the construction.
-**Fix:** Have the parity test assert `len(resolved) == 1` on the fixtures, which it presumably already does. Soften the docstring.
+**File:** `engine/ta/synth_evidence.py:112`
+**Issue:** `p.confirmed_on or dt.date.min` replaces the assert. It is unreachable, because the list is already filtered on `confirmed_on`. If the filter ever changed, a pattern with no confirmation date would sort last without any error. That is a silent failure, not a loud one.
+**Fix:** Optional. Make the filter and the key share one narrowed value, for example by building `(on, p)` pairs in the comprehension, so no fallback is needed.
 
-### IN-02: `_swing_invalidation` uses `type: ignore` and a loose `Sequence[str]`
+### IN-02: ZON-09 rule text is hard to parse
 
-**File:** `engine/ta/synth_zones.py:95-101`
-**Issue:** `labels` is typed `Sequence[str]` and then cast away with `# type: ignore[arg-type]`.
-**Fix:** Type it as `Sequence[SwingLabel] | None` and drop the ignore.
-
-### IN-03: `_breakout`, `_reversal` and `_pullback` take `str` for closed-vocabulary arguments
-
-**File:** `engine/ta/setups.py:81, 107, 185`
-**Issue:** `direction: str` and `side: str` forfeit the Literal checking that mypy strict would give. `live_breakout` is then called with `"breakout" if up else "breakdown"`.
-**Fix:** Use `BreakoutDirection` and `Literal["bullish", "bearish"]`.
-
-### IN-04: Production script imports `unittest.mock`
-
-**File:** `scripts/ta_tier4_report.py:21, 229`
-**Issue:** `mock.patch.object` is used to patch module parameters for the sensitivity grid. It works and restores on exit, but it couples a script to a test utility.
-**Fix:** A small context manager using `setattr` in a try/finally would be clearer. This is optional.
-
-### IN-05: `render()` formats a placeholder `""` for a missing volume threshold
-
-**File:** `engine/ta/scenarios.py:48`
-**Issue:** When `vol_ratio_min` is `None`, the placeholder is silently rendered as an empty string. The neutral and bearish templates contain no such placeholder today, so this path is dead. A future template that did use the placeholder would produce silently malformed text.
-**Fix:** Raise `ValueError` when a template needs `vol_ratio_min` and it is `None`.
+**File:** `engine/ta/synth_rules.py:27` and `policy/ta-setups.md` (ZON-09)
+**Issue:** The phrase "gives the first of no_invalidation ..., close_inside_invalidation_zone ..., and the reason of the first target zone ..." has a nested "which is the case for ..." clause in the middle. It matches the code, but a reader can mistake the range_bound and pullback remark for a separate condition. The text must stay byte-identical in both files, so any rewording needs a re-approval.
+**Fix:** If the rule is reopened, split it into an ordered list of three conditions. This is not worth a re-sign-off on its own.
 
 ---
 
-_Reviewed: 2026-10-11_
+_Reviewed: 2026-10-12_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_
 
-## Resolution
+## Resolution of the prior review (24-14, kept from the first 24-REVIEW.md; full original in git at 7b2f6d1)
+
 
 - WR-01 -> fixed in 24-12 (ZON-07 guard: projection_not_beyond_price, projection_zone_is_next_level).
 - WR-02 -> fixed in 24-11 (bar_dates_mismatch unavailable synthesis; explicit close guard; no-assert scan).

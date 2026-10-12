@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v2.0
 milestone_name: Cloud, Technical Depth & Idea Generation
 status: executing
-stopped_at: Completed 25-08-PLAN.md
-last_updated: "2026-10-12T10:14:54.994Z"
+stopped_at: Completed 25-09-PLAN.md
+last_updated: "2026-10-12T10:16:46.189Z"
 last_activity: 2026-10-12
 progress:
   total_phases: 15
   completed_phases: 12
   total_plans: 132
-  completed_plans: 129
+  completed_plans: 130
   percent: 98
 ---
 
@@ -26,7 +26,7 @@ See: .planning/PROJECT.md (updated 2026-08-05)
 ## Current Position
 
 Phase: 25 (a2-integration-with-ta-evidence) — EXECUTING
-Plan: 2 of 11
+Plan: 3 of 11
 Status: Ready to execute
 Last activity: 2026-10-12
 
@@ -124,6 +124,7 @@ Progress: [████████░░] 90%
 | Phase 25 P06 | 20min | 3 tasks | 5 files |
 | Phase 25 P07 | ~45min | 2 tasks | 1 files |
 | Phase 25 P08 | 10min | 2 tasks | 5 files |
+| Phase 25 P09 | 15m | 2 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -187,6 +188,7 @@ Recent decisions affecting current work:
 - [Phase 25]: A6: A2 calls get_technical_setup daily always; weekly/monthly only if a trigger needs it; get_technical_levels only for uncovered zones
 - [Phase 25]: D-25-05 dispatch half: post-A2 check fails closed, flags and excludes A2 from R3
 - [Phase 25]: D-25-11: pivot refresh ordering pinned; no-ingest gap flagged not fixed
+- [Phase 25]: WR-03: compute ValueError/StalePivots = data gap; catalog-build ValueError = engine defect (CATALOG-ERROR / ToolError), never data=None
 
 ### Pending Todos
 
@@ -242,8 +244,8 @@ Items acknowledged and deferred at v1.0 milestone close on 2026-09-12 (see `.pla
 
 ## Session Continuity
 
-Last session: 2026-10-12T10:14:54.989Z
-Stopped at: Completed 25-08-PLAN.md
+Last session: 2026-10-12T10:16:46.184Z
+Stopped at: Completed 25-09-PLAN.md
 Resume file: None
 
 Next action: on the Mac, diagnose/re-register `com.idxresearch.dailyengine` (RUNBOOK Phase 7 alert

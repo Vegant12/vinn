@@ -339,7 +339,7 @@ Plans:
 - [x] 25-06-PLAN.md — fail-closed post-A2 numeric-equality check in dispatch, daily_engine wiring, pivot-refresh ordering test and flagged no-ingest gap (PIPE-19, PIPE-20) [wave 4]
 - [x] 25-07-PLAN.md — latency measurement, integration run, validation sign-off, operator-run live A2 and decisions (PIPE-19..22) [wave 5, checkpoint]
 - [x] 25-08-PLAN.md — gap WR-02 + IN-01: normalised is_ta_label at every call site (schema, A4/A5 ban, TA cap, resolver zero tolerance), \Z grammar anchors (PIPE-19, PIPE-20, PIPE-22) [gap wave 1]
-- [ ] 25-09-PLAN.md — gap WR-03 + IN-03: catalog defects reported as PIPE-20 CATALOG-ERROR (verifier) and named ToolError (TA tools), data gaps unchanged; _tf ValueError, typed _zone_slot (PIPE-19, PIPE-20) [gap wave 1]
+- [x] 25-09-PLAN.md — gap WR-03 + IN-03: catalog defects reported as PIPE-20 CATALOG-ERROR (verifier) and named ToolError (TA tools), data gaps unchanged; _tf ValueError, typed _zone_slot (PIPE-19, PIPE-20) [gap wave 1]
 - [ ] 25-10-PLAN.md — gap WR-01: R3 reads only verified agent_ids; post_synthesis_check fails R3 closed if it cites an excluded analyst; tombstoning rejected (PIPE-20) [gap wave 1]
 - [ ] 25-11-PLAN.md — gap housekeeping: VALIDATION.md rows and evidenced sign-off, operator-started test Postgres on :5433 for integration run, REQUIREMENTS traceability (PIPE-19..22) [gap wave 2, checkpoint]
 
@@ -383,7 +383,7 @@ Plans:
 | 22. TA Tier 2 — Chart Patterns | 16/16 | Complete    | 2026-10-08 |
 | 23. TA Tier 3 — Confirmation Signals | 16/16 | Complete   | 2026-10-10 |
 | 24. TA Tier 4 — Setup Synthesis | 15/15 | Complete    | 2026-10-12 |
-| 25. A2 Integration with TA Evidence | 8/11 | In Progress|  |
+| 25. A2 Integration with TA Evidence | 9/11 | In Progress|  |
 | 26. Mobile & Push Delivery | 0/TBD | Not started | - |
 | 27. Weekly Digest & Screener | 0/TBD | Not started | - |
 

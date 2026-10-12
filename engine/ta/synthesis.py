@@ -29,7 +29,10 @@ def synthesize(
             unavailable_scenarios("no_daily_evidence"), unavailable_components(),
         )
     if not bar_dates_match(daily, bar_dates):
-        raise ValueError("SYN-01: bar_dates must end at the daily as-of bar")
+        return SynthesisSet(  # SYN-01: degrade, never discard the Tier 1-3 evidence
+            "daily", "unavailable", "bar_dates_mismatch", (),
+            unavailable_scenarios("bar_dates_mismatch"), unavailable_components(),
+        )
     acts = activations(daily, bar_dates)
     built = tuple(_setup(i == 0, a, daily, alignment) for i, a in enumerate(acts))
     return SynthesisSet(

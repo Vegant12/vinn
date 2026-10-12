@@ -32,16 +32,46 @@ REPO = Path(__file__).resolve().parents[2]
 DEEP_STEP = 50
 
 
-def test_syn01_empty_daily_is_unavailable_and_bar_dates_mismatch_raises() -> None:
-    """SYN-01: no closed daily bar gives an unavailable set; mismatched bar_dates raise."""
+def test_syn01_empty_daily_and_bar_dates_mismatch_are_unavailable() -> None:
+    """SYN-01: no closed daily bar or mismatched bar_dates give an unavailable set, no raise."""
     s = synthesize(mk_timeframes(mk_empty("daily")), mk_alignment(), bar_dates=())
     assert s.status == "unavailable" and s.reason == "no_daily_evidence"
     assert s.setups == ()
     assert len(s.scenarios) == 3 and all(x.status == "unavailable" for x in s.scenarios)
     assert len(s.components) == 8 and all(c.reading == "unavailable" for c in s.components)
     c = SETUP_CASES["bullish_breakout"]()
-    with pytest.raises(ValueError, match="SYN-01"):
-        synthesize(c.timeframes, c.alignment, bar_dates=c.bar_dates[:-1])
+    for dates in (c.bar_dates[:-1], ()):
+        m = synthesize(c.timeframes, c.alignment, bar_dates=dates)
+        assert m.status == "unavailable" and m.reason == "bar_dates_mismatch"
+        assert m.setups == ()
+        assert len(m.scenarios) == 3
+        assert all(
+            x.status == "unavailable" and x.reason == "bar_dates_mismatch" for x in m.scenarios
+        )
+        assert len(m.components) == 8 and all(x.reading == "unavailable" for x in m.components)
+
+
+def bare_asserts(source: str, path: str) -> list[str]:
+    return [f"{path}:{n.lineno}" for n in ast.walk(ast.parse(source)) if isinstance(n, ast.Assert)]
+
+
+TIER4_MODULES = (
+    "synth_evidence", "synth_zones", "setups", "scenarios", "components", "synthesis",
+)
+
+
+def test_tier4_modules_have_no_bare_assert() -> None:
+    """SYN-01: Tier 4 modules guard explicitly, never with assert (python -O strips it)."""
+    found: list[str] = []
+    for m in TIER4_MODULES:
+        p = REPO / "engine" / "ta" / f"{m}.py"
+        found += bare_asserts(p.read_text(), str(p.relative_to(REPO)))
+    assert found == []
+
+
+def test_bare_assert_scanner_bites() -> None:
+    """SYN-01: the scanner flags a planted assert."""
+    assert bare_asserts("assert x", "planted.py") == ["planted.py:1"]
 
 
 @pytest.mark.parametrize("t", SETUP_TYPES)

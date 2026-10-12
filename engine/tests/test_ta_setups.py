@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ast
+import dataclasses
 import datetime as dt
 from collections.abc import Callable
 from decimal import Decimal
@@ -497,3 +498,10 @@ def test_setups_source_has_no_verdict_offenders() -> None:
     """CFL-01: no function in setups.py reads conflicts and returns a directional type."""
     text = Path("engine/ta/setups.py").read_text("utf-8")
     assert verdict_offenders(text, "engine/ta/setups.py") == []
+
+
+def test_syn01_activations_without_close_report_nothing() -> None:
+    """SYN-01: a daily timeframe with no close activates no setup (explicit guard)."""
+    c = SETUP_CASES["bullish_breakout"]()
+    daily = dataclasses.replace(c.timeframes[0], close=None)
+    assert activations(daily, c.bar_dates) == ()

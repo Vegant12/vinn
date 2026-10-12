@@ -726,12 +726,17 @@ ReasonCode = Literal[
     "no_daily_evidence", "insufficient_trend_data", "no_resistance_zone", "no_support_zone",
     "no_range_zones", "not_defined_for_setup", "no_invalidation", "no_zone_at_level",
     "no_qualifying_swing", "no_zone_beyond_price", "no_zone_at_projection",
+    "bar_dates_mismatch",
 ]
 REASON_CODES: Final[tuple[ReasonCode, ...]] = (
     "no_daily_evidence", "insufficient_trend_data", "no_resistance_zone", "no_support_zone",
     "no_range_zones", "not_defined_for_setup", "no_invalidation", "no_zone_at_level",
     "no_qualifying_swing", "no_zone_beyond_price", "no_zone_at_projection",
+    "bar_dates_mismatch",
 )
+SYNTHESIS_UNAVAILABLE_REASONS: Final[tuple[ReasonCode, ...]] = (
+    "no_daily_evidence", "bar_dates_mismatch",
+)  # SYN-01
 
 EvidenceKind = Literal[
     "trend", "structure_event", "swing", "zone", "breakout", "breakout_volume", "trend_volume",
@@ -1038,10 +1043,10 @@ class SynthesisSet:
             if self.reason is not None:
                 raise ValueError("SYN-01: an available synthesis has no reason")
         elif (
-            self.reason != "no_daily_evidence"
+            self.reason not in SYNTHESIS_UNAVAILABLE_REASONS
             or self.setups
             or any(
-                s.status != "unavailable" or s.reason != "no_daily_evidence"
+                s.status != "unavailable" or s.reason != self.reason
                 for s in self.scenarios
             )
             or any(c.reading != "unavailable" for c in self.components)

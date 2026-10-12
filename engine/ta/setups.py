@@ -60,7 +60,8 @@ def activations(
     daily: TimeframeEvidence, bar_dates: Sequence[dt.date]
 ) -> tuple[Activation, ...]:
     """All active setups, at most one per type, in SETUP_TYPES order."""
-    assert daily.close is not None
+    if daily.close is None:  # SYN-01: no close, no setup (explicit; survives python -O)
+        return ()
     found: list[Activation | None] = [
         _breakout(daily, bar_dates, "breakout"),
         _breakout(daily, bar_dates, "breakdown"),

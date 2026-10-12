@@ -109,8 +109,8 @@ def live_patterns(
     ]
 
     def key(p: PatternEvent) -> tuple[int, int]:
-        assert p.confirmed_on is not None
-        return (-p.confirmed_on.toordinal(), PATTERN_FAMILIES.index(p.candidate.family))
+        on = p.confirmed_on or dt.date.min  # SYN-03: filtered above; explicit, survives python -O
+        return (-on.toordinal(), PATTERN_FAMILIES.index(p.candidate.family))
 
     return tuple(sorted(out, key=key))
 

@@ -577,6 +577,22 @@ def test_component_invariants() -> None:
         T.EvidenceComponent("momentum", "listed", ())
 
 
+def test_syn01_bar_dates_mismatch_unavailable_invariant() -> None:
+    """SYN-01: bar_dates_mismatch is an accepted unavailable reason; scenarios must carry it."""
+    ok = _synth(
+        reason="bar_dates_mismatch",
+        scenarios=tuple(_scn(s, "bar_dates_mismatch") for s in T.SYNTH_SIDES),
+    )
+    assert ok.reason == "bar_dates_mismatch"
+    with pytest.raises(ValueError, match="^SYN-01"):
+        _synth(reason="bar_dates_mismatch")
+    with pytest.raises(ValueError, match="^SYN-01"):
+        _synth(
+            reason="no_zone_beyond_price",
+            scenarios=tuple(_scn(s, "no_zone_beyond_price") for s in T.SYNTH_SIDES),
+        )
+
+
 def test_synthesis_set_invariants() -> None:
     """SCN-01 / CMP-01 / SET-08 / SYN-01: ordering, primary and unavailable-state invariants."""
     with pytest.raises(ValueError, match="^SCN-01"):

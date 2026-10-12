@@ -33,7 +33,7 @@ Rule IDs are stable. `engine/ta/synth_rules.py` and `engine/ta/synth_params.py` 
 - **ZON-04**: When the invalidation zone is unavailable the setup is still reported, its entry zone is unavailable, and every target zone is unavailable with reason no_invalidation.
 - **ZON-05**: An entry zone is available only for a pullback setup and is the zone that activated it (a contested zone, the nearest support or resistance zone, or the retested trigger band); every other setup's entry zone is unavailable with reason not_defined_for_setup.
 - **ZON-06**: The first target zone (next_level) is the nearest reported daily zone wholly above the close, by lowest price_low, for a bullish side and wholly below it, by highest price_high, for a bearish side; it is unavailable with reason no_zone_beyond_price when none exists and with reason not_defined_for_setup for a neutral side.
-- **ZON-07**: When a setup cites a live confirmed pattern on its side, a second target zone (measured_move) is the zone, resolved by ZON-02, containing the most recently confirmed such pattern's breakout or neckline level price on its confirmed side plus the pattern height for an up side or minus it for a down side; no other setup has a second target zone.
+- **ZON-07**: When a setup cites a live confirmed pattern on its side, a second target zone (measured_move) is the zone, resolved by ZON-02, containing the most recently confirmed such pattern's breakout or neckline level price on its confirmed side plus the pattern height for an up side or minus it for a down side; it is unavailable with reason projection_not_beyond_price when that zone does not lie wholly above the close for an up side or wholly below it for a down side, and with reason projection_zone_is_next_level when it is the next_level zone; no other setup has a second target zone.
 - **ZON-08**: Every available zone carries distance_pct and distance_atr, the signed distance from the as-of close to its nearest edge, positive above, negative below and zero when the close lies within it, in percent and in ATR14 units as in ZONE-07, quantised to RATIO_QUANT_DP places, with distance_atr unavailable when ATR14 is unavailable or zero.
 - **ZON-09**: zone_distance_ratio is the absolute distance_pct of the first available target zone divided by the absolute distance_pct of the invalidation zone, quantised to RATIO_QUANT_DP places, and unavailable when either zone is unavailable or the invalidation distance is zero; it is a descriptive ratio of zone distances only and never an input to sizing, orders, ratings or any other output.
 
@@ -108,6 +108,7 @@ Reused parameters, read at call time from their own files and never redefined: `
 - Pullback proximity and support_resistance reuse MTF_NEAR_ATR, so changing that Tier 1 parameter moves Tier 4 output.
 - Momentum readings restate the CFL-07 definitions from MomentumState fields and add no calculation.
 - Firing rates are measured on the committed fixtures only (24-TIER4-MEASUREMENTS.md).
+- A measured_move zone that price has already reached, or that is the next_level zone, is reported unavailable (projection_not_beyond_price, projection_zone_is_next_level), so measured_move is available less often from TA_ENGINE_VER 1.6.0 (ZON-07, review WR-01).
 
 ## Out of scope
 

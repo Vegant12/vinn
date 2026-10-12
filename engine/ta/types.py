@@ -726,13 +726,13 @@ ReasonCode = Literal[
     "no_daily_evidence", "insufficient_trend_data", "no_resistance_zone", "no_support_zone",
     "no_range_zones", "not_defined_for_setup", "no_invalidation", "no_zone_at_level",
     "no_qualifying_swing", "no_zone_beyond_price", "no_zone_at_projection",
-    "bar_dates_mismatch",
+    "bar_dates_mismatch", "projection_not_beyond_price", "projection_zone_is_next_level",
 ]
 REASON_CODES: Final[tuple[ReasonCode, ...]] = (
     "no_daily_evidence", "insufficient_trend_data", "no_resistance_zone", "no_support_zone",
     "no_range_zones", "not_defined_for_setup", "no_invalidation", "no_zone_at_level",
     "no_qualifying_swing", "no_zone_beyond_price", "no_zone_at_projection",
-    "bar_dates_mismatch",
+    "bar_dates_mismatch", "projection_not_beyond_price", "projection_zone_is_next_level",
 )
 SYNTHESIS_UNAVAILABLE_REASONS: Final[tuple[ReasonCode, ...]] = (
     "no_daily_evidence", "bar_dates_mismatch",

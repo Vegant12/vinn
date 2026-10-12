@@ -202,7 +202,14 @@ def target_zones(
                 if z is None:
                     out.append(_unavailable(role, "measured_move", "no_zone_at_projection"))
                 else:
-                    out.append(_from_zone(role, "measured_move", z, daily))
+                    close = _close(daily)
+                    beyond = z.price_low > close if side == "up" else z.price_high < close  # ZON-07
+                    if not beyond:
+                        out.append(_unavailable(role, "measured_move", "projection_not_beyond_price"))
+                    elif out[0].status == "available" and out[0].refs == (zone_ref(z),):  # ZON-07
+                        out.append(_unavailable(role, "measured_move", "projection_zone_is_next_level"))
+                    else:
+                        out.append(_from_zone(role, "measured_move", z, daily))
     return tuple(out)
 
 

@@ -197,7 +197,7 @@ def test_target_measured_move() -> None:
         invalidation_price=1100, height=100,
     )
     dz = _z(890, 910)
-    d3 = _daily(zones=[dz])
+    d3 = _daily(zones=[_z(940, 960), dz])
     act3 = _act(
         "bearish_breakdown", "bearish", d3, trigger=_trig("breakdown", 1010, 1030), pattern=pd
     )
@@ -205,6 +205,46 @@ def test_target_measured_move() -> None:
     assert tz3[1].refs == (zone_ref(dz),)
     act4 = _act("bullish_breakout", "bullish", d, trigger=_trig())
     assert len(target_zones(act4, d, invalidation_zone(act4, d))) == 1
+
+
+def test_zon07_measured_move_lies_beyond_close_and_differs_from_next_level() -> None:
+    """ZON-07: measured_move is wholly beyond the close and is not the next_level zone."""
+    # up pattern, projection zone wholly below the close
+    pb = mk_pattern(
+        "double_bottom", confirmed_on=D0, trigger_price=850, invalidation_price=800, height=100
+    )
+    d = _daily(zones=[_z(940, 960), _z(1050, 1080)])
+    act = _act("bullish_breakout", "bullish", d, trigger=_trig(), pattern=pb)
+    tz = target_zones(act, d, invalidation_zone(act, d))
+    assert tz[1].status == "unavailable" and tz[1].reason == "projection_not_beyond_price"
+    # up pattern, projection zone straddles the close
+    d = _daily(zones=[_z(1050, 1060), _z(990, 1110)])
+    act = _act("bullish_breakout", "bullish", d, trigger=_trig(), pattern=_pattern())
+    tz = target_zones(act, d, invalidation_zone(act, d))
+    assert tz[1].reason == "projection_not_beyond_price"
+    # up pattern, projection zone is the next_level zone
+    only = _z(1050, 1150)
+    d = _daily(zones=[only])
+    act = _act("bullish_breakout", "bullish", d, trigger=_trig(), pattern=_pattern())
+    tz = target_zones(act, d, invalidation_zone(act, d))
+    assert tz[0].status == "available" and tz[0].refs == (zone_ref(only),)
+    assert tz[1].reason == "projection_zone_is_next_level"
+    # down pattern mirror
+    pd = mk_pattern(
+        "double_top", confirmed_on=D0, side="down", trigger_price=1000,
+        invalidation_price=1100, height=100,
+    )
+    trig = _trig("breakdown", 1010, 1030)
+    dz = _z(890, 910)
+    d = _daily(zones=[dz])
+    act = _act("bearish_breakdown", "bearish", d, trigger=trig, pattern=pd)
+    assert target_zones(act, d, invalidation_zone(act, d))[1].reason == (
+        "projection_zone_is_next_level"
+    )
+    d = _daily(zones=[_z(940, 960), dz])
+    act = _act("bearish_breakdown", "bearish", d, trigger=trig, pattern=pd)
+    tz = target_zones(act, d, invalidation_zone(act, d))
+    assert tz[1].status == "available" and tz[1].refs == (zone_ref(dz),)
 
 
 def test_targets_no_invalidation() -> None:

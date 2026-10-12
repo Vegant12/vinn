@@ -15,6 +15,7 @@ from __future__ import annotations
 import contextlib
 import datetime as dt
 import importlib.util
+import inspect
 import sys
 from collections.abc import Generator
 from pathlib import Path
@@ -399,3 +400,13 @@ def test_data_step_adjust_propagates_dead_run_log(monkeypatch: pytest.MonkeyPatc
     ctx = _ctx()
     with pytest.raises(ConnectionError):
         de._data_step_adjust(ctx)
+
+
+def test_ta_pivots_refreshed_before_llm_dispatch() -> None:
+    """Phase 25 / D-25-11 (RESEARCH Open Question 2). A2's get_technical_setup raises StalePivotsError -> data=None
+    unless ta_pivots is current for the run date. The scheduled run refreshes it: DATA_STEPS ends with ta_pivots
+    and run_date executes DATA_STEPS before the llm-analysis step. NOT covered (flagged, not fixed): when ingest is
+    off (--no-ingest, --dry-run, historical or multi-date runs) pivots are not refreshed and A2 records a DEGRADED gap."""
+    assert de.DATA_STEPS[-1][0] == "ta_pivots"
+    src = inspect.getsource(de.run_date)
+    assert src.index("in DATA_STEPS") < src.index("_llm_analysis_step(")

@@ -1,66 +1,79 @@
 ---
 phase: 25-a2-integration-with-ta-evidence
 verified: 2026-10-12T00:00:00Z
-status: human_needed
-score: 4/4 must-haves verified (DB-backed integration tests unrun)
+status: passed
+score: 4/4 must-haves verified
 overrides_applied: 0
-human_verification:
-  - test: "Start local Postgres on 127.0.0.1:5433 and run `uv run pytest engine/tests/test_technical_tools.py engine/tests/test_ta_evidence_check.py engine/tests/test_ta_evidence.py --run-integration`"
-    expected: "All integration tests pass (live-recompute verifier, technical tool DB paths)"
-    why_human: "Test DB was down; these tests never ran. The only live evidence is the one BBCA A2 run."
-  - test: "Optional: A2 runs on 2-3 more tickers (manual-only row in 25-VALIDATION.md)"
-    expected: "No false PIPE-22 rejects; verify_ta_findings_live returns []"
-    why_human: "Cap calibration rests on one run (first write was rejected at 44 > 40 findings, then accepted at 39)."
+re_verification:
+  previous_status: human_needed
+  previous_score: 4/4
+  gaps_closed:
+    - "DB-backed integration tests unrun (now run against Postgres :5433, green)"
+    - "Snapshot 'failed' tally ambiguity (explained by design, same pattern in test_indicators and test_ta_engine_ver)"
+    - "Review WR-01 / WR-02 / WR-03 (closed by 25-10 / 25-08 / 25-09, confirmed in code)"
+    - "REQUIREMENTS.md traceability row now Complete"
+  gaps_remaining: []
+  regressions: []
 ---
 
 # Phase 25: A2 Integration with TA Evidence - Verification Report
 
-**Phase Goal:** A2 consumes the new TA evidence through bundled MCP tools and remains structurally evidence-tier only.
-**Status:** human_needed. All four success criteria are met in code and unit tests. DB-backed integration tests are unrun.
-**Re-verification:** No
+**Phase Goal:** A2 consumes the new TA evidence through bundled MCP tools and remains structurally evidence-tier only, validating the TA engine against real daily use.
+**Status:** passed
+**Re-verification:** Yes, after gap closure (25-08..25-11)
 
 ## Observable Truths
 
 | # | Truth (ROADMAP SC) | Status | Evidence |
 |---|---|---|---|
-| 1 | A2 reaches TA evidence via get_technical_setup/levels, call order preserved | VERIFIED | `mcp_servers/idx_data/tools/technical.py` exists. `.claude/agents/a2.md` tools line grants both tools. Call-order text keeps get_indicators, then get_technical_setup, then get_flags, then get_index. Agent-definition and technical-tool unit tests pass (run by me, green). |
-| 2 | Citation check extends by numeric equality | VERIFIED | `engine/analysis/ta_evidence_check.py` and `engine/ta/catalog.py` exist. The exact-Decimal verifier is wired into dispatch via `post_analyst_check=_a2_ta_check(...)` at scripts/daily_engine.py:755, fail closed. Real BBCA run: `verify_ta_findings_live` returned `[]`. The live-DB integration path is unrun. |
-| 3 | A2 cannot emit BUY/SELL/HOLD or valuation language | VERIFIED | The PIPE-21 drift guard is in `engine/schema/analysis_artifact.py`. Parity tests are in test_a2_ta_discipline and test_agent_definitions. `test_only_a2_holds_technical_tools` passes. |
-| 4 | Length and hedge bounded, tested against synthetic violations | VERIFIED | Caps A2_NARRATIVE_MAX 2500, A2_FINDINGS_MAX 40, A2_TA_FINDINGS_MAX 24, A2_HEDGE_MAX 3 are enforced in the schema. Certainty-word and status-inflation rules are in place. The real run triggered the findings cap (44 > 40) as designed. |
+| 1 | A2 reaches TA evidence via get_technical_setup/levels, order and evidence-only contract preserved | VERIFIED | Tools in `mcp_servers/idx_data/tools/technical.py`; a2.md grant and call order covered by test_agent_definitions (passing). CATALOG-ERROR is now a named ToolError (technical.py:42), data gaps unchanged. |
+| 2 | Citation check extends by numeric equality | VERIFIED | `engine/analysis/ta_evidence_check.py` exact-Decimal verifier wired as dispatch post_analyst_check; zero tolerance in `citation_resolver.py:186` using normalised `is_ta_label(_collapse(label))`. Live-DB integration path now run and green. Real BBCA A2 run (0b770f4) gave `verify_ta_findings_live == []`. |
+| 3 | A2 cannot emit BUY/SELL/HOLD or valuation language | VERIFIED | PIPE-21 drift guard in `analysis_artifact.py`; test_a2_ta_discipline and test_agent_definitions pass. |
+| 4 | Length and hedge bounded, tested against synthetic violations | VERIFIED | A2_* caps enforced in schema; discipline tests pass; the real run tripped the findings cap as designed. |
 
-Score: 4/4. I re-ran the phase test files (catalog, a2_ta_discipline, technical_tools, ta_evidence_check, agent_definitions, daily_pipeline_steps, dispatch). All passed with 2 skips (integration).
+Score: 4/4.
+
+## Previous human-verification items
+
+| Item | Status | Evidence |
+|---|---|---|
+| Run integration tests with Postgres on :5433 | RESOLVED | idx-postgres container up (healthy). I re-ran with `--run-integration`: test_ta_evidence_check, test_ta_evidence, test_technical_tools, test_ta_catalog, test_a2_ta_discipline, test_dispatch, test_agent_definitions, test_ta_engine_ver gave 245 passed. test_daily_pipeline_steps, test_daily_engine, test_indicators gave 119 passed. 0 failures. Caller's 135+62 full-suite run is consistent. |
+| Optional: A2 runs on 2-3 more tickers | ACCEPTED / not blocking | Manual-only row; operator signed off D-25-05/07/08/11. Cap calibration rests on one real BBCA run. Informational. |
+| Snapshot "failed" tally (prior doc item) | RESOLVED (by design) | `test_indicators.py::test_formula_change_without_version_bump_is_caught` has the same documented pattern as test_ta_engine_ver: `tampered != snapshot` makes syrupy tally "1 snapshot failed" while the test passes. Observed: 1 failed tally per file, all tests pass, exit 0. Not a regression. |
+
+## Review warnings closure (confirmed in code)
+
+| Finding | Status | Evidence |
+|---|---|---|
+| WR-02 TA-label bypass | CLOSED | `finding_grammar.is_ta_label` does whitespace-collapse + casefold; used at schema (262, 312), verifier (34), resolver (186). Grammar regexes anchored with `\Z`. |
+| WR-03 masked ValueErrors | CLOSED | `ta_evidence_check.py` emits "PIPE-20 CATALOG-ERROR" separately from stale/no-bars (lines 59, 94); tools raise named ToolError. |
+| WR-01 R3 reads unverified A2 | CLOSED | `dispatch.py:181` pins R3 to `agent_ids=[verified]`; `post_synthesis_check` (dispatch.py:400) fails closed, exceptions included; `daily_engine._r3_citation_audit` reads R3 at HEAD and flags citations to excluded analysts; wired at daily_engine.py:782 with tests (test_daily_engine.py 957, 1276, 1283). dispatch.py still writes no file and runs no git (docstring, only `claude -p` subprocess). |
 
 ## Requirements Coverage
 
-| Req | Plans | Status |
-|---|---|---|
-| PIPE-19 | 25-01, 03, 05, 06, 07 | SATISFIED |
-| PIPE-20 | 25-01, 02, 04, 06, 07 | SATISFIED (live-DB path unrun) |
-| PIPE-21 | 25-02, 03, 05, 07 | SATISFIED |
-| PIPE-22 | 25-02, 05, 07 | SATISFIED |
+| Req | Status |
+|---|---|
+| PIPE-19 | SATISFIED |
+| PIPE-20 | SATISFIED (R3 backstop added; live-DB path green) |
+| PIPE-21 | SATISFIED |
+| PIPE-22 | SATISFIED |
 
-All four IDs are claimed by plans and defined in REQUIREMENTS.md. No orphaned requirements. The REQUIREMENTS.md checkboxes are ticked, but the traceability table at line 180 still reads `PIPE-19..22 | Phase 25 | Pending`. That is a doc inconsistency, not a code gap.
+No orphaned requirements. REQUIREMENTS.md line 180 now reads `Complete`.
 
-## Snapshot failures ("2 snapshots failed")
+## Accepted limits (not gaps)
 
-- The failures are in `test_indicators.py` (1) and `test_ta_engine_ver.py` (1).
-- They reproduce identically at commit b235855 (the phase 24-12 commit, before phase 25): "2 snapshots failed. 11 passed".
-- Phase 25 touched only new files under engine/ta (catalog.py, finding_grammar.py). It touched no existing compute code or .ambr file.
-- The affected modules contain many integration tests skipped without `--run-integration`, so the failed snapshots are most likely snapshot assertions in skipped or DB-dependent tests. I did not isolate the exact snapshot names (`--snapshot-details` printed nothing extra).
-- Conclusion: pre-existing and not caused by phase 25. A real snapshot drift in the TA engine is not ruled out until the integration tests run. The sampled run did not show it either way. Recommend rerunning with the DB up.
+- T-25-51: uncited prose reuse of an excluded A2 artifact by R3 is undetectable. Documented and accepted.
+- D-25-08: narrative-number equality is not adopted. Only structured TA findings are equality-checked.
+- ruff/mypy baseline not diffed (per 25-VALIDATION.md). ETL staleness seen in the live run is not a phase defect.
+- Cap calibration is based on one real run.
 
-## Anti-patterns and quality gates
+## Anti-patterns
 
-- ruff has 17 errors and mypy 432 errors. Neither was diffed against baseline, per 25-VALIDATION.md. The "mypy +2 in test files" claim was not independently verified by me. The Warning is that the Phase 25 sign-off in 25-VALIDATION.md is incomplete: its Sign-Off checklist boxes are all unticked even though the frontmatter says `nyquist_compliant: true`.
-- Data gaps seen in the live run (missing 2026-09-09 BBCA bar, get_index stamped 2026-09-17, empty get_triggers) are ETL issues, not phase defects. OHLCV is about 1 month stale.
-- Operator decisions D-25-05/07/08/11 are recorded. D-25-08 means the narrative-number rule is not adopted: numbers in narrative prose are not equality-checked, only structured TA findings. This is an accepted limitation against SC2.
+None blocking found in the reviewed paths.
 
-## Gaps
+## Human Verification Required
 
-No blocking gaps. Residual risks:
-1. Integration tests unrun (human item 1).
-2. Cap calibration rests on a single real run.
-3. The 25-VALIDATION.md checklist is unticked, and the REQUIREMENTS.md traceability table is still "Pending".
-4. The ruff/mypy baseline was not compared.
+None.
 
+_Verified: 2026-10-12_
 _Verifier: Claude (gsd-verifier)_

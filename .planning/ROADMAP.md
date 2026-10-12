@@ -441,7 +441,7 @@ Plans:
 | 22. TA Tier 2 — Chart Patterns | 16/16 | Complete    | 2026-10-08 |
 | 23. TA Tier 3 — Confirmation Signals | 16/16 | Complete   | 2026-10-10 |
 | 24. TA Tier 4 — Setup Synthesis | 15/15 | Complete    | 2026-10-12 |
-| 25. A2 Integration with TA Evidence | 11/11 | Complete   | 2026-10-12 |
+| 25. A2 Integration with TA Evidence | 11/11 | Complete    | 2026-10-12 |
 | 26. Mobile & Push Delivery | 0/TBD | Not started | - |
 | 27. Weekly Digest & Screener | 0/TBD | Not started | - |
 

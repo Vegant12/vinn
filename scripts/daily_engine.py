@@ -405,6 +405,32 @@ def _a2_ta_check(
     return check
 
 
+def _r3_citation_audit(
+    repo_root: Path,
+) -> Callable[[str, dt.date, tuple[str, ...]], tuple[str, ...]]:
+    """Phase 25 gap WR-01 (D-25-05 backstop). After R3 commits, prove it cited only analysts
+    that passed today's dispatch-time checks. Read-only; imports are lazy so the quiet-day
+    brief path imports nothing extra."""
+
+    def check(ticker: str, day: dt.date, citable: tuple[str, ...]) -> tuple[str, ...]:
+        from engine.analysis.artifact_io import artifact_rel_path, parse_artifact
+
+        rel = artifact_rel_path(ticker=ticker, date=day, agent_id="R3")
+        raw = _journal_backend(repo_root).read_file(rel, at="HEAD")
+        if raw is None:
+            return ()
+        art = parse_artifact(raw.decode("utf-8"))
+        excluded = sorted({c.agent_id for c in art.citations} - set(citable))
+        if not excluded:
+            return ()
+        return (
+            f"PIPE-20 R3 cited excluded analyst(s) {excluded}: only {sorted(citable)} passed "
+            f"today's dispatch-time checks; HEAD:{rel} rests on unverified evidence",
+        )
+
+    return check
+
+
 def _file_changes(repo_root: Path, rel_paths: Sequence[str]) -> list[FileChange]:
     """Bytes as they stand on disk right now -- callers write their files first (a refused commit
     must still leave the run recorded on disk), then hand the same bytes to the backend."""
@@ -753,6 +779,7 @@ def _llm_analysis_step(
         plan, repo_root=repo_root, ceilings=ceilings,
         triggers_by_ticker=triggers_by_ticker, cooling_off=cooling,
         post_analyst_check=_a2_ta_check(conn, repo_root),
+        post_synthesis_check=_r3_citation_audit(repo_root),
     )
     return outcome, stats, gate_errors + list(outcome.errors)
 
@@ -1072,7 +1099,10 @@ def run_date(
     scorecard_md = step(
         "scorecard",
         lambda: render_scorecard(
-            compute_scorecard(rows=ledger_rows, scale=store.load_conviction_scale(repo_root / store.CONVICTION_SCALE_PATH)),
+            compute_scorecard(
+                rows=ledger_rows,
+                scale=store.load_conviction_scale(repo_root / store.CONVICTION_SCALE_PATH),
+            ),
             generated_at=resolved_generated_at,
         ),
     ) or ""

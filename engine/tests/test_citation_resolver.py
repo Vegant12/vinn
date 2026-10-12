@@ -452,6 +452,35 @@ def test_ta_citation_zero_tolerance() -> None:
     assert _ta_resolve("6218.751") is CitationStatus.MISMATCH
 
 
+def _ta_resolve_label(cit_label: str, cited: str) -> CitationStatus:
+    a2 = _artifact(
+        "A2",
+        [
+            Finding(
+                label=_TA_LABEL,
+                value="6218.7500",
+                as_of=dt.date(2026, 8, 25),
+                source="computed:ta_engine@1.6.0",
+            )
+        ],
+    )
+    cit = Citation(agent_id="A2", label=cit_label, value=cited)
+    return resolve_citations([cit], artifacts={"A2": a2}).results[0].status
+
+
+def test_ta_citation_padded_label_zero_tolerance() -> None:
+    assert _ta_resolve_label(" " + _TA_LABEL, "6218.751") is CitationStatus.MISMATCH
+
+
+def test_ta_citation_double_space_label_zero_tolerance() -> None:
+    label = "TA daily  pattern pennant 2026-07-13 breakout up"
+    assert _ta_resolve_label(label, "6218.751") is CitationStatus.MISMATCH
+
+
+def test_ta_citation_padded_label_formatting_ok() -> None:
+    assert _ta_resolve_label(" " + _TA_LABEL, "6,218.75") is CitationStatus.OK
+
+
 def test_non_ta_citation_keeps_default_tolerance() -> None:
     a2 = _artifact(
         "A2", [Finding(label="close", value="8000000", as_of=dt.date(2026, 8, 25), source="x")]

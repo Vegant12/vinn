@@ -365,3 +365,18 @@ def test_grammar_rejects_trailing_newline() -> None:
         assert TA_SCALAR_VALUE_RE.match(bad) is None
     for good in ("6,218.75", "2026-07-31", "bullish"):
         assert TA_SCALAR_VALUE_RE.match(good) is not None
+
+
+@pytest.mark.parametrize(
+    "label",
+    [" TA daily close", "ta daily close", "Ta daily close", "TA\tdaily close",
+     "TA  daily close", "TA daily close "],
+)
+def test_near_miss_ta_labels_refused_for_a2(label: str) -> None:
+    _refused("PIPE-20", findings=[_ta(label, "1")])
+
+
+@pytest.mark.parametrize("agent", ["A4", "A5"])
+@pytest.mark.parametrize("label", [" TA daily close", "ta daily close"])
+def test_near_miss_ta_labels_refused_for_a4_a5(agent: str, label: str) -> None:
+    _refused("PIPE-19", agent_id=agent, findings=[_ta(label, "1")])

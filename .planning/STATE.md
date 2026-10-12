@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v2.0
 milestone_name: Cloud, Technical Depth & Idea Generation
 status: executing
-stopped_at: Completed 25-04-PLAN.md
-last_updated: "2026-10-12T07:52:02.291Z"
+stopped_at: Completed 25-05-PLAN.md
+last_updated: "2026-10-12T07:52:56.783Z"
 last_activity: 2026-10-12
 progress:
   total_phases: 15
   completed_phases: 12
   total_plans: 128
-  completed_plans: 125
+  completed_plans: 126
   percent: 98
 ---
 
@@ -26,7 +26,7 @@ See: .planning/PROJECT.md (updated 2026-08-05)
 ## Current Position
 
 Phase: 25 (a2-integration-with-ta-evidence) — EXECUTING
-Plan: 5 of 7
+Plan: 6 of 7
 Status: Ready to execute
 Last activity: 2026-10-12
 
@@ -181,6 +181,7 @@ Recent decisions affecting current work:
 - [Phase 25]: D-25-01: TA evidence computed on demand in idx-data tools, nothing persisted
 - [Phase 25]: D-25-02: stale/no-data TA maps to explicit null-envelope gap, never raises
 - [Phase 25]: D-25-04: TA numeric equality exact Decimal; zero tolerance for TA citations
+- [Phase 25]: A6: A2 calls get_technical_setup daily always; weekly/monthly only if a trigger needs it; get_technical_levels only for uncovered zones
 
 ### Pending Todos
 
@@ -236,8 +237,8 @@ Items acknowledged and deferred at v1.0 milestone close on 2026-09-12 (see `.pla
 
 ## Session Continuity
 
-Last session: 2026-10-12T07:52:02.287Z
-Stopped at: Completed 25-04-PLAN.md
+Last session: 2026-10-12T07:52:56.777Z
+Stopped at: Completed 25-05-PLAN.md
 Resume file: None
 
 Next action: on the Mac, diagnose/re-register `com.idxresearch.dailyengine` (RUNBOOK Phase 7 alert

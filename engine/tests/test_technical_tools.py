@@ -140,9 +140,10 @@ def test_catalog_defect_is_loud_not_a_gap(
         raise ValueError("PIPE-20: catalog label 'TA daily x' breaks TA_LABEL_RE")
 
     monkeypatch.setattr(f"{TECH}.{target}", broken)
-    with caplog.at_level(logging.ERROR, logger=TECH):
-        with pytest.raises(ToolError, match="PIPE-20 CATALOG-ERROR"):
-            call_tool(offline_server, tool, ticker="BBCA")
+    with caplog.at_level(logging.ERROR, logger=TECH), pytest.raises(
+        ToolError, match="PIPE-20 CATALOG-ERROR"
+    ):
+        call_tool(offline_server, tool, ticker="BBCA")
     assert any(
         r.levelno == logging.ERROR and "PIPE-20 CATALOG-ERROR" in r.getMessage()
         for r in caplog.records

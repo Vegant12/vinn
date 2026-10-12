@@ -6,7 +6,8 @@ Two bundled, bounded, read-only tools that hand A2 the TA engine's evidence as c
   persisted (follows D-21-01).
 - D-25-02: stale pivots, no bars, or an as_of outside the trading calendar yield an explicit
   gap `Envelope(as_of=None, source=SRC_TA, data=None)`; the tool never raises for a data
-  condition.
+  condition. A ValueError while building catalog rows is an engine defect, not a data
+  condition: logged at ERROR and raised as ToolError('PIPE-20 CATALOG-ERROR: ...') (WR-03).
 - D-25-03: rows come only from engine.ta.catalog. Every value is a closed-vocabulary token,
   number or ISO date -- no free text, so no prompt-injection surface.
 
@@ -20,6 +21,7 @@ import logging
 from typing import Literal
 
 from fastmcp import Context, FastMCP
+from fastmcp.exceptions import ToolError
 from pydantic import BaseModel, ConfigDict
 
 from engine.ta.catalog import LEVELS_ZONES_PER_SIDE, CatalogRow, levels_rows, setup_rows
@@ -32,6 +34,15 @@ from mcp_servers.idx_data.db import pool_from
 logger = logging.getLogger(__name__)
 
 TimeframeArg = Literal["daily", "weekly", "monthly"]
+
+
+def _catalog_defect(tool: str, ticker: str, exc: ValueError) -> ToolError:
+    """WR-03: a ValueError while BUILDING rows from computed evidence is an engine/catalog
+    defect, not a D-25-02 data condition. Fail loudly and by name; never data=None."""
+    logger.error("PIPE-20 CATALOG-ERROR in %s for %s: %s", tool, ticker, exc)
+    return ToolError(
+        f"PIPE-20 CATALOG-ERROR: {tool} could not build catalog rows for {ticker}: {exc}"
+    )
 
 
 class TACatalogRow(BaseModel):
@@ -93,6 +104,10 @@ def register(mcp: FastMCP) -> None:
         ev = _evidence(ctx, ticker, date)
         if ev is None:
             return Envelope[TechnicalSetup](as_of=None, source=SRC_TA, data=None)
+        try:
+            rows = _rows(setup_rows(ev, timeframe))
+        except ValueError as exc:
+            raise _catalog_defect("get_technical_setup", ticker, exc) from exc
         return Envelope[TechnicalSetup](
             as_of=ev.as_of,
             source=f"{SRC_TA}@{ev.ta_engine_ver}",
@@ -101,7 +116,7 @@ def register(mcp: FastMCP) -> None:
                 timeframe=timeframe,
                 ta_engine_ver=ev.ta_engine_ver,
                 synthesis_included=timeframe == "daily" and ev.synthesis is not None,
-                rows=_rows(setup_rows(ev, timeframe)),
+                rows=rows,
             ),
         )
 
@@ -118,7 +133,11 @@ def register(mcp: FastMCP) -> None:
         ev = _evidence(ctx, ticker, date)
         if ev is None:
             return Envelope[TechnicalLevels](as_of=None, source=SRC_TA, data=None)
-        rows, zones_total, truncated = levels_rows(ev, timeframe)
+        try:
+            raw_rows, zones_total, truncated = levels_rows(ev, timeframe)
+            rows = _rows(raw_rows)
+        except ValueError as exc:
+            raise _catalog_defect("get_technical_levels", ticker, exc) from exc
         zones_returned = sum(
             1 for r in rows if " zone " in r.label and r.label.endswith(" price_low")
         )
@@ -129,7 +148,7 @@ def register(mcp: FastMCP) -> None:
                 ticker=ev.ticker,
                 timeframe=timeframe,
                 ta_engine_ver=ev.ta_engine_ver,
-                rows=_rows(rows),
+                rows=rows,
                 zones_total=zones_total,
                 zones_returned=zones_returned,
                 truncated=truncated,

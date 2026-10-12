@@ -21,9 +21,10 @@ all persistence happens inside the subprocesses, through `write_analysis_artifac
 """
 from __future__ import annotations
 
+import dataclasses
 import datetime as dt
 import subprocess
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -38,6 +39,8 @@ from engine.analysis.cli_result import (
 from engine.analysis.cooling_off import CoolingOffVerdict
 from engine.analysis.routing import DispatchPlan
 from engine.schema.trigger import TriggerRow
+
+PostAnalystCheck = Callable[[str, str, dt.date], Sequence[str]]
 
 A_TIER_MCP_CONFIG = Path(".claude/mcp-configs/a-tier.json")
 R3_MCP_CONFIG = Path(".claude/mcp-configs/r3.json")
@@ -253,6 +256,7 @@ def dispatch(
     specs: Mapping[str, AgentSpec] | None = None,
     triggers_by_ticker: Mapping[str, Sequence[TriggerRow]],
     cooling_off: Mapping[str, CoolingOffVerdict] | None = None,
+    post_analyst_check: PostAnalystCheck | None = None,
 ) -> DispatchOutcome:
     """Dispatch a whole day's `DispatchPlan`: two analysts (at most) then R3, per ticker.
 
@@ -260,6 +264,11 @@ def dispatch(
     can interrupt a single runaway turn mid-flight but has no memory across invocations;
     `assert_run_within_ceiling` has the memory but cannot interrupt an in-flight call. Neither
     replaces the other.
+
+    Phase 25 / PIPE-20 (D-25-05): `post_analyst_check` is called after each SUCCESSFUL analyst
+    subprocess. Non-empty problems -- or an exception, which fails closed -- mark that call not-ok
+    so R3 is not pointed at the artifact. This module still writes no file and calls no git
+    command; the check only reads.
     """
     if not plan.tickers:
         # PIPE-01: this return happens before `load_agent_specs` and before any subprocess
@@ -318,6 +327,15 @@ def dispatch(
                     tokens=result.tokens, cost_usd=result.cost_usd, error=None,
                 )
             )
+            if post_analyst_check is not None:
+                try:
+                    problems = tuple(post_analyst_check(td.ticker, analyst_id, plan.day))
+                except Exception as exc:  # noqa: BLE001 -- D-25-05: a check that cannot run fails closed
+                    problems = (f"PIPE-20 check could not run: {type(exc).__name__}: {exc}",)
+                if problems:
+                    joined = "; ".join(problems)
+                    calls[-1] = dataclasses.replace(calls[-1], ok=False, error=joined[:1000])
+                    errors.append(f"{td.ticker}/{analyst_id}: {joined}")
             spent += result.tokens
             try:
                 assert_run_within_ceiling(spent, ceilings=ceilings)

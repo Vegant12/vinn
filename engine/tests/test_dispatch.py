@@ -557,3 +557,96 @@ def test_dispatch_every_subprocess_call_is_distinct(
     assert len(recorded) == 5
     assert len({id(a) for a in recorded}) == 5
     assert len(outcome.calls) == 5
+
+
+# ---------------------------------------------------------------------------
+# Phase 25 / PIPE-20 -- post_analyst_check hook (D-25-05)
+# ---------------------------------------------------------------------------
+
+
+def _td(analysts: tuple[str, ...]) -> TickerDispatch:
+    return TickerDispatch(
+        ticker="BBCA", analysts=analysts, escalated=False,
+        routed_classes=("Price",), always_escalating=False, reason="routed classes: Price",
+    )
+
+
+def test_post_analyst_check_problem_marks_a2_not_ok_and_excludes_from_r3(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    recorded = _fake_recording(monkeypatch)
+    seen: list[tuple[str, str, dt.date]] = []
+
+    def check(ticker: str, agent_id: str, day: dt.date) -> tuple[str, ...]:
+        seen.append((ticker, agent_id, day))
+        return ("PIPE-20 MISMATCH: x",) if agent_id == "A2" else ()
+
+    outcome = dispatch(
+        DispatchPlan(day=DAY, tickers=(_td(("A2", "A4")),)), repo_root=tmp_path,
+        ceilings=_ceilings(), specs=_test_specs(), triggers_by_ticker={"BBCA": ()},
+        post_analyst_check=check,
+    )
+    a2 = next(c for c in outcome.calls if c.agent_id == "A2")
+    assert not a2.ok and a2.error is not None and "PIPE-20 MISMATCH" in a2.error
+    assert "BBCA/A2: PIPE-20 MISMATCH: x" in outcome.errors
+    assert outcome.total_tokens == 3_000
+    r3_prompt = _prompt_from_argv(recorded[2])
+    assert "A4" in r3_prompt and "A2" not in r3_prompt
+    assert seen == [("BBCA", "A2", DAY), ("BBCA", "A4", DAY)]
+
+
+def test_post_analyst_check_sole_analyst_failure_skips_r3(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    recorded = _fake_recording(monkeypatch)
+    outcome = dispatch(
+        DispatchPlan(day=DAY, tickers=(_td(("A2",)),)), repo_root=tmp_path,
+        ceilings=_ceilings(), specs=_test_specs(), triggers_by_ticker={"BBCA": ()},
+        post_analyst_check=lambda t, a, d: ("PIPE-20 MISMATCH: x",),
+    )
+    assert len(recorded) == 1
+    assert any("no analyst produced an artifact; R3 not dispatched" in e for e in outcome.errors)
+
+
+def test_post_analyst_check_exception_fails_closed(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _fake_recording(monkeypatch)
+
+    def check(ticker: str, agent_id: str, day: dt.date) -> tuple[str, ...]:
+        raise RuntimeError("db down")
+
+    outcome = dispatch(
+        DispatchPlan(day=DAY, tickers=(_td(("A2",)),)), repo_root=tmp_path,
+        ceilings=_ceilings(), specs=_test_specs(), triggers_by_ticker={"BBCA": ()},
+        post_analyst_check=check,
+    )
+    a2 = outcome.calls[0]
+    assert not a2.ok and a2.error is not None
+    assert "PIPE-20 check could not run: RuntimeError: db down" in a2.error
+
+
+def test_post_analyst_check_empty_result_is_identical_to_no_check(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    recorded = _fake_recording(monkeypatch)
+    outcome = dispatch(
+        DispatchPlan(day=DAY, tickers=(_td(("A2",)),)), repo_root=tmp_path,
+        ceilings=_ceilings(), specs=_test_specs(), triggers_by_ticker={"BBCA": ()},
+        post_analyst_check=lambda t, a, d: (),
+    )
+    assert all(c.ok for c in outcome.calls)
+    assert "A2" in _prompt_from_argv(recorded[1])
+
+
+def test_post_analyst_check_not_called_for_failed_analyst(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    _fake_recording(monkeypatch, responder=lambda argv: _cli_json(is_error=True))
+    calls: list[str] = []
+    dispatch(
+        DispatchPlan(day=DAY, tickers=(_td(("A2",)),)), repo_root=tmp_path,
+        ceilings=_ceilings(), specs=_test_specs(), triggers_by_ticker={"BBCA": ()},
+        post_analyst_check=lambda t, a, d: calls.append(a) or (),
+    )
+    assert calls == []

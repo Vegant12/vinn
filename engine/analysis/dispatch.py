@@ -41,6 +41,7 @@ from engine.analysis.routing import DispatchPlan
 from engine.schema.trigger import TriggerRow
 
 PostAnalystCheck = Callable[[str, str, dt.date], Sequence[str]]
+PostSynthesisCheck = Callable[[str, dt.date, tuple[str, ...]], Sequence[str]]
 
 A_TIER_MCP_CONFIG = Path(".claude/mcp-configs/a-tier.json")
 R3_MCP_CONFIG = Path(".claude/mcp-configs/r3.json")
@@ -153,7 +154,11 @@ def build_r3_prompt(
 ) -> str:
     """Names the ticker, the ISO date, which analyst ids produced artifacts today, and the
     cooling-off instruction. Embeds NO analyst findings: R3 fetches them with
-    `read_analysis_artifacts`, which is how HARD RULE 2's citation chain stays real."""
+    `read_analysis_artifacts`, which is how HARD RULE 2's citation chain stays real.
+
+    Names the verified analyst ids as an explicit read filter (WR-01); never names an excluded
+    analyst -- telling R3 a failed artifact exists is one step from it reading it."""
+    ids = ", ".join(f'"{a.lower()}"' for a in analysts_run)
     if cooling_off is not None and cooling_off.suppressed:
         cooling_line = (
             f"PIPE-14 cooling-off applies: this position was reviewed "
@@ -172,9 +177,12 @@ def build_r3_prompt(
         f"Date: {day.isoformat()}\n"
         f"Analysts that produced an artifact today: {', '.join(analysts_run)}\n\n"
         f"{cooling_line}\n\n"
-        "Fetch today's analyst artifacts yourself with read_analysis_artifacts, and the stored "
-        "thesis with get_position. Do not assume any finding not fetched this run. Emit a "
-        "thesis_status and cite every figure back to the artifact that asserted it."
+        "Fetch today's analyst artifacts yourself: call read_analysis_artifacts with "
+        f"ticker={ticker}, date={day.isoformat()}, agent_ids=[{ids}]. Read and cite only those "
+        "artifacts -- they are the ones that passed today's dispatch-time checks (PIPE-20); "
+        "nothing else in that directory is evidence. Fetch the stored thesis with get_position. "
+        "Do not assume any finding not fetched this run. Emit a thesis_status and cite every "
+        "figure back to the artifact that asserted it."
     )
 
 
@@ -257,6 +265,7 @@ def dispatch(
     triggers_by_ticker: Mapping[str, Sequence[TriggerRow]],
     cooling_off: Mapping[str, CoolingOffVerdict] | None = None,
     post_analyst_check: PostAnalystCheck | None = None,
+    post_synthesis_check: PostSynthesisCheck | None = None,
 ) -> DispatchOutcome:
     """Dispatch a whole day's `DispatchPlan`: two analysts (at most) then R3, per ticker.
 
@@ -269,6 +278,11 @@ def dispatch(
     subprocess. Non-empty problems -- or an exception, which fails closed -- mark that call not-ok
     so R3 is not pointed at the artifact. This module still writes no file and calls no git
     command; the check only reads.
+
+    WR-01 (D-25-05 backstop): `post_synthesis_check` is called after each SUCCESSFUL R3
+    subprocess with the citable (verified) analyst ids; non-empty problems -- or an exception,
+    which fails closed -- mark the R3 call not-ok. Read-only; this module still writes no file
+    and calls no git command.
     """
     if not plan.tickers:
         # PIPE-01: this return happens before `load_agent_specs` and before any subprocess
@@ -383,6 +397,17 @@ def dispatch(
                 tokens=r3_result.tokens, cost_usd=r3_result.cost_usd, error=None,
             )
         )
+        if post_synthesis_check is not None:
+            try:
+                r3_problems = tuple(post_synthesis_check(td.ticker, plan.day, succeeded))
+            except Exception as exc:  # noqa: BLE001 -- WR-01: an audit that cannot run fails closed
+                r3_problems = (
+                    f"PIPE-20 R3 citation audit could not run: {type(exc).__name__}: {exc}",
+                )
+            if r3_problems:
+                joined = "; ".join(r3_problems)
+                calls[-1] = dataclasses.replace(calls[-1], ok=False, error=joined[:1000])
+                errors.append(f"{td.ticker}/R3: {joined}")
         spent += r3_result.tokens
         try:
             assert_run_within_ceiling(spent, ceilings=ceilings)

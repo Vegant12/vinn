@@ -59,6 +59,8 @@ EXPECTED_TOOL_NAMES = [
     "get_peers",
     "get_quote",
     "get_risk_report",
+    "get_technical_levels",
+    "get_technical_setup",
     "get_triggers",
 ]
 

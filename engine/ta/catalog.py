@@ -238,10 +238,7 @@ def _synthesis_rows(ev: TAEvidence) -> list[CatalogRow]:
         for i, tz in enumerate(s.target_zones):
             rows += _zone_slot(stem, f"target_zone{i + 1}", tz)
         rows += _zone_slot(stem, "invalidation_zone", s.invalidation_zone)
-        if s.zone_distance_ratio is not None:
-            rows.append(_row(f"{stem} zone_distance_ratio", s.zone_distance_ratio))
-        elif s.zone_distance_ratio_reason is not None:
-            rows.append(_row(f"{stem} zone_distance_ratio_reason", s.zone_distance_ratio_reason))
+        # zone_distance_ratio is never read by production code (ZON-09 / D-24-08).
     for sc in syn.scenarios:
         stem = f"TA daily scenario {sc.side}"
         rows.append(_row(f"{stem} status", sc.status))

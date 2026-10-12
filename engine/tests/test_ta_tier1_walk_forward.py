@@ -52,7 +52,12 @@ REPLAY_STEP = 5
 DEEP_STEP = 25
 # Files that hold the DB-backed (integration) tests; every other Tier 1 test must run in CI.
 INTEGRATION_ALLOWLIST = frozenset(
-    {"test_ta_store.py", "test_ta_timeframes_ca_replay.py", "test_ta_evidence.py"}
+    {
+        "test_ta_store.py",
+        "test_ta_timeframes_ca_replay.py",
+        "test_ta_evidence.py",
+        "test_ta_evidence_check.py",
+    }
 )
 
 

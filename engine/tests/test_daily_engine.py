@@ -953,6 +953,7 @@ def test_triggered_day_dispatches_once_with_plan_and_cooling_off(
     assert kwargs["repo_root"] == daily_repo
     assert TICKER in kwargs["cooling_off"]
     assert kwargs["triggers_by_ticker"][TICKER][0].trigger_id == "T_MOVE"
+    assert callable(kwargs["post_analyst_check"])  # PIPE-20 guard wired (plan 25-06)
     assert outcome.committed is True
 
 
@@ -1171,3 +1172,67 @@ def test_rerun_replaces_token_usage_not_accumulate(
     rows = [r for r in read_run_log(daily_repo / de.RUN_LOG_PATH) if r.date == DAY]
     assert len(rows) == 1
     assert rows[0].token_usage == 2_000
+
+
+# ---------------------------------------------------------------------------
+# Phase 25 plan 06 -- PIPE-20 post-A2 guard (D-25-05)
+# ---------------------------------------------------------------------------
+
+
+class _RecordingBackend:
+    def __init__(self, raw: bytes | None) -> None:
+        self.raw = raw
+        self.reads: list[tuple[str, str]] = []
+
+    def read_file(self, path: str, *, at: str = "HEAD") -> bytes | None:
+        self.reads.append((path, at))
+        return self.raw
+
+
+def test_a2_ta_check_non_a2_agent_returns_empty_without_backend(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def _boom(repo_root: Path) -> Any:
+        raise AssertionError("backend must not be touched for non-A2")
+
+    monkeypatch.setattr(de, "_journal_backend", _boom)
+    check = de._a2_ta_check(None, Path("/tmp/repo"))  # type: ignore[arg-type]
+    assert check("BBCA", "A4", DAY) == ()
+
+
+def test_a2_ta_check_missing_artifact_is_a_problem(monkeypatch: pytest.MonkeyPatch) -> None:
+    backend = _RecordingBackend(None)
+    monkeypatch.setattr(de, "_journal_backend", lambda repo_root: backend)
+    check = de._a2_ta_check(None, Path("/tmp/repo"))  # type: ignore[arg-type]
+    problems = check("BBCA", "A2", DAY)
+    assert len(problems) == 1
+    assert "PIPE-20" in problems[0]
+    assert f"analysis/BBCA/{DAY.isoformat()}/a2.md" in problems[0]
+
+
+def test_a2_ta_check_delegates_to_live_verifier(monkeypatch: pytest.MonkeyPatch) -> None:
+    from engine.analysis.artifact_io import render_artifact
+    from engine.schema.analysis_artifact import AnalysisArtifact, Finding, GapNote
+    from engine.ta.finding_grammar import ta_source
+
+    art = AnalysisArtifact(
+        ticker="BBCA", date=DAY, agent_id="A2", data_confidence=4, data_asof=DAY,
+        sources=["computed:ta_engine"],
+        findings=[
+            Finding(
+                label="TA daily swing 2026-07-13 high price", value="9000", as_of=DAY,
+                source=ta_source("1"),
+            )
+        ],
+        narrative="Short technical read.", changes_since_last_run="None.",
+        data_gaps=[GapNote(tier="STRUCTURAL", detail="No gaps")],
+    )
+    backend = _RecordingBackend(render_artifact(art).encode("utf-8"))
+    monkeypatch.setattr(de, "_journal_backend", lambda repo_root: backend)
+    monkeypatch.setattr(
+        "engine.analysis.ta_evidence_check.verify_ta_findings_live",
+        lambda conn, a: ["PIPE-20 MISMATCH: y"],
+    )
+    check = de._a2_ta_check(None, Path("/tmp/repo"))  # type: ignore[arg-type]
+    assert check("BBCA", "A2", DAY) == ("PIPE-20 MISMATCH: y",)
+    assert backend.reads == [(f"analysis/BBCA/{DAY.isoformat()}/a2.md", "HEAD")]

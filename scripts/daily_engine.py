@@ -381,6 +381,30 @@ def _journal_backend(repo_root: Path) -> JournalBackend:
     return LocalCloneBackend(repo_root)
 
 
+def _a2_ta_check(
+    conn: psycopg.Connection[Any], repo_root: Path
+) -> Callable[[str, str, dt.date], tuple[str, ...]]:
+    """Phase 25 / PIPE-20 (D-25-05). Post-A2 numeric-equality guard.
+
+    Reads the A2 artifact just committed (stdio idx-journal writes through LocalCloneBackend, so it
+    is at HEAD) and verifies every TA finding against a recompute. Imports are lazy so the
+    quiet-day brief path imports no extra compute modules."""
+
+    def check(ticker: str, agent_id: str, day: dt.date) -> tuple[str, ...]:
+        if agent_id != "A2":
+            return ()
+        from engine.analysis.artifact_io import artifact_rel_path, parse_artifact
+        from engine.analysis.ta_evidence_check import verify_ta_findings_live
+
+        rel = artifact_rel_path(ticker=ticker, date=day, agent_id="A2")
+        raw = _journal_backend(repo_root).read_file(rel, at="HEAD")
+        if raw is None:
+            return (f"PIPE-20: no committed A2 artifact at HEAD:{rel}; nothing to verify",)
+        return tuple(verify_ta_findings_live(conn, parse_artifact(raw.decode("utf-8"))))
+
+    return check
+
+
 def _file_changes(repo_root: Path, rel_paths: Sequence[str]) -> list[FileChange]:
     """Bytes as they stand on disk right now -- callers write their files first (a refused commit
     must still leave the run recorded on disk), then hand the same bytes to the backend."""
@@ -728,6 +752,7 @@ def _llm_analysis_step(
     outcome = dispatch(
         plan, repo_root=repo_root, ceilings=ceilings,
         triggers_by_ticker=triggers_by_ticker, cooling_off=cooling,
+        post_analyst_check=_a2_ta_check(conn, repo_root),
     )
     return outcome, stats, gate_errors + list(outcome.errors)
 

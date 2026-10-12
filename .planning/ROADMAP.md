@@ -329,7 +329,7 @@ Plans:
   2. A2's citation-resolution CI check extends to every new TA evidence type by numeric equality (zone bounds, neckline levels, pivot values, invalidation prices), not mere citation presence
   3. A2 remains structurally unable to emit BUY/SELL/HOLD or valuation language despite the far richer payload
   4. A2's output length and hedge language are bounded, verified against synthetic violations constructed specifically against the new evidence types, so richer evidence does not simply become longer, more confident-sounding prose
-**Plans**: 7 plans in 5 waves (25-07 is the operator checkpoint: one real A2 run plus sign-off of D-25-05/07/08/11)
+**Plans**: 11 plans (7 executed in 5 waves; gap closure 25-08..25-11 in 2 waves from 25-REVIEW.md WR-01..03; 25-07 and 25-11 are operator checkpoints)
 Plans:
 - [x] 25-01-PLAN.md — engine/ta/finding_grammar.py + engine/ta/catalog.py: single home of citeable TA rows (label grammar, ranked zones, Tier 1-4 rows, full_catalog), size bounds, no TA_ENGINE_VER move (PIPE-19, PIPE-20) [wave 1]
 - [x] 25-02-PLAN.md — A2 schema discipline: A2_* caps (OPERATOR-TUNABLE), hedge/certainty lexicons, status-inflation rule, TA-finding shape and unique labels, PIPE-21 drift guard (PIPE-20, PIPE-21, PIPE-22) [wave 2]
@@ -338,6 +338,10 @@ Plans:
 - [x] 25-05-PLAN.md — a2.md tools grant, preserved call order, Technical evidence section; agent-definition parity tests (PIPE-19, PIPE-21, PIPE-22) [wave 3]
 - [x] 25-06-PLAN.md — fail-closed post-A2 numeric-equality check in dispatch, daily_engine wiring, pivot-refresh ordering test and flagged no-ingest gap (PIPE-19, PIPE-20) [wave 4]
 - [x] 25-07-PLAN.md — latency measurement, integration run, validation sign-off, operator-run live A2 and decisions (PIPE-19..22) [wave 5, checkpoint]
+- [ ] 25-08-PLAN.md — gap WR-02 + IN-01: normalised is_ta_label at every call site (schema, A4/A5 ban, TA cap, resolver zero tolerance), \Z grammar anchors (PIPE-19, PIPE-20, PIPE-22) [gap wave 1]
+- [ ] 25-09-PLAN.md — gap WR-03 + IN-03: catalog defects reported as PIPE-20 CATALOG-ERROR (verifier) and named ToolError (TA tools), data gaps unchanged; _tf ValueError, typed _zone_slot (PIPE-19, PIPE-20) [gap wave 1]
+- [ ] 25-10-PLAN.md — gap WR-01: R3 reads only verified agent_ids; post_synthesis_check fails R3 closed if it cites an excluded analyst; tombstoning rejected (PIPE-20) [gap wave 1]
+- [ ] 25-11-PLAN.md — gap housekeeping: VALIDATION.md rows and evidenced sign-off, operator-started test Postgres on :5433 for integration run, REQUIREMENTS traceability (PIPE-19..22) [gap wave 2, checkpoint]
 
 ### Phase 26: Mobile & Push Delivery
 **Goal**: The daily brief, weekly digest and screener output become reachable from Claude mobile and desktop and reach the operator's phone as a real push notification, with the mobile surface scoped read-only by a reviewed, CI-checked allowlist.

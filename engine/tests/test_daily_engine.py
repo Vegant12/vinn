@@ -1196,14 +1196,14 @@ def test_a2_ta_check_non_a2_agent_returns_empty_without_backend(
         raise AssertionError("backend must not be touched for non-A2")
 
     monkeypatch.setattr(de, "_journal_backend", _boom)
-    check = de._a2_ta_check(None, Path("/tmp/repo"))  # type: ignore[arg-type]
+    check = de._a2_ta_check(None, Path("/tmp/repo"))
     assert check("BBCA", "A4", DAY) == ()
 
 
 def test_a2_ta_check_missing_artifact_is_a_problem(monkeypatch: pytest.MonkeyPatch) -> None:
     backend = _RecordingBackend(None)
     monkeypatch.setattr(de, "_journal_backend", lambda repo_root: backend)
-    check = de._a2_ta_check(None, Path("/tmp/repo"))  # type: ignore[arg-type]
+    check = de._a2_ta_check(None, Path("/tmp/repo"))
     problems = check("BBCA", "A2", DAY)
     assert len(problems) == 1
     assert "PIPE-20" in problems[0]
@@ -1233,6 +1233,6 @@ def test_a2_ta_check_delegates_to_live_verifier(monkeypatch: pytest.MonkeyPatch)
         "engine.analysis.ta_evidence_check.verify_ta_findings_live",
         lambda conn, a: ["PIPE-20 MISMATCH: y"],
     )
-    check = de._a2_ta_check(None, Path("/tmp/repo"))  # type: ignore[arg-type]
+    check = de._a2_ta_check(None, Path("/tmp/repo"))
     assert check("BBCA", "A2", DAY) == ("PIPE-20 MISMATCH: y",)
     assert backend.reads == [(f"analysis/BBCA/{DAY.isoformat()}/a2.md", "HEAD")]

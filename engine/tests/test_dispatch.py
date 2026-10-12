@@ -644,9 +644,14 @@ def test_post_analyst_check_not_called_for_failed_analyst(
 ) -> None:
     _fake_recording(monkeypatch, responder=lambda argv: _cli_json(is_error=True))
     calls: list[str] = []
+
+    def check(ticker: str, agent_id: str, day: dt.date) -> tuple[str, ...]:
+        calls.append(agent_id)
+        return ()
+
     dispatch(
         DispatchPlan(day=DAY, tickers=(_td(("A2",)),)), repo_root=tmp_path,
         ceilings=_ceilings(), specs=_test_specs(), triggers_by_ticker={"BBCA": ()},
-        post_analyst_check=lambda t, a, d: calls.append(a) or (),
+        post_analyst_check=check,
     )
     assert calls == []

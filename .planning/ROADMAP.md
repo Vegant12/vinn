@@ -316,7 +316,7 @@ Plans:
 - [x] 24-10-PLAN.md — operator sign-off of Tier 4 rules, thresholds and firing rates; value changes under a patch bump; live ta_pivots re-stamp [wave 6, checkpoint]
 - [x] 24-11-PLAN.md — gap closure WR-02: bar_dates mismatch degrades to an unavailable synthesis (bar_dates_mismatch), explicit close guard replaces assert, SYN-01 amended [wave 7]
 - [x] 24-12-PLAN.md — gap closure WR-01 + WR-03: measured_move must lie beyond the close and differ from next_level (ZON-07); zone_distance_ratio_reason with close_inside_invalidation_zone (ZON-09); D-24-18; TA_ENGINE_VER 1.6.0 + snapshots [wave 8]
-- [ ] 24-13-PLAN.md — report counts ratio reasons; 24-TIER4-MEASUREMENTS.md regenerated at 1.6.0 with before/after note [wave 9]
+- [x] 24-13-PLAN.md — report counts ratio reasons; 24-TIER4-MEASUREMENTS.md regenerated at 1.6.0 with before/after note [wave 9]
 - [ ] 24-14-PLAN.md — operator re-sign-off of the amended rules, D-24-18 and version 1.6.0; review resolution recorded [wave 10, checkpoint]
 - [ ] 24-15-PLAN.md — operator-run live ta_pivots re-stamp at 1.6.0 (or recorded deferral); human-UAT test 2 [wave 11, checkpoint]
 
@@ -370,7 +370,7 @@ Plans:
 | 21. TA Tier 1 — Market Structure & Levels | 12/12 | Complete    | 2026-10-08 |
 | 22. TA Tier 2 — Chart Patterns | 16/16 | Complete    | 2026-10-08 |
 | 23. TA Tier 3 — Confirmation Signals | 16/16 | Complete   | 2026-10-10 |
-| 24. TA Tier 4 — Setup Synthesis | 12/15 | In Progress|  |
+| 24. TA Tier 4 — Setup Synthesis | 13/15 | In Progress|  |
 | 25. A2 Integration with TA Evidence | 0/TBD | Not started | - |
 | 26. Mobile & Push Delivery | 0/TBD | Not started | - |
 | 27. Weekly Digest & Screener | 0/TBD | Not started | - |

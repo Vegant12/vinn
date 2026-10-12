@@ -183,7 +183,7 @@ def resolve_citations(
             )
         else:
             # D-25-04: TA evidence is restated, never re-derived -- zero tolerance
-            effective = Decimal(0) if is_ta_label(citation.label) else rel_tolerance
+            effective = Decimal(0) if is_ta_label(_collapse(citation.label)) else rel_tolerance
             tolerance = effective * max(abs(cited.amount), abs(src.amount), Decimal(1))
             if abs(cited.amount - src.amount) <= tolerance:
                 status = CitationStatus.OK

@@ -30,10 +30,10 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 from engine.brief.gaps import GapTier
 from engine.schema.position import ThesisStatus
 from engine.ta.finding_grammar import (
-    TA_LABEL_PREFIX,
     TA_LABEL_RE,
     TA_SCALAR_VALUE_RE,
     TA_SOURCE_PREFIX,
+    is_ta_label,
 )
 from engine.ta.types import PATTERN_FAMILIES
 
@@ -259,7 +259,7 @@ class AnalysisArtifact(BaseModel):
         # 2b. TA findings belong to A2 only (PIPE-19, D-25-10).
         if self.agent_id in ("A4", "A5"):
             for finding in self.findings:
-                if finding.label.startswith(TA_LABEL_PREFIX):
+                if is_ta_label(finding.label):
                     raise ValueError(
                         f"{self.agent_id}: finding {finding.label!r} is a TA finding -- PIPE-19: "
                         "only A2 holds the technical tools and may cite TA evidence"
@@ -309,7 +309,7 @@ class AnalysisArtifact(BaseModel):
                 f"A2 carries {len(self.findings)} findings, over A2_FINDINGS_MAX="
                 f"{A2_FINDINGS_MAX} -- PIPE-22"
             )
-        ta = [f for f in self.findings if f.label.startswith(TA_LABEL_PREFIX)]
+        ta = [f for f in self.findings if is_ta_label(f.label)]
         if len(ta) > A2_TA_FINDINGS_MAX:
             raise ValueError(
                 f"A2 carries {len(ta)} TA findings, over A2_TA_FINDINGS_MAX="

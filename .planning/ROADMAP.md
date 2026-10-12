@@ -318,7 +318,7 @@ Plans:
 - [x] 24-12-PLAN.md — gap closure WR-01 + WR-03: measured_move must lie beyond the close and differ from next_level (ZON-07); zone_distance_ratio_reason with close_inside_invalidation_zone (ZON-09); D-24-18; TA_ENGINE_VER 1.6.0 + snapshots [wave 8]
 - [x] 24-13-PLAN.md — report counts ratio reasons; 24-TIER4-MEASUREMENTS.md regenerated at 1.6.0 with before/after note [wave 9]
 - [x] 24-14-PLAN.md — operator re-sign-off of the amended rules, D-24-18 and version 1.6.0; review resolution recorded [wave 10, checkpoint]
-- [ ] 24-15-PLAN.md — operator-run live ta_pivots re-stamp at 1.6.0 (or recorded deferral); human-UAT test 2 [wave 11, checkpoint]
+- [x] 24-15-PLAN.md — operator-run live ta_pivots re-stamp at 1.6.0 (or recorded deferral); human-UAT test 2 [wave 11, checkpoint]
 
 ### Phase 25: A2 Integration with TA Evidence
 **Goal**: A2 consumes the new TA evidence through bundled MCP tools and remains structurally evidence-tier only, validating the TA engine against real daily use before the much larger screener consumer depends on it.
@@ -370,7 +370,7 @@ Plans:
 | 21. TA Tier 1 — Market Structure & Levels | 12/12 | Complete    | 2026-10-08 |
 | 22. TA Tier 2 — Chart Patterns | 16/16 | Complete    | 2026-10-08 |
 | 23. TA Tier 3 — Confirmation Signals | 16/16 | Complete   | 2026-10-10 |
-| 24. TA Tier 4 — Setup Synthesis | 14/15 | In Progress|  |
+| 24. TA Tier 4 — Setup Synthesis | 15/15 | Complete   | 2026-10-12 |
 | 25. A2 Integration with TA Evidence | 0/TBD | Not started | - |
 | 26. Mobile & Push Delivery | 0/TBD | Not started | - |
 | 27. Weekly Digest & Screener | 0/TBD | Not started | - |

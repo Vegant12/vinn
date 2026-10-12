@@ -24,8 +24,15 @@ import pytest
 
 from engine.analysis.routing import load_routing
 from engine.schema.analysis_artifact import (
+    A2_FINDINGS_MAX,
+    A2_HEDGE_MAX,
+    A2_NARRATIVE_MAX,
+    A2_TA_FINDINGS_MAX,
     ANALYST_IDS,
+    HEDGE_MAY,
     AgentId,
+    certainty_hits,
+    hedge_hits,
     rating_vocabulary_hits,
 )
 from engine.schema.routing import AnalystId  # noqa: F401 -- re-exported for readability below
@@ -205,6 +212,8 @@ def _real_server_tool_names() -> dict[str, frozenset[str]]:
                     "get_ownership", "get_macro", "get_index", "get_financials",
                     "get_announcements", "get_corporate_actions", "get_fundamental_ratios",
                     "get_peers", "get_triggers", "get_risk_report", "get_manual_kpis",
+                    # Phase 25 (PIPE-19) registered get_technical_setup and get_technical_levels
+                    "get_technical_setup", "get_technical_levels",
                 }
             ),
             "idx-journal": frozenset(
@@ -399,6 +408,58 @@ def test_only_a4_may_cite_computed_fundamental_ratios() -> None:
         f"get_fundamental_ratios is allowlisted for {holders}; 999.1 scoped it to A4 alone. "
         "Adding another holder is a deliberate decision that belongs in a plan, not a diff."
     )
+
+
+@pytest.mark.parametrize("tool_name", ["get_technical_setup", "get_technical_levels"])
+def test_only_a2_holds_technical_tools(tool_name: str) -> None:
+    holders = [stem for stem in ALL_AGENT_IDS if f"mcp__idx-data__{tool_name}" in _tools(stem)]
+    assert holders == ["a2"], (
+        f"{tool_name} is allowlisted for {holders}; Phase 25 (PIPE-19) scoped it to A2 alone. "
+        "Adding another holder is a deliberate decision that belongs in a plan, not a diff."
+    )
+
+
+def _a2_flat() -> str:
+    return re.sub(r"\s+", " ", _body("a2"))
+
+
+def test_a2_call_order_preserves_existing_tools() -> None:
+    m = re.search(r"Call, in this order:(.*?get_index`[^.]*\.)", _a2_flat())
+    assert m, "A2 call-order sentence not found"
+    assert re.findall(r"`(get_[a-z_]+)`", m.group(1)) == [
+        "get_triggers", "get_quote", "get_ohlcv", "get_indicators",
+        "get_technical_setup", "get_flags", "get_index",
+    ]
+
+
+def test_a2_prompt_states_pipe22_caps_matching_schema() -> None:
+    flat = _a2_flat()
+    m = re.search(
+        r"narrative at most (\d+) characters, at most (\d+) findings, at most (\d+) TA findings",
+        flat,
+    )
+    assert m, "caps sentence missing from a2.md"
+    assert tuple(int(g) for g in m.groups()) == (
+        A2_NARRATIVE_MAX, A2_FINDINGS_MAX, A2_TA_FINDINGS_MAX,
+    )
+    h = re.search(r"Counted hedge words \(at most (\d+) in total[^)]*\):\s*([^.]+)\.", flat)
+    assert h, "hedge sentence missing from a2.md"
+    assert int(h.group(1)) == A2_HEDGE_MAX
+
+
+def test_a2_prompt_word_lists_are_enforced_by_schema() -> None:
+    flat = _a2_flat()
+    h = re.search(r"Counted hedge words \(at most \d+ in total[^)]*\):\s*([^.]+)\.", flat)
+    c = re.search(r"Refused certainty words:\s*([^.]+)\.", flat)
+    assert h and c
+    hedges = [w.strip() for w in h.group(1).split(",")]
+    certs = [w.strip() for w in c.group(1).split(",")]
+    assert hedges and certs
+    for w in hedges:
+        assert hedge_hits(w) or HEDGE_MAY.findall(w), f"hedge word {w!r} not flagged by schema"
+    for w in certs:
+        assert certainty_hits(w), f"certainty word {w!r} not flagged by schema"
+    assert hedge_hits("zzz") == [] and certainty_hits("zzz") == ()  # bite
 
 
 def test_only_a4_may_cite_manual_kpis() -> None:

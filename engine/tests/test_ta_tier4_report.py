@@ -18,6 +18,7 @@ from engine.ta.types import (
     SYNTH_SIDES,
     EvidenceComponent,
     EvidenceRef,
+    ReasonCode,
     Scenario,
     Setup,
     SetupType,
@@ -74,6 +75,8 @@ def _setup(t: SetupType, d: dt.date, *, primary: bool, invalidation: bool) -> Se
     side = fixed if fixed is not None else "bullish"
     ev = EvidenceRef("trend", "daily", "bullish", (), ())
     entry = _gone("entry_zone", "not_defined_for_setup")
+    ratio: Decimal | None = Decimal(1)
+    ratio_reason: ReasonCode | None = None
     if invalidation:
         targets = (_avail("target_zone", "next_level"),)
         inval = _avail("invalidation_zone", "last_pivot")
@@ -85,7 +88,8 @@ def _setup(t: SetupType, d: dt.date, *, primary: bool, invalidation: bool) -> Se
             ),
         )
         inval = _gone("invalidation_zone", "no_invalidation")
-    return Setup(t, side, primary, d, (ev,), (), entry, targets, inval, None)
+        ratio, ratio_reason = None, "no_invalidation"
+    return Setup(t, side, primary, d, (ev,), (), entry, targets, inval, ratio, ratio_reason)
 
 
 def _synthesis(types: tuple[SetupType, ...], d: dt.date, *, invalidation: bool) -> SynthesisSet:

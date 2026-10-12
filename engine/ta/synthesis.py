@@ -56,4 +56,5 @@ def _setup(
         target_zones=zones.targets,
         invalidation_zone=zones.invalidation,
         zone_distance_ratio=zones.ratio,
+        zone_distance_ratio_reason=zones.ratio_reason,
     )

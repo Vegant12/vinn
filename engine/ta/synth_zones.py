@@ -205,9 +205,11 @@ def target_zones(
                     close = _close(daily)
                     beyond = z.price_low > close if side == "up" else z.price_high < close  # ZON-07
                     if not beyond:
-                        out.append(_unavailable(role, "measured_move", "projection_not_beyond_price"))
+                        why: ReasonCode = "projection_not_beyond_price"
+                        out.append(_unavailable(role, "measured_move", why))
                     elif out[0].status == "available" and out[0].refs == (zone_ref(z),):  # ZON-07
-                        out.append(_unavailable(role, "measured_move", "projection_zone_is_next_level"))
+                        why = "projection_zone_is_next_level"
+                        out.append(_unavailable(role, "measured_move", why))
                     else:
                         out.append(_from_zone(role, "measured_move", z, daily))
     return tuple(out)
@@ -226,21 +228,40 @@ def distance_ratio(
     return (abs(first.distance_pct) / abs(invalidation.distance_pct)).quantize(q)
 
 
+def distance_ratio_reason(
+    targets: Sequence[SetupZone], invalidation: SetupZone
+) -> ReasonCode | None:
+    """ZON-09: why zone_distance_ratio is unavailable; None when it is available."""
+    if invalidation.status != "available" or invalidation.distance_pct is None:
+        return "no_invalidation"  # ZON-09
+    if invalidation.distance_pct == 0:
+        return "close_inside_invalidation_zone"  # ZON-09
+    if not any(t.status == "available" for t in targets):
+        first = targets[0].reason if targets else None
+        return first if first is not None else "no_zone_beyond_price"
+    return None
+
+
 @dataclass(frozen=True)
 class SetupZones:
     entry: SetupZone
     targets: tuple[SetupZone, ...]
     invalidation: SetupZone
     ratio: Decimal | None
+    ratio_reason: ReasonCode | None
 
 
 def setup_zones(act: Activation, daily: TimeframeEvidence) -> SetupZones:
     inv = invalidation_zone(act, daily)
     targets = target_zones(act, daily, inv)
-    return SetupZones(entry_zone(act, daily, inv), targets, inv, distance_ratio(targets, inv))
+    return SetupZones(
+        entry_zone(act, daily, inv), targets, inv,
+        distance_ratio(targets, inv), distance_ratio_reason(targets, inv),
+    )
 
 
 __all__ = [
-    "SetupZones", "distance_ratio", "distances", "entry_zone", "invalidation_zone",
+    "SetupZones", "distance_ratio", "distance_ratio_reason", "distances", "entry_zone",
+    "invalidation_zone",
     "setup_zones", "target_zones", "zone_at_price",
 ]

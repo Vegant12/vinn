@@ -727,13 +727,19 @@ ReasonCode = Literal[
     "no_range_zones", "not_defined_for_setup", "no_invalidation", "no_zone_at_level",
     "no_qualifying_swing", "no_zone_beyond_price", "no_zone_at_projection",
     "bar_dates_mismatch", "projection_not_beyond_price", "projection_zone_is_next_level",
+    "close_inside_invalidation_zone",
 ]
 REASON_CODES: Final[tuple[ReasonCode, ...]] = (
     "no_daily_evidence", "insufficient_trend_data", "no_resistance_zone", "no_support_zone",
     "no_range_zones", "not_defined_for_setup", "no_invalidation", "no_zone_at_level",
     "no_qualifying_swing", "no_zone_beyond_price", "no_zone_at_projection",
     "bar_dates_mismatch", "projection_not_beyond_price", "projection_zone_is_next_level",
+    "close_inside_invalidation_zone",
 )
+ZONE_DISTANCE_RATIO_REASONS: Final[tuple[ReasonCode, ...]] = (
+    "no_invalidation", "close_inside_invalidation_zone", "no_zone_beyond_price",
+    "not_defined_for_setup",
+)  # ZON-09
 SYNTHESIS_UNAVAILABLE_REASONS: Final[tuple[ReasonCode, ...]] = (
     "no_daily_evidence", "bar_dates_mismatch",
 )  # SYN-01
@@ -920,6 +926,7 @@ class Setup:
     target_zones: tuple[SetupZone, ...]
     invalidation_zone: SetupZone
     zone_distance_ratio: Decimal | None
+    zone_distance_ratio_reason: ReasonCode | None
 
     def __post_init__(self) -> None:
         if not self.evidence:
@@ -958,6 +965,33 @@ class Setup:
             or not any(z.status == "available" for z in self.target_zones)
         ):
             raise ValueError("ZON-09: inconsistent zone_distance_ratio")
+        self._check_ratio_reason()
+
+    def _check_ratio_reason(self) -> None:
+        r = self.zone_distance_ratio
+        why = self.zone_distance_ratio_reason
+        inv = self.invalidation_zone
+        inv_zero = inv.status == "available" and inv.distance_pct == 0
+        if (r is None) == (why is None):
+            raise ValueError(
+                "ZON-09: exactly one of zone_distance_ratio and zone_distance_ratio_reason"
+            )
+        if r is not None and inv_zero:
+            raise ValueError("ZON-09: a ratio needs a non-zero invalidation distance")
+        if why is None:
+            return
+        if why not in ZONE_DISTANCE_RATIO_REASONS:
+            raise ValueError(f"ZON-09: {why} is not a zone_distance_ratio_reason")
+        if (inv.status != "available") != (why == "no_invalidation"):
+            raise ValueError("ZON-09: no_invalidation matches an unavailable invalidation zone")
+        if why == "close_inside_invalidation_zone" and not inv_zero:
+            raise ValueError("ZON-09: close_inside_invalidation_zone needs a zero distance")
+        if why in ("no_zone_beyond_price", "not_defined_for_setup") and (
+            inv_zero
+            or any(z.status == "available" for z in self.target_zones)
+            or why != self.target_zones[0].reason
+        ):
+            raise ValueError("ZON-09: reason must be the first target zone's reason")
 
 
 @dataclass(frozen=True)

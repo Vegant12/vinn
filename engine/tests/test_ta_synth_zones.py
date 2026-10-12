@@ -10,6 +10,7 @@ from engine.ta import params
 from engine.ta.synth_evidence import Activation, ref_trend, trigger_ref, zone_ref
 from engine.ta.synth_zones import (
     distance_ratio,
+    distance_ratio_reason,
     distances,
     entry_zone,
     invalidation_zone,
@@ -258,6 +259,43 @@ def test_targets_no_invalidation() -> None:
     assert all(t.status == "unavailable" and t.reason == "no_invalidation" for t in tz)
 
 
+def test_zon09_ratio_reason() -> None:
+    """ZON-09: an unavailable ratio always carries a reason; the two are paired."""
+    sup, res = _z(900, 950), _z(1050, 1100)
+    cases: list[tuple[Activation, TimeframeEvidence, str | None]] = []
+    d = _daily(zones=[sup, res])
+    cases.append((
+        _act("range_bound", "neutral", d, range_zones=(sup, res)), d,
+        "close_inside_invalidation_zone",
+    ))
+    d = _daily(zones=[res])
+    cases.append((
+        _act("pullback_bullish_trend", "bullish", d, zone=_z(980, 1020)), d,
+        "close_inside_invalidation_zone",
+    ))
+    d = _daily(zones=[res])
+    cases.append((
+        _act("bullish_breakout", "bullish", d, trigger=_trig(lo=990, hi=1010)), d,
+        "close_inside_invalidation_zone",
+    ))
+    d = _daily(zones=[res])
+    cases.append((_act("bullish_reversal", "bullish", d), d, "no_invalidation"))
+    d = _daily(zones=[sup])
+    cases.append((
+        _act("bullish_breakout", "bullish", d, trigger=_trig()), d, "no_zone_beyond_price"
+    ))
+    d = _daily(zones=[_z(1050, 1080)])
+    cases.append((_act("bullish_breakout", "bullish", d, trigger=_trig()), d, None))
+    for act, daily, want in cases:
+        sz = setup_zones(act, daily)
+        assert sz.ratio_reason == want, act.type
+        assert (sz.ratio is None) == (sz.ratio_reason is not None)
+        assert (distance_ratio(sz.targets, sz.invalidation) is None) == (
+            distance_ratio_reason(sz.targets, sz.invalidation) is not None
+        )
+    assert isinstance(setup_zones(cases[-1][0], cases[-1][1]).ratio, Decimal)
+
+
 def test_distance_ratio() -> None:
     """ZON-09: descriptive Decimal ratio, None when undefined."""
     d = _daily(zones=[_z(1050, 1080)])
@@ -306,6 +344,7 @@ def test_setup_zones_satisfy_setup_invariants() -> None:
         Setup(
             a.type, a.side, True, a.activated_on, a.evidence, (), sz.entry, sz.targets,
             sz.invalidation, zone_distance_ratio=sz.ratio,
+            zone_distance_ratio_reason=sz.ratio_reason,
         )
 
 
@@ -323,6 +362,7 @@ def test_setup_zones_unavailable_cases_valid() -> None:
         Setup(
             a.type, a.side, True, a.activated_on, a.evidence, (), sz.entry, sz.targets,
             sz.invalidation, zone_distance_ratio=sz.ratio,
+            zone_distance_ratio_reason=sz.ratio_reason,
         )
 
 

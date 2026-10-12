@@ -433,7 +433,7 @@ def _setup(**kw: object) -> T.Setup:
         "entry_zone": _uzone("entry_zone", None, "not_defined_for_setup"),
         "target_zones": (_szone(),),
         "invalidation_zone": _szone("invalidation_zone", "broken_level"),
-        "zone_distance_ratio": None,
+        "zone_distance_ratio": Decimal(1), "zone_distance_ratio_reason": None,
     }
     base.update(kw)
     return T.Setup(**base)  # type: ignore[arg-type]
@@ -534,11 +534,49 @@ def test_setup_entry_and_invalidation_invariants() -> None:
     _setup(
         invalidation_zone=_uzone("invalidation_zone", "broken_level", "no_invalidation"),
         target_zones=(_uzone(reason="no_invalidation"),),
+        zone_distance_ratio=None, zone_distance_ratio_reason="no_invalidation",
     )
     with pytest.raises(ValueError, match="^ZON-09"):
         _setup(zone_distance_ratio=Decimal(-1))
     with pytest.raises(ValueError, match="^ZON-09"):
         _setup(target_zones=(_uzone(),), zone_distance_ratio=Decimal(1))
+
+
+def _zero_inv() -> T.SetupZone:
+    return T.SetupZone(
+        "invalidation_zone", "range_bounds", "available", None, (_zref(),),
+        Decimal(9), Decimal(12), Decimal(0), None,
+    )
+
+
+def test_zon09_ratio_reason_invariants() -> None:
+    """ZON-09: exactly one of ratio and reason; each reason keeps its precondition."""
+    no_target = {"target_zones": (_uzone(),)}
+    # valid forms
+    _setup(zone_distance_ratio=None, zone_distance_ratio_reason="no_zone_beyond_price", **no_target)
+    _setup(
+        invalidation_zone=_zero_inv(), zone_distance_ratio=None,
+        zone_distance_ratio_reason="close_inside_invalidation_zone",
+    )
+    bad: list[dict[str, object]] = [
+        {"zone_distance_ratio_reason": "no_zone_beyond_price"},  # both set
+        {"zone_distance_ratio": None},  # neither set
+        {"zone_distance_ratio": None, "zone_distance_ratio_reason": "no_zone_at_level"},
+        {
+            "invalidation_zone": _uzone("invalidation_zone", "broken_level", "no_invalidation"),
+            "target_zones": (_uzone(reason="no_invalidation"),),
+            "zone_distance_ratio": None, "zone_distance_ratio_reason": "no_zone_beyond_price",
+        },
+        {
+            "zone_distance_ratio": None,
+            "zone_distance_ratio_reason": "close_inside_invalidation_zone",
+        },
+        {"invalidation_zone": _zero_inv()},  # ratio set at zero distance
+        {"zone_distance_ratio": None, "zone_distance_ratio_reason": "no_zone_beyond_price"},
+    ]
+    for kw in bad:
+        with pytest.raises(ValueError, match="^ZON-09"):
+            _setup(**kw)
 
 
 def test_setup_side_invariants() -> None:

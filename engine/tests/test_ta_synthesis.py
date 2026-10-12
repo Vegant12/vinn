@@ -89,6 +89,7 @@ def test_set08_primary_flag_and_composition(t: SetupType) -> None:
         assert (x.entry_zone, x.target_zones, x.invalidation_zone) == (
             z.entry, z.targets, z.invalidation,
         )
+        assert x.zone_distance_ratio_reason == z.ratio_reason
         assert x.risk_factors == risk_factors(daily, c.alignment, x.side)
     assert len(s.scenarios) == 3 and len(s.components) == len(COMPONENT_NAMES)
 
@@ -189,3 +190,28 @@ def test_three_scenarios_eight_components_on_real_fixtures() -> None:
         assert ev.synthesis is not None
         assert len(ev.synthesis.scenarios) == 3
         assert len(ev.synthesis.components) == 8
+
+
+def test_zon07_zon09_hold_on_real_fixtures() -> None:
+    """ZON-07: measured_move lies beyond the close and differs from next_level; ZON-09: every
+    None ratio has a reason and every range_bound setup reads close_inside_invalidation_zone."""
+    n_setups = 0
+    for ev in _real_cached():
+        if ev.synthesis is None or ev.synthesis.status != "available":
+            continue
+        close = ev.timeframes[0].close
+        assert close is not None
+        for x in ev.synthesis.setups:
+            n_setups += 1
+            assert (x.zone_distance_ratio is None) != (x.zone_distance_ratio_reason is None)
+            if x.type == "range_bound":
+                assert x.zone_distance_ratio_reason == "close_inside_invalidation_zone"
+            if len(x.target_zones) == 2 and x.target_zones[1].status == "available":
+                mm = x.target_zones[1]
+                assert mm.price_low is not None and mm.price_high is not None
+                if x.side == "bullish":
+                    assert mm.price_low > close
+                else:
+                    assert mm.price_high < close
+                assert mm.refs != x.target_zones[0].refs
+    assert n_setups > 0

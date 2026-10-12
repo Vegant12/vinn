@@ -1,7 +1,7 @@
 # Phase 24 Tier 4 firing-rate measurements
 
-Generated: 2026-09-10  
-TA_ENGINE_VER: 1.5.0  
+Generated: 2026-09-10
+TA_ENGINE_VER: 1.6.0
 Sampled as-of dates are every 5th of the last 250 daily dates.
 
 Fixture windows:
@@ -66,40 +66,40 @@ Share of sampled as-of dates (every 5th of the last 250 daily dates) on which th
 
 ## Zones
 
-Over every active occurrence at the sampled dates: availability of the entry zone, invalidation zone and next_level target, presence and availability of the measured_move target, presence of zone_distance_ratio, and the reason codes of unavailable invalidation and target zones.
+Over every active occurrence at the sampled dates: availability of the entry zone, invalidation zone and next_level target, presence and availability of the measured_move target, presence of zone_distance_ratio, and the reason codes of unavailable invalidation and target zones and of an unavailable zone_distance_ratio (zone_distance_ratio_reason).
 
 | Ticker | Setup type | Occurrences | Entry available | Invalidation available | next_level available | measured_move present | measured_move available | Ratio present | Unavailable reasons |
 |--------|------------|-------------|-----------------|------------------------|----------------------|-----------------------|-------------------------|---------------|---------------------|
-| BBCA | failed_breakout | 12 | 0.0% | 100.0% | 100.0% | 0.0% | 0.0% | 50.0% | none |
-| BBCA | failed_breakdown | 21 | 0.0% | 100.0% | 100.0% | 0.0% | 0.0% | 61.9% | none |
-| BBCA | bullish_reversal | 5 | 0.0% | 100.0% | 100.0% | 0.0% | 0.0% | 80.0% | none |
-| BBCA | bearish_reversal | 2 | 0.0% | 0.0% | 0.0% | 0.0% | 0.0% | 0.0% | invalidation_zone:no_zone_at_level=2, target_zone:no_invalidation=2 |
+| BBCA | failed_breakout | 12 | 0.0% | 100.0% | 100.0% | 0.0% | 0.0% | 50.0% | zone_distance_ratio:close_inside_invalidation_zone=6 |
+| BBCA | failed_breakdown | 21 | 0.0% | 100.0% | 100.0% | 0.0% | 0.0% | 61.9% | zone_distance_ratio:close_inside_invalidation_zone=8 |
+| BBCA | bullish_reversal | 5 | 0.0% | 100.0% | 100.0% | 0.0% | 0.0% | 80.0% | zone_distance_ratio:close_inside_invalidation_zone=1 |
+| BBCA | bearish_reversal | 2 | 0.0% | 0.0% | 0.0% | 0.0% | 0.0% | 0.0% | invalidation_zone:no_zone_at_level=2, target_zone:no_invalidation=2, zone_distance_ratio:no_invalidation=2 |
 | BBCA | bullish_breakout | 14 | 0.0% | 100.0% | 100.0% | 7.1% | 0.0% | 100.0% | target_zone:no_zone_at_projection=1 |
-| BBCA | bearish_breakdown | 19 | 0.0% | 100.0% | 94.7% | 5.3% | 0.0% | 94.7% | target_zone:no_zone_at_projection=1, target_zone:no_zone_beyond_price=1 |
-| BBCA | pullback_bullish_trend | 12 | 100.0% | 100.0% | 100.0% | 0.0% | 0.0% | 41.7% | none |
-| BBCA | pullback_bearish_trend | 16 | 100.0% | 100.0% | 100.0% | 0.0% | 0.0% | 43.8% | none |
-| BBCA | trend_continuation | 13 | 0.0% | 92.3% | 84.6% | 15.4% | 0.0% | 69.2% | invalidation_zone:no_zone_at_level=1, target_zone:no_invalidation=1, target_zone:no_zone_at_projection=2, target_zone:no_zone_beyond_price=1 |
-| BBCA | range_bound | 15 | 0.0% | 100.0% | 0.0% | 0.0% | 0.0% | 0.0% | target_zone:not_defined_for_setup=15 |
-| BBRI | failed_breakout | 23 | 0.0% | 100.0% | 91.3% | 0.0% | 0.0% | 56.5% | target_zone:no_zone_beyond_price=2 |
-| BBRI | failed_breakdown | 23 | 0.0% | 100.0% | 100.0% | 0.0% | 0.0% | 47.8% | none |
-| BBRI | bullish_reversal | 5 | 0.0% | 80.0% | 80.0% | 0.0% | 0.0% | 80.0% | invalidation_zone:no_zone_at_level=1, target_zone:no_invalidation=1 |
-| BBRI | bearish_reversal | 11 | 0.0% | 45.5% | 45.5% | 0.0% | 0.0% | 45.5% | invalidation_zone:no_zone_at_level=6, target_zone:no_invalidation=6 |
+| BBCA | bearish_breakdown | 19 | 0.0% | 100.0% | 94.7% | 5.3% | 0.0% | 94.7% | target_zone:no_zone_at_projection=1, target_zone:no_zone_beyond_price=1, zone_distance_ratio:no_zone_beyond_price=1 |
+| BBCA | pullback_bullish_trend | 12 | 100.0% | 100.0% | 100.0% | 0.0% | 0.0% | 41.7% | zone_distance_ratio:close_inside_invalidation_zone=7 |
+| BBCA | pullback_bearish_trend | 16 | 100.0% | 100.0% | 100.0% | 0.0% | 0.0% | 43.8% | zone_distance_ratio:close_inside_invalidation_zone=9 |
+| BBCA | trend_continuation | 13 | 0.0% | 92.3% | 84.6% | 15.4% | 0.0% | 69.2% | invalidation_zone:no_zone_at_level=1, target_zone:no_invalidation=1, target_zone:no_zone_at_projection=2, target_zone:no_zone_beyond_price=1, zone_distance_ratio:close_inside_invalidation_zone=2, zone_distance_ratio:no_invalidation=1, zone_distance_ratio:no_zone_beyond_price=1 |
+| BBCA | range_bound | 15 | 0.0% | 100.0% | 0.0% | 0.0% | 0.0% | 0.0% | target_zone:not_defined_for_setup=15, zone_distance_ratio:close_inside_invalidation_zone=15 |
+| BBRI | failed_breakout | 23 | 0.0% | 100.0% | 91.3% | 0.0% | 0.0% | 56.5% | target_zone:no_zone_beyond_price=2, zone_distance_ratio:close_inside_invalidation_zone=8, zone_distance_ratio:no_zone_beyond_price=2 |
+| BBRI | failed_breakdown | 23 | 0.0% | 100.0% | 100.0% | 0.0% | 0.0% | 47.8% | zone_distance_ratio:close_inside_invalidation_zone=12 |
+| BBRI | bullish_reversal | 5 | 0.0% | 80.0% | 80.0% | 0.0% | 0.0% | 80.0% | invalidation_zone:no_zone_at_level=1, target_zone:no_invalidation=1, zone_distance_ratio:no_invalidation=1 |
+| BBRI | bearish_reversal | 11 | 0.0% | 45.5% | 45.5% | 0.0% | 0.0% | 45.5% | invalidation_zone:no_zone_at_level=6, target_zone:no_invalidation=6, zone_distance_ratio:no_invalidation=6 |
 | BBRI | bullish_breakout | 22 | 0.0% | 100.0% | 100.0% | 0.0% | 0.0% | 100.0% | none |
-| BBRI | bearish_breakdown | 21 | 0.0% | 100.0% | 85.7% | 0.0% | 0.0% | 85.7% | target_zone:no_zone_beyond_price=3 |
-| BBRI | pullback_bullish_trend | 10 | 100.0% | 100.0% | 100.0% | 0.0% | 0.0% | 30.0% | none |
-| BBRI | pullback_bearish_trend | 10 | 100.0% | 100.0% | 100.0% | 0.0% | 0.0% | 40.0% | none |
-| BBRI | trend_continuation | 10 | 0.0% | 70.0% | 60.0% | 0.0% | 0.0% | 50.0% | invalidation_zone:no_zone_at_level=3, target_zone:no_invalidation=3, target_zone:no_zone_beyond_price=1 |
-| BBRI | range_bound | 23 | 0.0% | 100.0% | 0.0% | 0.0% | 0.0% | 0.0% | target_zone:not_defined_for_setup=23 |
-| CBDK | failed_breakout | 15 | 0.0% | 100.0% | 100.0% | 0.0% | 0.0% | 46.7% | none |
-| CBDK | failed_breakdown | 13 | 0.0% | 100.0% | 100.0% | 0.0% | 0.0% | 38.5% | none |
+| BBRI | bearish_breakdown | 21 | 0.0% | 100.0% | 85.7% | 0.0% | 0.0% | 85.7% | target_zone:no_zone_beyond_price=3, zone_distance_ratio:no_zone_beyond_price=3 |
+| BBRI | pullback_bullish_trend | 10 | 100.0% | 100.0% | 100.0% | 0.0% | 0.0% | 30.0% | zone_distance_ratio:close_inside_invalidation_zone=7 |
+| BBRI | pullback_bearish_trend | 10 | 100.0% | 100.0% | 100.0% | 0.0% | 0.0% | 40.0% | zone_distance_ratio:close_inside_invalidation_zone=6 |
+| BBRI | trend_continuation | 10 | 0.0% | 70.0% | 60.0% | 0.0% | 0.0% | 50.0% | invalidation_zone:no_zone_at_level=3, target_zone:no_invalidation=3, target_zone:no_zone_beyond_price=1, zone_distance_ratio:close_inside_invalidation_zone=1, zone_distance_ratio:no_invalidation=3, zone_distance_ratio:no_zone_beyond_price=1 |
+| BBRI | range_bound | 23 | 0.0% | 100.0% | 0.0% | 0.0% | 0.0% | 0.0% | target_zone:not_defined_for_setup=23, zone_distance_ratio:close_inside_invalidation_zone=23 |
+| CBDK | failed_breakout | 15 | 0.0% | 100.0% | 100.0% | 0.0% | 0.0% | 46.7% | zone_distance_ratio:close_inside_invalidation_zone=8 |
+| CBDK | failed_breakdown | 13 | 0.0% | 100.0% | 100.0% | 0.0% | 0.0% | 38.5% | zone_distance_ratio:close_inside_invalidation_zone=8 |
 | CBDK | bullish_reversal | 4 | 0.0% | 100.0% | 100.0% | 50.0% | 25.0% | 100.0% | target_zone:no_zone_at_projection=1 |
-| CBDK | bearish_reversal | 4 | 0.0% | 0.0% | 0.0% | 0.0% | 0.0% | 0.0% | invalidation_zone:no_zone_at_level=4, target_zone:no_invalidation=4 |
+| CBDK | bearish_reversal | 4 | 0.0% | 0.0% | 0.0% | 0.0% | 0.0% | 0.0% | invalidation_zone:no_zone_at_level=4, target_zone:no_invalidation=4, zone_distance_ratio:no_invalidation=4 |
 | CBDK | bullish_breakout | 14 | 0.0% | 100.0% | 100.0% | 14.3% | 7.1% | 100.0% | target_zone:no_zone_at_projection=1 |
-| CBDK | bearish_breakdown | 21 | 0.0% | 100.0% | 95.2% | 4.8% | 4.8% | 95.2% | target_zone:no_zone_beyond_price=1 |
-| CBDK | pullback_bullish_trend | 13 | 100.0% | 100.0% | 100.0% | 0.0% | 0.0% | 53.8% | none |
-| CBDK | pullback_bearish_trend | 12 | 100.0% | 100.0% | 100.0% | 0.0% | 0.0% | 58.3% | none |
-| CBDK | trend_continuation | 11 | 0.0% | 54.5% | 54.5% | 9.1% | 0.0% | 54.5% | invalidation_zone:no_zone_at_level=5, target_zone:no_invalidation=5, target_zone:no_zone_at_projection=1 |
-| CBDK | range_bound | 18 | 0.0% | 100.0% | 0.0% | 0.0% | 0.0% | 0.0% | target_zone:not_defined_for_setup=18 |
+| CBDK | bearish_breakdown | 21 | 0.0% | 100.0% | 95.2% | 4.8% | 4.8% | 95.2% | target_zone:no_zone_beyond_price=1, zone_distance_ratio:no_zone_beyond_price=1 |
+| CBDK | pullback_bullish_trend | 13 | 100.0% | 100.0% | 100.0% | 0.0% | 0.0% | 53.8% | zone_distance_ratio:close_inside_invalidation_zone=6 |
+| CBDK | pullback_bearish_trend | 12 | 100.0% | 100.0% | 100.0% | 0.0% | 0.0% | 58.3% | zone_distance_ratio:close_inside_invalidation_zone=5 |
+| CBDK | trend_continuation | 11 | 0.0% | 54.5% | 54.5% | 9.1% | 0.0% | 54.5% | invalidation_zone:no_zone_at_level=5, target_zone:no_invalidation=5, target_zone:no_zone_at_projection=1, zone_distance_ratio:no_invalidation=5 |
+| CBDK | range_bound | 18 | 0.0% | 100.0% | 0.0% | 0.0% | 0.0% | 0.0% | target_zone:not_defined_for_setup=18, zone_distance_ratio:close_inside_invalidation_zone=18 |
 
 ## Scenarios
 
@@ -163,7 +163,9 @@ Each row changes exactly one parameter and holds the rest at their committed val
 
 ## Reviewer notes
 
-Written by hand after generation (24-09).
+Written by hand after generation (24-09; updated 24-13).
+
+### 1.5.0 (24-09)
 
 - Setup types that fired at least once per fixture (research Open Question 4): all 10 of 10 on BBCA, BBRI and CBDK. The lowest active shares are bearish_reversal on BBCA (4.0%) and bullish_reversal on CBDK (8.0%); the highest is 46.0% (BBRI failed_breakout, failed_breakdown and range_bound), under the 50% cap.
 - "any setup" is active on 100.0% of sampled dates for every fixture and "no setup" is 0.0%, so the synthesis is never vacuous. Because trend_continuation, range_bound and the failed-move setups are broad, the operator may want to judge whether 100% coverage is too permissive; it is below no flag threshold.
@@ -172,3 +174,11 @@ Written by hand after generation (24-09).
 - zone_distance_ratio is present on 30% to 100% of occurrences (lowest for pullbacks, 100% for breakouts).
 - Sensitivity: SETUP_LIVE_BARS moves only the structure-break-driven setups (bullish_reversal 6.7% to 13.3% and trend_continuation 13.3% to 36.7% from 5 to 15 bars); the rest are flat. MTF_NEAR_ATR changes only pullback_bearish_trend (20.0% at 1.0, 23.3% at 2.0 and 3.0) at the coarse step-25 sampling (30 samples), so both ASSUMED parameters are low-sensitivity except trend_continuation to SETUP_LIVE_BARS.
 - IMPLAUSIBLE flags for the operator: none. `## Flags` reads `- none` at TA_ENGINE_VER 1.5.0, so there are no Accepted flag lines to add to policy/ta-setups.md.
+
+### 1.5.0 -> 1.6.0 (24-13, review WR-01..WR-03)
+
+- No row's "measured_move present", "measured_move available" or "Ratio present" figure changed between 1.5.0 and 1.6.0 on BBCA, BBRI or CBDK. The 1.5.0 maxima are unchanged: CBDK bullish_reversal 25.0% measured_move available, CBDK bullish_breakout 7.1%, CBDK bearish_breakdown 4.8%. The only changed column in `## Zones` is "Unavailable reasons".
+- `target_zone:projection_not_beyond_price` = 0 and `target_zone:projection_zone_is_next_level` = 0 over all fixtures: the WR-01 guard never fired at the sampled dates.
+- `zone_distance_ratio:<reason>` summed over the three fixtures: close_inside_invalidation_zone = 150, no_invalidation = 22, no_zone_beyond_price = 9. Every range_bound row's close_inside_invalidation_zone count equals its occurrences (BBCA 15, BBRI 23, CBDK 18).
+- `## Setups`, `## Scenarios` and `## Components` are byte-identical to 1.5.0. `## Sensitivity` is also identical to 1.5.0 (no zone, ratio or measured_move differences to list).
+- `## Flags` result verbatim: `- none`. No IMPLAUSIBLE line, so nothing extra for the operator in 24-14.

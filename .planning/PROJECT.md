@@ -140,6 +140,13 @@ Validated in Phase 16: idx-journal to Cloud Run — GraphQLBackend Cutover (2026
 - Open: local `main` carries unpushed commits (planning history); `origin` has only the two cutover commits beyond Phase 15 — push decision pending with the operator
 - See `16-VERIFICATION.md` (4/4 success criteria), `16-REVIEW.md`, `16-LIVE-CONTRACT-RESULT.md`
 
+Validated in Phase 24: TA Tier 4 Setup Synthesis (2026-10-12):
+
+- [x] TA-19, TA-20, TA-21, TA-22 — Tier 4 builds setups, three template-only scenarios and zone-only entry/target/invalidation from lower-tier deterministic evidence; eight decomposed components, no composite score (decision recorded). Gap closure (24-11..24-15) fixed review WR-01 (measured_move must lie beyond the close and differ from next_level), WR-02 (bar_dates mismatch degrades to an unavailable synthesis instead of raising; no bare asserts) and WR-03 (`zone_distance_ratio_reason`); shipped at `TA_ENGINE_VER` 1.6.0 with D-24-18 operator-approved (Sign-off 24-14)
+- Live proof: `ta_pivots` re-stamped at 1.6.0 for 7 tickers by the operator; BBCA synthesis available with 4 setups, 3 scenarios, 8 components
+- Open: `24-REVIEW.md` has 2 info items (IN-01 unreachable `dt.date.min` fallback in `synth_evidence.py`; IN-02 ZON-09 wording is dense, rewording needs re-approval); `/gsd-secure-phase 24` not yet run
+- See `24-VERIFICATION.md` (4/4), `24-REVIEW.md`, `24-HUMAN-UAT.md`
+
 ### Active
 
 **Milestone v2.0 (started 2026-09-12)** — see `## Current Milestone` below for the goal and target features, and `.planning/REQUIREMENTS.md` for the scoped requirement list with REQ-IDs once defined. Seven feature groups: remote MCP on Cloud Run, pull-and-push mobile delivery, four tiers of technical analysis, the weekly digest plus screener, the reflection/lessons agent, concentration-cap removal, and SEED-002/SEED-003.
@@ -340,3 +347,5 @@ The full per-phase Validated entries and dated evolution log above (2026-08-05 t
 *Last updated: 2026-10-02 — Phase 17 (Concentration Cap Removal) complete: RISK-07..RISK-12 validated. The single-position, sector and top-5 caps and the grandfathering are retired (risk engine now runs liquidity, ticker_flag and correlated_cluster; ruleset 2.0.0), IPS.md records the removal, the 68.25% quiet-day figure is annotated pre-removal, and retired code/tests are archived under docs/archive/phase-17-retired-caps/. Code review: 0 critical, 1 warning (get_risk_report not scoped to live check ids), left as follow-up. Cloud Run idx-data/idx-journal need redeploy to pick up the change (operator follow-up in STATE.md).*
 
 *Last updated: 2026-10-06 — Phase 20 (TA Foundation) complete: TA-01/TA-06/TA-23/TA-24 validated. Confirmed-date pivots (engine/ta), closed-only weekly/monthly series, TA_ENGINE_VER two-snapshot gate and a walk-forward harness with leaky-mutant proofs are in; ta_pivots applied live on Neon. A1 closed-period rule approved by operator. Code review: 0 critical, 2 warnings (WR-01 explicit --as-of past latest ohlcv; WR-02 leading-period drop uses first weekday) left as follow-up.*
+
+*Last updated: 2026-10-12 — Phase 24 (TA Tier 4 Setup Synthesis) complete: TA-19..TA-22 validated at TA_ENGINE_VER 1.6.0. Gap closure fixed review WR-01..WR-03; operator approved D-24-18 and re-stamped live ta_pivots. Code review: 0 critical, 0 warning, 2 info left as follow-up.*

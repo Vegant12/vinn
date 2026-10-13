@@ -14,6 +14,10 @@ or osascript" tool list.
 Composition (`compose`) is pure -- same `RunLogRow` in, byte-identical `Notification` out, no
 subprocess, no clock. Dispatch (`main`) is the only place a subprocess is invoked, and the only
 place a repository write (the ack callback) can be triggered.
+
+Phone push (Phase 26, DELIV-05): `to_phone` is a second pure projection of the same
+Notification -- headline + link only (D-08). Known gap (D-09): phone read-rate is not measured;
+`ack_at` stays Mac-only and a phone failure never changes the return code.
 """
 from __future__ import annotations
 
@@ -25,6 +29,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from engine.delivery.push import PhonePush
 from engine.ledger.run_log_store import RUN_LOG_PATH, read_run_log
 from engine.schema.run_log import RunLogRow
 
@@ -37,6 +42,13 @@ ACK_TIMEOUT_S = 3600
 # button -- a non-read, not a failure (T-07-21: dispatch matches ONLY the exact ACK_ACTION
 # string; every one of these, and empty output, dispatches nothing).
 NON_ACTION_RESULTS = ("@TIMEOUT", "@CLOSED", "@CONTENTCLICKED")
+
+# Planner decision 1 (operator confirms in Plan 08): the roadmap says no notification on quiet
+# days and the DELIV-02 quiet banner was never observed live, so the phone push fires on action
+# days and PARTIAL/FAILED only. Quiet-vs-broken is covered because failures push and the GH
+# daily watchdog alerts on absence. Flipping this is a one-line, safe change.
+PHONE_PUSH_QUIET_DAYS = False
+BRIEF_URL_TEMPLATE = "https://github.com/Vegant12/vinn/blob/main/reports/daily/{date}.md"
 
 
 @dataclass(frozen=True)
@@ -106,6 +118,41 @@ def compose(row: RunLogRow, *, brief_path: Path | None) -> Notification | None:
     )
 
 
+def to_phone(
+    notification: Notification | None, row: RunLogRow, *, brief_url: str | None
+) -> PhonePush | None:
+    """Pure. Headline + link only (D-08): counts, never tickers, sizes or error text."""
+    if notification is None or row.status == "SKIPPED":
+        return None
+    if row.status in ("PARTIAL", "FAILED"):
+        return PhonePush(
+            title=notification.title,
+            body=f"{len(row.errors)} step(s) failed",
+            click_url=brief_url,
+            priority="high",
+        )
+    if notification.actions == ():
+        if not PHONE_PUSH_QUIET_DAYS:
+            return None
+        return PhonePush(
+            title=notification.title,
+            body="No triggers, no risk breaches. Nothing to do.",
+            click_url=None,
+        )
+    return PhonePush(title=notification.title, body=notification.message, click_url=brief_url)
+
+
+def _default_phone_send(push: PhonePush) -> bool:
+    import os
+
+    if os.environ.get("IDX_PUSH_CHANNEL", "none").strip().lower() in ("", "none"):
+        return False
+    from engine.config import get_settings
+    from engine.delivery.push import send
+
+    return send(push, settings=get_settings())
+
+
 def run_alerter(argv: list[str]) -> str:
     """Mirrors scripts/record_override.py's subprocess helper. List argv, never a shell string.
     `check=False` -- a nonzero alerter exit is not this function's concern; `main` only cares
@@ -133,6 +180,7 @@ def main(
     run: Callable[[list[str]], str] | None = None,
     ack: Callable[[Sequence[str]], int] | None = None,
     opener: Callable[[str], None] | None = None,
+    phone_send: Callable[[PhonePush], bool] | None = None,
 ) -> int:
     """Reads the row for `--date` out of `ledger/run_log.jsonl`, composes its notification, and
     dispatches it. Returns 0 in every case except an unreadable run log or a missing row for the
@@ -142,6 +190,7 @@ def main(
     runner = run or run_alerter
     acker = ack or _default_ack
     opener = opener or _default_open
+    phoner = phone_send or _default_phone_send
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--date", required=True, help="ISO date (YYYY-MM-DD) to notify for")
@@ -174,6 +223,14 @@ def main(
     if notification is None:
         print(f"notify: nothing to send for {day.isoformat()}")
         return 0
+
+    brief_url = BRIEF_URL_TEMPLATE.format(date=day.isoformat())
+    phone = to_phone(notification, row, brief_url=brief_url)
+    if phone is not None:
+        try:
+            phoner(phone)
+        except Exception as exc:  # noqa: BLE001 -- D-09/T-07-24: phone never changes the outcome
+            print(f"notify: phone push failed ({type(exc).__name__})", file=sys.stderr)
 
     try:
         result = runner(notification.argv())

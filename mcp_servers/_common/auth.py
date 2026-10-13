@@ -34,11 +34,13 @@ from collections.abc import Callable
 from typing import Literal
 
 from fastmcp import FastMCP
+from fastmcp.server.auth.auth import MultiAuth
 from fastmcp.server.auth.providers.github import GitHubProvider
 from fastmcp.server.middleware import AuthMiddleware, Middleware
 from fastmcp.utilities.authorization import AuthContext
 
 from engine.config import Settings, get_settings
+from mcp_servers._common.ci_token import ToolScopeMiddleware, build_ci_verifier
 from mcp_servers._common.client_storage import build_client_storage
 
 Transport = Literal["stdio", "http"]
@@ -123,7 +125,8 @@ def build_auth(
     settings: Settings | None = None,
     *,
     service_label: str = "idx-data",
-) -> GitHubProvider | None:
+    ci_gate: bool = False,
+) -> GitHubProvider | MultiAuth | None:
     """stdio -> None, never calling get_settings(). http -> a fully configured GitHubProvider,
     or a ValueError at startup listing every missing IDX_ setting BY NAME ONLY -- a message
     must never include a secret value (T-14-05)."""
@@ -147,7 +150,7 @@ def build_auth(
     assert s.mcp_jwt_signing_key is not None
     assert s.mcp_base_url is not None
 
-    return GitHubProvider(
+    provider = GitHubProvider(
         client_id=s.github_oauth_client_id,
         client_secret=s.github_oauth_client_secret.get_secret_value(),
         base_url=s.mcp_base_url,
@@ -157,6 +160,17 @@ def build_auth(
         allowed_client_redirect_uris=CLAUDE_REDIRECT_URIS,
         require_authorization_consent=True,
     )
+    if not ci_gate:
+        return provider
+
+    # Phase 26 / D-04: also accept the hashed, list-only CI bearer token. No hash -> the gate
+    # service must not silently run without its CI path (fail closed, name only).
+    verifier = build_ci_verifier(s)
+    if verifier is None:
+        raise ValueError(
+            f"{service_label} ci_gate requires IDX_MCP_CI_TOKEN_SHA256, which is not set"
+        )
+    return MultiAuth(server=provider, verifiers=[verifier])
 
 
 def build_middleware(
@@ -164,6 +178,7 @@ def build_middleware(
     settings: Settings | None = None,
     *,
     service_label: str = "idx-data",
+    ci_gate: bool = False,
 ) -> list[Middleware]:
     """stdio -> [] (AuthMiddleware itself already skips all checks under stdio transport, per
     fastmcp 4.0.10, but stdio never even constructs one here). http -> the operator allowlist."""
@@ -171,7 +186,10 @@ def build_middleware(
         return []
     s = settings if settings is not None else get_settings()
     allowed = parse_allowed_github_ids(s.mcp_allowed_github_ids)
-    return [AuthMiddleware(auth=operator_only(allowed, service_label=service_label))]
+    check = operator_only(allowed, service_label=service_label)
+    if ci_gate:
+        return [ToolScopeMiddleware(auth=check)]
+    return [AuthMiddleware(auth=check)]
 
 
 def serve(server: FastMCP, transport: Transport) -> None:

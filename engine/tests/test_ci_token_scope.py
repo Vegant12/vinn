@@ -165,3 +165,72 @@ def test_malformed_hash_raises_without_leaking_value() -> None:
     with pytest.raises(ValueError, match="IDX_MCP_CI_TOKEN_SHA256") as exc:
         build_ci_verifier(_settings(mcp_ci_token_sha256=bad))
     assert "SECRETVALUE" not in str(exc.value)
+
+
+# --- Task 2: opt-in wiring in build_auth / build_middleware ---------------------------------
+
+def _http_settings(**overrides: object) -> Settings:
+    from cryptography.fernet import Fernet
+
+    base: dict[str, object] = {
+        "mcp_transport": "http",
+        "mcp_base_url": "https://idx-data-1.us-west1.run.app",
+        "github_oauth_client_id": "Ov23test",
+        "github_oauth_client_secret": "x",
+        "mcp_jwt_signing_key": "y",
+        "mcp_storage_encryption_key": Fernet.generate_key().decode(),
+        "mcp_allowed_github_ids": _OPERATOR_ID,
+        "postgres_dsn": "postgresql://u:p@h-pooler.example/db",
+    }
+    base.update(overrides)
+    return _settings(**base)
+
+
+def test_flag_off_identity() -> None:
+    from fastmcp.server.auth.providers.github import GitHubProvider
+    from fastmcp.server.middleware import AuthMiddleware
+
+    from mcp_servers._common.auth import build_auth, build_middleware
+
+    s = _http_settings(mcp_ci_token_sha256=_CI_HASH)
+    assert isinstance(build_auth("http", settings=s), GitHubProvider)
+    mw = build_middleware("http", settings=s)
+    assert len(mw) == 1
+    assert type(mw[0]) is AuthMiddleware
+
+
+@_sync
+async def test_flag_on_returns_multiauth() -> None:
+    from fastmcp.server.auth.auth import MultiAuth
+    from fastmcp.server.auth.providers.github import GitHubProvider
+
+    from mcp_servers._common.auth import CLAUDE_REDIRECT_URIS, build_auth, build_middleware
+
+    s = _http_settings(mcp_ci_token_sha256=_CI_HASH)
+    auth = build_auth("http", settings=s, ci_gate=True)
+    assert isinstance(auth, MultiAuth)
+    assert isinstance(auth.server, GitHubProvider)
+    assert auth.server._allowed_client_redirect_uris == CLAUDE_REDIRECT_URIS
+    assert await auth.verify_token(_CI_TOKEN) is not None
+    assert await auth.verify_token("wrong") is None
+    mw = build_middleware("http", settings=s, ci_gate=True)
+    assert len(mw) == 1
+    assert isinstance(mw[0], ToolScopeMiddleware)
+
+
+def test_flag_on_missing_hash_raises() -> None:
+    from mcp_servers._common.auth import build_auth
+
+    with pytest.raises(ValueError, match="IDX_MCP_CI_TOKEN_SHA256"):
+        build_auth("http", settings=_http_settings(), ci_gate=True)
+
+
+def test_stdio_ci_gate_skips_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    from mcp_servers._common import auth as auth_mod
+
+    def boom() -> None:
+        raise AssertionError("get_settings called under stdio")
+
+    monkeypatch.setattr(auth_mod, "get_settings", boom)
+    assert auth_mod.build_auth("stdio", ci_gate=True) is None
+    assert auth_mod.build_middleware("stdio", ci_gate=True) == []

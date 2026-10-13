@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v2.0
 milestone_name: Cloud, Technical Depth & Idea Generation
 status: executing
-stopped_at: Completed 26-01-PLAN.md
-last_updated: "2026-10-13T03:15:00.977Z"
+stopped_at: Completed 26-02-PLAN.md
+last_updated: "2026-10-13T03:19:24.079Z"
 last_activity: 2026-10-13
 progress:
   total_phases: 15
   completed_phases: 13
   total_plans: 140
-  completed_plans: 133
-  percent: 95
+  completed_plans: 134
+  percent: 96
 ---
 
 # Project State
@@ -26,7 +26,7 @@ See: .planning/PROJECT.md (updated 2026-08-05)
 ## Current Position
 
 Phase: 26 (mobile-push-delivery) — EXECUTING
-Plan: 2 of 8
+Plan: 3 of 8
 Status: Ready to execute
 Last activity: 2026-10-13
 
@@ -132,6 +132,7 @@ Progress: [████████░░] 80%
 |------|----------|-------|-------|
 | Phase 25 P10 | 15min | 2 tasks | 5 files |
 | Phase 26 P01 | 20min | 2 tasks | 4 files |
+| Phase 26 P02 | 15min | 3 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -197,6 +198,7 @@ Recent decisions affecting current work:
 - [Phase 25]: D-25-11: pivot refresh ordering pinned; no-ingest gap flagged not fixed
 - [Phase 25]: WR-03: compute ValueError/StalePivots = data gap; catalog-build ValueError = engine defect (CATALOG-ERROR / ToolError), never data=None
 - [Phase 26]: D-04: CI list-only token keyed on client_id, hashed, ci_gate opt-in default off; A6 proven in-process
+- [Phase 26]: idx-journal-ro omits write tools by construction; allowlist generated from code with drift test
 
 ### Pending Todos
 
@@ -252,8 +254,8 @@ Items acknowledged and deferred at v1.0 milestone close on 2026-09-12 (see `.pla
 
 ## Session Continuity
 
-Last session: 2026-10-13T03:15:00.969Z
-Stopped at: Completed 26-01-PLAN.md
+Last session: 2026-10-13T03:19:24.073Z
+Stopped at: Completed 26-02-PLAN.md
 Resume file: None
 
 Next action: on the Mac, diagnose/re-register `com.idxresearch.dailyengine` (RUNBOOK Phase 7 alert

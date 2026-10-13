@@ -109,6 +109,14 @@ class Settings(BaseSettings):
     journal_github_repo: str = "Vegant12/vinn"  # IDX_JOURNAL_GITHUB_REPO
     journal_github_branch: str = "main"  # IDX_JOURNAL_GITHUB_BRANCH
 
+    # Phase 26 / DELIV-08, DELIV-09: CI list-only bearer token (hex sha-256 only, never the
+    # token) and the push channel settings consumed by the push sender.
+    mcp_ci_token_sha256: str | None = None  # IDX_MCP_CI_TOKEN_SHA256
+    push_channel: Literal["ntfy", "telegram", "none"] = "none"  # IDX_PUSH_CHANNEL
+    ntfy_topic: SecretStr | None = None  # IDX_NTFY_TOPIC
+    telegram_bot_token: SecretStr | None = None  # IDX_TELEGRAM_BOT_TOKEN
+    telegram_chat_id: SecretStr | None = None  # IDX_TELEGRAM_CHAT_ID
+
 
 def assert_env_file_permissions(path: Path) -> None:
     """D-06: the .env is plaintext, so file mode is the entire mitigation. Refuse a

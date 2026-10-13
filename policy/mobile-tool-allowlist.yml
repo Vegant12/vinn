@@ -1,0 +1,41 @@
+# Reviewed source of truth for the MCP tools exposed to Claude mobile/desktop (Phase 26, D-02).
+# CI compares the DEPLOYED services' tools/list against this file (D-03); a deployed tool that is
+# not listed under its service, or any tool under `forbidden`, fails the gate.
+# Change requires a reviewed commit. Do not hand-edit: regenerate with
+#   uv run python scripts/gen_tool_allowlist.py --write
+# `forbidden` is the write-tool set (writes.register) that must never reach a phone-facing service.
+services:
+  idx-journal-ro:
+    - get_lessons
+    - get_open_predictions
+    - get_position
+    - journal_health
+    - list_positions
+    - list_watchlist
+    - read_analysis_artifacts
+    - read_policy
+  idx-data:
+    - get_announcements
+    - get_corporate_actions
+    - get_financials
+    - get_flags
+    - get_flow
+    - get_fundamental_ratios
+    - get_index
+    - get_indicators
+    - get_macro
+    - get_manual_kpis
+    - get_ohlcv
+    - get_ownership
+    - get_peers
+    - get_quote
+    - get_risk_report
+    - get_technical_levels
+    - get_technical_setup
+    - get_triggers
+forbidden:
+  - append_event
+  - commit_decision
+  - update_position
+  - write_analysis_artifact
+  - write_lessons

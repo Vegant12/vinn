@@ -120,3 +120,38 @@ def test_idx_data_imports_under_stdio_and_opts_into_ci_gate() -> None:
     assert len(_names(mcp)) == 18
     src = (REPO / "mcp_servers" / "idx_data" / "server.py").read_text()
     assert src.count("ci_gate=True") == 2
+
+
+def _load_generator() -> object:
+    import importlib.util
+
+    path = REPO / "scripts" / "gen_tool_allowlist.py"
+    spec = importlib.util.spec_from_file_location("gen_tool_allowlist", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_allowlist_matches_registered_tools() -> None:
+    import yaml
+
+    gen = _load_generator()
+    data = yaml.safe_load((REPO / "policy" / "mobile-tool-allowlist.yml").read_text())
+    ro = data["services"]["idx-journal-ro"]
+    dat = data["services"]["idx-data"]
+    forbidden = data["forbidden"]
+
+    assert ro and dat and forbidden
+    assert sorted(ro) == gen.journal_ro_tools()  # type: ignore[attr-defined]
+    assert sorted(dat) == gen.idx_data_tools()  # type: ignore[attr-defined]
+    assert sorted(forbidden) == gen.write_tools()  # type: ignore[attr-defined]
+    assert (len(ro), len(dat), len(forbidden)) == (8, 18, 5)
+    assert set(forbidden) == WRITE_TOOLS
+    assert set(forbidden).isdisjoint(ro) and set(forbidden).isdisjoint(dat)
+
+
+def test_allowlist_file_is_not_drifted() -> None:
+    gen = _load_generator()
+    current = (REPO / "policy" / "mobile-tool-allowlist.yml").read_text()
+    assert current == gen.build_content()  # type: ignore[attr-defined]

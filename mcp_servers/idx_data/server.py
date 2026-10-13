@@ -48,8 +48,8 @@ _TRANSPORT = transport_from_env()
 mcp = FastMCP(
     "idx-data",
     lifespan=lifespan,
-    auth=build_auth(_TRANSPORT),
-    middleware=build_middleware(_TRANSPORT),
+    auth=build_auth(_TRANSPORT, ci_gate=True),
+    middleware=build_middleware(_TRANSPORT, ci_gate=True),
 )
 
 

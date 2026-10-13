@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  DELIV-07. Versioned TEMPLATE, not the file launchd reads. The tokens __REPO_ROOT__,
+  __LOG_DIR__ and __UV_BIN_DIR__ are substituted at install time, same as
+  com.idxresearch.dailyengine.plist (see launchd/README.md). Installation is an operator step
+  (Plan 08); this file is not installed by Phase 26 code.
+
+  Hour/Minute are SYSTEM LOCAL TIME, as launchd has no timezone key. 08:05 here means WIB
+  because this Mac is configured for Asia/Jakarta.
+
+  StandardOutPath/StandardErrorPath point at __LOG_DIR__ (boot volume), not the repo, because
+  launchd cannot redirect stdout/stderr onto an external volume (exit 78, see the daily plist).
+
+  KNOWN LIMITATION: `pmset repeat` wakes the Mac weekdays only (MTWRF 19:55), so on a Saturday
+  morning the Mac is usually asleep. launchd coalesces the missed interval and fires on the next
+  wake, so the weekend push arrives late. Accepted; the operator acknowledges this in Plan 08.
+  Follow-up options (ntfy delayed delivery if ntfy is chosen, or Cloud Scheduler) are NOT
+  implemented here.
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.idxresearch.weeklypush</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/sh</string>
+        <string>__REPO_ROOT__/scripts/run_weekly_push.sh</string>
+    </array>
+
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key>
+        <string>__UV_BIN_DIR__:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    </dict>
+
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Weekday</key>
+        <integer>6</integer>
+        <key>Hour</key>
+        <integer>8</integer>
+        <key>Minute</key>
+        <integer>5</integer>
+    </dict>
+
+    <key>WorkingDirectory</key>
+    <string>__REPO_ROOT__</string>
+
+    <key>StandardOutPath</key>
+    <string>__LOG_DIR__/weekly_push.out.log</string>
+
+    <key>StandardErrorPath</key>
+    <string>__LOG_DIR__/weekly_push.err.log</string>
+
+    <key>RunAtLoad</key>
+    <false/>
+
+    <key>ProcessType</key>
+    <string>Background</string>
+</dict>
+</plist>

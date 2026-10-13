@@ -165,7 +165,7 @@ def build_auth(
 
     # Phase 26 / D-04: also accept the hashed, list-only CI bearer token. No hash -> the gate
     # service must not silently run without its CI path (fail closed, name only).
-    verifier = build_ci_verifier(s)
+    verifier = build_ci_verifier(s, GITHUB_SCOPES)
     if verifier is None:
         raise ValueError(
             f"{service_label} ci_gate requires IDX_MCP_CI_TOKEN_SHA256, which is not set"

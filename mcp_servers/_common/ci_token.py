@@ -44,8 +44,13 @@ _HEX64 = re.compile(r"^[0-9a-f]{64}$")
 class CITokenVerifier(TokenVerifier):
     """Accepts exactly one bearer token, identified by its SHA-256 (never stored in clear)."""
 
-    def __init__(self, sha256_hex: str) -> None:
+    def __init__(self, sha256_hex: str, scopes: Sequence[str] = ()) -> None:
         super().__init__()
+        # Scopes the minted token carries. They must cover the provider's required_scopes or the
+        # MCP SDK's HTTP-layer RequireAuthMiddleware 403s the CI token (insufficient_scope)
+        # before ToolScopeMiddleware runs. This does NOT widen the CI principal: ToolScopeMiddleware
+        # keys on CI_CLIENT_ID, not scopes, and still denies every call/read/prompt.
+        self._scopes = list(scopes)
         normalized = sha256_hex.strip().lower()
         if not _HEX64.match(normalized):
             raise ValueError("IDX_MCP_CI_TOKEN_SHA256 must be a 64-char hex SHA-256 digest")
@@ -59,18 +64,21 @@ class CITokenVerifier(TokenVerifier):
         return AccessToken(
             token=token,
             client_id=CI_CLIENT_ID,
-            scopes=[],
+            scopes=list(self._scopes),
             expires_at=None,
             claims={"ci": True},
         )
 
 
-def build_ci_verifier(settings: Settings) -> CITokenVerifier | None:
-    """None when no hash is configured (fail closed: verifier not mounted)."""
+def build_ci_verifier(
+    settings: Settings, scopes: Sequence[str] = ()
+) -> CITokenVerifier | None:
+    """None when no hash is configured (fail closed: verifier not mounted). `scopes` must be the
+    auth provider's required_scopes (passed in by auth.py to avoid a circular import)."""
     raw = settings.mcp_ci_token_sha256
     if raw is None or not raw.strip():
         return None
-    return CITokenVerifier(raw)
+    return CITokenVerifier(raw, scopes)
 
 
 def _is_ci() -> bool:

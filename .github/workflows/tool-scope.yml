@@ -1,0 +1,40 @@
+# DELIV-09 -- asserts the DEPLOYED tool scope of the phone-facing read services
+# (idx-journal-ro, idx-data) equals policy/mobile-tool-allowlist.yml. The gate tests deployed
+# state by design: a push that changes tools fails until the operator redeploys, then re-run via
+# workflow_dispatch. The daily schedule is a backstop for out-of-band drift. The CI token is a
+# list-only bearer; it is passed via env only and must never be echoed.
+name: tool-scope
+
+on:
+  push:
+    paths:
+      - "mcp_servers/**"
+      - "policy/mobile-tool-allowlist.yml"
+      - "infra/**"
+      - "scripts/check_tool_scope.py"
+      - ".github/workflows/tool-scope.yml"
+  workflow_dispatch:
+  schedule:
+    - cron: "23 2 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tool-scope
+  cancel-in-progress: false
+
+jobs:
+  assert-tool-scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v9.0.0
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - name: Assert deployed MCP tool scope matches the allowlist
+        env:
+          VINN_CI_TOOLSLIST_TOKEN: ${{ secrets.VINN_CI_TOOLSLIST_TOKEN }}
+        run: uv run python scripts/check_tool_scope.py

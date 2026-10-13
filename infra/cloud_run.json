@@ -37,7 +37,7 @@
     "idx-journal-ro": {
       "module": "mcp_servers.idx_journal_ro.server",
       "secret_prefix": "vinn-idx-journal-ro",
-      "github_oauth_client_id": "",
+      "github_oauth_client_id": "Ov23lijQHfQKWQ8hmCX7",
       "allowed_github_ids": "135119143",
       "oauth_kv_table": "mcp_oauth_kv_journal_ro",
       "extra_secrets": {

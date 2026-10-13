@@ -408,7 +408,17 @@ Plans:
   4. The mobile connector exposes read tools only — `idx-journal` write tools are excluded by a reviewed, written allowlist, so a decision cannot be committed from a phone — and a CI check asserts the deployed connector's exposed tool scope matches that allowlist
   5. Operator can ask VINN about the book from Claude mobile and Claude desktop and receive answers citing stored thesis, live indicators, and policy limits together
 
-**Plans**: TBD
+**Plans**: 8 plans in 4 waves
+Plans:
+
+- [ ] 26-01-PLAN.md — Settings + hashed list-only CI token verifier and ToolScopeMiddleware, proven in-process [wave 1]
+- [ ] 26-02-PLAN.md — idx_journal_ro read-only service, code-generated allowlist, cloud_run.json entry [wave 2]
+- [ ] 26-04-PLAN.md — Daily phone push (to_phone, guarded transport, probe CLI, channel record guard) [wave 2]
+- [ ] 26-03-PLAN.md — check_tool_scope.py gate + tool-scope.yml with mutation test [wave 3]
+- [ ] 26-05-PLAN.md — notify_weekly transport-only weekend push + Saturday launchd [wave 3]
+- [ ] 26-06-PLAN.md — D-07 channel probe job + operator two-day test and channel choice [wave 3, checkpoints]
+- [ ] 26-07-PLAN.md — Operator provisioning, validation deploy, connector swap [wave 3, checkpoints]
+- [ ] 26-08-PLAN.md — Live gate proof, quiet-day confirmation, production enable, INT-03, RUNBOOK [wave 4, checkpoints]
 
 ### Phase 27: Weekly Digest & Screener
 

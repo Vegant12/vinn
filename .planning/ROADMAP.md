@@ -411,7 +411,7 @@ Plans:
 **Plans**: 8 plans in 4 waves
 Plans:
 
-- [ ] 26-01-PLAN.md — Settings + hashed list-only CI token verifier and ToolScopeMiddleware, proven in-process [wave 1]
+- [x] 26-01-PLAN.md — Settings + hashed list-only CI token verifier and ToolScopeMiddleware, proven in-process [wave 1]
 - [ ] 26-02-PLAN.md — idx_journal_ro read-only service, code-generated allowlist, cloud_run.json entry [wave 2]
 - [ ] 26-04-PLAN.md — Daily phone push (to_phone, guarded transport, probe CLI, channel record guard) [wave 2]
 - [ ] 26-03-PLAN.md — check_tool_scope.py gate + tool-scope.yml with mutation test [wave 3]
@@ -452,7 +452,7 @@ Plans:
 | 23. TA Tier 3 — Confirmation Signals | 16/16 | Complete   | 2026-10-10 |
 | 24. TA Tier 4 — Setup Synthesis | 15/15 | Complete    | 2026-10-12 |
 | 25. A2 Integration with TA Evidence | 11/11 | Complete    | 2026-10-12 |
-| 26. Mobile & Push Delivery | 0/TBD | Not started | - |
+| 26. Mobile & Push Delivery | 1/8 | In Progress|  |
 | 27. Weekly Digest & Screener | 0/TBD | Not started | - |
 
 ## Sequencing Notes

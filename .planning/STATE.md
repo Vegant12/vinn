@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v2.0
 milestone_name: Cloud, Technical Depth & Idea Generation
 status: executing
-stopped_at: Phase 26 context gathered
-last_updated: "2026-10-13T02:40:19.459Z"
-last_activity: 2026-10-12
+stopped_at: Completed 26-01-PLAN.md
+last_updated: "2026-10-13T03:15:00.977Z"
+last_activity: 2026-10-13
 progress:
   total_phases: 15
   completed_phases: 13
-  total_plans: 132
-  completed_plans: 132
-  percent: 100
+  total_plans: 140
+  completed_plans: 133
+  percent: 95
 ---
 
 # Project State
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-08-05)
 
 **Core value:** Never lose a thesis or the reasoning behind it — every position has a written, falsifiable rationale in git, and every rated call is logged so decision quality becomes measurable rather than remembered.
-**Current focus:** Phase 25 — a2-integration-with-ta-evidence
+**Current focus:** Phase 26 — mobile-push-delivery
 
 ## Current Position
 
-Phase: 26
-Plan: Not started
+Phase: 26 (mobile-push-delivery) — EXECUTING
+Plan: 2 of 8
 Status: Ready to execute
-Last activity: 2026-10-12
+Last activity: 2026-10-13
 
 Blocker for CLOUD-07 (new finding, supersedes 14-09's "baseline unhealthy" framing): the ihsg
 debug session was resolved by developer decision, but `launchctl print gui/$(id -u)/com.idxresearch.dailyengine`
@@ -131,6 +131,7 @@ Progress: [████████░░] 80%
 | Plan | Duration | Tasks | Files |
 |------|----------|-------|-------|
 | Phase 25 P10 | 15min | 2 tasks | 5 files |
+| Phase 26 P01 | 20min | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -195,6 +196,7 @@ Recent decisions affecting current work:
 - [Phase 25]: D-25-05 dispatch half: post-A2 check fails closed, flags and excludes A2 from R3
 - [Phase 25]: D-25-11: pivot refresh ordering pinned; no-ingest gap flagged not fixed
 - [Phase 25]: WR-03: compute ValueError/StalePivots = data gap; catalog-build ValueError = engine defect (CATALOG-ERROR / ToolError), never data=None
+- [Phase 26]: D-04: CI list-only token keyed on client_id, hashed, ci_gate opt-in default off; A6 proven in-process
 
 ### Pending Todos
 
@@ -250,9 +252,9 @@ Items acknowledged and deferred at v1.0 milestone close on 2026-09-12 (see `.pla
 
 ## Session Continuity
 
-Last session: 2026-10-13T02:40:19.451Z
-Stopped at: Phase 26 context gathered
-Resume file: .planning/phases/26-mobile-push-delivery/26-CONTEXT.md
+Last session: 2026-10-13T03:15:00.969Z
+Stopped at: Completed 26-01-PLAN.md
+Resume file: None
 
 Next action: on the Mac, diagnose/re-register `com.idxresearch.dailyengine` (RUNBOOK Phase 7 alert
 steps), let it fire unattended, confirm a weekday OK row lands in ledger/run_log.jsonl dated on or

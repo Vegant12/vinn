@@ -114,8 +114,8 @@
 - [ ] **DELIV-05**: The daily brief reaches the operator's phone as a push notification
 - [ ] **DELIV-06**: The push channel is chosen only after a real end-to-end test notification from a real scheduled job to a real installed app
 - [ ] **DELIV-07**: The weekly digest and screener output reach the phone on their own cadence
-- [ ] **DELIV-08**: The mobile connector exposes read tools only — `idx-journal` write tools are excluded by a reviewed, written allowlist, so a decision cannot be committed from a phone
-- [ ] **DELIV-09**: A CI check asserts the connector's exposed tool scope, by analogy to the existing repo-visibility gate
+- [x] **DELIV-08**: The mobile connector exposes read tools only — `idx-journal` write tools are excluded by a reviewed, written allowlist, so a decision cannot be committed from a phone
+- [x] **DELIV-09**: A CI check asserts the connector's exposed tool scope, by analogy to the existing repo-visibility gate
 
 ### Interactive (INT — continues from INT-02)
 

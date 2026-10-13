@@ -342,14 +342,14 @@ Non-ASCII in headers (the title contains an em dash) needs care: ntfy accepts RF
 | A8 | Hosted ntfy.sh iOS message path publishes content via Firebase->APNs (docs I could read describe the self-hosted poll-request path only) | Channel | That is what D-07 tests |
 | A9 | Telegram per-chat send rate (~1 msg/s) is irrelevant at 1-2 msgs/day | Transport | None |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **Quiet-day phone behavior** -- recommended: action + failure only. Needs operator confirmation (see above).
-2. **Weekend wake** -- `pmset repeat` has one slot (weekday 19:55). Saturday 08:00 job runs only if the Mac is awake. Accept (a), or pursue ntfy delay / cloud dispatch? Needs operator decision.
-3. **Does the allowlist also cover idx-data?** Recommended yes (second section); D-03 literally names only "the read-only service".
-4. **Was mobile ever live-confirmed in Phase 14/16?** Check `14-*` verification docs and RUNBOOK for a recorded mobile test; INT-03 may reuse the pattern.
-5. **Latency threshold** for D-07 pass: planner to propose, operator to confirm.
-6. **Weekly watchdog placement** (Phase 26 vs 27).
+1. **Quiet-day phone behavior** (RESOLVED) -- action + failure only as default; operator confirms in Plan 08 Task 2 step 2 (`PHONE_PUSH_QUIET_DAYS`, Plan 04).
+2. **Weekend wake** -- `pmset repeat` has one slot (weekday 19:55). Saturday 08:00 job runs only if the Mac is awake. Accept (a), or pursue ntfy delay / cloud dispatch? (RESOLVED) -- accept (a): Saturday push fires late on next wake; recorded as a known gap in Plan 05 docstring and Plan 08 RUNBOOK; Plan 08 Task 2 step 5 makes the operator acknowledge it.
+3. **Does the allowlist also cover idx-data?** Recommended yes (second section); D-03 literally names only "the read-only service". (RESOLVED) -- yes, both services are covered (Plans 03/07/08 gate and logging cover idx-data and idx-journal-ro).
+4. **Was mobile ever live-confirmed in Phase 14/16?** Check `14-*` verification docs and RUNBOOK for a recorded mobile test; INT-03 may reuse the pattern. (RESOLVED) -- yes: 14-VERIFICATION.md (CLOUD-03, row 3) and 14-08-SUMMARY.md record that the operator connected the idx-data `VINN` connector on desktop and on Claude mobile (~40 min later, no re-auth) and called a read tool, log-corroborated. Mobile custom connectors are therefore proven live for the OAuth pattern; the idx-journal-ro connector and the three-source cited answer are still verified fresh in Plan 08 Task 3 (INT-03).
+5. **Latency threshold** for D-07 pass: planner to propose, operator to confirm. (RESOLVED) -- proposed 60 s in Plan 04 record file; operator confirms in Plan 06 (`threshold_confirmed: true`).
+6. **Weekly watchdog placement** (Phase 26 vs 27). (RESOLVED) -- deferred to Phase 27 (planner decision 4); recorded as a known gap in Plans 05 and 08.
 
 ## Environment Availability
 

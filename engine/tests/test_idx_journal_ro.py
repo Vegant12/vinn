@@ -155,3 +155,41 @@ def test_allowlist_file_is_not_drifted() -> None:
     gen = _load_generator()
     current = (REPO / "policy" / "mobile-tool-allowlist.yml").read_text()
     assert current == gen.build_content()  # type: ignore[attr-defined]
+
+
+def _deploy_module() -> object:
+    import importlib.util
+
+    path = REPO / "scripts" / "deploy_cloud_run.py"
+    spec = importlib.util.spec_from_file_location("deploy_cloud_run_ro", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_cloud_run_config_declares_idx_journal_ro() -> None:
+    import json
+
+    dcr = _deploy_module()
+    cfg = json.loads((REPO / "infra" / "cloud_run.json").read_text())
+    svc = cfg["services"]["idx-journal-ro"]
+    assert svc["module"] == "mcp_servers.idx_journal_ro.server"
+    assert svc["oauth_kv_table"] == "mcp_oauth_kv_journal_ro"
+    flag = dcr.secrets_flag(cfg, "idx-journal-ro")  # type: ignore[attr-defined]
+    assert "IDX_GITHUB_TOKEN=vinn-idx-journal-ro-github-token:latest" in flag
+    assert "IDX_MCP_CI_TOKEN_SHA256=vinn-mcp-ci-token-sha256:latest" in flag
+    assert "IDX_MCP_CI_TOKEN_SHA256=vinn-mcp-ci-token-sha256:latest" in dcr.secrets_flag(  # type: ignore[attr-defined]
+        cfg, "idx-data"
+    )
+
+
+def test_provisioner_knows_ro_kv_table() -> None:
+    import importlib.util
+
+    path = REPO / "scripts" / "provision_cloud_run_db_role.py"
+    spec = importlib.util.spec_from_file_location("provision_ro", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert "mcp_oauth_kv_journal_ro" in module.KV_TABLES

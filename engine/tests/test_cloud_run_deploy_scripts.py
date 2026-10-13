@@ -358,7 +358,7 @@ def test_provisioning_statements_order_and_content() -> None:
     assert 'GRANT CONNECT ON DATABASE "neondb" TO "idx_data_ro"' in rendered
     assert 'GRANT USAGE ON SCHEMA public TO "idx_data_ro"' in rendered
 
-    assert pdb.KV_TABLES == ("mcp_oauth_kv", "mcp_oauth_kv_journal")
+    assert pdb.KV_TABLES == ("mcp_oauth_kv", "mcp_oauth_kv_journal", "mcp_oauth_kv_journal_ro")
     assert any(
         r == 'GRANT SELECT, INSERT, UPDATE, DELETE ON "mcp_oauth_kv_journal" TO "idx_data_ro"'
         for r in rendered

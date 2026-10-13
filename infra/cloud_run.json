@@ -19,7 +19,10 @@
       "secret_prefix": "vinn-idx-data",
       "github_oauth_client_id": "Ov23liNWdKArU2O7o15Y",
       "allowed_github_ids": "135119143",
-      "oauth_kv_table": "mcp_oauth_kv"
+      "oauth_kv_table": "mcp_oauth_kv",
+      "extra_secrets": {
+        "IDX_MCP_CI_TOKEN_SHA256": "vinn-mcp-ci-token-sha256"
+      }
     },
     "idx-journal": {
       "module": "mcp_servers.idx_journal.server",
@@ -29,6 +32,17 @@
       "oauth_kv_table": "mcp_oauth_kv_journal",
       "extra_secrets": {
         "IDX_GITHUB_TOKEN": "vinn-idx-journal-github-token"
+      }
+    },
+    "idx-journal-ro": {
+      "module": "mcp_servers.idx_journal_ro.server",
+      "secret_prefix": "vinn-idx-journal-ro",
+      "github_oauth_client_id": "",
+      "allowed_github_ids": "135119143",
+      "oauth_kv_table": "mcp_oauth_kv_journal_ro",
+      "extra_secrets": {
+        "IDX_GITHUB_TOKEN": "vinn-idx-journal-ro-github-token",
+        "IDX_MCP_CI_TOKEN_SHA256": "vinn-mcp-ci-token-sha256"
       }
     }
   }

@@ -47,7 +47,7 @@ ROLE = "idx_data_ro"
 DEFAULT_SECRET_NAME = "vinn-idx-data-postgres-dsn"
 # The spike table was torn down 2026-09-28 (14-07), so re-provisioning must not recreate it.
 # `mcp_oauth_kv_journal` is Phase 16 D-11: OAuth bookkeeping only; no journal data in Postgres.
-KV_TABLES: tuple[str, ...] = ("mcp_oauth_kv", "mcp_oauth_kv_journal")
+KV_TABLES: tuple[str, ...] = ("mcp_oauth_kv", "mcp_oauth_kv_journal", "mcp_oauth_kv_journal_ro")
 SPIKE_KV_TABLE = "mcp_oauth_kv_spike"
 
 # The py-key-value-aio PostgreSQLStore DDL (must match byte-for-byte -- the store runs with

@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Phase 26 D-07 push channel probe. TEMPORARY job: unload it once 26-PUSH-CHANNEL-RECORD.md
+  shows two passing separate-day probes (`launchctl bootout gui/$(id -u)/com.idxresearch.pushprobe`).
+
+  This is a versioned TEMPLATE; __REPO_ROOT__, __LOG_DIR__ and __UV_BIN_DIR__ are substituted at
+  install time per launchd/README.md, and the substituted copy goes to ~/Library/LaunchAgents/.
+  __LOG_DIR__ must be a boot-volume path (launchd cannot redirect stdout/stderr onto an external
+  volume: exit 78). The out-log carries the sent_at JSON lines used as timing evidence.
+
+  Hour/Minute are SYSTEM LOCAL TIME. 20:05 is inside the pmset 19:55 awake window. The job fires
+  every weekday so the operator can use any two distinct days and then unload it.
+-->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.idxresearch.pushprobe</string>
+
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/sh</string>
+        <string>__REPO_ROOT__/scripts/run_push_probe.sh</string>
+    </array>
+
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key>
+        <string>__UV_BIN_DIR__:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    </dict>
+
+    <key>StartCalendarInterval</key>
+    <array>
+        <dict>
+            <key>Weekday</key>
+            <integer>1</integer>
+            <key>Hour</key>
+            <integer>20</integer>
+            <key>Minute</key>
+            <integer>5</integer>
+        </dict>
+        <dict>
+            <key>Weekday</key>
+            <integer>2</integer>
+            <key>Hour</key>
+            <integer>20</integer>
+            <key>Minute</key>
+            <integer>5</integer>
+        </dict>
+        <dict>
+            <key>Weekday</key>
+            <integer>3</integer>
+            <key>Hour</key>
+            <integer>20</integer>
+            <key>Minute</key>
+            <integer>5</integer>
+        </dict>
+        <dict>
+            <key>Weekday</key>
+            <integer>4</integer>
+            <key>Hour</key>
+            <integer>20</integer>
+            <key>Minute</key>
+            <integer>5</integer>
+        </dict>
+        <dict>
+            <key>Weekday</key>
+            <integer>5</integer>
+            <key>Hour</key>
+            <integer>20</integer>
+            <key>Minute</key>
+            <integer>5</integer>
+        </dict>
+    </array>
+
+    <key>WorkingDirectory</key>
+    <string>__REPO_ROOT__</string>
+
+    <key>StandardOutPath</key>
+    <string>__LOG_DIR__/push_probe.out.log</string>
+
+    <key>StandardErrorPath</key>
+    <string>__LOG_DIR__/push_probe.err.log</string>
+
+    <key>RunAtLoad</key>
+    <false/>
+
+    <key>ProcessType</key>
+    <string>Background</string>
+</dict>
+</plist>

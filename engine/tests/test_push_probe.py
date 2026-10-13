@@ -212,3 +212,34 @@ def test_send_raw_only_used_by_probe() -> None:
         f = _ROOT / "scripts" / name
         if f.exists():
             assert "send_raw" not in f.read_text(encoding="utf-8")
+
+
+# --- probe launchd job --------------------------------------------------------------------
+import plistlib  # noqa: E402
+import subprocess  # noqa: E402
+
+_PLIST = _ROOT / "launchd" / "com.idxresearch.pushprobe.plist"
+_WRAPPER = _ROOT / "scripts" / "run_push_probe.sh"
+
+
+def test_probe_plist_lints() -> None:
+    r = subprocess.run(["plutil", "-lint", str(_PLIST)], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_probe_plist_five_weekdays() -> None:
+    d = plistlib.loads(_PLIST.read_bytes())
+    assert d["Label"] == "com.idxresearch.pushprobe"
+    cal = d["StartCalendarInterval"]
+    assert sorted(x["Weekday"] for x in cal) == [1, 2, 3, 4, 5]
+    assert all(x["Hour"] == 20 and x["Minute"] == 5 for x in cal)
+    assert d["RunAtLoad"] is False
+    assert d["StandardOutPath"] == "__LOG_DIR__/push_probe.out.log"
+    assert _PLIST.read_text(encoding="utf-8").count("<key>Weekday</key>") == 5
+
+
+def test_probe_wrapper_runs_both_channels() -> None:
+    import os
+
+    assert "--channel both" in _WRAPPER.read_text(encoding="utf-8")
+    assert os.access(_WRAPPER, os.X_OK)

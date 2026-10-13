@@ -40,4 +40,7 @@ Hashed (SHA-256, constant-time) CI bearer token accepted alongside GitHub OAuth 
 ## Known Stubs
 None.
 
+## Gap fix (post-deploy)
+Live deploy returned 403 `insufficient_scope` to the CI token. Cause: `MultiAuth` inherits the GitHubProvider `required_scopes` (`read:user`) and the MCP SDK's HTTP-layer RequireAuthMiddleware checks them; the CI AccessToken had `scopes=[]`, so it was rejected before ToolScopeMiddleware. The in-process tests injected the token via `auth_context_var` and bypassed that layer. Fix: `build_ci_verifier(settings, scopes)`; `build_auth` passes `GITHUB_SCOPES` (no circular import). The principal remains list-only because ToolScopeMiddleware keys on `CI_CLIENT_ID`. Regression test `engine/tests/test_ci_token_http.py` drives the real ASGI app (POST /mcp): list OK, call denied, wrong/missing bearer 401; verified red before the fix, green after. Commit: 03eb5ef.
+
 ## Self-Check: PASSED
